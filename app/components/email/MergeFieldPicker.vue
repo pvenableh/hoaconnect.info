@@ -32,8 +32,9 @@ const pick = (token: string) => {
         <span v-else class="sr-only">{{ label }}</span>
       </AppButton>
     </PopoverTrigger>
-    <AppPopoverContent align="end" class="w-80 max-h-96 overflow-y-auto p-3">
-      <div class="space-y-3">
+    <!-- The glass panel stays still; the inner list scrolls (see App/AccountMenu.vue). -->
+    <AppPopoverContent align="end" class="w-80 overflow-hidden p-0">
+      <div class="max-h-96 overflow-y-auto p-3 space-y-3">
         <div v-for="grp in groups" :key="grp.group">
           <p class="text-[10px] uppercase tracking-wide font-semibold t-text-muted mb-1">{{ grp.group }}</p>
           <ul class="space-y-0.5">

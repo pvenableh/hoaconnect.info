@@ -219,6 +219,10 @@ img {
 .settings-cols--pass {
   display: contents;
 }
+/* Cards that already fill the page (Funds): full width until the columns start. */
+.settings-cols--fill {
+  max-width: none;
+}
 @media (min-width: 1280px) {
   .settings-cols:not(.settings-cols--pass) {
     display: block;

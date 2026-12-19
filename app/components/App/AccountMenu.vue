@@ -76,12 +76,18 @@ const bodyProps = computed(() => ({ ...props }));
       </button>
     </PopoverTrigger>
     </AppGlassCapsule>
+    <!-- The glass panel never scrolls: its edge and light are drawn by ::before and
+         ::after at the panel's size, so a scrolling panel carried them up with the
+         content and the lower rows ended up outside a box of their own. The inner
+         div scrolls instead. -->
     <AppPopoverContent
       align="end"
       :side-offset="6"
-      class="w-[23rem] max-h-[min(85vh,46rem)] overflow-y-auto rounded-2xl p-2"
+      class="w-[23rem] overflow-hidden rounded-2xl p-0"
     >
-      <AppAccountMenuBody v-bind="bodyProps" @close="open = false" @logout="emit('logout')" />
+      <div class="max-h-[min(85vh,46rem)] overflow-y-auto p-2" data-account-menu-scroll>
+        <AppAccountMenuBody v-bind="bodyProps" @close="open = false" @logout="emit('logout')" />
+      </div>
     </AppPopoverContent>
   </Popover>
 

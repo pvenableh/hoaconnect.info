@@ -80,7 +80,8 @@ describe("the settings shape in the source", () => {
   });
   it("on a phone Organization shows one section with Settings to go back", () => {
     const src = readFileSync("app/components/pages/SettingsOrganizationPage.vue", "utf8");
-    expect(src).toMatch(/<AppTabLine\s+v-if="!phone"/);
+    // Also hidden on Features, Payment setup and Billing, which open as pages of their own.
+    expect(src).toMatch(/<AppTabLine\s+v-if="!phone && !standalone"/);
     expect(src).toContain("back-label=\"phone ? 'Settings' : undefined\"");
   });
 });

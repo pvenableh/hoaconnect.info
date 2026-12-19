@@ -277,7 +277,8 @@ useHead({ title: "Connections" });
           </AppEmptyState>
         </div>
 
-        <template v-else>
+        <!-- One card per kind of system, side by side from 1280px. -->
+        <div v-else class="grid gap-6 xl:grid-cols-2 xl:items-start">
           <section
             v-for="c in ADDON_CATEGORIES"
             :key="c"
@@ -388,7 +389,7 @@ useHead({ title: "Connections" });
               >Open Building access</NuxtLink>
             </div>
           </section>
-        </template>
+        </div>
       </template>
 
       <ConnectionsConnectionAudit v-else />

@@ -116,6 +116,8 @@ const fundMeta = (f: FundRow) =>
         </template>
       </AppPageHeader>
 
+      <!-- At the desk, with funds loaded, the cards flow into two columns from 1280px. -->
+      <div :class="!phone && !error && funds.length ? 'settings-cols settings-cols--fill' : 'space-y-6'">
       <!-- What to move between the community's own bank accounts (spec-fund-routing §6). -->
       <SweepCard v-if="selectedOrgId && !error && funds.length" :org-id="selectedOrgId" @moved="refresh()" />
 
@@ -187,6 +189,7 @@ const fundMeta = (f: FundRow) =>
 
       <!-- Where each fund's money goes (docs/spec-fund-routing.md §5): reads on a phone, changes at the desk. -->
       <PayoutMap v-if="selectedOrgId && !error && funds.length" :org-id="selectedOrgId" />
+      </div>
 
       <FundSheet v-if="selectedOrgId" v-model:open="sheetOpen" :org-id="selectedOrgId" :fund="editing" @saved="refresh()" />
 
