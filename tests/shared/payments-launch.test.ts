@@ -68,7 +68,7 @@ describe("paymentsLaunch — the whole list", () => {
       ["kit", "/admin/payments/launch"],
       ["letter_sent", "/admin/payments/launch"],
       ["owners_invited", "/admin/members?tab=invite"],
-      ["first_payment", "/admin/payments?tab=collections"],
+      ["first_payment", "/admin/receivables?tab=payments"],
     ]);
   });
 
@@ -139,7 +139,10 @@ describe("each step's done rule", () => {
   });
 
   it("balances: nothing waiting, and posted or marked", () => {
-    expect(step("balances")).toMatchObject({ done: true, detail: "1 home · $558.33 · approved Dec 16, 2026", canMark: false });
+    expect(step("balances")).toMatchObject({ done: true, detail: "1 home owes $558.33 · approved Dec 16, 2026", canMark: false });
+    // A home that paid ahead is a credit, not one more home owing (Payments Test read "2 homes · $140.50").
+    const credit = { ...ready.balances[0]!, unit: "u2", amount: "-40", fees_amount: "0" };
+    expect(step("balances", {}, { balances: [...ready.balances, credit] }).detail).toBe("1 home owes $558.33 · 1 credit · approved Dec 16, 2026");
     expect(step("balances", {}, { balances: [...ready.balances, { status: "proposed", unit: "u2", amount: "10" }] })).toMatchObject({ done: false, detail: "1 line waiting for the board", canMark: false });
     expect(step("balances", {}, { balances: [] })).toMatchObject({ done: false, mark: "no_old_balances", canMark: true });
     const marked = step("balances", { payments_launch: { no_old_balances: { at: "2026-12-20", by: "u-tre" } } }, { balances: [] });

@@ -302,12 +302,18 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
   let balanceWords: string;
   if (waiting.length) balanceWords = `${plural(waiting.length, "line")} waiting for the board`;
   else if (posted.length) {
-    const owed = posted.map((b) => cents(b.amount) + cents(b.fees_amount)).filter((c) => c > 0);
-    const homes = new Set(posted.map((b) => idOf(b.unit)).filter(Boolean)).size;
+    // What each home came to: owed, or a credit (it paid ahead). "2 homes · $140.50" read as if both owed.
+    const net = new Map<string, number>();
+    for (const b of posted) {
+      const unit = idOf(b.unit);
+      if (unit) net.set(unit, (net.get(unit) ?? 0) + cents(b.amount) + cents(b.fees_amount));
+    }
+    const owing = [...net.values()].filter((c) => c > 0);
+    const credits = [...net.values()].filter((c) => c < 0).length;
     const approved = posted.map((b) => localDay(b.posted_at)).filter(Boolean).sort().at(-1);
     balanceWords = [
-      plural(homes, "home"),
-      owed.length ? money(owed.reduce((s, c) => s + c, 0)) : "credits",
+      owing.length ? `${plural(owing.length, "home")} owe${owing.length === 1 ? "s" : ""} ${money(owing.reduce((s, c) => s + c, 0))}` : "",
+      credits ? `${plural(credits, "credit")}` : "",
       approved ? `approved ${launchDay(approved)}` : "",
     ]
       .filter(Boolean)
@@ -388,7 +394,9 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
     : undefined;
   // Only a payment on or after the books' first day counts: with the books not open, say so, not
   // "None yet" beside a Payments desk that shows money collected (a walk on Payments Test).
-  step("first_payment", "First payment received", !!paid, paid ? launchDay(paid) : start ? "None yet" : "Counts from your books' first day", "/admin/payments?tab=collections");
+  // Receivables' Payments list shows the payment the step names, and records one when none came in;
+  // the Payments desk opened on who owes, under its figures and charts.
+  step("first_payment", "First payment received", !!paid, paid ? launchDay(paid) : start ? "None yet" : "Counts from your books' first day", "/admin/receivables?tab=payments");
 
   const req = steps.filter((s) => s.required);
   const next = req.find((s) => !s.done);

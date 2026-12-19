@@ -118,9 +118,13 @@ const stepTestId = (s: SetupStep) => `setup-step-${s.key}`;
           data-testid="setup-go-live"
           @click="goLive"
         >
-          Go live
+          Go Live with {{ name }}
         </AppButton>
+        <!-- The community's Go live, not payments' (which has its own line above): say what it does. -->
         <p v-if="hint" class="text-sm t-text-muted" data-testid="setup-go-live-hint">{{ hint }}</p>
+        <p v-else-if="progress.canGoLive" class="text-sm t-text-muted text-center" data-testid="setup-go-live-what">
+          Your home becomes the community's dashboard. Setup stays reachable afterwards.
+        </p>
       </div>
     </PageContainer>
   </div>
