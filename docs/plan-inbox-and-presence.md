@@ -248,7 +248,20 @@ Each has a recommendation, and the run goes ahead on it unless Peter says otherw
 
 | Surface | File | Loads by | Saves by | `date_updated` on the row | Sheet or page |
 |---|---|---|---|---|---|
-| | | | | | |
+| Meeting agenda | `app/components/pages/MeetingAgendaPage.vue` (routes `pages/[slug]/manage/meetings/[id]/agenda.vue`, `admin/meetings/[id]/agenda.vue`) | `useMeetingPaper`: GET `/api/org/meetings/:id/papers/agenda` | Own route PUT `/api/org/meetings/[id]/papers/[kind].put.ts`, which already checks `date_updated` (409) | Yes (`hoa_meeting_papers`) | Page |
+| Meeting minutes | `app/components/pages/MeetingMinutesPage.vue` (routes `manage/meetings/[id]/minutes.vue`, `admin/meetings/[id]/minutes.vue`) | Same as agenda | Same route as agenda, with the check already present. Quorum PUT `/api/org/meetings/:id/quorum` has no check | Yes (`hoa_meeting_papers`). Quorum table not checked | Page |
+| Announcement | `app/components/Announcement/Sheet.vue` | `useAnnouncements` → `useDirectusItems("hoa_announcements")` list | No write path found. The sheet only saves seen ids to local storage. No announcement editor found under `app/` or `core/app/` | Yes (`HoaAnnouncement`) | Sheet, read only |
+| Document details | `app/components/Governing/DocumentDetails.vue` (used by `pages/[slug]/governing/review/[document].vue` as `GoverningDocumentDetails`) | `useGoverningDocs` → GET `/api/governing/documents/:id` | Own route PATCH `/api/governing/documents/[id].patch.ts`, which does not check `date_updated` | Yes (`HoaGoverningDocument`) | Inline form in a page. No sheet found |
+| Public site and page builder | `app/components/pages/LandingBuilderPage.vue` (used by `pages/[slug]/admin/settings/site.vue`). Block editors are in `app/components/PageBuilder/` | `useDirectusItems` lists on `hoa_organizations`, `block_settings`, `block_hero`, `hoa_amenities`, `hoa_vendors` | Proxy `useDirectusItems().update` on `hoa_organizations` and `block_hero` | Yes on `HoaOrganization`, `BlockSetting`, `BlockHero` | Page |
+| Request detail | `app/components/requests/RequestDetail.vue` (used by `pages/[slug]/admin/requests/[id].vue` and `panels/RequestPanel.vue`) | `useRequests` / `useDirectusItems("hoa_requests")` | Proxy `update` through `useRequests` (`updateRequest`, `applyTransition`). Area inquiries save through `/api/org/inquiries/:id` | Yes (`HoaRequest`) | Page and panel. Status, assignee and details are sheets (`AppBottomSheet`) |
+| Budget and dues setup | `app/components/Dues/Wizard.vue`, `UnitRate.vue`, `RecurringList.vue`. `app/components/Finance/BudgetAdoptSheet.vue` | Not traced | Own routes only: `/api/org/money/schedules`, `/api/org/money/unit-rates`, `/api/org/money/budgets/:id/adopt`. None uses the proxy | `Budget` and `PaymentSchedule` yes. `BudgetLine` no. Unit rate table not found | Wizard and list not checked. `BudgetAdoptSheet` is a sheet |
+| Member and home edits | Member: `app/components/panels/MemberPanel.vue`. Homes: `app/components/pages/UnitsPage.vue`, not a panel | Member: `GET /api/org/members/:id/record`. Units: `useDirectusItems("hoa_units")` list | Member: proxy `update` on `hoa_members` (contact, status). Units: own routes `/api/hoa/units/create`, `/update`, `/delete`, so the proxy `expect` would not cover them | Yes (`HoaMember`, `HoaUnit`) | Member: panel. Units: page with sheets |
+
+Notes for PR.1 and PR.2:
+
+- The §3.3 "Announcement, Save check: Add" row has no save path to guard. Confirm whether an announcement editor exists outside `app/` before PR.2.
+- Budget and dues and homes save through their own routes, not the proxy, so PR.2 needs `assertUnchanged` in those routes rather than only `expect` on `items.post`.
+- `items.post.ts` has no `expect` handling yet. Only the paper PUT has a `date_updated` check today.
 
 ### Packages
 
