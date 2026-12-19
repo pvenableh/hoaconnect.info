@@ -37,3 +37,24 @@ export function editingLine(names: readonly string[]): string {
   if (n.length === 3) return `${n[0]}, ${n[1]} and ${n[2]} are editing this too`;
   return `${n[0]}, ${n[1]} and ${n.length - 2} others are editing this too`;
 }
+
+// Save notes (spec-presence §3): who last saved a record through a route that
+// writes with the app's token. Kept in `hoa_presence` under a collection name
+// no editor beats on, so presence never shows them.
+
+export const SAVE_NOTE_PREFIX = "saved:";
+/** How far a note's time may sit from the row's `date_updated` and still be that save. */
+export const SAVE_NOTE_WINDOW_MS = 15_000;
+
+export function saveNoteKey(collection: string, id: string): string {
+  return `saved|${collection}|${id}`;
+}
+
+/** The note was written just after the save that stamped the row `at`. */
+export function saveNoteMatches(noteAt: string | null | undefined, at: string | null | undefined): boolean {
+  if (!noteAt || !at) return false;
+  const a = new Date(noteAt).getTime();
+  const b = new Date(at).getTime();
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  return Math.abs(a - b) <= SAVE_NOTE_WINDOW_MS;
+}

@@ -8,7 +8,7 @@ import { isRecurrenceRule, validTimeZone, type RecurrenceRule } from "#core/shar
 import { assertEmailFilesInOrg } from "#core/server/utils/org-files";
 import { createAs } from "#core/server/utils/create-as";
 import { PUBLIC_NEEDS_EVERYONE, emailVisibilityOf, mayBePublic } from "#core/shared/email/visibility";
-import { assertUnchanged, type ExpectedStamp } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave, type ExpectedStamp } from "#core/server/utils/assert-unchanged";
 
 interface SaveEmailBody {
   emailId?: string;
@@ -232,6 +232,7 @@ export default defineEventHandler(async (event) => {
       await assertUnchanged("hoa_emails", emailId, expect ?? null);
 
       email = await directus.request(updateItem("hoa_emails", emailId, emailData, { fields: ["id", "status", "subject", "date_updated"] }));
+      await noteSave(event, organizationId, "hoa_emails", emailId);
     } else {
       email = await createAs("hoa_emails", emailData as Record<string, unknown>, (session.user as { id?: string } | undefined)?.id ?? null);
     }

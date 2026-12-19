@@ -3,7 +3,7 @@ import type { HoaOrganization } from "#core/types/directus";
 import { votingWeightInput } from "#core/shared/decisions/weighting";
 import { mailboxInput } from "#core/shared/units/mailbox";
 import { unitAddressInput } from "#core/shared/units/home-import";
-import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 
 /**
  * Update a unit - Admin only
@@ -94,6 +94,7 @@ export default defineEventHandler(async (event) => {
     const updatedUnit = await directus.request(
       updateItem("hoa_units", unitId, updateData)
     );
+    await noteSave(event, organizationId, "hoa_units", unitId);
 
     return {
       success: true,

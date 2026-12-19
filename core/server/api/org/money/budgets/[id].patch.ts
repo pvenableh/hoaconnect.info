@@ -16,7 +16,7 @@ import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel, INCOME_GROUPS } from "#cor
 import { buildBudgetChangedEntry } from "#core/shared/ledger/entries";
 import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
 import { requireAnyModule } from "#core/server/utils/addons";
-import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 
 const amount = z.number({ message: "Use a number." }).finite().min(0, "Use zero or more.").max(100_000_000);
 const CATEGORIES = { expense: EXPENSE_CATEGORY_KEYS as readonly string[], income: INCOME_GROUPS.map((g) => g.key) as readonly string[] };
@@ -90,6 +90,7 @@ export default defineEventHandler(async (event) => {
     .request(updateItem("budgets" as never, id as never, { state: current.state } as never, { fields: ["date_updated"] } as never))
     .catch(() => null)) as { date_updated?: string | null } | null;
   const dateUpdated = touched?.date_updated ?? current.dateUpdated;
+  await noteSave(event, orgId, "budgets", id);
 
   let recorded: boolean | null = null;
   if (adopted) {

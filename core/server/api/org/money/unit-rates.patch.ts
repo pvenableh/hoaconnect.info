@@ -8,7 +8,7 @@
 import { updateItemsBatch } from "@directus/sdk";
 import { z } from "zod";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
-import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 
 const id = z.string().uuid("That isn't a valid id.");
 const body = z
@@ -58,6 +58,7 @@ export default defineEventHandler(async (event) => {
   const saved = (await getTypedDirectus().request(
     updateItemsBatch("hoa_units" as never, rates.map((r) => ({ id: r.unitId, dues_rate: r.dues_rate })) as never, { fields: ["id", "date_updated"] } as never)
   )) as Array<{ id: string; date_updated?: string | null }> | undefined;
+  await noteSave(event, orgId, "hoa_units", rates.map((r) => r.unitId));
   // One home saved: its new stamp, so the editor can save again without a false conflict.
   const date_updated = rates.length === 1 ? ((saved ?? []).find((u) => String(u.id) === rates[0]!.unitId)?.date_updated ?? null) : null;
   return { updated: rates.length, date_updated };

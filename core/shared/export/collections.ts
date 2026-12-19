@@ -184,7 +184,7 @@ export const PLATFORM_COLLECTIONS: Readonly<Record<string, string>> = {
   hoa_thread_follows:
     "Each person's inbox row on a thread: unread and muted flags and the last activity stamp. Per-person read state of this install; the discussion itself travels as hoa_comments.",
   hoa_presence:
-    "Who has an editor open right now (docs/spec-presence.md): a heartbeat good for 40 seconds, meaningless outside this install.",
+    "Who has an editor open right now, and who last saved a record through a server route (docs/spec-presence.md): heartbeats and save notes, meaningless outside this install.",
 };
 
 /**
