@@ -739,6 +739,14 @@ html.theme-app.dark .app-switch > [data-slot="switch"][data-state="unchecked"] {
 	background-color: color-mix(in srgb, var(--theme-text-muted) 75%, var(--theme-bg-primary));
 }
 
+/* The knob when on. The stock thumb moves 18px, which puts it flush on the
+   track's right edge, while off it sits 2px in from the left; against a dark
+   track the missing gap shows. 16px gives the same 2px both ways. */
+html.theme-app .app-switch > [data-slot="switch"] > [data-slot="switch-thumb"][data-state="checked"] {
+	--tw-translate-x: 16px;
+	translate: 16px 0;
+}
+
 /* Checkboxes when off: the same story as the switches. The stock box
    (ui/checkbox, left untouched) draws its edge in `--input`, 1.22:1 on a white
    card; it takes the switch's off tone, 3.82:1 in light and 3.37:1 on a

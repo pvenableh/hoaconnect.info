@@ -252,9 +252,11 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "domains", app: "setup", group: "community", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   // Building, Members & invitations and Board & terms are setting-up steps: their pages live in
   // Homes and Community, so once the community runs they leave Setup's pills (`setupOnly`).
+  // While setting up, the plain Units and Members pages count as them too (`match`), so those
+  // pages keep Setup's row of links instead of opening with none.
   // The unit structure, defined once: the Units page with its "Add several" sheet open.
-  { id: "unit-structure", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Building", icon: "building", path: "/admin/units?bulk=1", needs: [A, mod("directory")], description: "Floors and unit numbers, from a pattern or pasted rows." },
-  { id: "member-import", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Members & invitations", icon: "user-plus", path: "/admin/members?import=1", needs: [A, mod("directory")], description: "Import residents from pasted rows or a CSV and invite them." },
+  { id: "unit-structure", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Building", icon: "building", path: "/admin/units?bulk=1", needs: [A, mod("directory")], match: ["/admin/units"], description: "Floors and unit numbers, from a pattern or pasted rows." },
+  { id: "member-import", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Members & invitations", icon: "user-plus", path: "/admin/members?import=1", needs: [A, mod("directory")], match: ["/admin/members"], description: "Import residents from pasted rows or a CSV and invite them." },
   { id: "board-terms", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Board & terms", icon: "award", path: "/board", needs: [A, mod("board")], description: "Who sits on the board, and until when." },
   // Directory is "Members, units, and teams" (Settings → Modules), and the
   // route was always gated on it; the pill says so too.

@@ -333,6 +333,11 @@ const endEditing = async () => {
 
 // ── The unit itself: Edit and Delete in ⋯ (admins) ───────────────────────────
 const unitSheet = ref(false);
+// A unit is active or inactive: two choices, so a segmented switch, not a dropdown.
+const UNIT_STATUS_ITEMS = [
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
 const unitForm = reactive({ unit_number: "", mailbox: "", status: "active", account_number: "", line1: "", line2: "", city: "", state: "", zip: "" });
 const addressKeys = ["line1", "line2", "city", "state", "zip"] as const;
 const unitSaving = useSaving();
@@ -596,11 +601,15 @@ const headerDescription = computed(() => {
             <AppInput id="unit-record-account" v-model="unitForm.account_number" maxlength="60" />
           </div>
           <div class="grid gap-2">
-            <Label for="unit-record-status">Status</Label>
-            <select id="unit-record-status" v-model="unitForm.status" class="w-full p-2 border rounded">
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
+            <Label as="p">Status</Label>
+            <AppSegmentedControl
+              v-model="unitForm.status"
+              :items="UNIT_STATUS_ITEMS"
+              fill
+              size="sm"
+              label="Status"
+              data-testid="unit-record-status"
+            />
           </div>
         </form>
         <template #footer>

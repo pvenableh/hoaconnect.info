@@ -146,6 +146,11 @@ const {
 // Add/edit modal
 const showModal = ref(false);
 const editingId = ref<string | null>(null);
+// A unit is active or inactive: two choices, so a segmented switch, not a dropdown.
+const UNIT_STATUS_ITEMS = [
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
 const form = reactive({
   unit_number: "",
   status: "active",
@@ -673,15 +678,15 @@ const handleDelete = async (id: string) => {
               </div>
 
               <div class="grid gap-2">
-                <Label for="unit-status">Status</Label>
-                <select
-                  id="unit-status"
+                <Label as="p">Status</Label>
+                <AppSegmentedControl
                   v-model="form.status"
-                  class="w-full p-2 border rounded"
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+                  :items="UNIT_STATUS_ITEMS"
+                  fill
+                  size="sm"
+                  label="Status"
+                  data-testid="unit-status"
+                />
               </div>
             </form>
             <template #footer>

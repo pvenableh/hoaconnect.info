@@ -18,6 +18,12 @@ import {
 } from "#core/shared/units/bulk-units";
 import { failureReason } from "#core/shared/failure-reason";
 
+// Active or inactive: two choices, so a segmented switch, not a dropdown.
+const UNIT_STATUS_ITEMS = [
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
+
 const props = defineProps<{
   open: boolean;
   organizationId: string;
@@ -162,11 +168,15 @@ const create = async () => {
             </div>
           </div>
           <div class="grid gap-1.5">
-            <Label for="bulk-status">Status</Label>
-            <select id="bulk-status" v-model="pattern.status" class="w-full p-2 border rounded">
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
+            <Label as="p">Status</Label>
+            <AppSegmentedControl
+              v-model="pattern.status"
+              :items="UNIT_STATUS_ITEMS"
+              fill
+              size="sm"
+              label="Status"
+              data-testid="bulk-status"
+            />
           </div>
           <div class="grid gap-1.5">
             <Label for="bulk-voting-weight">Voting weight per unit, % of the community (optional)</Label>
