@@ -14,6 +14,7 @@
 <script setup lang="ts">
 import { VisXYContainer, VisLine, VisArea, VisAxis, VisCrosshair, VisTooltip } from "@unovis/vue";
 import { chartColor } from "#core/app/composables/useChartColors";
+import { useChartSettledWidth } from "#core/app/composables/useChartSettledWidth";
 
 defineProps<{ alt?: boolean; continues?: boolean }>();
 
@@ -136,6 +137,9 @@ const cards = computed<Card[]>(() => [
   },
 ]);
 const TONE = { good: "text-success", bad: "text-destructive" } as const;
+
+// Draws at a fixed width while the window is resized; redraws once it settles.
+const { box, held, drawnStyle } = useChartSettledWidth();
 </script>
 
 <template>
@@ -163,26 +167,30 @@ const TONE = { good: "text-success", bad: "text-destructive" } as const;
         <h3 class="landing-heading text-xl leading-snug mb-6">{{ termWord }} cumulative cost</h3>
         <ClientOnly>
           <div class="ac-chart">
-            <VisXYContainer :data="points" :height="280" :margin="{ top: 8, right: 16, bottom: 8, left: 8 }" :y-domain="[0, undefined]">
-              <!-- One area per system: a single area with three values would stack them. -->
-              <VisArea v-for="(fn, i) in lines" :key="i" :x="x" :y="fn" :color="colors[i]" :opacity="0.1" curve-type="monotoneX" />
-              <VisLine :x="x" :y="lines" :color="colors" :line-width="3" curve-type="monotoneX" />
-              <VisAxis type="x" label="Time period" :tick-format="tick" :num-ticks="Math.min(points.length, 7)" :grid-line="false" />
-              <VisAxis type="y" label="Cumulative cost" :tick-format="(v: number) => money(v)" :grid-line="true" :num-ticks="6" />
-              <VisCrosshair :template="() => ''" :color="colors" />
-              <VisTooltip>
-                <template #default="{ data: d }">
-                  <div v-if="d" class="chart-tooltip">
-                    <div class="font-medium t-text mb-1">{{ d.label }}</div>
-                    <div v-for="s in SERIES" :key="s.key" class="flex items-center gap-1.5">
-                      <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: s.color }" />
-                      <span class="t-text-secondary">{{ s.label }}</span>
-                      <span class="t-text tabular-nums ml-auto pl-3">{{ money(d[s.key]) }}</span>
-                    </div>
-                  </div>
-                </template>
-              </VisTooltip>
-            </VisXYContainer>
+            <div ref="box" :class="{ 'chart-box--held': held }">
+              <div :style="drawnStyle">
+                <VisXYContainer :data="points" :height="280" :margin="{ top: 8, right: 16, bottom: 8, left: 8 }" :y-domain="[0, undefined]">
+                  <!-- One area per system: a single area with three values would stack them. -->
+                  <VisArea v-for="(fn, i) in lines" :key="i" :x="x" :y="fn" :color="colors[i]" :opacity="0.1" curve-type="monotoneX" />
+                  <VisLine :x="x" :y="lines" :color="colors" :line-width="3" curve-type="monotoneX" />
+                  <VisAxis type="x" label="Time period" :tick-format="tick" :num-ticks="Math.min(points.length, 7)" :grid-line="false" />
+                  <VisAxis type="y" label="Cumulative cost" :tick-format="(v: number) => money(v)" :grid-line="true" :num-ticks="6" />
+                  <VisCrosshair :template="() => ''" :color="colors" />
+                  <VisTooltip>
+                    <template #default="{ data: d }">
+                      <div v-if="d" class="chart-tooltip">
+                        <div class="font-medium t-text mb-1">{{ d.label }}</div>
+                        <div v-for="s in SERIES" :key="s.key" class="flex items-center gap-1.5">
+                          <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: s.color }" />
+                          <span class="t-text-secondary">{{ s.label }}</span>
+                          <span class="t-text tabular-nums ml-auto pl-3">{{ money(d[s.key]) }}</span>
+                        </div>
+                      </div>
+                    </template>
+                  </VisTooltip>
+                </VisXYContainer>
+              </div>
+            </div>
           </div>
         </ClientOnly>
         <ul class="mt-4 flex flex-wrap justify-center gap-x-6 gap-y-1 text-sm t-text-secondary">
@@ -258,5 +266,10 @@ const TONE = { good: "text-success", bad: "text-destructive" } as const;
   --vis-axis-grid-color: var(--theme-border-light);
   --vis-axis-tick-label-font-size: 12px;
   --vis-axis-label-font-size: 13px;
+}
+/* Clips the held chart while the window is still being resized; only then, so
+   the tooltip can reach past the chart's edge the rest of the time. */
+.chart-box--held {
+  overflow: hidden;
 }
 </style>
