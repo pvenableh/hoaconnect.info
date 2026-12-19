@@ -6,6 +6,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, computed, watch } from "vue";
+import { SegmentedStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("ref", ref);
@@ -25,7 +26,7 @@ async function mountForm() {
   const w = mount(Form, {
     props: { orgId: "o1", funds, text: "", lineHomes: [] },
     global: {
-      stubs: { Select: pass, SelectValue: true, SelectItem: true, AppSelectTrigger: true, AppSelectContent: true, AppSegmentedControl: true, AppEmptyState: true, AppButton: true, Icon: true, Label: pass, AppInput: true },
+      stubs: { Select: pass, SelectValue: true, SelectItem: true, AppSelectTrigger: true, AppSelectContent: true, AppSegmentedControl: SegmentedStandIn, AppEmptyState: true, AppButton: true, Icon: true, Label: pass, AppInput: true },
     },
   });
   await flushPromises();

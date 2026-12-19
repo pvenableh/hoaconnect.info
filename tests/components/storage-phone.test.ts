@@ -12,6 +12,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, resolveComponent } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
+import { SegmentedStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), loading: vi.fn(), info: vi.fn() }) }));
 
@@ -69,7 +70,7 @@ async function mountPage() {
     global: {
       components: { AppDeskOnly,
         AppPageHeader, AppButton, AppGroupedList, AppGroupedRow, StoragePhoneFileRow, AppInput: field,
-        AppSegmentedControl: pass(), AppEmptyState: pass(), AppDataTable: pass(), AppBottomSheet: pass(),
+        AppSegmentedControl: SegmentedStandIn, AppEmptyState: pass(), AppDataTable: pass(), AppBottomSheet: pass(),
         Dialog: pass(), AppDialogContent: pass(), DialogHeader: pass(), DialogTitle: pass(), DialogDescription: pass(), DialogFooter: pass(),
         Sheet: pass(), AppSheetContent: pass(), AppSheetHeader: pass(), AppSheetTitle: pass(),
         DropdownMenu: pass(), DropdownMenuTrigger: pass(), AppDropdownMenuContent: pass(), DropdownMenuItem, DropdownMenuSeparator: pass("hr"),

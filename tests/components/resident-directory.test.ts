@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, Suspense } from "vue";
+import { TabLineStandIn } from "../helpers/stand-ins";
 
 const vendors = [
   { id: "v1", company: "Acme Plumbing", name: "Joe", category: "plumbing", phone: "(555) 123-4567", email: "joe@acme.test", website: "https://acme.test", address: "1 Main St" },
@@ -49,7 +50,7 @@ async function mountPage(Page: any) {
     global: {
       components: {
         PageContainer: pass(), AppPageHeader, AppGroupedList, AppButton, AppEmptyState: pass(), Icon: pass("i"),
-        AppTabLine: pass(), ConnectionsAccessActivity: pass(), NuxtLink: pass("a"), AppContactActions,
+        AppTabLine: TabLineStandIn, ConnectionsAccessActivity: pass(), NuxtLink: pass("a"), AppContactActions,
       },
       stubs: { KeepAlive: false },
     },

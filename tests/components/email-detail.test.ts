@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
 import { emailFactsSentence, groupRecipients, openedAddresses } from "../../core/shared/email/detail-summary";
+import { SegmentedStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -85,7 +86,7 @@ async function mountPage() {
       components: {
         PageContainer: pass(), AppButton, AppBottomSheet, AppGroupedRow, AppGroupedList: pass(), AppFactsLine: pass("p"),
         AppCard: pass(), CardContent: pass(), CardTitle: pass(), CardDescription: pass("p"), AppSummaryStrip: pass(),
-        AppDataTable: pass("table"), AppSegmentedControl: pass(), AppTabPanels: pass(), AppDialogContent: pass(),
+        AppDataTable: pass("table"), AppSegmentedControl: SegmentedStandIn, AppTabPanels: pass(), AppDialogContent: pass(),
         CommunicationsSendProgress: pass(), Icon: pass("i"), NuxtLink: pass("a"), Alert: pass(), AlertTitle: pass(), AlertDescription: pass(),
       },
     },

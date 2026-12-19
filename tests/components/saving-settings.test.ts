@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, Suspense, type Ref } from "vue";
 import AppButton from "~/components/App/Button.vue";
+import { SegmentedStandIn, TabLineStandIn } from "../helpers/stand-ins";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() }));
 vi.mock("vue-sonner", () => ({ toast }));
@@ -85,18 +86,15 @@ const AppSwitch = defineComponent({
   emits: ["update:modelValue"],
   setup: (p, { attrs, emit }) => () => h("button", { ...attrs, role: "switch", disabled: p.disabled || undefined, "aria-checked": String(!!p.modelValue), onClick: () => emit("update:modelValue", !p.modelValue) }),
 });
-const AppSegmentedControl = defineComponent({
-  props: ["items", "modelValue", "label"],
-  emits: ["update:modelValue"],
-  setup: (p, { emit }) => () => h("div", { "data-control": p.label, "data-value": p.modelValue }, (p.items as any[]).map((i) => h("button", { type: "button", "data-item": i.value, disabled: i.disabled || undefined, onClick: () => emit("update:modelValue", i.value) }, i.label))),
-});
+const AppSegmentedControl = SegmentedStandIn;
 const ActionButton = defineComponent({ inheritAttrs: false, props: ["pressed"], setup: (p, { slots, attrs }) => () => h("button", { type: "button", "aria-pressed": String(!!p.pressed), ...attrs }, slots.default?.()) });
 const AppGroupedRow = defineComponent({ inheritAttrs: false, props: ["title", "meta"], setup: (p, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, [p.title, " ", p.meta, slots.trailing?.()]) });
 const AppBottomSheet = defineComponent({ props: ["open", "title"], setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet", "data-saving-scope": "" }, [slots.default?.(), slots.footer?.()]) : null) });
 const Item = defineComponent({ inheritAttrs: false, emits: ["select"], setup: (_, { slots, attrs, emit }) => () => h("button", { ...attrs, role: "menuitem", onClick: () => emit("select") }, slots.default?.()) });
 const components = {
   AppButton, AppInput: Field, AppTextarea: Field, AppSwitch, AppSegmentedControl, ActionButton, AppGroupedRow, AppBottomSheet, DropdownMenuItem: Item,
-  ...Object.fromEntries(["PageContainer", "AppPageHeader", "AppGroupedList", "AppGroupedField", "AppStatusDot", "AppEmptyState", "AppTabLine", "Label", "Icon", "NuxtLink", "DropdownMenu", "DropdownMenuTrigger", "AppDropdownMenuContent", "DropdownMenuSeparator", "AppDialogContent", "OpsShell", "AppDeskOnly"].map((n) => [n, pass()])),
+  ...Object.fromEntries(["PageContainer", "AppPageHeader", "AppGroupedList", "AppGroupedField", "AppStatusDot", "AppEmptyState", "Label", "Icon", "NuxtLink", "DropdownMenu", "DropdownMenuTrigger", "AppDropdownMenuContent", "DropdownMenuSeparator", "AppDialogContent", "OpsShell", "AppDeskOnly"].map((n) => [n, pass()])),
+  AppTabLine: TabLineStandIn,
 };
 const stubs = {
   ...Object.fromEntries(["FinanceLevelPicker", "SettingsAiAccess", "SettingsMeetingAudienceDefault", "SettingsConnectPayoutsCard", "SettingsPayLinksSection", "SettingsManagerChargeAsks", "LawPresetSuggestion", "PaymentCollectionRulesPresetSheet", "PaymentStripeModeBadge", "SupportAttachmentPicker", "SupportAttachmentList", "ConnectionsConnectionSheet", "ConnectionsConnectionAudit", "MembersAiAccessLines", "MembersAiAccessSheet", "AiAccessLines", "AiAccessSheet", "Dialog"].map((n) => [n, true])),

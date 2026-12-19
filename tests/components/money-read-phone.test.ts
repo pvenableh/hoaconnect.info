@@ -15,6 +15,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
+import { SegmentedStandIn } from "../helpers/stand-ins";
 
 const toastMock = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 vi.mock("vue-sonner", () => ({ toast: toastMock }));
@@ -64,7 +65,7 @@ async function mountReports() {
     attachTo: document.body,
     global: {
       components: { AppDeskOnly,
-        PageContainer: pass(), AppPageHeader, AppButton, AppEmptyState: pass(), AppSegmentedControl: pass(), AppStatusDot: pass("span"),
+        PageContainer: pass(), AppPageHeader, AppButton, AppEmptyState: pass(), AppSegmentedControl: SegmentedStandIn, AppStatusDot: pass("span"),
         Icon: pass("i"), DropdownMenu: pass(), DropdownMenuTrigger: pass(), AppDropdownMenuContent: pass(), DropdownMenuItem: pass(),
       },
     },

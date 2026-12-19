@@ -12,6 +12,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
+import { TabLineStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
 
@@ -100,7 +101,7 @@ async function mountPage() {
     attachTo: document.body,
     global: {
       components: { AppDeskOnly,
-        PageContainer: pass(), AppPageHeader: pass("header"), AppTabLine: pass(), AppTabPanels: pass(), PresentationsList: pass(),
+        PageContainer: pass(), AppPageHeader: pass("header"), AppTabLine: TabLineStandIn, AppTabPanels: pass(), PresentationsList: pass(),
         AppPhoneFold: pass(), AdminMeetingsGlance: pass(), BoardroomMinutesStrip: pass(),
         MeetingsNextMeeting: NextMeeting, MeetingsReminderSheet: ReminderSheet, MeetingsRsvpCount: RsvpCount,
         AppGroupedList, AppGroupedRow, AppGroupedField, AppStatusDot, AppButton, AppBottomSheet, AppEmptyState: pass("aside"), WidgetRowSkeleton: pass("progress"),

@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, ref, resolveComponent, Suspense, watch } from "vue";
+import { SegmentedStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("ref", ref);
 vi.stubGlobal("computed", computed);
@@ -91,7 +92,7 @@ const stubs = {
   AppSwitch: Switch,
   AppButton: Button,
   AppBadge: pass("span"),
-  AppSegmentedControl: pass(),
+  AppSegmentedControl: SegmentedStandIn,
   AppPageHeader: pass("header"),
   AppDialogContent: pass(),
   PageContainer: pass(),

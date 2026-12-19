@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { computed, ref } from "vue";
 import CreateMenu from "../../app/components/App/CreateMenu.vue";
 import AppearanceSettings from "../../app/components/App/AppearanceSettings.vue";
+import { SegmentedStandIn } from "../helpers/stand-ins";
 
 const setTintSwatch = vi.fn();
 vi.stubGlobal("computed", computed);
@@ -40,7 +41,7 @@ describe("shell hit areas", () => {
 
   it("each tint swatch carries a hit area that picks it", async () => {
     const wrapper = mount(AppearanceSettings, {
-      global: { stubs: { Icon: true, AppSegmentedControl: true, AppSwitch: true } },
+      global: { stubs: { Icon: true, AppSegmentedControl: SegmentedStandIn, AppSwitch: true } },
     });
     const radios = wrapper.findAll('[role="radio"]');
     expect(radios.length).toBeGreaterThan(1);

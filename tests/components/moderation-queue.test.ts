@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onBeforeUnmount, onMounted } from "vue";
+import { TabLineStandIn } from "../helpers/stand-ins";
 
 vi.mock("@/components/ui/dropdown-menu", () => {
   const pass = defineComponent({ setup: (_, { slots }) => () => slots.default?.() });
@@ -72,7 +73,7 @@ const AppButton = defineComponent({
 });
 const pass = defineComponent({ setup: (_, { slots }) => () => h("div", slots.default?.()) });
 const Icon = defineComponent({ setup: () => () => h("i") });
-const AppTabLine = defineComponent({ props: ["modelValue", "items", "label"], setup: () => () => h("nav") });
+const AppTabLine = TabLineStandIn;
 const AppEmptyState = defineComponent({ props: ["title", "description", "icon", "size"], setup: (p) => () => h("p", { "data-empty": "" }, p.title) });
 const AppStatusDot = defineComponent({ props: ["tone", "label"], setup: (p) => () => h("span", p.label) });
 const AppBottomSheet = defineComponent({

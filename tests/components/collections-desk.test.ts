@@ -10,6 +10,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onBeforeUnmount, onMounted, resolveComponent, shallowRef } from "vue";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { TabLineStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 vi.mock("#core/app/composables/useShortcuts", () => ({ useShortcuts: () => {} }));
@@ -103,7 +104,7 @@ const AppDataTable = defineComponent({
 const Status = defineComponent({ props: ["tone", "label"], setup: (p) => () => h("span", { "data-tone": p.tone }, p.label) });
 
 const components = {
-  AppButton, AppBottomSheet, Checkbox, AppDataTable, AppStatusDot: Status, AppTabLine: pass(), AppEmptyState: pass(), Icon: pass("i"),
+  AppButton, AppBottomSheet, Checkbox, AppDataTable, AppStatusDot: Status, AppTabLine: TabLineStandIn, AppEmptyState: pass(), Icon: pass("i"),
   AppGroupedList: pass("ul"), AppDropdownMenuContent: pass(), DropdownMenu: pass(), DropdownMenuTrigger: pass(), DropdownMenuItem: AppButton,
   AppSelectionBar: pass(), Dialog: pass(), DialogContent: pass(), DialogHeader: pass(), DialogTitle: pass(), DialogDescription: pass(), Label: pass("label"),
   DateInput: pass("input"), PaymentDeskStatementSheet: StatementSheet, PaymentRemindSheet: pass(), ReceivablesRecordPaymentSheet: pass(), PaymentWhoPaid: pass(),

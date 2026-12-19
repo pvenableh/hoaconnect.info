@@ -11,6 +11,7 @@ import { IDEA_STATUS_TONE } from "#core/shared/ideas/status";
 import IdeaRow from "~/components/ideas/IdeaRow.vue";
 import IdeaFilters from "~/components/ideas/IdeaFilters.vue";
 import IdeaBoard from "~/components/ideas/IdeaBoard.vue";
+import { SegmentedStandIn } from "../helpers/stand-ins";
 
 const support = vi.fn(async () => ({ supported: true, supportCount: 4 }));
 const ideasApi = {
@@ -58,7 +59,7 @@ const components = {
   SelectItem: pass("div"),
   SelectValue: pass("span"),
   Label: pass("label"),
-  AppSegmentedControl: pass("div"),
+  AppSegmentedControl: SegmentedStandIn,
   IdeasIdeaStatusChip: pass("span"),
 };
 

@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, h, onMounted, ref, useSlots, watchEffect } from "vue";
+import { TabLineStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("ref", ref);
@@ -19,7 +20,7 @@ vi.stubGlobal("useNavContext", () => ({ appPages: ref([]) }));
 vi.stubGlobal("useNuxtApp", () => ({ isHydrating: false }));
 
 const { default: AppPageHeader } = await import("~/components/App/PageHeader.vue");
-const stubs = { NuxtLink: true, Icon: true, AppHeaderMore: true, AppSplitButton: true, AppFactsLine: true, AppTabLine: true };
+const stubs = { NuxtLink: true, Icon: true, AppHeaderMore: true, AppSplitButton: true, AppFactsLine: true, AppTabLine: TabLineStandIn };
 
 describe("a header whose actions turn on after load", () => {
   it("shows the actions once the page's condition is met", async () => {

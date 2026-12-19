@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, h, onMounted, ref, watch } from "vue";
 import { DEFAULT_CC_BCC_THRESHOLD } from "#core/shared/email/cc";
+import { SegmentedStandIn } from "../helpers/stand-ins";
 
 vi.stubGlobal("ref", ref);
 vi.stubGlobal("computed", computed);
@@ -58,7 +59,7 @@ const stubs = {
   AppBottomSheet: Sheet,
   AppInput: Field("input"),
   AppTextarea: Field("textarea"),
-  AppSegmentedControl: pass(),
+  AppSegmentedControl: SegmentedStandIn,
   AppButton: Button,
   AppSwitch: defineComponent({ props: ["modelValue"], emits: ["update:modelValue"], setup: (p, { emit }) => () => h("button", { type: "button", "data-switch": "", onClick: () => emit("update:modelValue", !p.modelValue) }) }),
   SettingsBrandMarkPreview: pass(),

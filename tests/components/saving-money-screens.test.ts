@@ -10,6 +10,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, onBeforeUnmount, onMounted, ref, Suspense, watch, type Ref } from "vue";
 import AppButton from "~/components/App/Button.vue";
+import { SegmentedStandIn, TabLineStandIn } from "../helpers/stand-ins";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock("vue-sonner", () => ({ toast }));
@@ -95,7 +96,9 @@ const AppSwitch = defineComponent({
 const AppBottomSheet = defineComponent({ props: ["open", "title"], setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet" }, [slots.default?.(), slots.footer?.()]) : null) });
 const components = {
   AppButton, AppSwitch, AppBottomSheet, DropdownMenuItem: Item,
-  ...Object.fromEntries(["PageContainer", "AppPageHeader", "AppGroupedList", "AppGroupedRow", "AppGroupedField", "AppSegmentedControl", "DropdownMenu", "DropdownMenuTrigger", "AppDropdownMenuContent", "AppEmptyState", "AppStatusDot", "AppDeskOnly", "AppTabLine", "Label", "Icon", "NuxtLink"].map((n) => [n, pass()])),
+  ...Object.fromEntries(["PageContainer", "AppPageHeader", "AppGroupedList", "AppGroupedRow", "AppGroupedField", "DropdownMenu", "DropdownMenuTrigger", "AppDropdownMenuContent", "AppEmptyState", "AppStatusDot", "AppDeskOnly", "Label", "Icon", "NuxtLink"].map((n) => [n, pass()])),
+  AppTabLine: TabLineStandIn,
+  AppSegmentedControl: SegmentedStandIn,
 };
 const stubs = Object.fromEntries(
   ["SweepCard", "BankReadyToRecord", "BankPayoutsToConfirm", "BankPaymentNames", "BankPartySheet", "ReceivablesRecordPaymentSheet", "BankPaymentNameSheet", "FundsFundSelect", "PastBooksStatementAccounts", "QuickBooksSyncRuns", "PaymentRefundSheet", "OpeningPaidAheadSheet", "TransferKindChoice", "DateInput", "BankDepositSeen", "BillingAccountSubscribe", "MissingRecords", "AppDataTable", "BookkeeperPackCard", "ReportUploadSheet"].map((n) => [n, true]),
