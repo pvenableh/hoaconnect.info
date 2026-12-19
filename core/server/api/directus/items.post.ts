@@ -8,6 +8,7 @@ import { directusErrorStatus } from "#core/server/utils/directus-error-status";
  */
 
 import { assertMeetingsInCallerCommunities } from "#core/server/utils/caller-library";
+import { assertUnchanged } from "#core/server/utils/assert-unchanged";
 import { cleanRichTextWrite } from "#core/server/utils/rich-text-writes";
 import { markMeetingFiles } from "#core/server/utils/meeting-files";
 import { finishHeldCreate, holdAdminFileFields, setHeldFileFields } from "#core/server/utils/admin-file-writes";
@@ -185,6 +186,13 @@ export default defineEventHandler(async (event) => {
     }
     const data = cleanRichTextWrite(collection, body.data);
 
+    // The save-time check (docs/plan-inbox-and-presence.md §3.2): an update that
+    // sends the `date_updated` it loaded is refused with 409 when the row moved.
+    // Without `expect` nothing here runs.
+    if (operation === "update" && body.expect && id != null && !Array.isArray(id)) {
+      await assertUnchanged(collection, id, body.expect);
+    }
+
     // Directus cannot check that a new meeting-file link points at the caller's
     // own community's meeting, so the HOA Admin policy no longer allows the
     // create or update at all (scripts/lib/admin-scope-perms.ts); this check
@@ -217,6 +225,9 @@ export default defineEventHandler(async (event) => {
     await maybeReindexRag(collection, operation, id, result);
     return result;
   } catch (error: any) {
+    // The stale-save answer keeps its who and when for the dialog.
+    if (error?.statusCode === 409 && error?.data?.code === "changed") throw error;
+
     const directusDetail = describeDirectusError(error);
 
     // Log detailed error info for debugging

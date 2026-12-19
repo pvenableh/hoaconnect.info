@@ -127,7 +127,9 @@ export const useDirectusItems = <T = any>(
   const update = async (
     id: string | number,
     data: Partial<T>,
-    query: Pick<ItemsQuery, "fields"> = {}
+    query: Pick<ItemsQuery, "fields"> = {},
+    /** The `date_updated` the editor loaded: a changed row answers 409 `{ code: "changed", by, at }`. */
+    expect?: { date_updated: string | null }
   ): Promise<T> => {
     if (!loggedIn.value) {
       throw new Error("Authentication required");
@@ -139,6 +141,7 @@ export const useDirectusItems = <T = any>(
       id,
       data,
       query,
+      ...(expect ? { expect } : {}),
     });
   };
 
