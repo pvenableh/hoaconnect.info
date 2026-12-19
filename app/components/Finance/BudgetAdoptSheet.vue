@@ -11,6 +11,8 @@ import { failureReason } from "#core/shared/failure-reason";
 const props = defineProps<{ orgId: string; budgetId: string; today: string; reportsOn: boolean }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ adopted: [] }>();
+// Presence only: adopting is once (a second adopt answers 409 already), so there is no stale save to catch.
+const { others: editors } = useEditingPresence("budgets", () => props.budgetId, open, () => props.orgId);
 
 const MAX_BYTES = 4 * 1024 * 1024;
 const adoptedOn = ref(props.today);
@@ -80,7 +82,8 @@ async function adopt() {
         <p class="type-meta t-text-muted">Posted under Financial reports with the year's budget.</p>
       </div>
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-      <div class="flex justify-end gap-2">
+      <div class="flex items-center justify-end gap-2">
+        <AppEditingPresence :others="editors" class="mr-auto" />
         <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
         <AppButton type="submit" :saving="saving.is()" :disabled="!adoptedOn" data-testid="budget-adopt-confirm">Adopt</AppButton>
       </div>

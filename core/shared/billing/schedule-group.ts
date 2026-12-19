@@ -109,6 +109,8 @@ export interface ScheduleListRow {
   schedule_group?: string | null;
   fund_share_bps?: number | null;
   generate_days_ahead?: number | null;
+  /** The save-time check's stamp, sent back when the dues are edited. */
+  date_updated?: string | null;
   fund?: unknown;
 }
 

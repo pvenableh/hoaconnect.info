@@ -7,8 +7,14 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
+import { useSaveConflict } from "#core/app/composables/useSaveGuard";
 import { INTERNAL_NOTES_KEY } from "../../core/app/composables/useComments";
 import { defineComponent, h, inject, nextTick, onMounted, ref, useId } from "vue";
+import { useSaveGuard } from "#core/app/composables/useSaveGuard";
+// Presence and the stale-save check: presence is silent here (editing-surfaces.test.ts covers it).
+const presence = { calls: [] as any[], others: ref<any[]>([]) };
+vi.stubGlobal("useEditingPresence", (...a: any[]) => (presence.calls.push(a), { others: presence.others }));
+vi.stubGlobal("useSaveGuard", useSaveGuard);
 
 const toastCalls: { msg: string; opts: any }[] = [];
 vi.mock("vue-sonner", () => ({
@@ -80,6 +86,7 @@ const components = {
   RequestsAssignSheet,
   CommentsCommentThread,
   AppButton,
+  AppEditingPresence: defineComponent({ props: ["others", "verb"], setup: (p) => () => h("div", { "data-verb": p.verb }, p.others.length ? "on" : "") }),
   AppStatusDot: defineComponent({ props: ["tone", "label"], setup: (p) => () => h("span", { class: "dot" }, p.label) }),
   AppPhotoSheet: pass("div"),
   Icon: pass("i"),
@@ -131,7 +138,8 @@ describe("RequestDetail, staff", () => {
     const sheet = w.get("[data-testid=request-status-sheet]");
     expect(sheet.findAll("button").map((b) => b.text())).toEqual(["Assign (Assigned)", "Close request (Closed)"]);
     await sheet.findAll("button")[0]!.trigger("click");
-    expect(applyTransition).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }), "assigned", "Assign");
+    expect(applyTransition).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }), "assigned", "Assign", { date_updated: null });
+    await flushPromises();
 
     await w.get("[data-testid=request-status-row]").trigger("click");
     await w.get("[data-testid=request-close]").trigger("click");
@@ -274,5 +282,69 @@ describe("CommentComposer as staff Reply", () => {
     await w.get("[data-testid=comment-submit]").trigger("click");
     await flushPromises();
     expect(routed ? post : createComment).toHaveBeenCalledWith(expect.objectContaining({ mentionedUsers: ["u-kept"] }));
+  });
+});
+
+
+describe("RequestDetail, others working the request (plan §3.1, §3.2)", () => {
+  const live = (w: ReturnType<typeof mountIt>) => presence.calls.at(-1)![2] as () => boolean;
+  const dana = [{ id: "u2", name: "Dana Lee", avatar: null }];
+
+  it("announces only while the reply box has text or a sheet is open, and never for a viewer", async () => {
+    presence.calls.length = 0;
+    const w = mountIt({ isBoard: true });
+    const [collection, id, active, org] = presence.calls[0];
+    expect([collection, id(), org()]).toEqual(["hoa_requests", "r1", "org"]);
+    expect(active()).toBe(false);
+    (w.vm as any).$.setupState.replying = true;
+    expect(active()).toBe(true);
+    (w.vm as any).$.setupState.replying = false;
+    await w.get("[data-testid=request-status-row]").trigger("click");
+    expect(active()).toBe(true);
+    const viewer = mountIt({ isBoard: false });
+    (viewer.vm as any).$.setupState.replying = true;
+    expect(live(viewer)()).toBe(false);
+  });
+
+  it("says Dana is replying too while only the reply box is in use", async () => {
+    presence.others.value = dana;
+    const w = mountIt({ isBoard: true });
+    (w.vm as any).$.setupState.replying = true;
+    await nextTick();
+    expect(w.get("[data-testid=request-editing-presence]").attributes("data-verb")).toBe("replying");
+    presence.others.value = [];
+  });
+
+  it("a stale status move opens the shared dialog, and Save mine anyway sends it again without the stamp", async () => {
+    const conflict = Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Lee", at: "2026-12-18T10:30:00Z" } } });
+    applyTransition.mockRejectedValueOnce(conflict);
+    const w = mountIt({ isBoard: true, request: request({ date_updated: "2026-12-18T10:00:00Z" }) });
+    await w.get("[data-testid=request-status-row]").trigger("click");
+    const moved = w.get("[data-testid=request-status-sheet]").findAll("button")[0]!.trigger("click");
+    await nextTick();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(applyTransition.mock.calls[0]![3]).toEqual({ date_updated: "2026-12-18T10:00:00Z" });
+    expect(useSaveConflict().pending.value).toMatchObject({ by: "Dana Lee" });
+    useSaveConflict().choose("mine");
+    await moved;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(applyTransition).toHaveBeenCalledTimes(2);
+    expect(applyTransition.mock.calls[1]![3]).toBeUndefined();
+  });
+
+  it("a stale assignment sends the stamp to the route and opens the dialog", async () => {
+    const conflict = Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Lee", at: null } } });
+    fetchMock.mockRejectedValueOnce(conflict);
+    const w = mountIt({ isBoard: true, request: request({ date_updated: "2026-12-18T10:00:00Z" }) });
+    const done = (w.vm as any).$.setupState.onAssign({ id: "u1", name: "Sam" });
+    await vi.advanceTimersByTimeAsync(0);
+    const [url, opts] = fetchMock.mock.calls[0] as any[];
+    expect(url).toBe("/api/org/inquiries/r1/assign");
+    expect(opts.body).toMatchObject({ userId: "u1", expect: { date_updated: "2026-12-18T10:00:00Z" } });
+    expect(useSaveConflict().pending.value).toMatchObject({ by: "Dana Lee" });
+    useSaveConflict().choose("theirs");
+    await done;
+    expect(w.emitted("updated")).toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -12,6 +12,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { defineComponent, getCurrentInstance, h, onMounted, onUnmounted, ref, resolveComponent, shallowRef, toRef, useId, useSlots, useTemplateRef } from "vue";
 import { gate, openScreen } from "../helpers/saving-page";
+import { useSaveConflict, useSaveGuard as realSaveGuard } from "#core/app/composables/useSaveGuard";
+const presence: any[][] = [];
+vi.stubGlobal("useEditingPresence", (...a: any[]) => (presence.push(a), { others: { value: [] } }));
+const memberUpdate = vi.fn();
+vi.stubGlobal("useSaveGuard", realSaveGuard);
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 const { toast } = await import("vue-sonner");
@@ -57,7 +62,7 @@ for (const [name, value] of Object.entries({
   useOrgNavigation: () => ({ buildOrgPath: (p: string) => p, navigateToOrg: vi.fn() }),
   useCapabilities: () => ({ can: () => false, load: async () => {} }),
   useModules: () => ({ isEnabled: () => true }),
-  useDirectusItems: () => ({ list: async () => [], update: vi.fn() }),
+  useDirectusItems: () => ({ list: async () => [], update: memberUpdate }),
   useDirectusFiles: () => ({ getUrl: () => "", getAuthUrl: () => "", upload: vi.fn() }),
   useDirectusAuth: () => ({ user: ref({ id: "u1" }) }),
   useDirectMessages: () => ({ startDirectMessage: vi.fn() }),
@@ -139,6 +144,29 @@ describe("a reread after a save keeps the page on screen", () => {
     expect(api.createRule).toHaveBeenCalledTimes(1);
     expect(spun).toEqual([]);
     w.unmount();
+  });
+});
+
+describe("member edits with others present (plan §3.1, §3.2)", () => {
+  it("announces while the contact sheet is open, and a stale save opens the shared dialog", async () => {
+    $fetch.mockReset().mockResolvedValue({ id: "x1", name: "Pat Lee", email: "p@x.test", status: "active", date_updated: "2026-12-18T10:00:00Z", units: [], terms: [], requests: [], balance: 0 });
+    const { state } = await open("components/panels/MemberPanel", { id: "x1" });
+    const [collection, id, active, org] = presence.at(-1)!;
+    expect([collection, id(), org()]).toEqual(["hoa_members", "x1", "org1"]);
+    expect(active()).toBe(false);
+    state.editContact();
+    await flushPromises();
+    expect(active()).toBe(true);
+    const conflict = Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Lee", at: null } } });
+    memberUpdate.mockReset().mockRejectedValueOnce(conflict).mockResolvedValue({ id: "x1", date_updated: "2026-12-18T11:00:00Z" });
+    const saved = state.saveContact();
+    await flushPromises();
+    expect(memberUpdate.mock.calls[0]![3]).toEqual({ date_updated: "2026-12-18T10:00:00Z" });
+    expect(useSaveConflict().pending.value).toMatchObject({ by: "Dana Lee" });
+    useSaveConflict().choose("mine");
+    await saved;
+    expect(memberUpdate).toHaveBeenCalledTimes(2);
+    expect(memberUpdate.mock.calls[1]![3]).toBeUndefined();
   });
 });
 

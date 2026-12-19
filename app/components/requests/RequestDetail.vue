@@ -137,12 +137,23 @@ const personName = (p: RequestRow["assigned_to"]) => {
   return n || null;
 };
 
+// Who else is working this request, and the save-time check on status and
+// assignee (plan §3.1, §3.2). Presence counts while the reply box has text or
+// one of this record's sheets is open, never for merely viewing.
+const replying = ref(false);
+const guard = useSaveGuard({ reload: () => emit("updated") });
+watch(() => props.request.date_updated, (d) => (guard.stamp.value = d ?? null), { immediate: true });
+
 /** True once the move is written. */
 const doTransition = (to: string, label: string) =>
   moving.run(to, async () => {
     try {
-      if (area.value) await inquiries.transition(local.value.id, to);
-      else await applyTransition(local.value, to, label);
+      // "Review theirs" reloads the request and moves nothing.
+      const done = await guard.save(async (expect) => {
+        if (area.value) return (await inquiries.transition(local.value.id, to, expect)) ?? {};
+        return ((await applyTransition(local.value, to, label, expect)) as any) ?? {};
+      });
+      if (!done) return false;
       // The new state shows while the host rereads the request.
       local.value = { ...local.value, metadata: { ...(local.value.metadata || {}), workflow_state: to } };
       emit("updated");
@@ -160,6 +171,12 @@ const actions = useRequestQueueActions({ orgId: () => props.organizationId, onCo
 const statusOpen = ref(false);
 const assignOpen = ref(false);
 const detailsOpen = ref(false);
+const { others: editors } = useEditingPresence(
+  "hoa_requests",
+  () => props.request.id,
+  () => props.isBoard && (replying.value || statusOpen.value || assignOpen.value || detailsOpen.value),
+  () => props.organizationId
+);
 const assignedId = computed(() => idOf(local.value.assigned_to));
 const closeTarget = computed(() => closeTargetOf(local.value));
 // Close is offered when no workflow move already lands on the closed state.
@@ -184,8 +201,21 @@ async function onAssign(p: RequestAssignee | null) {
   await assigning.run(
     async () => {
       // The new name stays while the host rereads the request.
-      if (await actions.assign([local.value], p))
+      const done = await guard.save(async (expect) => {
+        const res: any = await $fetch(`/api/org/inquiries/${local.value.id}/assign`, {
+          method: "POST",
+          body: { orgId: props.organizationId, userId: p?.id ?? null, ...(expect ? { expect } : {}) },
+        });
+        return res?.request ?? {};
+      }).catch((e: any) => {
+        toast.error(failureReason(e, "Couldn't assign"));
+        return undefined;
+      });
+      if (done) {
+        toast.success(p ? `Assigned to ${p.name}` : "Unassigned", { description: local.value.title ?? undefined });
+        emit("updated");
         local.value = { ...local.value, assigned_to: (p ? { id: p.id, first_name: p.name } : null) as RequestRow["assigned_to"] };
+      }
     },
     { choice: p?.name ?? null },
   );
@@ -195,9 +225,12 @@ const saveDetailsSheet = () =>
     try {
       if (area.value) await inquiries.saveDetails(local.value.id, metaEdit.value);
       else
-        await updateRequest(local.value.id, {
-          metadata: { ...(local.value.metadata || {}), ...metaEdit.value },
-        } as Partial<RequestRow>);
+        {
+          const saved = await guard.save(async (expect) =>
+            ((await updateRequest(local.value.id, { metadata: { ...(local.value.metadata || {}), ...metaEdit.value } } as Partial<RequestRow>, expect)) as any) ?? {}
+          );
+          if (!saved) return;
+        }
       emit("updated");
       detailsOpen.value = false;
       toast.success("Details saved");
@@ -502,8 +535,10 @@ const doPromote = async () => {
 
     <!-- Conversation -->
     <div class="ios-card p-6">
+      <AppEditingPresence :others="editors" :verb="replying && !statusOpen && !assignOpen && !detailsOpen ? 'replying' : 'editing'" class="mb-3" data-testid="request-editing-presence" />
       <CommentsCommentThread
         ref="thread"
+        @typing="replying = $event"
         :reply="isBoard"
         :target-collection="'hoa_requests'"
         :target-id="request.id"

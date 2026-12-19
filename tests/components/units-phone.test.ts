@@ -12,6 +12,9 @@ import { defineComponent, h, onMounted, ref, resolveComponent, Suspense } from "
 import { unitGroupKey, unitGroups, unitMatches, latest } from "../../app/components/units/unit-phone";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
+import { useSaveGuard } from "#core/app/composables/useSaveGuard";
+vi.stubGlobal("useEditingPresence", () => ({ others: ref([]) }));
+vi.stubGlobal("useSaveGuard", useSaveGuard);
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), message: vi.fn() }) }));
 

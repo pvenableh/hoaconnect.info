@@ -10,6 +10,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { computed, defineComponent, h, inject, onBeforeUnmount, onMounted, provide, ref, useId } from "vue";
 import { gate, openScreen, pass } from "../helpers/saving-page";
+import { useSaveGuard } from "#core/app/composables/useSaveGuard";
+// Presence and the stale-save check: presence is silent here (editing-surfaces.test.ts covers it).
+vi.stubGlobal("useEditingPresence", () => ({ others: ref([]) }));
+vi.stubGlobal("useSaveGuard", useSaveGuard);
 
 const { toast } = vi.hoisted(() => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock("vue-sonner", () => ({ toast }));

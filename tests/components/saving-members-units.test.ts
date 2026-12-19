@@ -9,6 +9,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
 import { onMounted, ref, resolveComponent } from "vue";
 import { gate, openScreen } from "../helpers/saving-page";
+import { useSaveConflict, useSaveGuard } from "#core/app/composables/useSaveGuard";
+const presence: any[][] = [];
+vi.stubGlobal("useEditingPresence", (...a: any[]) => (presence.push(a), { others: ref([]) }));
+vi.stubGlobal("useSaveGuard", useSaveGuard);
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 
@@ -132,5 +136,30 @@ describe("one press, one record", () => {
     expect(submitOf(w, "unit-form").text()).toBe("Saving…");
     g.go();
     await flushPromises();
+  });
+
+  it("a home edit announces presence while its sheet is open, and a stale save opens the shared dialog", async () => {
+    const { state } = await open(UnitsPage);
+    const [collection, id, active] = presence.at(-1)!;
+    expect(collection).toBe("hoa_units");
+    expect(active()).toBe(false);
+    state.handleEdit({ id: "u1", unit_number: "12", status: "active", voting_weight: null, mailbox: "", date_updated: "2026-12-18T10:00:00Z" });
+    await flushPromises();
+    expect([active(), id()]).toEqual([true, "u1"]);
+    const conflict = Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Lee", at: null } } });
+    const $f = (globalThis as any).$fetch as ReturnType<typeof vi.fn>;
+    $f.mockClear();
+    $f.mockRejectedValueOnce(conflict);
+    const saved = state.handleSubmit();
+    await flushPromises();
+    const [url, o] = $f.mock.calls.find((c) => c[0] === "/api/hoa/units/update")!;
+    expect(o.body.expect).toEqual({ date_updated: "2026-12-18T10:00:00Z" });
+    expect(useSaveConflict().pending.value).toMatchObject({ by: "Dana Lee" });
+    useSaveConflict().choose("mine");
+    await saved;
+    await flushPromises();
+    const sends = $f.mock.calls.filter((c) => c[0] === "/api/hoa/units/update");
+    expect(sends).toHaveLength(2);
+    expect(sends[1]![1].body.expect).toBeUndefined();
   });
 });

@@ -53,6 +53,7 @@ const props = withDefaults(
   }
 );
 
+const emit = defineEmits<{ (e: "typing", on: boolean): void }>();
 const { user } = useDirectusAuth();
 
 // The pinned composer, for a record's Reply verb and its `r` key (W7.2, W7.5).
@@ -207,6 +208,7 @@ const visibleThread = computed(() => {
     <!-- Composer: above the thread, or pinned under it (pinComposer) -->
     <template v-if="!pinComposer">
       <CommentsCommentComposer
+        @typing="emit('typing', $event)"
         v-if="canComment"
         :target-collection="targetCollection"
         :target-id="targetId"
@@ -245,6 +247,7 @@ const visibleThread = computed(() => {
 
     <div v-if="pinComposer" class="comment-thread__pinned" data-testid="comment-composer-pinned">
       <CommentsCommentComposer
+        @typing="emit('typing', $event)"
         v-if="canComment"
         ref="pinnedComposer"
         :reply="reply"

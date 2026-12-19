@@ -11,6 +11,7 @@ import { updateItem, updateItems } from "@directus/sdk";
 import { z } from "zod";
 import { splitOf } from "#core/shared/billing/split";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { assertUnchanged } from "#core/server/utils/assert-unchanged";
 
 const id = z.string().uuid("That isn't a valid id.");
 const body = z
@@ -22,6 +23,8 @@ const body = z
     amount: z.number().finite().positive("Use an amount over zero.").max(100_000_000).optional(),
     fund_share_bps: z.array(z.object({ id, bps: z.number().int().min(1).max(10_000) }).strict()).max(20).optional(),
     wholeGroup: z.boolean().optional(),
+    /** The save-time check (plan §3.2): the `date_updated` the editor loaded. */
+    expect: z.object({ date_updated: z.string().nullable() }).strict().optional(),
   })
   .strict();
 
@@ -32,7 +35,7 @@ export default defineEventHandler(async (event) => {
   const scheduleId = String(getRouterParam(event, "id") ?? "");
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw refuse(400, parsed.error.issues[0]?.message ?? "Check the form.");
-  const { orgId, status, title, end_date, amount, fund_share_bps, wholeGroup } = parsed.data;
+  const { orgId, status, title, end_date, amount, fund_share_bps, wholeGroup, expect } = parsed.data;
   if (status === undefined && title === undefined && end_date === undefined && amount === undefined && !fund_share_bps) {
     throw refuse(400, "Nothing to change.");
   }
@@ -58,6 +61,8 @@ export default defineEventHandler(async (event) => {
   const row = rows.find((s) => String(s.id) === scheduleId);
   if (!row) throw refuse(404, "That recurring charge isn't in this community.");
   if (status && status !== "canceled" && row.status === "canceled") throw refuse(409, "That recurring charge was cancelled.");
+
+  await assertUnchanged("payment_schedules", scheduleId, expect ?? null);
 
   const siblings = row.schedule_group ? rows.filter((s) => s.schedule_group === row.schedule_group) : [row];
   const together = wholeGroup !== false ? siblings : [row];

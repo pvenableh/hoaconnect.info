@@ -44,12 +44,17 @@ const createUnit = async (data: { unit_number: string; status: string; mailbox: 
   });
 };
 
-const updateUnit = async (unitId: string, data: { unit_number?: string; status?: string; voting_weight?: string | number | null; mailbox?: string }) => {
-  return await $fetch("/api/hoa/units/update", {
+const updateUnit = async (
+  unitId: string,
+  data: { unit_number?: string; status?: string; voting_weight?: string | number | null; mailbox?: string },
+  expect?: { date_updated: string | null }
+) => {
+  return await $fetch<{ unit?: { date_updated?: string | null } }>("/api/hoa/units/update", {
     method: "POST",
     body: {
       unitId,
       ...data,
+      ...(expect ? { expect } : {}),
     },
   });
 };
@@ -85,7 +90,7 @@ const {
 
     try {
       const query = {
-        fields: ["id", "unit_number", "status", "voting_weight", "mailbox"],
+        fields: ["id", "unit_number", "status", "voting_weight", "mailbox", "date_updated"],
         filter: {
           organization: { _eq: orgId.value },
           status: { _in: ["active", "inactive"] as ("active" | "inactive")[] },
@@ -320,10 +325,25 @@ const handleEdit = (unit: any) => {
   form.voting_weight = weightText(unit.voting_weight);
   form.mailbox = unit.mailbox ?? "";
   editingId.value = unit.id;
+  guard.stamp.value = unit.date_updated ?? null; // the save-time check, `guard` below
   showModal.value = true;
 };
 
 const saving = useSaving();
+
+// Someone else editing this home, and the save-time check (plan §3.1, §3.2).
+// Counts only while its edit sheet is open; the weights sheet and the list save
+// in bulk and are left off.
+const { others: editors } = useEditingPresence("hoa_units", () => (showModal.value ? editingId.value : null), () => showModal.value && !!editingId.value, orgId);
+const guard = useSaveGuard({
+  reload: async () => {
+    await refresh();
+    const now: any = unitById(editingId.value ?? "");
+    if (now) handleEdit(now);
+  },
+  mine: () => `${form.unit_number}\n${form.status}\n${form.voting_weight}\n${form.mailbox}`,
+});
+
 const handleSubmit = async () => {
   if (!form.unit_number) {
     toast.error("Unit number is required");
@@ -344,12 +364,21 @@ const handleSubmit = async () => {
   await saving.run(async () => {
     try {
       if (editingId.value) {
-        await updateUnit(editingId.value, {
-          unit_number: form.unit_number,
-          status: form.status,
-          voting_weight: weight && "value" in weight ? weight.value : null,
-          mailbox: form.mailbox,
+        const done = await guard.save(async (expect) => {
+          const res = await updateUnit(
+            editingId.value!,
+            {
+              unit_number: form.unit_number,
+              status: form.status,
+              voting_weight: weight && "value" in weight ? weight.value : null,
+              mailbox: form.mailbox,
+            },
+            expect
+          );
+          return res?.unit ?? {};
         });
+        // "Review theirs" reread the home into the form; nothing was saved.
+        if (!done) return;
         toast.success("Unit updated");
       } else {
         await createUnit({
@@ -666,6 +695,7 @@ const handleDelete = async (id: string) => {
               >
                 Cancel
               </AppButton>
+              <AppEditingPresence :others="editors" class="mr-auto" />
               <AppButton type="submit" form="unit-form" :saving="saving.is()">Save</AppButton>
             </template>
           </AppBottomSheet>

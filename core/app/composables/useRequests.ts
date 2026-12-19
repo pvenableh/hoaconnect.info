@@ -117,26 +117,28 @@ export const useRequests = () => {
     return created;
   };
 
-  const updateRequest = (id: string, patch: Partial<RequestRow>) => update(id, patch);
+  const updateRequest = (id: string, patch: Partial<RequestRow>, expect?: { date_updated: string | null }) => update(id, patch, {}, expect);
 
   // Apply a workflow transition: store the new workflow_state + mapped status,
   // then post a system comment to the request thread.
   const applyTransition = async (
     request: RequestRow,
     toState: string,
-    label: string
+    label: string,
+    /** The `date_updated` the page loaded (the save-time check, plan §3.2). */
+    expect?: { date_updated: string | null }
   ) => {
     const stateMeta = getStateMeta(request.type, toState);
     // `status_changed_at` is what the reminder engine's request rule keys the
     // resident's "your request is now …" on (core/shared/reminders/rules.ts).
-    await update(request.id, {
+    const written = await update(request.id, {
       status: stateMeta.status,
       metadata: {
         ...(request.metadata || {}),
         workflow_state: toState,
         ...(stateMeta.status !== request.status ? { status_changed_at: new Date().toISOString() } : {}),
       },
-    } as Partial<RequestRow>);
+    } as Partial<RequestRow>, {}, expect);
 
     // The person who submitted it hears of the change from the reminder engine's event
     // (below: bell, push, and the approved email), so the system note doesn't ring the
@@ -161,6 +163,7 @@ export const useRequests = () => {
         console.warn("[useRequests] status event failed:", e)
       );
     }
+    return written;
   };
 
   const assign = async (request: RequestRow, userId: string | null) => {

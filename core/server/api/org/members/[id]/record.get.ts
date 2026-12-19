@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
       collection: "hoa_members",
       filter: { id: { _eq: id }, organization: { _eq: orgId } },
       fields: [
-        "id", "first_name", "last_name", "email", "phone", "company", "status", "member_type", "role", "user",
+        "id", "first_name", "last_name", "email", "phone", "company", "status", "member_type", "role", "user", "date_updated",
         "units.id", "units.is_primary_unit", "units.end_date", "units.unit_id.id", "units.unit_id.unit_number",
         ...RESIDENCY_LABEL_FIELDS,
       ],

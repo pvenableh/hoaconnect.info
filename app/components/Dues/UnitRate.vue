@@ -14,6 +14,8 @@ const props = defineProps<{ orgId: string | null; unitId: string }>();
 
 const data = ref<{ dues_rate: number | null; canEdit: boolean } | null>(null);
 const open = ref(false);
+// A home's rate has no `date_updated` of its own: presence only, no save check (plan §3.3).
+const { others: editors } = useEditingPresence("hoa_units", () => props.unitId, open, () => props.orgId);
 const value = ref<string | number>("");
 const saving = useSaving();
 
@@ -76,6 +78,7 @@ async function save() {
         </label>
         <p class="text-sm t-text-muted">Dues set by each home's own amount bill this. New amounts start with the next bills not yet posted.</p>
         <div class="flex justify-end gap-2">
+          <AppEditingPresence :others="editors" class="mr-auto" />
           <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
           <AppButton type="submit" :saving="saving.is()" :disabled="!valid">Save</AppButton>
         </div>
