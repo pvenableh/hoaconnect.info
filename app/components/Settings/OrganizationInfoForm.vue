@@ -5,7 +5,7 @@
   they flip. The same page at the desk, wider; the sheets are centred dialogs there.
 -->
 <template>
-  <div class="space-y-6 max-w-2xl" data-testid="org-general">
+  <div class="settings-cols" data-testid="org-general">
     <section class="space-y-2" aria-labelledby="org-general-status">
       <h2 id="org-general-status" class="type-meta px-4">Status</h2>
       <AppGroupedList as="ul">

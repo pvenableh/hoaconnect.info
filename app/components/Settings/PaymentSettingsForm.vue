@@ -6,7 +6,7 @@
   Save: the switch sits in the sheet with the terms it turns on, not inline.
 -->
 <template>
-  <div class="space-y-6 max-w-2xl" data-testid="payment-settings">
+  <div class="settings-cols" data-testid="payment-settings">
     <!-- Stripe Connect payouts -->
     <SettingsConnectPayoutsCard
       :organization="organization"

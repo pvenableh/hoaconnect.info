@@ -5,7 +5,7 @@
   opens on what is on file, so a cancelled edit never rides along with the next.
 -->
 <template>
-  <div class="space-y-6 max-w-2xl" data-testid="branding-settings">
+  <div class="settings-cols settings-cols--pass" data-testid="branding-settings">
     <section class="space-y-2" aria-labelledby="branding-brand">
       <h2 id="branding-brand" class="type-meta px-4">Brand</h2>
       <AppGroupedList as="ul">

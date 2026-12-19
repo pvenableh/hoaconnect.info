@@ -5,7 +5,7 @@
   DNS, Save the from address, Remove domain), each on the route it always used.
 -->
 <template>
-  <section class="space-y-2 max-w-2xl" aria-labelledby="email-sender-heading" data-testid="email-sender">
+  <section class="space-y-2" aria-labelledby="email-sender-heading" data-testid="email-sender">
     <h2 id="email-sender-heading" class="type-meta px-4">Email sender</h2>
     <AppGroupedList as="ul">
       <li>

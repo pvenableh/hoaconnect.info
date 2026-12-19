@@ -702,7 +702,7 @@ describe("Phone line is for admins (docs/spec-phone-line.md §14.1)", () => {
   const entry = NAV_ENTRIES.find((e) => e.id === "phone")!;
 
   it("is a Setup entry at /admin/phone, after Connections, needing an admin and nothing else", () => {
-    expect(entry).toMatchObject({ app: "setup", group: "site-and-data", label: "Phone line", icon: "phone", path: "/admin/phone", description: "Your community's number, its menu and voicemails." });
+    expect(entry).toMatchObject({ app: "setup", group: "features", label: "Phone line", icon: "phone", path: "/admin/phone", description: "Your community's number, its menu and voicemails." });
     expect(entry.needs).toEqual([{ admin: true }]);
     const order = LAYOUT_PAGES.setup as readonly string[];
     expect(order.indexOf("phone")).toBe(order.indexOf("connections") + 1);

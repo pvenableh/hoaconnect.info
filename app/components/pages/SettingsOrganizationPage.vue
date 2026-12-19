@@ -17,12 +17,12 @@
              page shows the one section it was opened on, with Settings to go
              back; the desk keeps the tab line. -->
         <AppPageHeader
-          :title="phone ? activeLabel : 'Organization'"
-          :description="phone ? undefined : 'Identity, branding, features, and billing for your community.'"
+          :title="phone || standalone ? activeLabel : 'Organization'"
+          :description="phone ? undefined : activeDescription"
           :back-to="phone ? buildOrgPath('/admin/settings') : undefined"
           :back-label="phone ? 'Settings' : undefined"
         >
-          <template #actions>
+          <template v-if="!standalone" #actions>
             <AppButton variant="outline" @click="navigateToOrg('/admin/settings/domains')">
               <Icon name="lucide:globe" />
               Edit public site
@@ -30,11 +30,14 @@
           </template>
         </AppPageHeader>
 
+        <!-- Only the community's identity has tabs here. Features, Payment setup
+             and Billing are Setup pages of their own (their pills link to
+             ?tab=modules|payments|subscription), so they open without the tab line. -->
         <AppTabLine
-          v-if="!phone"
+          v-if="!phone && !standalone"
           v-model="activeTab"
-          :items="tabItems"
-          label="Settings sections"
+          :items="lineItems"
+          label="Organization sections"
           class="mb-6"
         />
 
@@ -49,7 +52,7 @@
           </div>
 
           <!-- Branding Tab -->
-          <div v-if="activeTab === 'branding'" class="space-y-6">
+          <div v-if="activeTab === 'branding'" class="settings-cols">
             <SettingsBrandingSettingsForm
               :organization="organization"
               :settings="settings"
@@ -138,16 +141,26 @@ const { get: getOrganization } =
 const { get: getSettings } =
   useDirectusItems<BlockSetting>("block_settings");
 
-// Tab management - hide subscription tab for free accounts, hide payments tab for now
-const allTabs = [
+// The organization's own tabs: who the community is and how it speaks.
+const orgTabs = [
   { id: "general", label: "General", icon: "lucide:building-2" },
   { id: "branding", label: "Branding", icon: "lucide:palette" },
   { id: "reminders", label: "Reminders", icon: "lucide:bell-ring" },
   { id: "seo", label: "SEO", icon: "lucide:search" },
-  { id: "payments", label: "Payment Settings", icon: "lucide:credit-card" },
-  { id: "modules", label: "Modules", icon: "lucide:toggle-right" },
-  { id: "subscription", label: "Subscription", icon: "lucide:sparkles" },
 ];
+// Sections that are Setup pages of their own (Features, Payment setup, Billing
+// in the registry). Still served here by ?tab=, but titled as themselves and
+// with no tab line, so Setup's pills and this page don't offer the same links twice.
+const standaloneTabs = [
+  { id: "modules", label: "Features", icon: "lucide:toggle-right", description: "Turn optional apps on or off for your community." },
+  { id: "payments", label: "Payment setup", icon: "lucide:credit-card", description: "Payouts, dues, late fees and who pays the processing fee." },
+  { id: "subscription", label: "Billing", icon: "lucide:sparkles", description: "Your HOA Connect plan, add-ons and invoices." },
+];
+const allTabs = [...orgTabs, ...standaloneTabs];
+const standalone = computed(() => standaloneTabs.some((t) => t.id === activeTab.value));
+const activeDescription = computed(
+  () => standaloneTabs.find((t) => t.id === activeTab.value)?.description ?? "Identity, branding, reminders and search listing for your community."
+);
 
 // Filter out subscription tab for free accounts
 // A free account has no subscription to manage, so that tab is dropped rather
@@ -155,6 +168,8 @@ const allTabs = [
 // Payment settings is a Collect-and-up surface: at Records (or with Payments
 // off) the tab is dropped. The route gate ignores the query, so the tab does it.
 const paymentsOn = computed(() => featureOn((organization.value as any)?.modules, "payments"));
+// The tab line shows the organization's tabs; the panels still need every
+// section, so a standalone one renders as the only panel.
 const tabItems = computed(() => {
   const list = allTabs.filter(
     (tab) =>
@@ -163,6 +178,7 @@ const tabItems = computed(() => {
   );
   return list.map((t) => ({ value: t.id, label: t.label, icon: t.icon }));
 });
+const lineItems = computed(() => tabItems.value.filter((t) => orgTabs.some((o) => o.id === t.value)));
 
 // Deep-linkable via ?tab= — the Settings hub links straight to a tab.
 // Validated against the STATIC list, not the `tabs` computed, which reads

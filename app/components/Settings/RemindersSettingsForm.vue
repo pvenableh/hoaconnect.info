@@ -7,7 +7,7 @@
   still approves its wording, as it did.
 -->
 <template>
-  <div class="space-y-6 max-w-2xl" data-testid="reminders-settings">
+  <div class="settings-cols" data-testid="reminders-settings">
     <p class="type-meta px-4">
       Reminders reach residents in your community's name, so every one is off until you turn it on. Turning one on approves
       its wording; each send after that is not a new approval.

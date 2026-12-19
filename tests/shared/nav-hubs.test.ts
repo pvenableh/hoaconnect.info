@@ -59,8 +59,8 @@ const dockFor = (state: CommunityState | null, managerHat = false, c = admin()) 
   ids(navEntriesFor(layoutFor({ admin: true, anyArea: true, previewing: false, state }), c, { managerHat }));
 
 const SETUP_AREAS = [
-  "organization", "unit-structure", "member-import", "board-terms", "teams", "users",
-  "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "phone", "data",
+  "organization", "domains", "unit-structure", "member-import", "board-terms", "teams", "users",
+  "payment-setup", "funds", "bank", "quickbooks", "billing", "features", "ai-spend", "connections", "phone", "data",
 ];
 
 describe("layoutFor reads the community's state", () => {
@@ -146,6 +146,22 @@ describe("while setting up: Setup's areas are the dock", () => {
     expect(dockFor("setting_up", false, off)).toEqual(
       ["setup-home", ...SETUP_AREAS.filter((id) => !["unit-structure", "member-import", "board-terms", "teams"].includes(id))]
     );
+  });
+});
+
+describe("Setup's pills once running", () => {
+  // Building, Members & invitations and Board & terms are setting-up steps whose pages belong to
+  // Homes and Community: the running admin's Setup row leaves them out.
+  const setupPills = (layout: "admin" | "setup") =>
+    appPagesFor(layout, admin()).find((a) => a.app.id === "setup")!.groups.flatMap((g) => ids(g.entries));
+
+  it("drops the setting-up steps from the running admin's Setup", () => {
+    for (const id of ["unit-structure", "member-import", "board-terms"]) expect(setupPills("admin")).not.toContain(id);
+    expect(setupPills("admin")).toContain("teams");
+  });
+
+  it("keeps them while setting up", () => {
+    for (const id of ["unit-structure", "member-import", "board-terms"]) expect(setupPills("setup")).toContain(id);
   });
 });
 
@@ -255,10 +271,10 @@ place("community", "board-hub boardroom board-roster board responsibilities-regi
 place("community", "page-meetings page-decisions page-email page-library page-board");
 place("homes", "people members units spaces-admin spaces spaces-mgr spaces-board security-admin security security-mgr vendors-admin vendors directory");
 place("setup", "settings setup-home");
-place("setup/people-and-building", "organization unit-structure member-import board-terms teams users");
-place("setup/features-and-assistant", "features ai-spend");
+place("setup/community", "organization domains");
+place("setup/people", "unit-structure member-import board-terms teams users");
 place("setup/money", "payment-setup funds bank quickbooks billing");
-place("setup/site-and-data", "domains connections phone data");
+place("setup/features", "features ai-spend connections phone data");
 
 const person = (over: Partial<NavContext> = {}): NavContext => ({
   admin: false,

@@ -6,7 +6,7 @@
   same controls as before, in the same state.
 -->
 <template>
-  <div class="space-y-6 max-w-2xl" data-testid="subscription-settings">
+  <div class="settings-cols" data-testid="subscription-settings">
     <!-- Current plan -->
     <section class="space-y-2" aria-labelledby="sub-plan">
       <h2 id="sub-plan" class="type-meta px-4">Current plan</h2>

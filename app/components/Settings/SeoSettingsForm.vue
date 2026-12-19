@@ -6,7 +6,7 @@
   a sheet opens on what is on file, so a cancelled edit never rides along.
 -->
 <template>
-  <div class="space-y-6 max-w-2xl" data-testid="seo-settings">
+  <div class="settings-cols" data-testid="seo-settings">
     <section class="space-y-2" aria-labelledby="seo-listing">
       <h2 id="seo-listing" class="type-meta px-4">How your site is listed</h2>
       <AppGroupedList as="ul">

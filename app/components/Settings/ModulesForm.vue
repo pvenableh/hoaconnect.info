@@ -103,7 +103,7 @@ async function toggle(key: string, enabled: boolean) {
 <template>
   <!-- The settings shape (docs/plan-ux-rollout.md W12.1, 2.9 Settings): each
        group is a headed grouped inset list, every switch inline in its row. -->
-  <div class="space-y-6 max-w-2xl" data-testid="modules-settings">
+  <div class="settings-cols" data-testid="modules-settings">
     <section
       v-for="(group, gi) in GROUPS"
       :key="group.label"

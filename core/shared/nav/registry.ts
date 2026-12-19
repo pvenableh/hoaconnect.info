@@ -86,6 +86,11 @@ export interface NavEntry {
   needs: readonly NavNeed[];
   /** Set on a pill: the id of the hub it sits under. */
   section?: string;
+  /**
+   * A Setup step whose page belongs to another app (Building, Members, Board): a pill while the
+   * community is setting up, left out of Setup's pills once it runs. Search still finds it.
+   */
+  setupOnly?: true;
   /** Prefixes that mark the entry active ("__root__" = exactly "/"). Defaults to its path. */
   match?: readonly string[];
   /** Extra prefixes its module gate covers (legacy URLs with no entry of their own). */
@@ -243,18 +248,21 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "settings", app: "setup", kind: "setup", label: "Setup", icon: "settings", path: "/admin/settings", needs: [A], match: ["/admin/settings", "/admin/users", "/admin/teams", "/admin/ai-spend"] },
   // The checklist: `/{slug}` renders it for an admin while setting up.
   { id: "setup-home", app: "setup", kind: "setup", label: "Checklist", icon: "list-todo", path: "/", needs: [A], match: ["__root__"], description: "What is left before the community goes live." },
-  { id: "organization", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Organization", icon: "building-2", path: "/admin/settings/organization", needs: [A], description: "Identity, branding, and SEO." },
+  { id: "organization", app: "setup", group: "community", kind: "setup", section: "settings", label: "Organization", icon: "building-2", path: "/admin/settings/organization", needs: [A], description: "Identity, branding, and SEO." },
+  { id: "domains", app: "setup", group: "community", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
+  // Building, Members & invitations and Board & terms are setting-up steps: their pages live in
+  // Homes and Community, so once the community runs they leave Setup's pills (`setupOnly`).
   // The unit structure, defined once: the Units page with its "Add several" sheet open.
-  { id: "unit-structure", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Building", icon: "building", path: "/admin/units?bulk=1", needs: [A, mod("directory")], description: "Floors and unit numbers, from a pattern or pasted rows." },
-  { id: "member-import", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Members & invitations", icon: "user-plus", path: "/admin/members?import=1", needs: [A, mod("directory")], description: "Import residents from pasted rows or a CSV and invite them." },
-  { id: "board-terms", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Board & terms", icon: "award", path: "/board", needs: [A, mod("board")], description: "Who sits on the board, and until when." },
+  { id: "unit-structure", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Building", icon: "building", path: "/admin/units?bulk=1", needs: [A, mod("directory")], description: "Floors and unit numbers, from a pattern or pasted rows." },
+  { id: "member-import", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Members & invitations", icon: "user-plus", path: "/admin/members?import=1", needs: [A, mod("directory")], description: "Import residents from pasted rows or a CSV and invite them." },
+  { id: "board-terms", app: "setup", group: "people", kind: "setup", setupOnly: true, section: "settings", label: "Board & terms", icon: "award", path: "/board", needs: [A, mod("board")], description: "Who sits on the board, and until when." },
   // Directory is "Members, units, and teams" (Settings → Modules), and the
   // route was always gated on it; the pill says so too.
-  { id: "teams", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Teams", icon: "users", path: "/admin/teams", needs: [A, mod("directory")], description: "Committees and working groups." },
-  { id: "users", app: "setup", group: "people-and-building", kind: "setup", section: "settings", label: "Users & roles", icon: "user-cog", path: "/admin/users", needs: [A], description: "Login accounts and who may do what." },
-  { id: "features", app: "setup", group: "features-and-assistant", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
-  // A tab of Organization: `mod("payments")` hides the pill at Records and gates no route
-  // (moduleGatedPrefixes); the tab hides itself there too (SettingsOrganizationPage).
+  { id: "teams", app: "setup", group: "people", kind: "setup", section: "settings", label: "Teams", icon: "users", path: "/admin/teams", needs: [A, mod("directory")], description: "Committees and working groups." },
+  { id: "users", app: "setup", group: "people", kind: "setup", section: "settings", label: "Users & roles", icon: "user-cog", path: "/admin/users", needs: [A], description: "Login accounts and who may do what." },
+  // Served by the Organization page (?tab=payments), shown there as its own page with no tab line:
+  // `mod("payments")` hides the pill at Records and gates no route (moduleGatedPrefixes); the page
+  // drops the section there too (SettingsOrganizationPage).
   { id: "payment-setup", app: "setup", group: "money", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/organization?tab=payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
   { id: "funds", app: "setup", group: "money", kind: "setup", section: "settings", label: "Funds", icon: "piggy-bank", path: "/admin/settings/funds", needs: [A, mod("funds")], description: "Operating, reserves and special assessments, and the money moved between them." },
@@ -262,14 +270,14 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "bank", app: "setup", group: "money", kind: "setup", section: "settings", label: "Bank accounts", icon: "landmark", path: "/admin/settings/bank", needs: [A, mod("bank_feed")], description: "Connect your bank and say which fund each account holds." },
   // QuickBooks (docs/spec-quickbooks.md §6): admins connect, map funds and disconnect; the Track `quickbooks` module gates it.
   { id: "quickbooks", app: "setup", group: "money", kind: "setup", section: "settings", label: "QuickBooks", icon: "book-open-check", path: "/admin/settings/quickbooks", needs: [A, mod("quickbooks")], description: "Copy invoices and payments from QuickBooks, match customers and map funds." },
-  { id: "domains", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Public site", icon: "globe", path: "/admin/settings/domains", needs: [A], description: "Landing page and custom domain." },
   { id: "billing", app: "setup", group: "money", kind: "setup", section: "settings", label: "Billing", icon: "credit-card", path: "/admin/settings/organization?tab=subscription", needs: [A], description: "Your plan and invoices." },
-  { id: "ai-spend", app: "setup", group: "features-and-assistant", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A, mod("ai")], description: "How the assistant and AI features use the credit wallet." },
+  { id: "features", app: "setup", group: "features", kind: "setup", section: "settings", label: "Features", icon: "toggle-right", path: "/admin/settings/organization?tab=modules", needs: [A], description: "Turn optional apps on or off." },
+  { id: "ai-spend", app: "setup", group: "features", kind: "setup", section: "settings", label: "AI spend", icon: "sparkles", path: "/admin/ai-spend", needs: [A, mod("ai")], description: "How the assistant and AI features use the credit wallet." },
   // Door-access and camera systems (docs/spec-connections.md, "Pages"): admins only.
-  { id: "connections", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Connections", icon: "plug", path: "/admin/settings/connections", needs: [A], description: "Your door-access and camera systems, and who looked at what." },
+  { id: "connections", app: "setup", group: "features", kind: "setup", section: "settings", label: "Connections", icon: "plug", path: "/admin/settings/connections", needs: [A], description: "Your door-access and camera systems, and who looked at what." },
   // The community's phone number, its menu and voicemails (docs/spec-phone-line.md §14.1). The add-on is the server's check.
-  { id: "phone", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Phone line", icon: "phone", path: "/admin/phone", needs: [A], description: "Your community's number, its menu and voicemails." },
-  { id: "data", app: "setup", group: "site-and-data", kind: "setup", section: "settings", label: "Data", icon: "database", path: "/admin/settings/data", needs: [A], description: "Export your community's records." },
+  { id: "phone", app: "setup", group: "features", kind: "setup", section: "settings", label: "Phone line", icon: "phone", path: "/admin/phone", needs: [A], description: "Your community's number, its menu and voicemails." },
+  { id: "data", app: "setup", group: "features", kind: "setup", section: "settings", label: "Data", icon: "database", path: "/admin/settings/data", needs: [A], description: "Export your community's records." },
 
   // ── Member apps ────────────────────────────────────────────────────────────
   { id: "home", app: "today", kind: "operate", label: "Home", icon: "home", path: "/", needs: [], match: ["__root__"] },
@@ -407,10 +415,10 @@ export const NAV_APPS: readonly NavApp[] = [
     icon: "settings",
     foot: true,
     groups: [
-      { id: "people-and-building", label: "People and building" },
-      { id: "features-and-assistant", label: "Features and assistant" },
+      { id: "community", label: "Community" },
+      { id: "people", label: "People" },
       { id: "money", label: "Money" },
-      { id: "site-and-data", label: "Site and data" },
+      { id: "features", label: "Features and services" },
     ],
   },
 ];
@@ -470,7 +478,7 @@ export const LAYOUT_PAGES = {
   // `inbox` is no hub: it is Messages' one page, listed as itself.
   admin: ["dashboard", "requests", "payments", "community", "inbox", "people", "board-hub", "settings"],
   /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
-  setup: ["setup-home", "organization", "unit-structure", "member-import", "board-terms", "teams", "users", "features", "payment-setup", "funds", "bank", "quickbooks", "domains", "billing", "ai-spend", "connections", "phone", "data"],
+  setup: ["setup-home", "organization", "domains", "unit-structure", "member-import", "board-terms", "teams", "users", "payment-setup", "funds", "bank", "quickbooks", "billing", "features", "ai-spend", "connections", "phone", "data"],
   // The five Community pages stand for the manage entries (communications, documents-mgr, meetings-mgr,
   // feedback, ideas-mgr, responsibilities-mgr): a tab shows when any of its entries meets (`tabsOf`).
   manager: ["queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "inbox"],
@@ -825,7 +833,7 @@ function layoutPages(layout: NavLayoutId, ctx: NavContext, opts: { managerHat?: 
           if (meets(page, ctx)) out.push(resolved(page, ctx));
         }
       }
-      out.push(...pills.filter((p) => p.app !== "community" || p.id === "pages-admin"));
+      out.push(...pills.filter((p) => (p.app !== "community" || p.id === "pages-admin") && !(layout === "admin" && p.setupOnly)));
     } else {
       const e = BY_ID.get(h);
       if (e && meets(e, ctx)) out.push(e);

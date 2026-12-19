@@ -205,3 +205,33 @@ img {
 .toaster ol:empty {
   display: none;
 }
+
+/* Settings sections (Organization's tabs): one stack up to 42rem wide, then two
+   balanced columns once the page has the room. Each section stays whole in its
+   column. A form that sits inside another's stack (Branding's sender) uses
+   .settings-cols--pass so its sections join the parent's columns. */
+.settings-cols {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 42rem;
+}
+.settings-cols--pass {
+  display: contents;
+}
+@media (min-width: 1280px) {
+  .settings-cols:not(.settings-cols--pass) {
+    display: block;
+    max-width: none;
+    columns: 2;
+    column-gap: 2rem;
+  }
+  .settings-cols > *,
+  .settings-cols > .settings-cols--pass > * {
+    break-inside: avoid;
+    margin-bottom: 1.5rem;
+  }
+  .settings-cols > .settings-cols--pass {
+    margin-bottom: 0;
+  }
+}

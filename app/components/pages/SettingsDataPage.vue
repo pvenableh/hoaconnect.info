@@ -137,7 +137,7 @@ const tierLabel = (row: ExportRow) => `${row.tier === "full" ? "Everything" : "S
 </script>
 
 <template>
-  <div class="space-y-6">
+  <PageContainer class="space-y-6">
     <AppPageHeader
       title="Data"
       description="Everything your community creates here belongs to your community. Export it whenever you want — to keep a copy, to move to another provider, or to hand to a new manager. No approval, no waiting on us."
@@ -302,5 +302,5 @@ const tierLabel = (row: ExportRow) => `${row.tier === "full" ? "Everything" : "S
       </CardContent>
     </AppCard>
     </template>
-  </div>
+  </PageContainer>
 </template>
