@@ -26,6 +26,7 @@ import type { RoleContext } from "#core/shared/roles/role-context";
 import type { TileContext, TileKey } from "#core/shared/home/tiles";
 import type { WhoRow } from "./WhoSheet.vue";
 import { failureReason } from "#core/shared/failure-reason";
+import { showsNextMeeting } from "#core/shared/home/next-meeting";
 import { headerText, stackGreeting } from "#core/shared/ai/greeting";
 
 const props = withDefaults(
@@ -65,6 +66,7 @@ const homeNeeds = useHomeNeeds(() => ({
 const roles = homeNeeds.roles;
 const needs = useNeeds(homeNeeds.sources, { scope: () => (orgId.value && props.userId ? `${orgId.value}:${props.userId}` : null) });
 
+const showNextMeeting = computed(() => showsNextMeeting(roles.value));
 const showHat = computed(() => showsHatWord(roles.value));
 const groupOf = computed(() => (showHat.value ? (i: NeedItem) => (i.source === "failed" ? "" : HAT_LABEL[i.hat]) : null));
 const stackItems = computed(() => needs.cards.value);
@@ -361,6 +363,8 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     <p v-if="greeting" class="type-body t-text-muted home-greeting-phone" data-home-greeting-phone>{{ greeting }}</p>
 
     <slot name="before" />
+
+    <HomeNextMeeting v-if="showNextMeeting" :roles="roles" :organization-id="organizationId" :role-context="roleContext" />
 
     <ClientOnly>
       <AppCardStack
