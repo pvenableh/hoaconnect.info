@@ -1133,6 +1133,20 @@ html:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-in
 html:is(.theme-modern-light, .theme-modern-dark) [role="dialog"]:has(#landing-inquiry-form) :is(button, [data-slot="button"], .landing-segmented) {
 	border-radius: var(--r-capsule);
 }
+/* The chosen category on a dark look was the full ink, a near-white chip. It
+   takes the filled button's fill and words, dimmed as that is (BUTTONS IN INK). */
+html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) #landing-inquiry-form .landing-segmented .bg-primary {
+	background: var(--landing-btn-fill);
+	color: var(--landing-btn-ink);
+}
+/* Increase Contrast: the dialog's fields get an edge you can see, every look
+   (a hairline underline or a 12% rim was about 1.3:1 on the dark pane). */
+@media (prefers-contrast: more) {
+	[role="dialog"]:has(#landing-inquiry-form) :is(input:not([type="hidden"]), textarea) {
+		outline: 1px solid color-mix(in srgb, var(--theme-text-primary) 55%, transparent);
+		outline-offset: -1px;
+	}
+}
 
 
 /* Every look: the dialog's buttons in the site's small tracked capitals, like
