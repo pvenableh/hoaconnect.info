@@ -1,7 +1,7 @@
 # Plan — One thread per record with an inbox, and "someone else is editing this"
 
 > Drafted 2026-12-18 against `main` at `cdc95a57`. Checked again at `58961847`, after Liquid Glass v2 and community-simple 1.1 to 3.2: every file named here is still in place.
-> Status: **not started**.
+> Status: **done**, 2026-12-18.
 > Run by a conductor on Sonnet 5.5, from `main`, one package per commit, each in a nested session. No Fable anywhere.
 > Conductor prompt: [prompts/inbox-presence-conductor.md](prompts/inbox-presence-conductor.md).
 > Today's rules: [comment-rules.md](comment-rules.md), [channels-schema.md](channels-schema.md).
@@ -276,4 +276,4 @@ Notes for PR.1 and PR.2:
 | PR.2 | `2842d720` | `expect` on the items proxy, `assertUnchanged`, `useSaveGuard`, `AppSaveConflictDialog` with its host in `app/app.vue` |
 | PR.3a | `7ab521a1` | Agenda and minutes: presence. Governing document details: presence and the save check in its PATCH route. Left out, no editor exists: announcements, library document details |
 | PR.3b | `240fcff0` | Site builder, request detail (status, assignee, "is replying too"), homes, member contact and status, dues wizard: presence and the save check. Unit rates and budget adopt: presence only. Not done: the budget-line editor, dues pause and cancel |
-| F.1 | | |
+| F.1 | `43d09514`, `14e76d81`, `86b478cb`, `63ea68ad` | Full suite (15,597 tests) and typecheck pass. Fixed: the five faults the packages left, four more suite failures, a site-builder bug (two editors' first saves each made their own settings and hero rows; save now reads the organization's rows first), and the author's own inbox row reading "New reply". The three new collections are left out of the data export, with reasons. `/api/hoa/channels/create` removed. Specs: `spec-inbox.md`, `spec-presence.md`. Walked: inbox rows, unread, Stop following, presence on an agenda and a request, a stale save on the site builder. Not walked in a browser: governing document details (the test community has none), board room and direct-message rows (none exist), 390 width and light mode, minutes, homes, member, dues and the request status and assignee sheets (their tests only), two real editors (the second was a session calling the presence route). Left in Payments Test: one orphan settings row and one hero row. Plan fix: a member has no thread on a project, since the resident project page never had comments |
