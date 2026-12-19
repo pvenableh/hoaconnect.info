@@ -8,12 +8,17 @@
  */
 import type { Idea } from "#core/app/composables/useIdeas";
 import { SUPPORTABLE_STATUSES } from "#core/shared/ideas/status";
+import { canPutToVote, ideaPath } from "#core/shared/ideas/path";
+import { toast } from "vue-sonner";
+import { failureReason } from "#core/shared/failure-reason";
 
 const props = defineProps<{
   idea: Idea;
   to: string;
   /** The caller may submit (an active member), so may support an idea that is not theirs. */
   canSubmit: boolean;
+  /** The caller runs ideas: the card offers "Put to a vote" while it can. */
+  canRun?: boolean;
 }>();
 const emit = defineEmits<{ supportChanged: [state: { supported: boolean; supportCount: number }] }>();
 
@@ -21,6 +26,27 @@ const { imageUrl } = useIdeas();
 const open = computed(() => SUPPORTABLE_STATUSES.includes(props.idea.status) && !props.idea.isHidden && !props.idea.mine);
 const canSupport = computed(() => props.canSubmit && open.value && !props.idea.supported);
 const canWithdraw = computed(() => open.value && props.idea.supported);
+const path = computed(() => ideaPath(props.idea));
+const showVote = computed(() => props.canRun === true && canPutToVote(props.idea));
+
+// "Put to a vote": the server makes a draft decision filled in from the idea and links it
+// (`hoa_ideas.decision`); the editor opens on it, ready for options. Nothing opens to members yet.
+const { navigateToOrg } = useOrgNavigation();
+const decisionsBase = useDecisionsBase();
+const putting = ref(false);
+async function putToVote() {
+  if (putting.value) return;
+  putting.value = true;
+  try {
+    const answer = await useIdeas().putToVote(props.idea.id, "poll");
+    toast.success("Draft poll made from the idea. Add its options, then open it.");
+    await navigateToOrg(decisionsBase.editor(answer.id));
+  } catch (e: any) {
+    toast.error(failureReason(e, "Couldn't make the decision."));
+  } finally {
+    putting.value = false;
+  }
+}
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : "");
 </script>
 
@@ -42,6 +68,19 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en
         <p class="text-sm t-text-secondary line-clamp-3 whitespace-pre-line">{{ idea.body }}</p>
       </div>
     </NuxtLink>
+    <ol class="idea-path px-4 pb-3 flex flex-wrap items-center gap-x-1.5 text-xs t-text-muted" :aria-label="path.declined ? 'Not going ahead' : 'Where this idea is'" data-testid="idea-path">
+      <template v-if="path.declined"><li>Not going ahead</li></template>
+      <template v-else>
+        <li v-for="(s, n) in path.steps" :key="s.key" :data-step="s.key" :data-state="s.state" :aria-current="s.state === 'current' ? 'step' : undefined" :class="{ 't-text font-semibold': s.state === 'current', 'opacity-70': s.state === 'done' }">
+          <span v-if="n">›&nbsp;</span>{{ s.label }}
+        </li>
+      </template>
+    </ol>
+    <div v-if="showVote" class="px-4 pb-3">
+      <AppButton variant="outline" size="sm" :disabled="putting" data-testid="idea-card-put-to-vote" @click="putToVote">
+        <Icon name="lucide:vote" class="size-4 mr-1.5" />Put to a vote
+      </AppButton>
+    </div>
     <div class="px-4 pb-4 flex flex-wrap items-center justify-between gap-2">
       <IdeasIdeaSupportButton :idea="idea" :can-support="canSupport" :can-withdraw="canWithdraw" @changed="emit('supportChanged', $event)" />
       <p class="text-xs t-text-muted inline-flex items-center gap-2">

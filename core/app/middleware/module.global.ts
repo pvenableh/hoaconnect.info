@@ -29,6 +29,9 @@ export default defineNuxtRouteMiddleware((to) => {
   if (!module) return;
 
   const { isEnabled } = useModules();
+  // The Decisions page lives at /polls and also holds Ideas: it opens while either switch is on
+  // (the tab for the one that is off is hidden). /polls/:id stays on the polls switch.
+  if (module === "polls" && /^\/polls\/?$/.test(rel) && isEnabled("ideas")) return;
   if (!isEnabled(module)) {
     return navigateTo(`/${slug}`);
   }
