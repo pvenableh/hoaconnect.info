@@ -11,6 +11,8 @@
     />
     <!-- The one host for useConfirm(): every confirm/alert in the app renders here. -->
     <AppConfirmDialog />
+    <!-- The one dialog for a stale save, opened by useSaveGuard(). -->
+    <AppSaveConflictDialog />
   </div>
 </template>
 
