@@ -324,7 +324,7 @@ const barData = [
 const ageingSeries = [{ key: "amount", label: "Outstanding" }];
 const ageingData = [
   { label: "Not yet due", amount: 4200, color: CHART_STATUS_VARS.muted },
-  { label: "1–30 days", amount: 2400, color: "var(--chart-3)" },
+  { label: "1–30 days", amount: 2400, color: "var(--chart-2)" },
   { label: "31–60 days", amount: 900, color: CHART_STATUS_VARS.warn },
   { label: "61–90 days", amount: 450, color: CHART_STATUS_VARS.severe },
   { label: "90 days +", amount: 1250, color: CHART_STATUS_VARS.bad },

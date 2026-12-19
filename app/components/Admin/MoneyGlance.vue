@@ -80,7 +80,7 @@ const monthKeys = computed(() => {
 
 const CASHFLOW_SERIES = [
   { key: "collected", label: "Collected", color: "var(--chart-1)" },
-  { key: "spent", label: "Spent", color: "var(--chart-5)" },
+  { key: "spent", label: "Spent", color: "var(--chart-3)" },
 ];
 
 const cashflow = computed(() => {
@@ -115,7 +115,7 @@ const AGEING_SERIES = [
 
 const AGE_BUCKETS = [
   { key: "current", label: "Not yet due", color: CHART_STATUS_VARS.muted },
-  { key: "d1_30", label: "1–30 days", color: "var(--chart-3)" },
+  { key: "d1_30", label: "1–30 days", color: "var(--chart-2)" },
   { key: "d31_60", label: "31–60 days", color: CHART_STATUS_VARS.warn },
   { key: "d61_90", label: "61–90 days", color: CHART_STATUS_VARS.severe },
   { key: "d90_plus", label: "90 days +", color: CHART_STATUS_VARS.bad },

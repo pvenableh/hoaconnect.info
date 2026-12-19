@@ -38,6 +38,7 @@ const here = computed(() => {
 
 // Check if we're on an organization page (slug route)
 const isOnOrgPage = computed(() => !!route.params.slug);
+const { pageWide } = usePageWidth();
 
 // A page this role cannot open redirected here: say so once (Session 12 fix #16).
 useRoleDeniedNotice((message) => toast.info(message));
@@ -280,7 +281,14 @@ const userAvatarUrl = computed(() => {
     aria-label="Header"
     data-app-nav
   >
-    <div class="app-nav__inner w-full max-w-7xl mx-auto">
+    <!-- The bar's padding sits outside this row, a page's inside its own
+         container (PageContainer: max-w-6xl/7xl with px-6), so the row is the
+         page width less that padding: the avatar lines up with the content's
+         right edge, the community mark with its left. -->
+    <div
+      class="app-nav__inner w-full mx-auto"
+      :class="isMainMarketingDomain ? 'max-w-7xl' : pageWide ? 'max-w-[calc(80rem-3rem)]' : 'max-w-[calc(72rem-3rem)]'"
+    >
       <!-- `1fr auto 1fr` at every width (Earnest's .apps-shell__chrome). The
            centre is capped to what the wider side leaves (--nav-side), so it
            truncates without ever moving off the bar's midpoint. -->

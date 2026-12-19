@@ -92,15 +92,15 @@ const over = (r: BarRow) => r.mark != null && r.value > r.mark;
   height: 100%;
   min-width: 2px;
   border-radius: 0.25rem;
-  background: var(--chart-4);
+  background: var(--chart-3);
 }
 .bar-row__fill--before {
-  background: color-mix(in srgb, var(--chart-4) 40%, transparent);
+  background: color-mix(in srgb, var(--chart-3) 40%, transparent);
 }
 /* A past year: muted and striped, so it reads without colour (print, colour blindness) as well as with it. */
 .bar-row__fill--past {
-  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--chart-4) 45%, transparent) 0 4px, transparent 4px 7px);
-  outline: 1px solid color-mix(in srgb, var(--chart-4) 60%, transparent);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--chart-3) 45%, transparent) 0 4px, transparent 4px 7px);
+  outline: 1px solid color-mix(in srgb, var(--chart-3) 60%, transparent);
   outline-offset: -1px;
   print-color-adjust: exact;
 }

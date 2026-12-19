@@ -119,6 +119,7 @@ const axisFormat = (ms: number) =>
 </script>
 
 <template>
+  <div class="timeline">
   <VisXYContainer
     :data="bars"
     :height="height"
@@ -147,6 +148,7 @@ const axisFormat = (ms: number) =>
       :lineWidth="1"
       lineStyle="dashed"
       labelText="Today"
+      labelColor="var(--theme-text-muted)"
     />
     <VisAxis type="x" :tickFormat="axisFormat" :numTicks="5" :gridLine="true" />
     <VisTooltip>
@@ -161,9 +163,23 @@ const axisFormat = (ms: number) =>
       </template>
     </VisTooltip>
   </VisXYContainer>
+  </div>
 </template>
 
 <style scoped>
+/* unovis paints the rows white (light grey when alternating) and keys its own
+   dark colours to a body class this app doesn't use, so a dark card got a white
+   slab. The rows take the card; labels and the scrollbar take theme tokens. */
+.timeline {
+  --vis-timeline-row-even-fill-color: transparent;
+  --vis-timeline-row-odd-fill-color: transparent;
+  --vis-dark-timeline-row-even-fill-color: transparent;
+  --vis-dark-timeline-row-odd-fill-color: transparent;
+  --vis-timeline-label-color: var(--theme-text-muted);
+  --vis-dark-timeline-label-color: var(--theme-text-muted);
+  --vis-timeline-scrollbar-background-color: var(--theme-border);
+  --vis-dark-timeline-scrollbar-background-color: var(--theme-border);
+}
 .chart-tooltip {
   background: var(--theme-bg-elevated);
   border: 1px solid var(--theme-border);

@@ -32,6 +32,14 @@ const progress = computed(() => {
   return currentIndex.value / last;
 });
 
+// Each step is an equal flex column with its dot centred, 0.5rem apart (gap-2),
+// so a dot's centre sits half a column in from its edge. The line starts and
+// ends there: first dot to last, never past either.
+const lineInset = computed(() => {
+  const n = Math.max(1, props.steps.length);
+  return `calc((100% - ${(n - 1) * 0.5}rem) / ${2 * n})`;
+});
+
 const stateOf = (i: number) => {
   if (currentIndex.value < 0) return "upcoming";
   if (i < currentIndex.value) return "done";
@@ -47,9 +55,13 @@ const stateOf = (i: number) => {
     </div>
     <ol v-else class="relative flex justify-between gap-2" :aria-label="'Progress'">
       <div
-        class="track-line absolute left-[10px] right-[10px] top-[9px] h-[2px] rounded-full"
+        class="track-line absolute z-0 top-[9px] h-[2px] rounded-full"
         aria-hidden="true"
-        style="background: color-mix(in srgb, var(--theme-text-muted) 22%, transparent)"
+        :style="{
+          left: lineInset,
+          right: lineInset,
+          background: 'color-mix(in srgb, var(--theme-text-muted) 22%, transparent)',
+        }"
       >
         <div
           class="track-fill h-full rounded-full origin-left"

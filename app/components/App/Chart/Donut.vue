@@ -59,7 +59,7 @@ const legend = computed(() =>
 
 <template>
   <div>
-    <div class="relative mx-auto" :style="{ height: `${height}px`, width: `${height}px` }">
+    <div class="donut relative mx-auto" :style="{ height: `${height}px`, width: `${height}px` }">
       <VisSingleContainer :data="slices" :height="height">
         <VisDonut :value="value" :color="color" :arcWidth="34" :padAngle="0.02" :cornerRadius="6" />
         <VisTooltip>
@@ -88,6 +88,14 @@ const legend = computed(() =>
 </template>
 
 <style scoped>
+/* unovis draws a light grey ring under the slices, which shows through the
+   gaps between them (white seams on a dark card). Clear it, so a gap is the
+   card itself in either theme. */
+.donut {
+  --vis-donut-background-color: transparent;
+  --vis-dark-donut-background-color: transparent;
+  --vis-donut-segment-stroke-color: transparent;
+}
 .chart-tooltip {
   background: var(--theme-bg-elevated);
   border: 1px solid var(--theme-border);

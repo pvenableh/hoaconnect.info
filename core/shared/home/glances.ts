@@ -118,7 +118,7 @@ export interface RequestBucket {
 
 const REQUEST_BANDS = [
   { label: "< 7 days", short: "< 7d", min: 0, max: 7, color: "var(--chart-1)" },
-  { label: "7–30 days", short: "7–30d", min: 7, max: 30, color: "var(--chart-3)" },
+  { label: "7–30 days", short: "7–30d", min: 7, max: 30, color: "var(--chart-2)" },
   { label: "30–90 days", short: "30–90d", min: 30, max: 90, color: "var(--warning)" },
   { label: "90 days +", short: "90d +", min: 90, max: Infinity, color: "var(--destructive)" },
 ] as const;

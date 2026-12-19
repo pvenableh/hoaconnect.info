@@ -29,13 +29,15 @@
   --ring: hsl(24 5.4% 63.9%);
   --radius: 0.5rem;
 
-  /* Chart colors — sampled from the "Fresh" app palette (teal → sky → indigo
-     → violet) so charts read as part of the app's default look. */
-  --chart-1: hsl(172 66% 48%);
-  --chart-2: hsl(194 72% 52%);
-  --chart-3: hsl(216 64% 56%);
-  --chart-4: hsl(258 60% 62%);
-  --chart-5: hsl(286 65% 60%);
+  /* Chart colors: "Fresh + coral" (teal, blue, coral, violet, sky) — the
+     Fresh cool family with one warm coral, so neighbours stay apart for
+     colour-blind readers; each clears 3:1 on white. Amber, red and green stay
+     with the status colours (CHART_STATUS_VARS). Compare /chart-lab. */
+  --chart-1: #0f9e8c;
+  --chart-2: #3f6fe6;
+  --chart-3: #ef6a4f;
+  --chart-4: #8a4fe0;
+  --chart-5: #1a9ad6;
 
   /* Sidebar colors */
   --sidebar-background: hsl(0 0% 98%);
@@ -69,12 +71,12 @@
   --input: hsl(12 6.5% 15.1%);
   --ring: hsl(24 5.7% 82.9%);
 
-  /* Chart colors - dark (Fresh palette, lifted for contrast on dark) */
-  --chart-1: hsl(172 60% 55%);
-  --chart-2: hsl(194 70% 60%);
-  --chart-3: hsl(216 70% 64%);
-  --chart-4: hsl(258 68% 70%);
-  --chart-5: hsl(286 70% 68%);
+  /* Chart colors - dark: the same five hues, stepped for the dark surface */
+  --chart-1: #19ab98;
+  --chart-2: #5f8cf7;
+  --chart-3: #ec6a50;
+  --chart-4: #8f63ea;
+  --chart-5: #35aae2;
 
   /* Sidebar colors - dark */
   --sidebar-background: hsl(240 5.9% 10%);

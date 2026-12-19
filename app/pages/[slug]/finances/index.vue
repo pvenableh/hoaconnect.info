@@ -227,7 +227,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
             </div>
             <AppChartBars
               :data="chartData"
-              :series="[{ key: 'income', label: 'Money in', color: 'var(--finances-in)' }, { key: 'expense', label: 'Money out', color: 'var(--chart-4)' }]"
+              :series="[{ key: 'income', label: 'Money in', color: 'var(--finances-in)' }, { key: 'expense', label: 'Money out', color: 'var(--chart-3)' }]"
               :stacked="false"
               :height="180"
               :format="money"
@@ -274,15 +274,11 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 </template>
 
 <style>
-/* Teal is too pale against a white card (2:1); darkened it clears 3:1. On the dark card it already does. */
 .finances-page {
-  --finances-in: color-mix(in srgb, var(--chart-1) 76%, black);
+  --finances-in: var(--chart-1);
   /* The chart's own grid is near white whatever the theme. */
   --vis-axis-grid-color: var(--theme-border);
   --vis-axis-tick-color: var(--theme-border);
-}
-.dark .finances-page {
-  --finances-in: var(--chart-1);
 }
 /* On paper: the numbers and charts without the app around them, dark text whatever the theme. Keyed to this
    page being on screen, as a page's styles stay loaded after it is left. */
