@@ -1,7 +1,8 @@
 <!--
   PaymentOpeningBalancesSheet — Balances on your first day (package 5.2,
-  docs/spec-payments-onboarding.md §3.8). From an import's balance columns or
-  a pasted list (home, fund, owed, fees, note), each home's lines netted
+  docs/spec-payments-onboarding.md §3.8). From a form with one row per home
+  (OpeningBalancesForm, the default), an import's balance columns, or a pasted
+  list (home, fund, owed, fees, note): the form writes the pasted list's text, each home's lines netted
   against what is already on its account in that fund (§3.3), read by the
   server (POST …/opening/balances/preview) so the sheet shows exactly what the
   write sends. Problems first; homes already brought forward are listed and
@@ -12,17 +13,21 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { BalancePlan } from "#core/shared/money/opening-balances";
-import { centsUsd, errorText, longDay } from "~/components/Opening/opening";
+import { centsUsd, errorText, longDay, type OpeningFundRow } from "~/components/Opening/opening";
 
-const props = defineProps<{ orgId: string; startDate: string | null; importId: string | null; importName: string | null }>();
+const props = defineProps<{ orgId: string; startDate: string | null; importId: string | null; importName: string | null; funds: OpeningFundRow[] }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ sent: [] }>();
 
 interface Preview { startDate: string; source: { kind: "import" | "grid"; importId: string | null; fileName: string | null }; plan: BalancePlan; summary: string; fingerprint: string }
 
 const phone = usePhoneLayout();
-const mode = ref<"import" | "grid">("grid");
+// form: one row per home (the default); grid: a pasted list; import: the homes import's columns.
+const mode = ref<"import" | "form" | "grid">("form");
 const text = ref("");
+/** In the form, each text line's home: problems name the unit, not a line number. */
+const lineHomes = ref<string[]>([]);
+const where = (line: number) => (mode.value === "form" && lineHomes.value[line - 1] ? `Unit ${lineHomes.value[line - 1]}` : `Line ${line}`);
 const preview = ref<Preview | null>(null);
 const reading = ref(false);
 const saving = useSaving();
@@ -36,7 +41,7 @@ const start = computed(() => (props.startDate ? longDay(props.startDate) : "your
 watch(open, (v) => {
   if (!v) return;
   clientKey.value = crypto.randomUUID();
-  mode.value = props.importId ? "import" : "grid";
+  mode.value = props.importId ? "import" : "form";
   text.value = "";
   preview.value = null;
   error.value = "";
@@ -45,7 +50,7 @@ watch(open, (v) => {
 
 async function read() {
   const body = mode.value === "import" ? { orgId: props.orgId, importId: props.importId } : { orgId: props.orgId, text: text.value };
-  if (mode.value === "grid" && !text.value.trim()) {
+  if (mode.value !== "import" && !text.value.trim()) {
     preview.value = null;
     return;
   }
@@ -66,13 +71,14 @@ async function read() {
 }
 
 watch(text, () => {
-  if (mode.value !== "grid") return;
+  if (mode.value === "import") return;
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => void read(), 400);
 });
 
-function pasteInstead() {
-  mode.value = "grid";
+function switchTo(next: "form" | "grid") {
+  mode.value = next;
+  text.value = "";
   preview.value = null;
   error.value = "";
 }
@@ -133,13 +139,17 @@ async function send() {
       <p class="text-sm t-text-muted">
         <template v-if="mode === 'import'">
           From {{ importName || "the import" }}<template v-if="!phone"> · </template>
-          <AppButton type="button" size="sm" variant="ghost" data-testid="opening-balances-paste" @click="pasteInstead">or Paste a List</AppButton>
+          <AppButton type="button" size="sm" variant="ghost" data-testid="opening-balances-by-home" @click="switchTo('form')">or Enter Home by Home</AppButton>
         </template>
         <template v-else>
           What each home owed before {{ start }}, from the old treasurer's records.
           <AppButton v-if="importId" type="button" size="sm" variant="ghost" @click="useImport">Use {{ importName || "the import" }}</AppButton>
+          <AppButton v-if="mode === 'form'" type="button" size="sm" variant="ghost" data-testid="opening-balances-paste" @click="switchTo('grid')">Paste from a Spreadsheet</AppButton>
+          <AppButton v-else type="button" size="sm" variant="ghost" data-testid="opening-balances-by-home" @click="switchTo('form')">Enter Home by Home</AppButton>
         </template>
       </p>
+
+      <PaymentOpeningBalancesForm v-if="mode === 'form'" v-model:text="text" v-model:line-homes="lineHomes" :org-id="orgId" :funds="funds" />
 
       <div v-if="mode === 'grid'" class="space-y-1.5">
         <Label for="ob-paste">Paste a list</Label>
@@ -168,10 +178,10 @@ async function send() {
         </div>
 
         <ul v-if="plan.problems.length" class="space-y-1 rounded-lg bg-destructive/10 p-3 text-sm" data-testid="opening-balances-problems">
-          <li v-for="p in plan.problems" :key="`p${p.line}${p.words}`" class="text-destructive">Line {{ p.line }}: {{ p.words }} Not sent.</li>
+          <li v-for="p in plan.problems" :key="`p${p.line}${p.words}`" class="text-destructive">{{ where(p.line) }}: {{ p.words }} Not sent.</li>
         </ul>
         <ul v-if="plan.warnings.length" class="space-y-1 rounded-lg bg-warning/10 p-3 text-sm">
-          <li v-for="w in plan.warnings" :key="`w${w.line}`" class="text-warning">Line {{ w.line }}: {{ w.words }}</li>
+          <li v-for="w in plan.warnings" :key="`w${w.line}`" class="text-warning">{{ where(w.line) }}: {{ w.words }}</li>
         </ul>
 
         <AppEmptyState v-if="!rows.length" title="Nothing to bring forward" description="No line names a home that owes or has a credit." size="sm" />

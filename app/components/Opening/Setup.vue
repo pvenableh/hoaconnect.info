@@ -37,6 +37,8 @@ const lines = ref<LineForm[]>(
 const activeFunds = computed(() => props.record.funds.filter((f) => f.status === "active"));
 const fundFigures = ref<Record<string, string>>(Object.fromEntries(props.record.funds.map((f) => [f.id, f.enteredCents ? toField(f.enteredCents) : ""])));
 const files = ref(props.record.files.map((f) => f.id));
+// Each statement by the name it was sent with (the record's labels; a new upload, its own file name).
+const fileNames = ref<Record<string, string>>(Object.fromEntries(props.record.files.map((f) => [f.id, f.label])));
 const note = ref(props.record.note ?? "");
 const saving = useSaving();
 const error = ref("");
@@ -76,7 +78,11 @@ async function onFiles(e: Event) {
   await saving.run("upload", async () => {
     error.value = "";
     try {
-      for (const f of picked) files.value.push(await uploadOpeningFile(props.orgId, f));
+      for (const f of picked) {
+        const id = await uploadOpeningFile(props.orgId, f);
+        fileNames.value[id] = f.name;
+        files.value.push(id);
+      }
     } catch (err) {
       error.value = errorText(err);
     }
@@ -176,8 +182,8 @@ async function openBooks() {
         <ul v-if="files.length" class="text-sm space-y-1">
           <li v-for="(id, i) in files" :key="id" class="flex items-center gap-2">
             <Icon name="lucide:file-text" class="w-4 h-4 t-text-muted" />
-            <a :href="fileUrl(orgId, id)" target="_blank" rel="noopener" class="t-text-accent hover:underline">Bank statement {{ i + 1 }}</a>
-            <AppButton type="button" variant="ghost" size="sm" :aria-label="`Remove bank statement ${i + 1}`" @click="files.splice(i, 1)"><Icon name="lucide:x" class="w-3.5 h-3.5" /></AppButton>
+            <a :href="fileUrl(orgId, id)" target="_blank" rel="noopener" class="t-text-accent hover:underline">{{ fileNames[id] || `Bank statement ${i + 1}` }}</a>
+            <AppButton type="button" variant="ghost" size="sm" :aria-label="`Remove ${fileNames[id] || `bank statement ${i + 1}`}`" @click="files.splice(i, 1)"><Icon name="lucide:x" class="w-3.5 h-3.5" /></AppButton>
           </li>
         </ul>
         <p v-if="saving.is('upload')" class="text-sm t-text-muted" role="status">Uploading…</p>

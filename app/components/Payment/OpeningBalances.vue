@@ -62,6 +62,7 @@ onMounted(() => {
       :start-date="record.startDate"
       :import-id="imp?.id ?? null"
       :import-name="imp?.fileName ?? null"
+      :funds="record.funds"
       @sent="emit('changed')"
     />
   </section>

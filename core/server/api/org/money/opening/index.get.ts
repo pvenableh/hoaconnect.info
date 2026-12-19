@@ -6,6 +6,7 @@
  * (waiting and posted, with who approved) and the `inside` counts. Admins,
  * every board seat (money:read) and the `bookkeeper` grant. One batched read.
  */
+import { readFiles } from "@directus/sdk";
 import { progressLabel } from "#core/shared/money/approval-rule";
 import { readViewOf, normaliseApproval, decisionsByApproval, DECISION_FIELDS, APPROVAL_FIELDS, orgDecisionsFilter } from "#core/server/utils/money-approvals";
 import { namesByUser } from "#core/shared/members/display-name";
@@ -54,6 +55,17 @@ export default defineEventHandler(async (event) => {
   const decisions = decisionsByApproval(read.decisions ?? []);
   const seats = seatsOfMembers(ctx.members, orgId);
   const names = namesByUser(ctx.members.filter((m: any) => !!m.user));
+  // The statements by the names they were sent with, not "Bank statement 1": one read, only when there are files.
+  const fileIds = opening?.fileIds ?? [];
+  const fileNames = new Map<string, string>(
+    fileIds.length
+      ? (
+          ((await getTypedDirectus()
+            .request(readFiles({ filter: { id: { _in: [...fileIds] } }, fields: ["id", "filename_download", "title"], limit: -1 } as never))
+            .catch(() => [])) ?? []) as Array<{ id: string; filename_download?: string | null; title?: string | null }>
+        ).map((f) => [String(f.id), String(f.filename_download || f.title || "").trim()])
+      : [],
+  );
 
   const lineNow = opening ? underReview(opening, adjustments) : 0;
   const plan =
@@ -130,7 +142,7 @@ export default defineEventHandler(async (event) => {
     openedBy: opening?.openedBy ? (names.get(opening.openedBy) ?? null) : null,
     statementLines: opening?.statementLines ?? [],
     statementTotalCents: opening ? (open ? statementTotalNow(opening, adjustments) : (plan?.statementTotalCents ?? 0)) : 0,
-    files: (opening?.fileIds ?? []).map((id, i) => ({ id, label: `Bank statement ${i + 1}` })),
+    files: fileIds.map((id, i) => ({ id, label: fileNames.get(id) || `Bank statement ${i + 1}` })),
     funds: funds.map((f) => ({
       id: String(f.id),
       name: f.name ?? "Fund",
