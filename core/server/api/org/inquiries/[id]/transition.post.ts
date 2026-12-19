@@ -19,7 +19,7 @@ import { z } from "zod";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { readAreaRequest, writeAreaRequest } from "#core/server/utils/area-requests";
 import { planClose, planTransition } from "#core/shared/requests/managed";
-import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 import { createAs } from "#core/server/utils/create-as";
 
 const Body = z
@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
   if (plan.ok === false) throw createError({ statusCode: 409, message: plan.reason });
 
   const updated = await writeAreaRequest(orgId, id, plan.patch);
+  await noteSave(event, orgId, "hoa_requests", id);
 
   // The timeline's note. Best-effort, as in the browser: a move never fails on it.
   let commentId: string | null = null;

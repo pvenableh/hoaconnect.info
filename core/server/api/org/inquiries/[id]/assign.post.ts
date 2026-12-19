@@ -14,7 +14,7 @@ import { z } from "zod";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { readAreaRequest, writeAreaRequest } from "#core/server/utils/area-requests";
 import { assigneeRoles, assigneeSpecs, assigneesFrom } from "#core/server/utils/request-assignees";
-import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 import { createAs } from "#core/server/utils/create-as";
 
 const Body = z.object({ orgId: z.string().optional(), userId: z.string().trim().min(1).nullable() });
@@ -38,6 +38,7 @@ export default defineEventHandler(async (event) => {
   // The save-time check (plan §3.2): the page sends the date_updated it loaded.
   await assertUnchanged("hoa_requests", id, raw?.expect && typeof raw.expect === "object" ? raw.expect : null);
   const updated = await writeAreaRequest(orgId, id, { assigned_to: userId });
+  await noteSave(event, orgId, "hoa_requests", id);
 
   const session = await requireUserSession(event);
   try {

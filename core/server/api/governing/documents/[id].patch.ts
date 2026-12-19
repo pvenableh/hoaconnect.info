@@ -7,7 +7,7 @@
 // before and after.
 import { requireGoverningManage } from "#core/server/utils/governing-access";
 import { editGoverningDocument } from "#core/server/utils/governing-review";
-import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 import { requireOrgId } from "#core/server/utils/org-context";
 import { DOCUMENT_DATE_FIELDS, DOCUMENT_NUMBER_FIELDS, DOCUMENT_TEXT_FIELDS, type DocumentEdit } from "#core/shared/governing/review";
 
@@ -28,5 +28,7 @@ export default defineEventHandler(async (event) => {
   const expect = body.expect && typeof body.expect === "object" ? (body.expect as { date_updated?: string | null }) : null;
   await assertUnchanged("hoa_governing_documents", id, expect);
   const reason = typeof body.reason === "string" && body.reason.trim() ? body.reason.trim().slice(0, 2000) : null;
-  return editGoverningDocument(event, orgId, id, edit as DocumentEdit, reason);
+  const result = await editGoverningDocument(event, orgId, id, edit as DocumentEdit, reason);
+  if (result.changed) await noteSave(event, orgId, "hoa_governing_documents", id);
+  return result;
 });

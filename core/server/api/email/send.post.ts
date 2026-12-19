@@ -17,7 +17,7 @@
  * synchronously as it always did, through the same renderer.
  */
 import { readItem, readItems, readFiles, createItem, updateItem } from "@directus/sdk";
-import { assertUnchanged, type ExpectedStamp } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave, type ExpectedStamp } from "#core/server/utils/assert-unchanged";
 import { sendOrganizationEmail } from "../../utils/sendgrid";
 import type { EmailType } from "../../utils/email-templates-mjml";
 import { resolveMergeFields } from "../../utils/email-merge";
@@ -247,6 +247,7 @@ export default defineEventHandler(async (event) => {
     const email = (emailId
       ? await directus.request(updateItem("hoa_emails", emailId, emailData as any))
       : await createAsCaller(event, "hoa_emails", { organization: organizationId, status: "draft", ...emailData })) as { id: string };
+    if (emailId) await noteSave(event, organizationId, "hoa_emails", emailId);
 
     // CC/BCC: group tokens (@board / @property_manager) and free-form
     // addresses, resolved once — the board at the moment of Send is copied.

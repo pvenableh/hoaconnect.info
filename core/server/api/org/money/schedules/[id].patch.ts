@@ -11,7 +11,7 @@ import { updateItem, updateItems } from "@directus/sdk";
 import { z } from "zod";
 import { splitOf } from "#core/shared/billing/split";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
-import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 
 const id = z.string().uuid("That isn't a valid id.");
 const body = z
@@ -89,5 +89,6 @@ export default defineEventHandler(async (event) => {
   if (fund_share_bps) {
     await Promise.all(fund_share_bps.map((s) => directus.request(updateItem("payment_schedules" as never, s.id as never, { fund_share_bps: s.bps } as never))));
   }
+  await noteSave(event, orgId, "payment_schedules", [...together.map((s) => s.id), row.id]);
   return { updated: together.map((s) => String(s.id)) };
 });

@@ -22,7 +22,7 @@ import { buildFinancialReportPublishedEntry } from "#core/shared/ledger/entries"
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { requireAnyModule, requireModule } from "#core/server/utils/addons";
 import { REPORT_FIELDS, recordReportEntry, storeFinancialReportFile, subjectOf } from "#core/server/utils/financial-reports";
-import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
 
 const field = (parts: Array<{ name?: string; data: Buffer }>, name: string): string | undefined => {
@@ -113,5 +113,6 @@ export default defineEventHandler(async (event) => {
   await getTypedDirectus().request(
     updateItem("budgets" as never, id as never, { state: "adopted", adopted_on: adoptedOn, ...(reportId ? { document: reportId } : {}) } as never, { fields: ["id"] } as never)
   );
+  await noteSave(event, orgId, "budgets", id);
   return { budget: { ...current, state: "adopted" as const, adoptedOn, document } };
 });

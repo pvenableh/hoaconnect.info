@@ -35,6 +35,7 @@ at the first unsaved change, a sheet when it opens. Reading an agenda announces 
 |---|---|---|
 | Proxy | `core/server/api/directus/items.post.ts` | An `update` with `expect: { date_updated }` reads the row first and answers 409 with `data: { code: "changed", by, at }` when it moved. Without `expect` nothing changes |
 | Own routes | `assertUnchanged(collection, id, expected)` in `core/server/utils/assert-unchanged.ts` | The same check for editors that save through their own route |
+| Who saved | `noteSave(event, orgId, collection, ids)`, same file | Directus records a write as the token that made it. The proxy writes with the editor's own token, so `user_updated` names them. A route writes with the app's token, so after its write it notes who saved: one `hoa_presence` row per record, keyed `saved\|collection\|id` and filed under `saved:collection`, which no presence read asks for. When `user_updated` is the app token's user, the 409 names the person in a note written within 15 s of the row's stamp, or nobody ("Someone else saved changes"), never the token's user |
 | Client | `core/app/composables/useSaveGuard.ts` | Holds the loaded stamp, sends it, restamps from a good save's answer, and on a 409 opens the one dialog |
 | Dialog | `app/components/App/SaveConflictDialog.vue`, hosted once in `app/app.vue` | "Dana saved changes while you were editing." **Review theirs** copies what I typed to the clipboard and reloads; **Save mine anyway** sends again without `expect`. A second conflict while one is open is answered "Review theirs" |
 
@@ -65,9 +66,6 @@ Not covered, by decision or because there is nothing to guard:
   inline, one field at a time.
 - Lists, settings switches, and anything that saves one field the moment it changes.
 
-Known limit: the dialog names whoever Directus recorded in `user_updated`. A route that saves with the server
-token (budgets, unit rates, dues, Communications drafts) is recorded as the token's user, so the dialog names
-that person instead of the editor who saved. The proxy's saves name the right person.
 
 ## 5. Walked in F.1 (2026-12-18, Payments Test)
 
@@ -91,7 +89,8 @@ treasurer's session beating the presence route, or the admin signed in a second 
 - Communications draft: a draft opened from the list, saved from a second copy, then Save Draft on the stale page
   opened the dialog; Review theirs loaded the other subject. The walk left the draft "L.1 walk: draft save
   check (other editor)" with no recipients.
-- Both dialogs named the server token's user (see the known limit in §4).
+- Both dialogs named the server token's user ("Peter Hoffman"). Fixed the same day: the routes now note who
+  saved (§3, "Who saved"), and a second walk (the treasurer saved the budget while the admin edited) named Tess Treasurer.
 
 Not walked: governing document details (the test community has no governing documents; covered by
 `tests/server/governing-document-save-check.test.ts`), minutes, homes, member edits, dues and the request's status
