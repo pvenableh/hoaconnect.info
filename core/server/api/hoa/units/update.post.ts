@@ -3,6 +3,7 @@ import type { HoaOrganization } from "#core/types/directus";
 import { votingWeightInput } from "#core/shared/decisions/weighting";
 import { mailboxInput } from "#core/shared/units/mailbox";
 import { unitAddressInput } from "#core/shared/units/home-import";
+import { assertUnchanged } from "#core/server/utils/assert-unchanged";
 
 /**
  * Update a unit - Admin only
@@ -62,6 +63,9 @@ export default defineEventHandler(async (event) => {
 
     // Verify admin access
     await requireAdminAccess(event, organizationId);
+
+    // The save-time check (plan §3.2): the editor sends the date_updated it loaded.
+    await assertUnchanged("hoa_units", unitId, body?.expect && typeof body.expect === "object" ? body.expect : null);
 
     // Build update data
     const updateData: Record<string, any> = {};

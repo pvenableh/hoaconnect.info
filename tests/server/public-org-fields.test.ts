@@ -277,7 +277,7 @@ describe("GET /api/hoa/find — what the site builder needs", () => {
     const [publicRead] = orgReads().filter((o) => !extrasReads().includes(o));
     const [adminRead] = extrasReads();
     expect(paths(publicRead!.query.fields)).not.toContain("folder");
-    expect(paths(adminRead!.query.fields).sort()).toEqual(["folder", "launched_at", "settings.landing"]);
+    expect(paths(adminRead!.query.fields).sort()).toEqual(["folder", "launched_at", "settings.date_updated", "settings.landing"]);
     expect(adminRead!.query.filter).toEqual(publicRead!.query.filter);
 
     expect(org.folder).toBe("folder-lenox");

@@ -143,6 +143,14 @@ function snapshot() {
 const baseline = ref("");
 const dirty = computed(() => !loading.value && snapshot() !== baseline.value);
 
+// Someone else editing the site, and the save-time check (plan §3.1, §3.2).
+// Presence counts only once something here has changed.
+const { others: editors } = useEditingPresence("hoa_organizations", () => orgId.value, dirty, orgId);
+const guard = useSaveGuard({
+  reload: () => load(),
+  mine: () => `${site.description}\n${JSON.stringify(normalizeLandingConfig(landing.value))}`,
+});
+
 // Hold off the silent background update while this form is dirty — a
 // backgrounded client reloads itself, and that must never eat unsaved input.
 useUnsavedWork().guardUnsaved(dirty);
@@ -184,6 +192,7 @@ const load = async () => {
     if (landing.value.blocks.some((b) => b.type === "location")) builder.ensureLocation();
     if (landing.value.blocks.some((b) => b.type === "gallery")) builder.ensureGallery();
 
+    guard.stamp.value = o.settings?.date_updated ?? null;
     previewTheme.value = STYLES.includes(site.theme) ? site.theme : "classic";
 
     // Active management vendor? Gates the PM landing options.
@@ -256,6 +265,21 @@ const save = async () => {
     const added = new Map<{ id?: string | null }, string>();
     const keepIds = () => added.forEach((id, a) => (a.id = id));
     try {
+      const settingsId = await ensureSettingsId();
+      // The site's own row carries the stale-save check: someone else saving the
+      // site while this was open answers 409 and opens the shared dialog.
+      const settingsRow: any = await guard.save((expect) =>
+        settingsItems.update(settingsId, { theme: site.theme, description: site.description || null, landing: landingToSave } as any, { fields: ["id", "date_updated"] } as any, expect)
+      );
+      // "Review theirs": the page was reloaded, nothing more is written.
+      if (settingsRow === undefined) return;
+      org.value.settings = {
+        ...(org.value.settings || { id: settingsId }),
+        theme: site.theme,
+        description: site.description,
+        landing: landingToSave,
+      };
+
       // Hero (images already uploaded to ids via the image fields).
       const heroData: any = {
         title: site.hero.title || null,
@@ -271,19 +295,6 @@ const save = async () => {
         await orgItems.update(organizationId, { hero: nh.id } as any);
         org.value.hero = { ...heroData, id: nh.id };
       }
-
-      const settingsId = await ensureSettingsId();
-      await settingsItems.update(settingsId, {
-        theme: site.theme,
-        description: site.description || null,
-        landing: landingToSave,
-      } as any);
-      org.value.settings = {
-        ...(org.value.settings || { id: settingsId }),
-        theme: site.theme,
-        description: site.description,
-        landing: landingToSave,
-      };
 
       await orgItems.update(organizationId, {
         type: site.type || null,
@@ -410,6 +421,7 @@ useSeoMeta({ title: "Design your site" });
           <AppButton as="a" :href="`/${slug}`" target="_blank" rel="noopener" variant="ghost" size="sm">
             <Icon name="lucide:external-link" class="w-4 h-4 mr-1.5" /> View
           </AppButton>
+          <AppEditingPresence :others="editors" />
           <AppButton size="sm" class="rounded-full" :saving="saving.is()" :disabled="!dirty" @click="save">
             <Icon name="lucide:check" class="w-4 h-4 mr-1.5" />
             Save

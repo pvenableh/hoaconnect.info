@@ -58,6 +58,16 @@ const crediting = ref(false);
 const contactOpen = ref(false);
 const contact = reactive({ email: "", phone: "", company: "" });
 const contactSaving = useSaving();
+
+// Someone else editing this member, and the save-time check (plan §3.1, §3.2):
+// while the contact or status sheet is open.
+const statusOpen = ref(false);
+const { others: editors } = useEditingPresence("hoa_members", () => props.id, () => contactOpen.value || statusOpen.value, () => selectedOrgId.value);
+const guard = useSaveGuard({
+  reload: () => refresh(),
+  mine: () => (contactOpen.value ? `${contact.email}\n${contact.phone}\n${contact.company}` : nextStatus.value),
+});
+watch(() => record.value?.date_updated, (d) => (guard.stamp.value = d ?? null), { immediate: true });
 function editContact() {
   const r = record.value;
   if (!r) return;
@@ -69,7 +79,11 @@ function editContact() {
 async function saveContact() {
   await contactSaving.run(async () => {
     try {
-      await updateMember(props.id, { email: contact.email.trim(), phone: contact.phone.trim(), company: contact.company.trim() || null });
+      const done = await guard.save((expect) =>
+        updateMember(props.id, { email: contact.email.trim(), phone: contact.phone.trim(), company: contact.company.trim() || null }, { fields: ["id", "date_updated"] }, expect)
+      );
+      // "Review theirs" read the record again; nothing was saved.
+      if (!done) return;
       toast.success("Contact details saved");
       contactOpen.value = false;
       await refresh();
@@ -80,7 +94,6 @@ async function saveContact() {
 }
 
 // ── Status: a sheet (standing in the community, not app usage) ─────────────
-const statusOpen = ref(false);
 const nextStatus = ref<string>("active");
 const statusSaving = useSaving();
 function editStatus() {
@@ -93,7 +106,8 @@ async function saveStatus() {
   if (nextStatus.value === "archived" && !(await confirm({ title: `Archive ${r.name}?`, body: "They stay on record as a former resident and can be restored.", confirmLabel: "Archive", destructive: true }))) return;
   await statusSaving.run(async () => {
     try {
-      await updateMember(props.id, { status: nextStatus.value });
+      const done = await guard.save((expect) => updateMember(props.id, { status: nextStatus.value }, { fields: ["id", "date_updated"] }, expect));
+      if (!done) return;
       // Archiving changes who counts as a member: the org's member_count follows.
       await $fetch("/api/hoa/recompute-member-count", { method: "POST", body: { organizationId: selectedOrgId.value } }).catch(() => {});
       toast.success("Status saved");
@@ -264,6 +278,7 @@ const more = computed<HeaderMoreItem[]>(() => {
         </div>
       </form>
       <template #footer>
+        <AppEditingPresence :others="editors" class="mr-auto" />
         <AppButton variant="outline" type="button" @click="contactOpen = false">Cancel</AppButton>
         <AppButton type="submit" form="member-contact-form" :saving="contactSaving.is()">Save</AppButton>
       </template>
@@ -277,6 +292,7 @@ const more = computed<HeaderMoreItem[]>(() => {
         </select>
       </div>
       <template #footer>
+        <AppEditingPresence :others="editors" class="mr-auto" />
         <AppButton variant="outline" @click="statusOpen = false">Cancel</AppButton>
         <AppButton :saving="statusSaving.is()" data-testid="member-record-status-save" @click="saveStatus">Save</AppButton>
       </template>

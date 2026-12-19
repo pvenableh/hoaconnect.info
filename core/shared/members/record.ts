@@ -29,6 +29,8 @@ export interface MemberRecord {
   email: string | null;
   phone: string | null;
   company: string | null;
+  /** The save-time check's stamp: sent back when the record is edited. */
+  date_updated: string | null;
   status: string | null;
   role: string | null;
   residency: string | null;
@@ -71,6 +73,7 @@ export function memberRecordFrom(
     email: m.email || null,
     phone: m.phone || null,
     company: m.company || null,
+    date_updated: m.date_updated ?? null,
     status: m.status ?? null,
     role: m.role ?? null,
     residency: residency ?? null,

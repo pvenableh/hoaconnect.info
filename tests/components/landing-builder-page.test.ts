@@ -9,6 +9,11 @@ import { flushPromises } from "@vue/test-utils";
 import { inject, onBeforeUnmount, onMounted, provide, ref, resolveComponent } from "vue";
 import { openScreen } from "../helpers/saving-page";
 import { defaultLandingConfig } from "#core/shared/utils/landing";
+import { useSaveConflict, useSaveGuard } from "#core/app/composables/useSaveGuard";
+// Presence and the stale-save check: presence is silent here (editing-surfaces.test.ts covers it).
+const presence = { calls: [] as any[] };
+vi.stubGlobal("useEditingPresence", (...a: any[]) => (presence.calls.push(a), { others: ref([]) }));
+vi.stubGlobal("useSaveGuard", useSaveGuard);
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 const { toast } = await import("vue-sonner");
@@ -55,7 +60,7 @@ beforeEach(() => {
     email: "hello@elm.example.com",
     show_board: false,
     hero: { id: "h1", title: "Elm", subtitle: "On the park", background_image: { id: "bg" }, foreground_image: "fg" },
-    settings: { id: "s1", theme: "modern", description: "Forty homes", landing: landing() },
+    settings: { id: "s1", date_updated: "2026-12-18T10:00:00Z", theme: "modern", description: "Forty homes", landing: landing() },
     amenities: [{ id: "a1", title: "Pool", icon: "lucide:waves", description: null }],
   };
 });
@@ -140,6 +145,48 @@ describe("saving", () => {
     expect(toast.error).toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
     expect(state.dirty).toBe(true);
+  });
+});
+
+describe("others editing the site (plan §3.1, §3.2)", () => {
+  const conflict = Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Lee", at: "2026-12-18T10:30:00Z" } } });
+
+  it("announces editing only once something has changed", async () => {
+    presence.calls.length = 0;
+    const { state } = await open();
+    const [collection, id, active, org] = presence.calls[0];
+    expect([collection, id(), org.value]).toEqual(["hoa_organizations", "org1", "org1"]);
+    expect(active.value).toBe(false);
+    state.site.description = "Changed";
+    expect(active.value).toBe(true);
+  });
+
+  it("sends the stamp the site loaded, and a stale save opens the dialog; Save mine anyway goes through", async () => {
+    const { state } = await open();
+    items.block_settings!.update.mockRejectedValueOnce(conflict).mockResolvedValue({ id: "s1", date_updated: "2026-12-18T11:00:00Z" });
+    state.site.description = "Mine";
+    const saved = state.save();
+    await flushPromises();
+    expect(items.block_settings!.update.mock.calls[0]![3]).toEqual({ date_updated: "2026-12-18T10:00:00Z" });
+    expect(useSaveConflict().pending.value).toMatchObject({ by: "Dana Lee" });
+    useSaveConflict().choose("mine");
+    await saved;
+    expect(items.block_settings!.update).toHaveBeenCalledTimes(2);
+    expect(items.block_settings!.update.mock.calls[1]![3]).toBeUndefined();
+    expect(items.hoa_organizations!.update).toHaveBeenCalled();
+  });
+
+  it("Review theirs reloads the site and writes nothing more", async () => {
+    const { state } = await open();
+    items.block_settings!.update.mockRejectedValue(conflict);
+    state.site.description = "Mine";
+    const saved = state.save();
+    await flushPromises();
+    useSaveConflict().choose("theirs");
+    await saved;
+    expect(items.block_settings!.update).toHaveBeenCalledTimes(1);
+    expect(items.hoa_organizations!.update).not.toHaveBeenCalled();
+    expect(items.hoa_amenities!.update).not.toHaveBeenCalled();
   });
 });
 

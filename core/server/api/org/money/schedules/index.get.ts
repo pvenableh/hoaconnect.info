@@ -27,7 +27,7 @@ const FIELDS = [
   "member.id", "member.first_name", "member.last_name",
   // The dues wizard's groups (core/shared/billing/schedule-group.ts `groupSchedules`).
   "amount_source", "split_method", "co_owner_split", "schedule_group", "fund_share_bps",
-  "generate_days_ahead", "date_created", "fund.id", "fund.name",
+  "generate_days_ahead", "date_created", "date_updated", "fund.id", "fund.name",
 ];
 
 export default defineEventHandler(async (event) => {

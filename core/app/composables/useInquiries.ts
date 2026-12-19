@@ -29,10 +29,10 @@ export const useInquiries = () => {
     $fetch<{ request: RequestRow; channel: LinkedChannel | null }>(`/api/org/inquiries/${id}`, { query: { orgId: orgId() } });
 
   /** Move a request along its workflow; the server picks the status and writes the note. */
-  const transition = async (id: string, to: string) => {
+  const transition = async (id: string, to: string, expect?: { date_updated: string | null }) => {
     const res = await $fetch<{ request: RequestRow; commentId: string | null; announce: boolean }>(
       `/api/org/inquiries/${id}/transition`,
-      { method: "POST", body: { orgId: orgId(), to } }
+      { method: "POST", body: { orgId: orgId(), to, ...(expect ? { expect } : {}) } }
     );
     if (res.announce && res.commentId) announce("hoa_comments", res.commentId);
     return res.request;

@@ -7,6 +7,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h } from "vue";
+import { useSaveGuard as realSaveGuard } from "#core/app/composables/useSaveGuard";
+vi.stubGlobal("useEditingPresence", () => ({ others: { value: [] } }));
+vi.stubGlobal("useSaveGuard", realSaveGuard);
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -161,7 +164,7 @@ describe("the dues wizard", () => {
   });
 
   it("opens an existing group on step 3 and patches only what changed", async () => {
-    const row = (id: string, fund: unknown, amount: number) => ({ id, title: "Monthly dues", amount, fund, audience: { all: true }, start_date: "2027-01-01", generate_days_ahead: 14, status: "active" });
+    const row = (id: string, fund: unknown, amount: number) => ({ id, title: "Monthly dues", amount, fund, audience: { all: true }, start_date: "2027-01-01", generate_days_ahead: 14, status: "active", date_updated: `2026-12-18T10:00:0${id.slice(1)}Z` });
     const edit = {
       id: "g1",
       title: "Monthly dues",
@@ -181,6 +184,36 @@ describe("the dues wizard", () => {
     expect(nextButton(w).text()).toBe("Save Changes");
     await next(w);
     const patches = fetchMock.mock.calls.filter((c) => c[1]?.method === "PATCH");
-    expect(patches).toEqual([["/api/org/money/schedules/s2", { method: "PATCH", body: { orgId: "org1", amount: 95, wholeGroup: false } }]]);
+    expect(patches).toEqual([["/api/org/money/schedules/s2", { method: "PATCH", body: { orgId: "org1", amount: 95, wholeGroup: false, expect: { date_updated: "2026-12-18T10:00:02Z" } } }]]);
+  });
+});
+
+describe("the dues wizard, others editing (plan §3.1, §3.2)", () => {
+  const row = (id: string, amount: number) => ({ id, title: "Monthly dues", amount, fund: { id: "op", name: "Operating" }, audience: { all: true }, start_date: "2027-01-01", generate_days_ahead: 14, status: "active", date_updated: "2026-12-18T10:00:00Z" });
+  const edit = { id: "g1", title: "Monthly dues", who: "Every home", method: "equal", coOwner: "primary", cadence: "monthly", rows: [row("s1", 320)] };
+
+  it("a stale save opens the shared dialog, and Save mine anyway sends it again without the stamp", async () => {
+    const { useSaveConflict } = await import("#core/app/composables/useSaveGuard");
+    const conflict = Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Lee", at: "2026-12-18T10:30:00Z" } } });
+    const w = mountWizard({ edit });
+    await flushPromises();
+    await w.find('input[aria-label="Amount to fund 1"]').setValue("330");
+    await next(w);
+    await next(w);
+    const real = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url: any, o: any) => {
+      if (o?.method === "PATCH" && o.body.expect) throw conflict;
+      return (real as any)(url, o);
+    });
+    const saved = next(w);
+    await flushPromises();
+    expect(useSaveConflict().pending.value).toMatchObject({ by: "Dana Lee" });
+    useSaveConflict().choose("mine");
+    await saved;
+    await flushPromises();
+    const patches = fetchMock.mock.calls.filter((c) => c[1]?.method === "PATCH");
+    expect(patches[0]![1].body.expect).toEqual({ date_updated: "2026-12-18T10:00:00Z" });
+    expect(patches.at(-1)![1].body.expect).toBeUndefined();
+    expect(patches.at(-1)![1].body.amount).toBe(330);
   });
 });

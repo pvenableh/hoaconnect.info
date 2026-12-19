@@ -124,9 +124,10 @@ export const PUBLIC_ORG_FIELD_PATHS = fieldPaths(PUBLIC_ORG_FIELDS as unknown[])
  * site builder (app/components/pages/LandingBuilderPage.vue) reads them:
  *  - `folder`, the library root its image uploads go into;
  *  - `settings.landing` as stored, i.e. with the inquiry recipient it edits;
+ *  - `settings.date_updated`, the stamp the builder sends back so a stale save is caught;
  *  - `launched_at`, which picks the admin's nav: Setup until Go live, then the hubs.
  */
-export const ORG_ADMIN_EXTRA_FIELDS = ["folder", "launched_at", { settings: ["landing"] }] as QueryFields<
+export const ORG_ADMIN_EXTRA_FIELDS = ["folder", "launched_at", { settings: ["landing", "date_updated"] }] as QueryFields<
   Schema,
   HoaOrganization
 >;
@@ -190,6 +191,7 @@ export function applyOrgAdminExtras(org: Record<string, any>, extra: Record<stri
     org.settings = {
       ...(org.settings && typeof org.settings === "object" ? org.settings : {}),
       landing: extraSettings.landing ?? null,
+      date_updated: extraSettings.date_updated ?? null,
     };
   }
   // The site builder saves only an answer carrying this: anything else has the

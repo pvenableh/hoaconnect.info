@@ -5,7 +5,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { editingLine } from "#core/shared/presence/rules";
 import type { EditingOther } from "#core/app/composables/useEditingPresence";
 
-const props = defineProps<{ others: EditingOther[] }>();
+const props = defineProps<{ others: EditingOther[]; /** "replying": a request's reply box, not an editor. */ verb?: "editing" | "replying" }>();
 const files = useDirectusFiles();
 const avatarUrl = (id: string) => files.getUrl(id, { width: 56, height: 56, fit: "cover" });
 const initials = (name: string) =>
@@ -14,7 +14,10 @@ const initials = (name: string) =>
     .map((w) => w[0] ?? "")
     .join("")
     .slice(0, 2);
-const line = computed(() => editingLine(props.others.map((o) => o.name)));
+const line = computed(() => {
+  const l = editingLine(props.others.map((o) => o.name));
+  return props.verb === "replying" ? l.replace(/ editing this too$/, " replying too") : l;
+});
 </script>
 
 <template>

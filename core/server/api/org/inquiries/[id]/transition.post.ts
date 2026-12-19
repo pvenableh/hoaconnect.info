@@ -19,6 +19,7 @@ import { z } from "zod";
 import { requireOrgId } from "#core/server/utils/area-reads";
 import { readAreaRequest, writeAreaRequest } from "#core/server/utils/area-requests";
 import { planClose, planTransition } from "#core/shared/requests/managed";
+import { assertUnchanged } from "#core/server/utils/assert-unchanged";
 import { createAs } from "#core/server/utils/create-as";
 
 const Body = z
@@ -34,6 +35,8 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Invalid body" });
 
   const { request } = await readAreaRequest(event, orgId, id);
+  // The save-time check (plan §3.2): the page sends the date_updated it loaded.
+  await assertUnchanged("hoa_requests", id, raw?.expect && typeof raw.expect === "object" ? raw.expect : null);
   const session = await requireUserSession(event);
   const plan = parsed.data.close
     ? planClose(request, new Date())

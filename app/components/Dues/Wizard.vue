@@ -101,6 +101,14 @@ const daysAhead = ref<string | number>(14);
 let clientKey = crypto.randomUUID();
 
 const editing = computed(() => !!props.edit);
+
+// Someone else editing these dues, and the save-time check on the first write
+// of a save (plan §3.1, §3.2). The group's rows change together after it, so
+// only the lead row's stamp is sent.
+const { others: editors } = useEditingPresence("payment_schedules", () => props.edit?.rows[0]?.id ?? null, () => props.open && editing.value, () => props.orgId);
+const guard = useSaveGuard({ reload: () => emit("saved") });
+// Its value is only a switch: each write sends its own row's stamp (see saveEdit).
+watch(() => props.edit?.rows[0]?.date_updated, (d) => (guard.stamp.value = d ?? null), { immediate: true });
 const units = computed(() => setup.value?.units ?? []);
 const owned = computed(() => units.value.filter((u) => u.owners.length));
 
@@ -315,12 +323,18 @@ const toggleAll = () => {
 };
 
 /** Save Changes: title and end for the group, then each amount or the shares that changed. */
-async function saveEdit() {
+async function saveEdit(expect?: { date_updated: string | null }) {
   const edit = props.edit!;
   const g = group.value;
   const first = edit.rows[0]!;
-  const patch = (rowId: string, body: Record<string, unknown>) =>
-    $fetch(`/api/org/money/schedules/${rowId}`, { method: "PATCH", body: { orgId: props.orgId, ...body } });
+  // The check rides on the first write only, with that row's own stamp; the
+  // group's rows change together after it.
+  let check = !!expect;
+  const patch = (rowId: string, body: Record<string, unknown>) => {
+    const stamp = check ? { expect: { date_updated: edit.rows.find((r) => r.id === rowId)?.date_updated ?? null } } : {};
+    check = false;
+    return $fetch(`/api/org/money/schedules/${rowId}`, { method: "PATCH", body: { orgId: props.orgId, ...body, ...stamp } });
+  };
   const end = g.end_date ?? null;
   if (g.title !== edit.title || end !== (first.end_date ? String(first.end_date).slice(0, 10) : null)) {
     await patch(first.id, { title: g.title, end_date: end });
@@ -343,7 +357,9 @@ const submit = () =>
     error.value = "";
     try {
       if (props.edit) {
-        await saveEdit();
+        // "Review theirs" reloaded the list; nothing was saved.
+        const done = await guard.save(async (expect) => (await saveEdit(expect), {}));
+        if (!done) return;
         toast.success("Dues updated");
       } else {
         await $fetch("/api/org/money/schedules", { method: "POST", body: { orgId: props.orgId, clientKey, group: group.value } });
@@ -628,6 +644,7 @@ const choice = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border
     </form>
 
     <template #footer>
+      <AppEditingPresence :others="editors" class="mr-auto" />
       <AppButton v-if="step > 0" type="button" variant="outline" :disabled="previewing" data-testid="dues-back" @click="back">Back</AppButton>
       <AppButton v-else type="button" variant="outline" @click="emit('update:open', false)">Cancel</AppButton>
       <AppButton type="submit" :form="formId" :saving="saving.is()" :disabled="!canNext || previewing" data-testid="dues-next">{{ nextLabel }}</AppButton>

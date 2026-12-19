@@ -29,7 +29,7 @@ const props = withDefaults(
   }
 );
 
-const emit = defineEmits<{ (e: "posted"): void }>();
+const emit = defineEmits<{ (e: "posted"): void; (e: "typing", on: boolean): void }>();
 
 const { createComment } = useComments(props.targetCollection, () => props.targetId);
 // Set by a CommentThread whose viewer reads and posts internal notes through a
@@ -70,6 +70,9 @@ const isEmpty = computed(() => {
   const text = body.value.replace(/<[^>]*>/g, "").trim();
   return text.length === 0 && attachments.value.length === 0;
 });
+
+// A page that shows who else is replying listens (plan §3.1).
+watch(isEmpty, (empty) => emit("typing", !empty));
 
 const submit = async () => {
   if (isEmpty.value) return;
