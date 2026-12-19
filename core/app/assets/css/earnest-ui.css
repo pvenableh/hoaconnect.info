@@ -1359,6 +1359,9 @@ html.theme-app [data-sonner-toast][data-styled='true']:not([data-rich-colors='tr
 	--lg-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.7), inset 0 -0.5px 0.5px hsl(0 0% 0% / 0.06), inset 0 0 0 0.5px hsl(0 0% 0% / 0.05);
 	--lg-hover: hsl(0 0% 0% / 0.05);
 }
+/* The public dock on a dark look (`theme-*-dark`, no `.dark`) wore the light
+   lens: a darker capsule with a 70% white top line on the dark dock. */
+html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark),
 .dark {
 	--lg-lens: linear-gradient(180deg, hsl(0 0% 100% / 0.2), hsl(0 0% 100% / 0.08));
 	--lg-lens-rim: inset 0 1px 0.5px hsl(0 0% 100% / 0.32), inset 0 0 0 0.5px hsl(0 0% 100% / 0.1), 0 3px 10px -3px hsl(0 0% 0% / 0.5);
