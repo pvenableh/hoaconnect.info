@@ -801,6 +801,72 @@ html:is(.landing-palette-cyan, .landing-palette-gold):is(.theme-classic-light, .
 }
 
 /* =============================================================================
+   TOASTS ON THE PUBLIC SITE
+   -----------------------------------------------------------------------------
+   The app's toast rules (earnest-ui.css) are scoped to `html.theme-app`, so on
+   a public page sonner's plain white card with a grey border showed, in a
+   system font, even on a dark look. Here a toast wears the look: its body
+   font, the thick glass (the dark looks take the dark material), the filled
+   button in ink with the site's small tracked capitals, and the theme's roles
+   for the description, cancel and close. Sonner's selectors are 0,2,0; these
+   are 0,4,1. Fallbacks as the app's: solid under Reduce Transparency, Increase
+   Contrast and Glass: Solid, with a grey edge under Increase Contrast.
+============================================================================= */
+html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+	--theme-text-muted: var(--theme-text-secondary);
+	font-family: var(--theme-body-font);
+	color: var(--theme-text-primary);
+	border: 0;
+	border-radius: 24px;
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) var(--lg-fill-thick), transparent);
+	-webkit-backdrop-filter: blur(var(--lg-blur-thick)) saturate(var(--lg-saturate));
+	backdrop-filter: blur(var(--lg-blur-thick)) saturate(var(--lg-saturate));
+	box-shadow: var(--lg-body-edge), var(--lg-body-top), var(--lg-lift);
+}
+/* Classic and Luxury are square-cornered editorial looks; Modern keeps the
+   rounded glass. */
+html:is(.theme-classic-light, .theme-classic-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+	border-radius: 2px;
+}
+html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-title] {
+	color: var(--theme-text-primary);
+}
+html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-description] {
+	color: var(--theme-text-secondary);
+}
+html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-button] {
+	background: var(--landing-btn-fill);
+	color: var(--landing-btn-ink);
+	border-radius: 999px;
+	font-family: var(--theme-body-font);
+	font-size: 0.6875rem;
+	text-transform: uppercase;
+	letter-spacing: 0.2em;
+}
+html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) [data-cancel] {
+	background: color-mix(in srgb, var(--theme-text-primary) 10%, transparent);
+	color: var(--theme-text-primary);
+}
+html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast]:not([data-rich-colors='true']) [data-close-button] {
+	color: var(--theme-text-primary);
+	background: var(--theme-bg-elevated);
+	border-color: color-mix(in srgb, var(--theme-text-primary) 14%, transparent);
+}
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+	html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+		-webkit-backdrop-filter: none;
+		backdrop-filter: none;
+		background-color: var(--theme-bg-elevated);
+	}
+}
+@media (prefers-contrast: more) {
+	html:is(.theme-classic-light, .theme-classic-dark, .theme-modern-light, .theme-modern-dark, .theme-luxury-light, .theme-luxury-dark) [data-sonner-toast][data-styled='true']:not([data-rich-colors='true']) {
+		outline: 1px solid color-mix(in srgb, var(--theme-text-primary) 55%, transparent);
+		outline-offset: -1px;
+	}
+}
+
+/* =============================================================================
    PUBLIC LANDING TYPE SCALE
    -----------------------------------------------------------------------------
    `main.css` sets `html { font-size: 15px }` app-wide — a density choice for the
