@@ -19,7 +19,11 @@ vi.mock("#core/server/utils/governing-sources", () => ({ mayOpenGoverningSourceF
 vi.mock("#core/server/utils/thread-files", () => ({ mayOpenThreadFile: async () => false, opensInBrowser: () => true }));
 vi.mock("#core/server/utils/lease-documents", () => ({ mayOpenLeaseDocument: other("lease") }));
 vi.mock("#core/server/utils/expense-receipts", () => ({ mayOpenExpenseReceipt: other("receipt") }));
-vi.mock("#core/server/utils/meeting-audience", () => ({ mayOpenMeetingFile: other("meeting") }));
+// The track's meeting viewer stays real (decision-reads names a meeting only to whoever it reaches).
+vi.mock("#core/server/utils/meeting-audience", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("#core/server/utils/meeting-audience")>()),
+  mayOpenMeetingFile: other("meeting"),
+}));
 vi.mock("#core/server/utils/presentation-access", () => ({ mayOpenPresentationSlide: other("slide") }));
 vi.mock("#core/server/utils/asset-stream", () => ({ streamDirectusFile: async (_e: unknown, file: { id: string }) => ({ streamed: file.id }) }));
 // Images are capped and re-encoded with sharp in the app; here they pass through as they are.

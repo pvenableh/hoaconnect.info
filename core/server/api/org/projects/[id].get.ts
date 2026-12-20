@@ -75,7 +75,7 @@ async function trackOfProject(event: any, orgId: string, project: any, ideaRows:
   // The role context comes with the decision's read; with no decision, it is read only to judge a meeting's audience.
   const named = approvals.some((a) => a?.meeting && typeof a.meeting === "object");
   if (pollId || named) {
-    const { context, rows } = await getRoleContextWith(event, orgId, pollId ? trackDecisionSpecs(orgId, pollId) : {});
+    const { context, rows } = await getRoleContextWith<string>(event, orgId, pollId ? trackDecisionSpecs(orgId, pollId) : {});
     if (pollId) {
       decision = trackDecisionIn(rows, context, userId);
       seesHidden = context.hats.admin || context.hats.board || context.areas.feedback?.canWork === true;
