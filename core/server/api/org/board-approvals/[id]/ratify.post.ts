@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
     };
     const voters = [...votes]
       .sort((a, b) => seatOrder(a.memberId) - seatOrder(b.memberId))
-      .map((v) => ({ memberId: v.memberId, name: v.name || seats.find((s) => s.memberId === v.memberId)?.name || "A board member" }));
+      .map((v) => ({ memberId: v.memberId, name: v.name || seats.find((s) => s.memberId === v.memberId)?.name || "A board member", userId: null }));
     const outcome = method === "board_vote" ? outcomeOf(method, voters, votes) : null;
     const earlier = outcome ? rollCallText(outcome) : `Signed off${by ? ` by ${by}` : ""}${approval.decided_at ? ` on ${String(approval.decided_at).slice(0, 10)}` : ""}.`;
     let agenda = "unchanged";
