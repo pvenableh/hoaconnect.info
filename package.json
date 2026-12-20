@@ -105,6 +105,7 @@
     "add:balance-transaction-field": "dotenv -- tsx scripts/add-balance-transaction-field.ts",
     "add:stripe-books-from-field": "dotenv -- tsx scripts/add-stripe-books-from-field.ts",
     "create:comments": "dotenv -- tsx scripts/create-comments-collections.ts",
+    "create:decision-questions": "dotenv -- tsx scripts/add-decision-question-fields.ts",
     "create:acknowledgments": "dotenv -- tsx scripts/create-acknowledgments.ts",
     "create:meeting-rsvps": "dotenv -- tsx scripts/create-meeting-rsvps.ts",
     "add:meeting-quorum": "dotenv -- tsx scripts/add-meeting-quorum.ts",

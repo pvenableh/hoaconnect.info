@@ -1263,6 +1263,8 @@ export interface HoaComment {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	/** @description Decisions: the key of the option a question is about. */
+	option_id?: string | null;
 }
 
 export interface HoaConnection {
@@ -2837,6 +2839,8 @@ export interface HoaPoll {
 	eligible_units?: number | null;
 	/** @description Ballots: the sum of the frozen weights (the unit count under unit weighting). */
 	eligible_weight?: number | null;
+	/** @description When a draft was shared as Coming to a vote. */
+	shared_at?: string | null;
 }
 
 export interface HoaPollVoteLog {
