@@ -28,7 +28,9 @@ describe("Show (the lens)", () => {
 
 describe("Right now", () => {
   it("dedupes rows across hats, the widest hat's first, and drops what is not allowed", () => {
-    expect(rightNowKeys(["board", "owner"])).toEqual(["past-due", "votes-open", "funds", "contracts-ending", "next-meeting", "balance", "my-notices", "my-votes", "my-requests"]);
+    // my-votes folds into votes-open: one row for one fact.
+    expect(rightNowKeys(["board", "owner"])).toEqual(["past-due", "votes-open", "funds", "contracts-ending", "next-meeting", "balance", "my-notices", "my-requests"]);
+    expect(rightNowKeys(["owner"])).toContain("my-votes");
     expect(rightNowKeys(["tenant"], (k) => k !== "next-in-building")).toEqual(["my-notices", "my-requests"]);
   });
   it("ranks urgent, attention, info, then calm; calm rows have no button", () => {

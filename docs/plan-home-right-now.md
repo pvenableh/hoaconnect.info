@@ -58,7 +58,7 @@ RIGHT NOW AT PAYMENTS TEST HOA                     2 need attention
 ### 2. "Show" — one side at a time for people with several hats
 
 When a person runs the community **and** lives in it (any of admin, manager, board, team plus owner or
-tenant), the header gets a small segmented control: **Everything · The building · My home**.
+tenant), the header gets a small segmented control: **Everything · Community · My home** ("The building" clashed with the Building feed tab above it).
 It filters Right now, the stack and the tiles to that side, and is remembered per community on this
 device. One hat, no control. Default: Everything (nothing hidden unless the person asks).
 

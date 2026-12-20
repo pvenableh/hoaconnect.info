@@ -238,9 +238,11 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       const owed = h.aging?.outstanding ?? 0;
       return {
         value: money(pd.total),
-        sub: pd.count ? `${plural(pd.count, "charge")} · of ${money(owed)} owed` : "Every account is current",
+        sub: pd.count ? `${plural(pd.count, "charge")} · ${money(owed)} owed in all` : "Every account is current",
         tone: pd.total > 0 ? "bad" : "good",
-        mark: owed > 0 ? { kind: "meter", value: pd.total, limit: owed, money: true } : null,
+        // No meter: it repeated the figure twice more, and its bar read green
+        // (under 80% of the limit) for money that is all late.
+        mark: null,
         say: pd.total > 0 ? `${plural(pd.count, "charge")} ${pd.count === 1 ? "is" : "are"} past due, ${money(pd.total)} in all` : "Every account is paid up",
         action: pd.total > 0 ? undefined : { label: "See balances", route: TILE_CATALOG["past-due"].route },
       };

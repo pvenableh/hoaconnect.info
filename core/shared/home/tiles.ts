@@ -90,7 +90,7 @@ export interface TileDef {
 const PLANS = "/admin/settings/organization?tab=subscription";
 
 export const TILE_CATALOG: Record<TileKey, TileDef> = {
-  "past-due": { key: "past-due", label: "Past due", side: "building", action: "Follow up", blurb: "Owed past its due date, of all that is owed", mark: "meter", route: "/admin/receivables" },
+  "past-due": { key: "past-due", label: "Past due", side: "building", action: "Follow up", blurb: "Owed past its due date, of all that is owed", mark: null, route: "/admin/receivables" },
   collected: { key: "collected", label: "Collected", side: "building", action: "See payments", blurb: "Money in this month, with the last 12", mark: "sparkline", route: "/admin/payments" },
   "open-requests": { key: "open-requests", label: "Open requests", side: "building", action: "See requests", blurb: "Open requests by age", mark: "bars", route: "/admin/requests" },
   members: { key: "members", label: "Members", side: "building", action: "See members", blurb: "People in the community", mark: null, route: "/admin/members" },

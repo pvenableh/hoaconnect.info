@@ -36,7 +36,8 @@ export function tileFits(key: TileKey, lens: HomeLens): boolean {
 
 export const LENS_ITEMS: { value: HomeLens; label: string }[] = [
   { value: "all", label: "Everything" },
-  { value: "building", label: "The building" },
+  // Not "The building": the strip above already has "Building" (the feed).
+  { value: "building", label: "Community" },
   { value: "home", label: "My home" },
 ];
 
@@ -54,6 +55,14 @@ export const RIGHT_NOW: Record<HomeRole, readonly TileKey[]> = {
 export const RIGHT_NOW_CAP = 6;
 
 /** The row keys for a set of hats, deduped, the widest hat's first. A tile whose needs are unmet is dropped by `allowed`. */
+/**
+ * Rows that tell the same fact from two hats: the first (the community's)
+ * stands for both. A board member who owns a home read "5 votes open" and
+ * "5 votes are waiting for you" one above the other; their own vote is still
+ * a card in Needs you.
+ */
+const SAME_FACT: ReadonlyArray<readonly [TileKey, TileKey]> = [["votes-open", "my-votes"]];
+
 export function rightNowKeys(roles: readonly HomeRole[], allowed?: ReadonlySet<TileKey> | ((k: TileKey) => boolean)): TileKey[] {
   const ok = (k: TileKey) => (!allowed ? true : typeof allowed === "function" ? allowed(k) : allowed.has(k));
   const out: TileKey[] = [];
@@ -61,7 +70,7 @@ export function rightNowKeys(roles: readonly HomeRole[], allowed?: ReadonlySet<T
     if (!roles.includes(r)) continue;
     for (const k of RIGHT_NOW[r]) if (!out.includes(k) && ok(k)) out.push(k);
   }
-  return out;
+  return out.filter((k) => !SAME_FACT.some(([keep, drop]) => k === drop && out.includes(keep)));
 }
 
 export type RowLevel = "urgent" | "attention" | "info" | "calm";

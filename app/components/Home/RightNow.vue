@@ -75,7 +75,7 @@ const SR: Record<RightNowRow["level"], string> = { urgent: "Urgent: ", attention
           v-if="row.action"
           :to="linkTo(row.action.route)"
           class="right-now__go"
-          :class="{ 'right-now__go--strong': row.level === 'urgent' || row.level === 'attention' }"
+          :class="{ 'right-now__go--strong': row.level === 'urgent' }"
           :aria-label="`${row.action.label}: ${row.say}`"
           data-right-now-action
         >
@@ -178,8 +178,10 @@ const SR: Record<RightNowRow["level"], string> = { urgent: "Urgent: ", attention
   border-radius: 50%;
   background: currentColor;
 }
+/* Neutral: a community's accent can be red, and then a row that only informs
+   looked as urgent as one that is. */
 .right-now__dot--info {
-  color: var(--theme-accent-primary);
+  color: var(--theme-text-muted);
 }
 .right-now__check {
   flex: none;
