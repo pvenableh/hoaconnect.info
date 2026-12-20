@@ -190,6 +190,14 @@ const voteSheetClosed = () => {
   void load();
 };
 
+/** An open ballot's turnout as a meter; anything else says it in words. */
+const meter = computed(() => {
+  const t = results.value?.turnout;
+  return d.value?.status === "open" && isBallot.value && t?.eligibleUnits
+    ? { voted: t.voted, eligible: t.eligibleUnits, sentence: t.sentence }
+    : null;
+});
+
 const comparing = ref(false);
 watch(pollId, () => (comparing.value = false));
 
@@ -331,7 +339,14 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
               <span>{{ f.text }}</span>
             </li>
           </ul>
-          <p v-if="!draft" class="mt-3 border-t t-border pt-3 text-sm t-text" data-testid="decision-turnout">
+          <DecisionsTurnoutMeter
+            v-if="meter"
+            class="mt-3 border-t t-border pt-3"
+            :voted="meter.voted"
+            :eligible="meter.eligible"
+            :sentence="meter.sentence"
+          />
+          <p v-else-if="!draft" class="mt-3 border-t t-border pt-3 text-sm t-text" data-testid="decision-turnout">
             <Icon name="lucide:users-round" class="size-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
             {{ results?.turnout.sentence }}
           </p>
