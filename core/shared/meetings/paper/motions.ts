@@ -69,8 +69,10 @@ export interface MinutesDecision {
 export function decisionText(motion: string, rollCall: string | null | undefined): string {
   const roll = rollCall?.trim() ?? "";
   if (!roll) return clip(motion.trim(), PAPER_LIMITS.cell);
-  const room = PAPER_LIMITS.cell - roll.length - 1;
-  return room >= 40 ? `${clip(motion.trim(), room)} ${roll}` : clip(`${motion.trim()} ${roll}`, PAPER_LIMITS.cell);
+  // The motion is a sentence of its own: "…as chosen by the board. Yes: Lee."
+  const ended = (m: string) => (/[.!?…]$/.test(m) ? m : `${m}.`);
+  const room = PAPER_LIMITS.cell - roll.length - 2;
+  return room >= 40 ? `${ended(clip(motion.trim(), room))} ${roll}` : clip(`${ended(motion.trim())} ${roll}`, PAPER_LIMITS.cell);
 }
 
 /**

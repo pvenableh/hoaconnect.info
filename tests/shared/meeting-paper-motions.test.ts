@@ -55,14 +55,14 @@ describe("the decision in the minutes", () => {
 
   it("adds a row to a new Decisions callout, with the roll call in the cell", () => {
     const out = withDecisionRow([], d, id)!;
-    expect(out).toMatchObject([{ type: "callout", kind: "decisions", title: "Decisions", rows: [{ decision: "Approve Option 2 Yes: Lee. No: Ito.", movedBy: "Lee", seconded: "Park", result: "passed", tally: "1 to 1", approval: A }] }]);
+    expect(out).toMatchObject([{ type: "callout", kind: "decisions", title: "Decisions", rows: [{ decision: "Approve Option 2. Yes: Lee. No: Ito.", movedBy: "Lee", seconded: "Park", result: "passed", tally: "1 to 1", approval: A }] }]);
   });
 
   it("adds to the callout that is there and replaces the approval's row on a second write", () => {
     const first = withDecisionRow([{ id: "c", type: "callout", kind: "decisions", rows: [{ id: "r", decision: "Typed by hand", movedBy: "", seconded: "", result: "passed" }] }], d, id)!;
     const second = withDecisionRow(first, { ...d, result: "tabled", tally: null }, id)!;
     const rows = (second[0] as any).rows;
-    expect(rows.map((r: any) => r.decision)).toEqual(["Typed by hand", "Approve Option 2 Yes: Lee. No: Ito."]);
+    expect(rows.map((r: any) => r.decision)).toEqual(["Typed by hand", "Approve Option 2. Yes: Lee. No: Ito."]);
     expect(rows[1].result).toBe("tabled");
     expect(rows[1].tally).toBeUndefined();
     expect(removeDecisionRow(second, A)).toMatchObject([{ rows: [{ decision: "Typed by hand" }] }]);
@@ -71,6 +71,8 @@ describe("the decision in the minutes", () => {
   it("refuses when the callout is full, and cuts the motion before the roll call", () => {
     const rows = Array.from({ length: PAPER_LIMITS.rows }, (_, i) => ({ id: `r${i}`, decision: "x", movedBy: "", seconded: "", result: null }));
     expect(withDecisionRow([{ id: "c", type: "callout", kind: "decisions", rows }], d, id)).toBeNull();
+    expect(decisionText("Approve the bench", "Yes: Lee.")).toBe("Approve the bench. Yes: Lee.");
+    expect(decisionText("Approve the bench.", "Yes: Lee.")).toBe("Approve the bench. Yes: Lee.");
     const long = decisionText("m".repeat(600), "Yes: Lee. No: Ito.");
     expect(long.length).toBeLessThanOrEqual(PAPER_LIMITS.cell);
     expect(long.endsWith("Yes: Lee. No: Ito.")).toBe(true);

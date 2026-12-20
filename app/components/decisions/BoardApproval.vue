@@ -499,7 +499,7 @@ async function ratify() {
         <p v-if="approval.meeting" class="type-meta" data-testid="board-approval-minutes">
           {{ approval.method === "meeting_vote" ? "In the minutes of" : "To ratify at" }}
           <NuxtLink :to="meetingHref(approval.meeting.id)" class="t-accent-app underline">{{ meetingWords(approval.meeting) }}</NuxtLink
-          >{{ read?.minutes?.posted ? "." : ", once its minutes are posted." }}
+          >{{ approval.method !== "meeting_vote" || read?.minutes?.posted ? "." : ", once its minutes are posted." }}
         </p>
         <div v-if="canRatify" class="space-y-2" data-testid="board-approval-ratify">
           <AppButton v-if="!ratifying" variant="ghost" size="sm" data-testid="board-approval-ratify-open" @click="openRatify">Ratify at a meeting</AppButton>

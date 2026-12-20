@@ -288,7 +288,7 @@ describe("a vote at a meeting", () => {
     await call(close, id);
     await expect(call(close, id)).rejects.toMatchObject({ statusCode: 409 });
     const rows = blocksOf("mt-1", "minutes")[0].rows;
-    expect(rows.map((r: any) => r.decision.split(" Yes")[0])).toEqual(["Earlier", approvalRow().motion]);
+    expect(rows.map((r: any) => r.decision.split(". Yes")[0])).toEqual(["Earlier", approvalRow().motion]);
     expect(papers("mt-1", "minutes").status).toBe("approved");
   });
 

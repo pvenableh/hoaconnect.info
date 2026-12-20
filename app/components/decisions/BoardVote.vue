@@ -35,6 +35,12 @@ const CHOICES = [
   { value: "abstain", label: "Abstain" },
 ];
 
+/** "vice_president" → "Vice president". */
+const officeWords = (o: string) => {
+  const w = o.replace(/_/g, " ").trim();
+  return w.charAt(0).toUpperCase() + w.slice(1);
+};
+
 const rule = computed(() =>
   atMeeting.value
     ? "Passes with more yes than no among the seats voting, when at least half the seats vote. A tie fails."
@@ -142,7 +148,7 @@ async function closeVote(tabled: boolean) {
       <p class="type-label t-text-muted mb-1">The board</p>
       <ul class="space-y-1 text-sm" data-testid="board-vote-seats">
         <li v-for="s in state.seats" :key="s.memberId" class="flex flex-wrap items-baseline justify-between gap-x-3">
-          <span class="t-text">{{ s.name }}<span v-if="s.office" class="type-meta"> · {{ s.office }}</span></span>
+          <span class="t-text">{{ s.name }}<span v-if="s.office" class="type-meta"> · {{ officeWords(s.office) }}</span></span>
           <span class="type-meta">{{ s.voted ? "Voted" : "Not yet" }}</span>
         </li>
       </ul>
