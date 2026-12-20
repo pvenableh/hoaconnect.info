@@ -16,7 +16,7 @@ import type { Poll, PollViewer } from "#core/app/composables/usePolls";
 import { hasTrack, type TrackFacts } from "#core/shared/track/stage";
 import { isComingToAVote, VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
 import { awaitsYourVote, deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
-import type { OptionQuestion } from "#core/shared/decisions/questions";
+import { removedOptionQuestions, type OptionQuestion } from "#core/shared/decisions/questions";
 import type { CostShare } from "#core/shared/decisions/cost-share";
 import { rulesSentence } from "#core/shared/decisions/opening";
 import { weightingSentence } from "#core/shared/decisions/weighting";
@@ -81,6 +81,8 @@ const seesApproval = computed(() => canManage.value || access.canWorkArea("proje
 const isBallot = computed(() => d.value?.kind === "ballot");
 const closed = computed(() => d.value?.status === "closed");
 const draft = computed(() => d.value?.status === "draft");
+/** Questions about an option the editor has since removed: kept, and still answered. */
+const removedQuestions = computed(() => removedOptionQuestions(questions.value, (d.value?.options ?? []).map((o) => o.key)));
 /** A draft shared as "Coming to a vote": read and asked about, not voted on. */
 const coming = computed(() => !!d.value && isComingToAVote(d.value));
 const results = computed(() => d.value?.results ?? null);
@@ -444,6 +446,18 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
                 @changed="load"
               />
             </DecisionsDecisionOption>
+          </div>
+          <div v-for="group in removedQuestions" :key="group.optionKey" class="ios-card p-4">
+            <p class="text-sm font-medium t-text">About an option since removed</p>
+            <DecisionsOptionQuestions
+              :poll-id="d.id"
+              :option-key="group.optionKey"
+              option-label="an option since removed"
+              :questions="group.questions"
+              :can-ask="false"
+              :can-answer="canManage"
+              @changed="load"
+            />
           </div>
           <p v-if="!results?.visible && !draft" class="text-sm t-text-muted">
             {{ isBallot || d.results_visibility === "after_close" ? "Counts appear when voting closes." : "Counts appear once you have voted." }}

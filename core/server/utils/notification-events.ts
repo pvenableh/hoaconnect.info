@@ -491,8 +491,9 @@ export async function orgAudienceWithoutAccounts(orgId: string, audience: string
  * target, plus whoever the target itself points at (a request's submitter and
  * assignee). An internal note goes to staff only, and of them only to those who
  * may read it: a manager without the area's grant cannot open the note, so must
- * not receive its text here. If that cannot be read, nobody is told: a missed
- * bell is a smaller harm than a leaked note.
+ * not receive its text here. A decision's commenters are likewise cut to who
+ * may read the comment (a waiting question, a draft no longer shared). If that
+ * cannot be read, nobody is told: a missed bell is a smaller harm than a leaked note.
  */
 async function participantUserIds(
   orgId: string,
@@ -541,6 +542,11 @@ async function participantUserIds(
       // The comment still reaches the other commenters.
     }
   }
+
+  // A decision's commenters are not all its readers: a question still waiting
+  // is its asker's and whoever runs decisions', and a draft taken back is
+  // nobody's but theirs again. Only those who may read it hear of it.
+  if (audience.collection === "hoa_polls") return commentReaders(orgId, item, [...ids]);
 
   return [...ids];
 }

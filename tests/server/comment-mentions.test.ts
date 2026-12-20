@@ -336,6 +336,35 @@ describe("who may be told, by target", () => {
   });
 });
 
+describe("a question on a decision's option", () => {
+  const earlier = (id: string, by: string, extra: Record<string, unknown> = {}) =>
+    db.hoa_comments!.push({ id, organization: ORG, status: "published", target_collection: "hoa_polls", target_id: "dec-open", is_internal: false, is_hidden: false, user_created: by, ...extra });
+
+  it("reaches no earlier commenter who may not read it while it waits: only whoever runs decisions", async () => {
+    write(["hoa_polls", "dec-open"], null, { option_id: "a", user_created: "uA" });
+    earlier("c-b", "uB");
+    earlier("c-bd", "uBd");
+    await ping("create", "uA");
+    expect(others()).toEqual(["uBd"]);
+  });
+
+  it("its answer reaches the asker and the conversation", async () => {
+    write(["hoa_polls", "dec-open"], null, { option_id: "a", parent_comment: "c-q", user_created: "uBd" });
+    earlier("c-q", "uA", { option_id: "a" });
+    earlier("c-b", "uB");
+    await ping("create", "uBd");
+    expect(others()).toEqual(["uA", "uB"]);
+  });
+
+  it("a draft taken back from its audience tells its earlier commenters nothing more", async () => {
+    db.hoa_polls!.find((p) => p.id === "dec-draft")!.shared_at = null;
+    write(["hoa_polls", "dec-draft"], null, { user_created: "uBd" });
+    db.hoa_comments!.push({ id: "c-b", organization: ORG, status: "published", target_collection: "hoa_polls", target_id: "dec-draft", is_internal: false, user_created: "uB" });
+    await ping("create", "uBd");
+    expect(others()).toEqual([]);
+  });
+});
+
 /** The text of an internal note nobody is mentioned in: admins, and the managers who can open it. */
 describe("an internal note's staff", () => {
   const cases: [string, [string, string], Record<string, boolean>][] = [

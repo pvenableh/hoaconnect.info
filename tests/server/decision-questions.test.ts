@@ -5,7 +5,7 @@
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG, WHO, decisionsDb, ev, stubDecisionGlobals, type DecisionState, type Who } from "./__fixtures__/decisions-db";
-import { optionQuestionsFor, questionHtml } from "#core/shared/decisions/questions";
+import { optionQuestionsFor, questionHtml, removedOptionQuestions } from "#core/shared/decisions/questions";
 import { mayReadComment } from "#core/server/utils/comment-access";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/decisions-db")).sdkMock());
@@ -87,6 +87,18 @@ describe("questions on an option", () => {
     expect(mayReadComment(question, target, { userId: "uB", context })).toBe(false);
     expect(mayReadComment(question, target, { userId: "uA", context })).toBe(true);
     expect(mayReadComment({ ...question, parent_comment: "q1" }, target, { userId: "uB", context })).toBe(true);
+  });
+
+  it("outlives its option: still read, grouped as removed, and still answered", async () => {
+    const { comment } = await send(WHO.ownerA, { optionId: "a" });
+    state.db.hoa_poll_options = state.db.hoa_poll_options!.filter((o: any) => o.key !== "a");
+    const mine = await questions(WHO.ownerA);
+    expect(mine).toMatchObject([{ optionKey: "a" }]);
+    expect(removedOptionQuestions(mine, ["b"])).toMatchObject([{ optionKey: "a", questions: [{ id: comment.id }] }]);
+    expect(removedOptionQuestions(mine, ["a", "b"])).toEqual([]);
+    expect(await refused(send(WHO.ownerA, { optionId: "a" }))).toBe(400);
+    expect(await refused(send(WHO.admin, { optionId: "a", parentComment: comment.id, body: "<p>Dropped.</p>" }))).toBe(200);
+    expect(await questions(WHO.tenant)).toMatchObject([{ optionKey: "a", answers: [{ body: "<p>Dropped.</p>" }] }]);
   });
 
   it("keeps what was typed as text", () => {

@@ -70,6 +70,25 @@ export function optionQuestionsFor(
   return out;
 }
 
+/**
+ * The questions whose option has since been removed (the editor may change a
+ * shared draft's options), by the key they were asked about. They are kept and
+ * shown on their own, still answerable, rather than lost with the option; a
+ * removed key is never handed to a new option (`normalizeOptions`' reserved).
+ */
+export function removedOptionQuestions(
+  questions: readonly OptionQuestion[],
+  optionKeys: readonly string[]
+): { readonly optionKey: string; readonly questions: readonly OptionQuestion[] }[] {
+  const live = new Set(optionKeys);
+  const byKey = new Map<string, OptionQuestion[]>();
+  for (const q of questions) {
+    if (live.has(q.optionKey)) continue;
+    byKey.set(q.optionKey, [...(byKey.get(q.optionKey) ?? []), q]);
+  }
+  return [...byKey].map(([optionKey, qs]) => ({ optionKey, questions: qs }));
+}
+
 /** What a reader typed, as the comment's HTML. */
 export function questionHtml(text: string): string {
   const escaped = text.trim().replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
