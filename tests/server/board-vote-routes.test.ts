@@ -51,6 +51,7 @@ beforeEach(() => {
   state.ledger = [];
   state.notices = [];
   state.failLedger = false;
+  state.beforeRequest = null;
   table("hoa_polls").push({ id: "dec-closed", organization: ORG, kind: "poll", status: "closed", title: "Lobby", description: "Refresh it.", allow_multiple: false });
   table("hoa_poll_options").push({ id: "o-b", poll: "dec-closed", organization: ORG, key: "b", sort: 1, label: "Dark", cost: "18400.00" });
   table("hoa_poll_votes").push({ id: "v1", poll: "dec-closed", organization: ORG, option_id: "b", user: "uB" });
@@ -311,6 +312,27 @@ describe("a vote at a meeting", () => {
     await call(vote, id, { vote: "yes" });
     as(WHO.board);
     expect((await call(close, id)).approval.status).toBe("passed");
+  });
+
+  it("a vote that lands while the vote is closing is counted, not answered as counted and left out", async () => {
+    const id = await atMeeting();
+    table("hoa_meetings").find((m) => m.id === "mt-1")!.quorum = "met";
+    await call(vote, id, { vote: "yes" });
+    as(WHOS.director2);
+    await call(vote, id, { vote: "no" });
+    as(WHO.board);
+    // Eli's yes is written after close reads the votes and before its write lands.
+    state.beforeRequest = (cmd) => {
+      if (cmd.cmd !== "updateMany" || cmd.collection !== "hoa_board_approvals" || !cmd.data?.status) return;
+      state.beforeRequest = null;
+      table("hoa_board_approval_votes").push({ id: "late", approval: id, organization: ORG, member: "mD3", vote: "yes" });
+    };
+    const res = await call(close, id);
+    expect(res.approval).toMatchObject({ status: "passed", yes: 2, no: 1 });
+    expect(approvalRow()).toMatchObject({ status: "passed", yes: 2, no: 1 });
+    expect(res.outcome.sentence).toBe("Passed 2 to 1. Yes: Bea Board, Eli Dirk. No: Dee Dir.");
+    expect(state.ledger![0]).toMatchObject({ event_type: "board_approval_passed" });
+    expect(blocksOf("mt-1", "minutes")[0].rows[0]).toMatchObject({ result: "passed", tally: "2 to 1" });
   });
 
   it("a hand vote that fails to write leaves the director's earlier vote standing", async () => {

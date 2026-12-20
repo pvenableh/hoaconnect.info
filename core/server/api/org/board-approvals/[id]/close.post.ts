@@ -65,24 +65,27 @@ export default defineEventHandler(async (event) => {
     if (!current || !isOpenApproval(current.status) || String(current.method ?? "sign_off") !== method) {
       throw createError({ statusCode: 409, statusMessage: DECIDE_REFUSAL_TEXT.already_decided, data: { reason: "already_decided" } });
     }
-    const cast = namedVotes(fresh.votes);
-    const counted = overlayVotes(cast, hand);
-    const outcome = outcomeOf(method, seats, counted);
-    const to = tabling ? ("tabled" as const) : outcome.result;
+    let counted = overlayVotes(namedVotes(fresh.votes), hand);
     if (hand.votes?.length) await writeVotes(orgId, id, hand.votes);
 
     const now = new Date().toISOString();
-    const note = to === "tabled" ? text : text || outcome.sentence.slice(0, MAX_APPROVAL_NOTE_LENGTH) || null;
-    const patch = {
-      status: to,
-      note: to === "passed" ? text || null : note,
-      yes: to === "tabled" ? 0 : outcome.yes,
-      no: to === "tabled" ? 0 : outcome.no,
-      abstain: to === "tabled" ? 0 : outcome.abstain,
-      decided_at: now,
-      decided_by: userId,
-      ...handPatch(hand),
+    const settle = (votes: typeof counted) => {
+      const outcome = outcomeOf(method, seats, votes);
+      const to = tabling ? ("tabled" as const) : outcome.result;
+      const note = to === "tabled" ? text : text || outcome.sentence.slice(0, MAX_APPROVAL_NOTE_LENGTH) || null;
+      const patch = {
+        status: to,
+        note: to === "passed" ? text || null : note,
+        yes: to === "tabled" ? 0 : outcome.yes,
+        no: to === "tabled" ? 0 : outcome.no,
+        abstain: to === "tabled" ? 0 : outcome.abstain,
+        decided_at: now,
+        decided_by: userId,
+        ...handPatch(hand),
+      };
+      return { outcome, to, note, patch };
     };
+    let { outcome, to, note, patch } = settle(counted);
     const landed = await updateApprovalIf(
       orgId,
       id,
@@ -90,6 +93,18 @@ export default defineEventHandler(async (event) => {
       patch
     );
     if (!landed) throw createError({ statusCode: 409, statusMessage: DECIDE_REFUSAL_TEXT.already_decided, data: { reason: "changed" } });
+    // A director's vote written after the read above, and checked against the
+    // approval before this write landed, was answered as counted: count it.
+    // Votes after this write see the vote closed and take themselves back.
+    if (!tabling) {
+      const after = overlayVotes(namedVotes((await readItemsBatch({ votes: votesSpec(orgId, id) })).votes), hand);
+      const key = (vs: typeof counted) => vs.map((v) => `${v.memberId}:${v.vote}`).sort().join("|");
+      if (key(after) !== key(counted)) {
+        counted = after;
+        const again = settle(after);
+        if (await updateApprovalIf(orgId, id, { status: { _eq: to }, decided_at: { _eq: now } }, again.patch)) ({ outcome, to, note, patch } = again);
+      }
+    }
     if (to === "tabled") await clearVotes(orgId, id).catch((e) => console.error("[board-approvals/close] votes not cleared:", e?.message ?? e));
 
     const nameOf = (m: string | null | undefined, was: any) => (m === undefined ? (was?.id ? `${was.first_name ?? ""} ${was.last_name ?? ""}`.trim() : "") : m ? (seats.find((s) => s.memberId === m)?.name ?? "") : "");

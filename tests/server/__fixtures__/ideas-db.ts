@@ -292,6 +292,8 @@ export interface IdeaState {
   failLedger?: boolean;
   /** Fail the next asset read (readAssetArrayBuffer). */
   failAsset?: boolean;
+  /** Called with each Directus write or read command before it runs: a test's way to land a racing write. */
+  beforeRequest?: ((cmd: any) => void) | null;
 }
 
 const STAMPED = new Set(["hoa_ideas", "hoa_comments", "hoa_idea_categories", "hoa_idea_supports", "hoa_idea_events", "hoa_idea_reports"]);
@@ -301,6 +303,7 @@ async function run(state: IdeaState, cmd: any): Promise<any> {
   const db = state.db;
   const table = (db[cmd.collection] ??= []);
   state.requests.push(`${cmd.cmd}:${cmd.collection ?? ""}`);
+  state.beforeRequest?.(cmd);
   // Let a racing request read before this one writes.
   await Promise.resolve();
   const now = new Date().toISOString();
