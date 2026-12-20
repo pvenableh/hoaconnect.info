@@ -60,6 +60,14 @@ No Directus policy reads or writes the two new collections. Every read and write
 
 ## Slice 1: the hand-off
 
+**Done 2026-12-19** (commits `75475449` to the commit that adds this note, local main). Walked in Payments Test HOA: a decision sent to the board, approved, and its project started from the sheet; an idea put to a vote, approved on the idea page, and its project started there. Both projects took the chosen option's cost, image and PDF. Settled while building, against the points below:
+
+- **Who sees the panel:** whoever runs decisions, and anyone with project write access, so a projects helper can start a project from a passed approval. Only a board seat or an admin sends or decides.
+- **The idea page's Approve** by a board seat or admin completes the waiting approval, or makes a passed sign-off. When the idea's vote chose an option, the sign-off approves that option with its motion. It writes the same `board_approval_passed` row the panel writes. A helper's Approve approves the idea and leaves no board record. A failed approval is never turned into a pass.
+- **A project started from the idea page** goes through the same hand-off as the panel when there is a passed approval with an option.
+- **Two people at once:** deciding and starting are conditional writes on the approval, so a second answer or a second project is refused (409).
+- **The motion** says who chose: "by the owners" on a ballot, and the poll's audience on a poll ("by the members").
+
 What the operator asked to have first. It stands alone: no track view, no meeting.
 
 - **Board approval panel** on a closed decision with outcome `chosen`, shown to whoever runs decisions. It states the outcome sentence and the motion, with Approve, Not approved and Table. In this slice every approval is a `sign_off`: one board seat or admin decides, with a note.

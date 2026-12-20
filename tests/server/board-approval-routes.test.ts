@@ -327,6 +327,16 @@ describe("the idea page's Approve", () => {
     }
   });
 
+  it("on an idea whose vote chose an option, approves that option, and the project takes it", async () => {
+    state.who = WHO.admin;
+    await move(ev({ params: { id: "i-named" }, body: { orgId: ORG, status: "approved" } }));
+    const approval = table("hoa_board_approvals").find((a) => a.idea === "i-named")!;
+    expect(approval).toMatchObject({ decision: "dec-closed", status: "passed", option_id: "b", option_label: "Dark" });
+    expect(approval.motion).toMatch(/^Approve Option 2, Dark, at \$18,400/);
+    const res = await ideaProject(ev({ params: { id: "i-named" }, body: { orgId: ORG } }));
+    expect(table("hoa_projects").find((p) => p.id === res.projectId)).toMatchObject({ budget_amount: 18400, board_approval: approval.id });
+  });
+
   it("completing the approval waiting for the board writes its ledger row once", async () => {
     const { approval } = await sent();
     state.who = WHO.admin;

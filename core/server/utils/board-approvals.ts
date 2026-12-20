@@ -183,12 +183,19 @@ export async function recordIdeaSignOff(
       row = { ...current, ...decided };
     } else {
       const pollId = refId(idea.decision);
+      // A vote that chose an option: the sign-off approves that option, as the
+      // board panel's would, so its project takes the option's cost and files.
+      const handoff = pollId ? handoffOf(await readItemsBatch(handoffSpecs(orgId, pollId))) : null;
+      const chosen = handoff?.chosenKey ? (handoff.options.find((o) => o.key === handoff.chosenKey) ?? null) : null;
       row = {
         id: pollId ? decisionApprovalId(pollId) : ideaApprovalId(String(idea.id)),
         organization: orgId,
         decision: pollId ? { id: pollId, title: String(idea.decision?.title ?? "") } : null,
         idea: { id: String(idea.id), title: String(idea.title ?? "") },
-        motion: `Approve the idea: ${String(idea.title ?? "").trim()}`.slice(0, MAX_MOTION_LENGTH),
+        option_id: chosen?.key ?? null,
+        option_label: chosen?.label ?? null,
+        option_cost: chosen?.cost ?? null,
+        motion: (chosen?.motion ?? `Approve the idea: ${String(idea.title ?? "").trim()}`).slice(0, MAX_MOTION_LENGTH),
         ...decided,
       };
       await getTypedDirectus().request(createItem("hoa_board_approvals" as any, { ...row, decision: pollId, idea: idea.id } as any));
