@@ -7,7 +7,7 @@
  * Only current seats vote and only current seats count (`boardOutcome`). A
  * manager or admin with no seat runs the vote and casts none.
  */
-import { createItems, deleteItems } from "@directus/sdk";
+import { createItem, deleteItems, updateItem } from "@directus/sdk";
 import type { ReadSpec } from "./directus-graphql";
 import { uuidV5 } from "./decision-ids";
 import { boardOutcome, type BoardOutcome, type BoardSeat, type NamedVote } from "#core/shared/track/board-rule";
@@ -101,16 +101,30 @@ export function voteView(approval: { method: string; status?: string }, seatsNow
 }
 
 /**
+ * One director's vote, written in place: create the row, or change it when
+ * their earlier vote already holds the id. Never a delete first, so a failed
+ * write leaves the earlier vote standing rather than losing it.
+ */
+export async function putVote(orgId: string, approvalId: string, memberId: string, vote: BoardVote): Promise<void> {
+  const directus = getTypedDirectus();
+  const id = boardVoteId(approvalId, memberId);
+  try {
+    await directus.request((createItem as any)(VOTES, { id, approval: approvalId, organization: orgId, member: memberId, vote }));
+  } catch (e: any) {
+    if (e?.errors?.[0]?.extensions?.code !== "RECORD_NOT_UNIQUE") throw e;
+    await directus.request((updateItem as any)(VOTES, id, { vote }));
+  }
+}
+
+/**
  * Write these votes (one per seat; null takes a vote back). The ids are fixed,
- * so a director's earlier vote is replaced: delete, then create, for the seats named.
+ * so a director's earlier vote is changed in place (`putVote`); only the votes
+ * taken back are deleted.
  */
 export async function writeVotes(orgId: string, approvalId: string, entries: ReadonlyArray<{ memberId: string; vote: BoardVote | null }>): Promise<void> {
-  if (!entries.length) return;
-  const directus = getTypedDirectus();
-  const ids = entries.map((e) => boardVoteId(approvalId, e.memberId));
-  await directus.request((deleteItems as any)(VOTES, { filter: { id: { _in: ids }, organization: { _eq: orgId }, approval: { _eq: approvalId } } }));
-  const rows = entries.filter((e) => e.vote).map((e) => ({ id: boardVoteId(approvalId, e.memberId), approval: approvalId, organization: orgId, member: e.memberId, vote: e.vote }));
-  if (rows.length) await directus.request((createItems as any)(VOTES, rows));
+  for (const e of entries) if (e.vote) await putVote(orgId, approvalId, e.memberId, e.vote);
+  const gone = entries.filter((e) => !e.vote).map((e) => boardVoteId(approvalId, e.memberId));
+  if (gone.length) await getTypedDirectus().request((deleteItems as any)(VOTES, { filter: { id: { _in: gone }, organization: { _eq: orgId }, approval: { _eq: approvalId } } }));
 }
 
 /** Take every vote off an approval (a vote that was tabled starts fresh at the next meeting). */

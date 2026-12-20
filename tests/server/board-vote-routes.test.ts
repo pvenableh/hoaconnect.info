@@ -313,6 +313,20 @@ describe("a vote at a meeting", () => {
     expect((await call(close, id)).approval.status).toBe("passed");
   });
 
+  it("a hand vote that fails to write leaves the director's earlier vote standing", async () => {
+    const id = await atMeeting();
+    await call(vote, id, { vote: "yes" });
+    as(WHOS.meetings);
+    state.failCreate = "hoa_board_approval_votes";
+    await expect(call(hand, id, { votes: [{ memberId: "mBd", vote: "no" }] })).rejects.toThrow();
+    expect(table("hoa_board_approval_votes").map((v) => [v.member, v.vote])).toEqual([["mBd", "yes"]]);
+    // Written in place once it goes through: still one row for her, now no.
+    await call(hand, id, { votes: [{ memberId: "mBd", vote: "no" }, { memberId: "mD2", vote: "yes" }] });
+    expect(table("hoa_board_approval_votes").map((v) => [v.member, v.vote])).toEqual([["mBd", "no"], ["mD2", "yes"]]);
+    await call(hand, id, { votes: [{ memberId: "mBd", vote: null }] });
+    expect(table("hoa_board_approval_votes").map((v) => v.member)).toEqual(["mD2"]);
+  });
+
   it("a hand vote is for a meeting vote, from a seat, an admin or the meetings grant, and never a stranger", async () => {
     const id = await atMeeting();
     as(WHO.tenant);

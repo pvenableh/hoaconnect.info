@@ -324,6 +324,10 @@ async function run(state: IdeaState, cmd: any): Promise<any> {
       return project(db, cmd.collection, row, cmd.query?.fields);
     }
     case "createMany": {
+      if (state.failCreate === cmd.collection) {
+        state.failCreate = null;
+        throw new Error(`create ${cmd.collection} failed`);
+      }
       // One transaction: every row or none.
       const rows = cmd.data.map((d: any) => stamp({ ...d }));
       if (rows.some((r: any) => r.id && table.some((t) => t.id === r.id))) throw duplicate();

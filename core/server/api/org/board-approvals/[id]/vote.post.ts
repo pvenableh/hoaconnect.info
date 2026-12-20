@@ -10,12 +10,11 @@
  * (approval, member), so two taps make one vote. A vote that lands as the vote
  * closes is taken back and refused (409), never left uncounted.
  */
-import { createItem, updateItem } from "@directus/sdk";
 import { BOARD_VOTES, type BoardVote } from "#core/shared/track/records";
 import { rereadApproval } from "#core/server/utils/board-approvals";
 import { approvalOrgId } from "#core/server/utils/board-approval-reads";
 import { approvalAnswer, isVotable, loadVoteApproval } from "#core/server/utils/board-approval-view";
-import { VOTES, boardVoteId, clearOneVote, namedVotes, seatOfUser } from "#core/server/utils/board-approval-votes";
+import { clearOneVote, namedVotes, putVote, seatOfUser } from "#core/server/utils/board-approval-votes";
 
 export default defineEventHandler(async (event) => {
   const raw = (await readBody(event).catch(() => null)) ?? {};
@@ -31,17 +30,9 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 409, statusMessage: answer.approval.status === "passed" || answer.approval.status === "failed" ? "The vote is closed." : "This motion is not open for a vote.", data: { reason: "not_open" } });
   }
 
-  const directus = getTypedDirectus();
-  const rowId = boardVoteId(id, seat.memberId);
   const earlier = votes.find((v) => v.memberId === seat.memberId)?.vote ?? null;
   if (earlier !== vote) {
-    try {
-      await directus.request(createItem(VOTES as never, { id: rowId, approval: id, organization: orgId, member: seat.memberId, vote } as never));
-    } catch (e: any) {
-      // Their earlier vote holds this id: change it.
-      if (e?.errors?.[0]?.extensions?.code !== "RECORD_NOT_UNIQUE") throw e;
-      await directus.request(updateItem(VOTES as never, rowId as never, { vote } as never));
-    }
+    await putVote(orgId, id, seat.memberId, vote);
     // The vote may have closed while this was written: take it back rather than leave it uncounted.
     const now = await rereadApproval(orgId, id);
     if (!now || (now.status !== "pending" && now.status !== "tabled")) {
