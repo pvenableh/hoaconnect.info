@@ -37,6 +37,8 @@ export function votesSpec(orgId: string, approvalId: string): ReadSpec {
 
 export interface SeatRow extends BoardSeat {
   readonly userId: string | null;
+  /** The day the seat's term began (YYYY-MM-DD), when the board recorded one. */
+  readonly since?: string | null;
 }
 
 /** The current seats, one per person, in the order the board lists them. */
@@ -49,7 +51,7 @@ export function currentSeats(rows: readonly any[] | undefined, today = todayUtc(
     const memberId = idOf(m);
     if (!memberId || out.some((s) => s.memberId === memberId)) continue;
     const name = `${m.first_name ?? ""} ${m.last_name ?? ""}`.trim() || "A board member";
-    out.push({ memberId, name, office: r.title ?? null, userId: idOf(m.user) });
+    out.push({ memberId, name, office: r.title ?? null, userId: idOf(m.user), since: r.term_start ? String(r.term_start).slice(0, 10) : null });
   }
   return out;
 }
@@ -82,11 +84,24 @@ export const seatOfUser = (seats: readonly SeatRow[], userId: string): SeatRow |
  * Before the vote closes everyone who may see the approval sees it named; the
  * board's own record is named by the vote's own decision.
  */
-export function voteView(approval: { method: string; status?: string }, seatsNow: readonly SeatRow[], votes: readonly CastVote[], userId: string) {
-  // Once decided, whoever voted is on the record, even if their seat has since ended.
+/**
+ * The seats a vote's record names. While it is open, today's seats. Once
+ * decided, the seats held when it was decided: today's seats whose term had
+ * begun by then (a director who joined later was not "not voting"), and
+ * whoever voted, even if their seat has since ended.
+ */
+export function seatsOfRecord(approval: { status?: string; decidedAt?: string | null }, seatsNow: readonly SeatRow[], votes: readonly CastVote[]): SeatRow[] {
   const decided = approval.status === "passed" || approval.status === "failed";
-  const seats: SeatRow[] = [...seatsNow];
-  if (decided) for (const v of votes) if (v.name && !seats.some((s) => s.memberId === v.memberId)) seats.push({ memberId: v.memberId, name: v.name, office: null, userId: null });
+  if (!decided) return [...seatsNow];
+  const day = approval.decidedAt ? String(approval.decidedAt).slice(0, 10) : null;
+  const voted = new Set(votes.map((v) => v.memberId));
+  const seats = seatsNow.filter((s) => voted.has(s.memberId) || !day || !s.since || s.since <= day);
+  for (const v of votes) if (v.name && !seats.some((s) => s.memberId === v.memberId)) seats.push({ memberId: v.memberId, name: v.name, office: null, userId: null });
+  return seats;
+}
+
+export function voteView(approval: { method: string; status?: string; decidedAt?: string | null }, seatsNow: readonly SeatRow[], votes: readonly CastVote[], userId: string) {
+  const seats = seatsOfRecord(approval, seatsNow, votes);
   const byMember = new Map(votes.map((v) => [v.memberId, v.vote]));
   const mine = seatOfUser(seats, userId);
   const signOff = approval.method === "sign_off";

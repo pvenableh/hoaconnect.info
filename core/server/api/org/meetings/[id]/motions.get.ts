@@ -8,7 +8,7 @@
  */
 import { approvalOut, approvalsSpec } from "#core/server/utils/board-approvals";
 import { approvalOrgId, readApprovalsAs } from "#core/server/utils/board-approval-reads";
-import { currentSeats, namedVotes, seatsSpec, VOTES } from "#core/server/utils/board-approval-votes";
+import { currentSeats, namedVotes, seatsOfRecord, seatsSpec, VOTES } from "#core/server/utils/board-approval-votes";
 import { minutesLink } from "#core/server/utils/board-approval-view";
 import { boardOutcome } from "#core/shared/track/board-rule";
 
@@ -31,9 +31,8 @@ export default defineEventHandler(async (event) => {
   const motions = (rows.approvals ?? []).map((row: any) => {
     const approval = approvalOut(row)!;
     const named = namedVotes(byApproval.get(approval.id));
-    // A decided vote reads by who voted, even if their seat has ended since.
-    const decided = approval.status === "passed" || approval.status === "failed";
-    const seatsFor = decided ? [...seats, ...named.filter((v) => v.name && !seats.some((s) => s.memberId === v.memberId)).map((v) => ({ memberId: v.memberId, name: v.name!, office: null, userId: null }))] : seats;
+    // A decided vote reads by the seats held when it was decided.
+    const seatsFor = seatsOfRecord(approval, seats, named);
     const roll = approval.method === "sign_off" ? null : boardOutcome({ method: approval.method === "board_vote" ? "board_vote" : "meeting_vote", seats: seatsFor, votes: named });
     return {
       approval,

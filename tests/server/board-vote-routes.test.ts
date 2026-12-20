@@ -380,6 +380,25 @@ describe("a vote at a meeting", () => {
     await expect(motions(ev({ params: { id: "mt-1" }, query: { orgId: ORG } }))).rejects.toMatchObject({ statusCode: 403 });
   });
 
+  it("once decided, the record names the seats held then: a director who joined later is not listed as not voting", async () => {
+    const id = await atMeeting();
+    table("hoa_meetings").find((m) => m.id === "mt-1")!.quorum = "met";
+    await call(vote, id, { vote: "yes" });
+    as(WHOS.director2);
+    await call(vote, id, { vote: "yes" });
+    as(WHO.board);
+    await call(close, id);
+    approvalRow().decided_at = "2026-01-15T19:00:00.000Z";
+    // Meg takes a seat after the vote.
+    table("hoa_board_members").push({ id: "term-4", hoa_member: "mMt", status: "published", term_start: "2026-02-01", term_end: null });
+    const page = await motions(ev({ params: { id: "mt-1" }, query: { orgId: ORG } }));
+    expect(page.motions[0].roll).toMatchObject({ yes: ["Bea Board", "Dee Dir"], notVoting: ["Eli Dirk"] });
+    expect(page.motions[0].roll.sentence).toMatch(/^Passed 2 to 0\./);
+    const res = await read(ev({ query: { orgId: ORG, decision: "dec-closed" } }));
+    expect(res.seats.map((s: any) => s.name)).toEqual(["Bea Board", "Dee Dir", "Eli Dirk"]);
+    expect(res.standing.notVoting).toEqual(["Eli Dirk"]);
+  });
+
   it("a majority is not enough on a vote taken outside a meeting, and a tie fails at one", async () => {
     const id = await atMeeting();
     table("hoa_meetings").find((m) => m.id === "mt-1")!.quorum = "met";
