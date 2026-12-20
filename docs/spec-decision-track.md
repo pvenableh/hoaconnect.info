@@ -130,6 +130,13 @@ A community chooses how its board approves, in Settings, with a per-approval ove
 
 ## Slice 3: the track, for members and for the board
 
+**Done 2026-12-19** (commits `071fe83e` to `8fc1522b`, local main; with slice 4, `071fe83e` to `02e9f636`). Walked in Payments Test HOA as an admin only; a member's view rests on `tests/server/track-reads.test.ts`. Reviewed (`ea13d780`, `66724764`, `8fc1522b`). Not built or left open:
+
+- **The tracks read stops at 200 ideas** (`GET /api/org/tracks`, `trk_ideas`). An older idea past that is not on "Where things stand" or the pipeline. Decisions are read in full since `66724764`.
+- **In the Pipeline, a failed open leaves the sheet stale.** When Discussion → Vote is refused, the open sheet is not read again.
+- **With decisions off, an Idea → Board drag names a hidden column** in the sentence that returns the card.
+- **Walked as admin only.** A member's track and "Where things stand" were not walked live.
+
 **Members' half done 2026-12-19.** `core/shared/track/stage.ts` (`trackOf`) and `facts.ts` (what one viewer may know), `Track/TrackLine.vue` on the idea, decision and project pages (member and admin), and "Where things stand" on the decisions page (`GET /api/org/tracks`). Walked in Payments Test HOA as an admin; a member's view is covered by `tests/server/track-reads.test.ts`, not walked.
 
 **Board's half done 2026-12-19.** The pipeline is the Decisions page's **Pipeline** tab (`/polls?tab=pipeline`, `Decisions/PipelineTab.vue`, `Track/Pipeline.vue`), shown to whoever runs decisions (an admin, a board seat, the `feedback` grant) with decisions switched on. It sits there because that page is where the board already works decisions: drafts, open votes and the board's approval all start from it, and `/admin/polls` holds only the editor. The tab is added by the page, not `NAV_TABS`, since a board seat is not `admin` in the nav context. The drag rules are `core/shared/track/pipeline.ts` (`planPipelineMove`, `nextStepOf`); the drag uses `AppDropTarget`, as the request board does. A track the board approved whose project is not started waits in Board, so starting it is the Board → Project step. The open sheet shares `Decisions/OpenPreflight.vue` with the editor. With ideas off the Idea column goes; "Where things stand" leaves out tracks waiting at a stage that is off, and reads nothing with both off. The track's Board stop links the minutes for whoever runs decisions, and the idea, decision and project pages no longer repeat the approval sentence under it.
@@ -150,11 +157,18 @@ A drag that is not allowed returns the card and says why in one sentence. Every 
 
 Each is separate and can be dropped.
 
-**Done 2026-12-19** (commits `9b65f957` onward, local main), after `hoa_comments.option_id` and `hoa_polls.shared_at` were added (`scripts/add-decision-question-fields.ts`). Settled while building:
+**Done 2026-12-19** (commits `9b65f957` to `02e9f636`, local main), after `hoa_comments.option_id` and `hoa_polls.shared_at` were added (`30efef06`, `scripts/add-decision-question-fields.ts`). Reviewed: the cost share, side by side and the turnout meter (`b6a5e268`, `f29c13e1`); questions and Coming to a vote (`02e9f636`). Walked in Payments Test HOA as an admin only; the member's side rests on `tests/server/decision-questions.test.ts`, `decision-coming.test.ts` and `comment-mentions.test.ts`. Settled while building:
 
-- **A waiting question** is its asker's and whoever runs decisions'; an answered one shows under the option for everyone who sees the decision. Questions stay out of the decision's own thread and close when voting does.
-- **Coming to a vote** is a draft with `shared_at` set, from the editor's "Share for questions". Sharing tells nobody; opening does. A removed option's key is not given to a new one once it has questions.
+- **A waiting question** is its asker's and whoever runs decisions'; an answered one shows under the option for everyone who sees the decision. Questions stay out of the decision's own thread and close when voting does. A notice of a new comment on a decision goes only to those of its earlier commenters who may read it, so a waiting question reaches no other member.
+- **Coming to a vote** is a draft with `shared_at` set, from the editor's "Share for questions". Sharing tells nobody; opening does. Taking it back hides it again. Opening keeps `shared_at`, as the record of when it was shared; only a draft reads it. The vote route refuses a shared draft as any draft (`not_open`).
+- **A removed option's questions** are kept. A removed option's key is not given to a new one once it has questions, and its questions show below the options, "About an option since removed", still answered by whoever runs decisions.
 - **The cost share** is read only by the decision page (`costShare` beside the decision). A cost noted as per unit is not divided.
+
+Not built or left open:
+
+- **No notice of a new question to whoever runs decisions.** A question reaches them only if they have commented on the decision before; otherwise they find it on the page.
+- **A shared draft is left out of search, page blocks and presentation slides**, which still read open decisions only. Its audience finds it on the Decisions page and its track.
+- **Walked as admin only.** A member asking, and reading a shared draft, were not walked live.
 
 - **Questions on an option.** A member asks about one option; whoever runs decisions answers; answered questions sit under that option for everyone. Stored as comments with the option's id, through `decision-comments.ts`.
 - **What this costs my unit.** Under an option's cost, for an owner: their share, from the unit's `voting_weight` when the community has defined it, else an equal split. Labelled an estimate.
