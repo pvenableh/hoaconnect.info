@@ -28,7 +28,8 @@ import { MAX_APPROVAL_NOTE_LENGTH, MAX_MOTION_LENGTH } from "#core/shared/track/
 import { CHOSEN_BY, formatCost } from "#core/shared/track/handoff";
 import { failureReason } from "#core/shared/failure-reason";
 
-const props = defineProps<{ pollId: string }>();
+/** `trackSays`: the page's track already says the board's answer on its Board stop, so it is not said twice. */
+const props = defineProps<{ pollId: string; trackSays?: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
 
 const api = useBoardApprovals();
@@ -506,7 +507,7 @@ async function ratify() {
 
       <!-- Approved -->
       <template v-else-if="approval.status === 'passed'">
-        <p class="text-sm t-text" data-testid="board-approval-decided">{{ decidedLine }}</p>
+        <p v-if="!trackSays" class="text-sm t-text" data-testid="board-approval-decided">{{ decidedLine }}</p>
         <p v-if="roll" class="text-sm t-text-secondary" data-testid="board-approval-roll">{{ roll }}</p>
         <p v-if="approval.movedBy || approval.secondedBy" class="type-meta">
           <template v-if="approval.movedBy">Moved by {{ approval.movedBy.name }}.</template>
@@ -560,7 +561,7 @@ async function ratify() {
 
       <!-- Not approved -->
       <template v-else>
-        <p class="text-sm t-text" data-testid="board-approval-decided">{{ decidedLine }}</p>
+        <p v-if="!trackSays" class="text-sm t-text" data-testid="board-approval-decided">{{ decidedLine }}</p>
         <p v-if="roll" class="text-sm t-text-secondary" data-testid="board-approval-roll">{{ roll }}</p>
         <p v-if="approval.note" class="text-sm t-text-secondary whitespace-pre-line" data-testid="board-approval-note">{{ approval.note }}</p>
       </template>

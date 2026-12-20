@@ -7,15 +7,27 @@
   `facts` is what the server told this viewer (core/shared/track/facts.ts);
   the stops and their words are trackOf's. `here` is the page's own record,
   which is not linked to itself. Nothing to track draws nothing.
+
+  The Board stop links the minutes of the meeting the approval was decided or
+  ratified at, when the server told this viewer the meeting's id (whoever runs
+  decisions): the page's own approval line is not drawn again.
 -->
 <script setup lang="ts">
-import { hasTrack, trackOf, type TrackFacts, type TrackRecord } from "#core/shared/track/stage";
+import { hasTrack, trackOf, type TrackApproval, type TrackFacts, type TrackRecord } from "#core/shared/track/stage";
 
 const props = defineProps<{ facts?: TrackFacts | null; here?: TrackRecord["kind"] }>();
 
 const href = useTrackHref();
 const track = computed(() => (hasTrack(props.facts) ? trackOf(props.facts) : null));
 const linkOf = (record: TrackRecord | null) => (record && record.kind !== props.here ? href(record) : null);
+
+const { buildOrgPath } = useOrgNavigation();
+const presentationsBase = usePresentationsBase();
+const minutesHref = computed(() => {
+  const a = props.facts?.approval as TrackApproval | { withheld: true } | null | undefined;
+  if (!a || "withheld" in a || a.status === "pending" || !a.meeting?.id) return null;
+  return buildOrgPath(`${presentationsBase.meetings()}/${a.meeting.id}/minutes`);
+});
 </script>
 
 <template>
@@ -38,7 +50,10 @@ const linkOf = (record: TrackRecord | null) => (record && record.kind !== props.
           <span v-else class="type-micro" :class="stage.state === 'ahead' || stage.state === 'skipped' ? 't-text-muted' : 't-text'">
             {{ stage.label }}<span v-if="stage.state === 'current'" class="sr-only"> (where it is now)</span>
           </span>
-          <p class="text-sm break-words" :class="stage.state === 'current' ? 't-text' : 't-text-muted'">{{ stage.sentence }}</p>
+          <p class="text-sm break-words" :class="stage.state === 'current' ? 't-text' : 't-text-muted'">
+            {{ stage.sentence }}
+            <NuxtLink v-if="stage.key === 'board' && minutesHref" :to="minutesHref" class="t-accent-app underline" data-testid="track-minutes">The minutes</NuxtLink>
+          </p>
         </div>
       </li>
     </ol>

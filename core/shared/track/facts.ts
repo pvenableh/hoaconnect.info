@@ -33,6 +33,8 @@ export interface TrackDecisionIn {
     readonly title: string;
     readonly status: string | null;
     readonly closes_at: string | null;
+    readonly kind?: string | null;
+    readonly target_audience?: string | null;
     readonly results: {
       readonly turnout: { readonly sentence: string };
       readonly outcome: { readonly outcome: string; readonly sentence: string } | null;
@@ -76,22 +78,29 @@ function decisionFact(input: TrackDecisionIn | null | undefined, viewer: TrackVi
     title: v.title,
     status: v.status ?? "draft",
     closesAt: v.closes_at,
+    ...(v.kind === "ballot" || v.kind === "poll" ? { kind: v.kind } : {}),
+    audience: v.target_audience ?? null,
     turnout: v.status === "draft" ? null : v.results.turnout.sentence,
     outcome: v.results.outcome ? { outcome: v.results.outcome.outcome, sentence: v.results.outcome.sentence } : null,
   };
 }
 
-function approvalFact(row: any): TrackApproval {
+function approvalFact(row: any, viewer: TrackViewer): TrackApproval {
   const by = row.decided_by && typeof row.decided_by === "object" ? row.decided_by : null;
   const meeting = row.meeting && typeof row.meeting === "object" ? row.meeting : null;
+  // The ids are for whoever runs: the pipeline's hand-off and the minutes link.
+  const runs = viewer.runs && !!row.id;
   return {
+    ...(runs ? { id: String(row.id) } : {}),
     status: statusOfApproval(row.status),
     method: String(row.method ?? "sign_off"),
     yes: Number(row.yes ?? 0),
     no: Number(row.no ?? 0),
     decidedAt: row.decided_at ?? null,
     decidedByName: by ? `${by.first_name ?? ""} ${by.last_name ?? ""}`.trim() || null : null,
-    meeting: meeting ? { title: String(meeting.title ?? ""), date: meeting.meeting_date ?? null } : null,
+    meeting: meeting
+      ? { ...(viewer.runs && meeting.id ? { id: String(meeting.id) } : {}), title: String(meeting.title ?? ""), date: meeting.meeting_date ?? null }
+      : null,
   };
 }
 
@@ -115,7 +124,7 @@ export function trackFacts(rows: TrackRowsIn, viewer: TrackViewer): TrackFacts {
     const hidden = refId(approvalRow.decision)
       ? !decision || "withheld" in decision
       : !!idea && "withheld" in idea;
-    approval = hidden ? { withheld: true } : approvalFact(approvalRow);
+    approval = hidden ? { withheld: true } : approvalFact(approvalRow, viewer);
   }
 
   const project = projectFact(rows.project ?? (approvalRow?.project || rows.idea?.project), viewer);

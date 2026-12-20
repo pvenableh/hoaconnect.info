@@ -8,6 +8,10 @@ vi.stubGlobal("ref", ref);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("useTrackHref", () => (r: any) => `/demo/${r.kind}/${r.id}`);
 vi.stubGlobal("useRoute", () => ({ params: { slug: "demo" } }));
+vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("usePresentationsBase", () => ({ meetings: () => "/meetings" }));
+const modules = ref<Record<string, boolean>>({});
+vi.stubGlobal("useModules", () => ({ isEnabled: (k: string) => modules.value[k] !== false }));
 
 const facts = {
   idea: { id: "i1", title: "Lobby rug", status: "voting", dateCreated: "2026-11-02T12:00:00Z" },
@@ -31,6 +35,19 @@ describe("TrackLine", () => {
     expect(stops[2]!.getComponent(RouterLinkStub).props("to")).toBe("/demo/decision/d1");
   });
 
+  it("links the minutes from the Board stop when it was told the meeting", () => {
+    const approval = { id: "a1", status: "passed", method: "meeting_vote", yes: 4, no: 1, decidedAt: null, decidedByName: null, meeting: { id: "m1", title: "Board meeting", date: null } };
+    const closed = { ...facts, decision: { ...facts.decision, status: "closed", outcome: { outcome: "chosen", sentence: "Option 2 was chosen" } } };
+    const w = mount(TrackLine, { props: { facts: { ...closed, approval }, here: "decision" }, global: { components: { NuxtLink: RouterLinkStub } } });
+    const link = w.get("[data-stage=board] [data-testid=track-minutes]");
+    expect(link.text()).toBe("The minutes");
+    expect(w.get("[data-stage=board]").findAllComponents(RouterLinkStub).at(-1)!.props("to")).toBe("/demo/meetings/m1/minutes");
+    // A member is not told the meeting's id: no link.
+    const member = { ...approval, meeting: { title: "Board meeting", date: null } };
+    const m = mount(TrackLine, { props: { facts: { ...closed, approval: member }, here: "decision" }, global: { components: { NuxtLink: RouterLinkStub } } });
+    expect(m.find("[data-testid=track-minutes]").exists()).toBe(false);
+  });
+
   it("draws nothing for a project with no track", () => {
     const w = mount(TrackLine, { props: { facts: { project: { id: "p", title: "Roof", status: "active" } } } });
     expect(w.find("[data-testid=track-line]").exists()).toBe(false);
@@ -50,5 +67,20 @@ describe("Where things stand", () => {
     expect(w.get("[data-testid=where-row]").text()).toContain("Idea 0 | Idea · Shared.");
     await w.get("[data-testid=where-toggle]").trigger("click");
     expect(w.findAll("[data-testid=where-row]")).toHaveLength(6);
+  });
+
+  it("leaves out tracks waiting at a stage the community switched off, and reads nothing with both off", async () => {
+    const global = { components: { AppGroupedList: pass, AppGroupedRow: Row, AppButton: Button, NuxtLink: RouterLinkStub } };
+    modules.value = { ideas: false };
+    const w = mount(Where, { global });
+    await flushPromises();
+    expect(w.findAll("[data-testid=where-row]")).toHaveLength(0);
+    modules.value = { ideas: false, polls: false };
+    const fetch = vi.mocked($fetch as any);
+    fetch.mockClear();
+    mount(Where, { global });
+    await flushPromises();
+    expect(fetch).not.toHaveBeenCalled();
+    modules.value = {};
   });
 });

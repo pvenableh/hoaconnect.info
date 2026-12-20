@@ -17,6 +17,7 @@
  * idea the caller may not see is a 404 there, and "not available" here.
  */
 import { toast } from "vue-sonner";
+import { hasTrack } from "#core/shared/track/stage";
 import type { IdeaDetail, IdeaEvent } from "#core/app/composables/useIdeas";
 import { useIdeas } from "#core/app/composables/useIdeas";
 import { PROJECT_STATUS_META } from "#core/app/composables/useProjects";
@@ -271,7 +272,8 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
                 />
                 <p v-if="idea.decision.outcome" class="idea-outcome text-sm t-text">{{ idea.decision.outcome }}</p>
                 <p v-else-if="idea.decision.status === 'open'" class="idea-outcome text-sm t-text-secondary">The board put this idea to the community. Have your say there.</p>
-                <DecisionsApprovalReference v-if="idea.decision.status === 'closed'" :idea-id="idea.id" class="idea-outcome" />
+                <!-- The track above says the board's answer, with the minutes on its Board stop -->
+                <DecisionsApprovalReference v-if="idea.decision.status === 'closed' && !hasTrack(detail?.track)" :idea-id="idea.id" class="idea-outcome" />
               </li>
               <li v-if="idea.project" data-testid="idea-project">
                 <AppGroupedRow

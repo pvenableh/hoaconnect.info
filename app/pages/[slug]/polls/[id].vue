@@ -13,7 +13,7 @@
  */
 import { toast } from "vue-sonner";
 import type { Poll, PollViewer } from "#core/app/composables/usePolls";
-import type { TrackFacts } from "#core/shared/track/stage";
+import { hasTrack, type TrackFacts } from "#core/shared/track/stage";
 import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
 import { awaitsYourVote, deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
 import { rulesSentence } from "#core/shared/decisions/opening";
@@ -317,7 +317,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
         </section>
 
         <!-- Taken to the board (docs/spec-decision-track.md, slice 1); the route decides who sees it -->
-        <DecisionsBoardApproval v-if="closed && seesApproval" :poll-id="d.id" @changed="load" />
+        <DecisionsBoardApproval v-if="closed && seesApproval" :poll-id="d.id" :track-says="hasTrack(track)" @changed="load" />
 
         <!-- The rules and turnout -->
         <section class="ios-card p-4 sm:p-5" aria-labelledby="decision-rules">

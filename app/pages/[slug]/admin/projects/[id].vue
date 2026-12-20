@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { askDate } from "#core/shared/ai/ask";
+import { hasTrack } from "#core/shared/track/stage";
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { formatCalendarDay } from "#core/shared/calendar-day";
@@ -255,7 +256,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
               From a community vote:
               <NuxtLink :to="buildOrgPath(`/polls/${project.decision.id}`)" class="t-accent-app underline">{{ project.decision.title }}</NuxtLink>
             </p>
-            <DecisionsApprovalReference :poll-id="project.decision.id" />
+            <DecisionsApprovalReference v-if="!hasTrack(project.track)" :poll-id="project.decision.id" />
           </div>
         </div>
 

@@ -82,7 +82,9 @@ describe("the track on the idea, decision and project pages", () => {
     for (const who of [WHO.tenant, WHO.admin]) {
       as(who);
       for (const facts of [await readIdea("i-approved"), await readPoll("dec-open"), await readProject("proj-shown")]) {
-        expect(Object.keys(facts.approval!).sort()).toEqual(["decidedAt", "decidedByName", "meeting", "method", "no", "status", "yes"]);
+        // The approval's id is for whoever runs (the pipeline's hand-off); a member is not told it.
+        const keys = ["decidedAt", "decidedByName", "meeting", "method", "no", "status", "yes"];
+        expect(Object.keys(facts.approval!).sort()).toEqual(who === WHO.admin ? ["decidedAt", "decidedByName", "id", ...keys.slice(2)] : keys);
         expect(JSON.stringify(facts)).not.toMatch(/mBd|bv1|Approve the garden/);
       }
     }

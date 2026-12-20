@@ -11,6 +11,7 @@
 // (notificationTargetPath). Whoever works projects is sent on to the staff page,
 // which has the same thread with internal notes.
 import { useProjects } from "#core/app/composables/useProjects";
+import { hasTrack } from "#core/shared/track/stage";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { isProjectOverdue } from "#core/shared/home/team-queue";
 import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
@@ -103,7 +104,7 @@ function eventMeta(ev: ProjectEventRow): string {
           </AppGroupedField>
           <AppGroupedField v-if="project.decision?.id" label="From a community vote" data-testid="project-from-decision">
             <NuxtLink :to="buildOrgPath(`/polls/${project.decision.id}`)" class="t-accent-app underline">{{ project.decision.title }}</NuxtLink>
-            <DecisionsApprovalReference :poll-id="project.decision.id" class="mt-1" />
+            <DecisionsApprovalReference v-if="!hasTrack(project.track)" :poll-id="project.decision.id" class="mt-1" />
           </AppGroupedField>
         </AppGroupedList>
 

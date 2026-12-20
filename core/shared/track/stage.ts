@@ -47,6 +47,9 @@ export interface TrackDecision {
   readonly title: string;
   readonly status: string;
   readonly closesAt: string | null;
+  /** Poll or ballot, and who it is asked of (`target_audience`): the pipeline's open sheet. */
+  readonly kind?: "poll" | "ballot";
+  readonly audience?: string | null;
   /** "19 of 28 units have voted" (decisionView's turnout sentence). */
   readonly turnout: string | null;
   /** Once closed: decideOutcome's answer. */
@@ -54,13 +57,16 @@ export interface TrackDecision {
 }
 
 export interface TrackApproval {
+  /** Told only to whoever runs ideas and decisions: the pipeline's hand-off sheet opens it. */
+  readonly id?: string;
   readonly status: string;
   readonly method: string;
   readonly yes: number;
   readonly no: number;
   readonly decidedAt: string | null;
   readonly decidedByName: string | null;
-  readonly meeting: { readonly title: string; readonly date: string | null } | null;
+  /** `id` only for whoever runs: the minutes link on the track's Board stop. */
+  readonly meeting: { readonly id?: string; readonly title: string; readonly date: string | null } | null;
 }
 
 export interface TrackProject {

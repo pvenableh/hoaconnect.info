@@ -317,13 +317,6 @@ async function confirmOpen() {
     opening
   );
 }
-/** The preflight's refusal, when opening is refused. */
-const refusal = computed(() => (preflight.value && !preflight.value.ok && "reason" in preflight.value ? preflight.value : null));
-/** A ballot's preflight that would open. */
-const ballotPreflight = computed(() => {
-  const p = preflight.value;
-  return p && p.ok && p.kind === "ballot" && "eligibleUnits" in p ? p : null;
-});
 const audienceWords: Record<string, string> = { all: "every member", owners: "owners", tenants: "tenants", board_members: "the board" };
 
 const title = computed(() => (isNew.value ? "New decision" : decision.value?.title || "Decision"));
@@ -640,32 +633,8 @@ const subtitle = computed(() =>
     </PageContainer>
 
     <AppBottomSheet v-model:open="showOpen" :title="ballot ? 'Open this ballot?' : 'Open this poll?'" description="Check what opening fixes before it is put to the community." size="md">
-      <div v-if="preflight" :ref="opening.root" class="space-y-3 py-2 text-sm" data-testid="decision-preflight">
-        <template v-if="refusal">
-          <p class="text-destructive" role="alert">{{ refusal.sentence }}</p>
-          <p v-if="refusal.units.length" class="t-text-secondary">Units: {{ refusal.units.map((u) => u.unitNumber ?? "—").join(", ") }}</p>
-          <p v-if="refusal.reason === 'partial' || refusal.reason === 'invalid'" class="t-text-muted">
-            Set them on the <NuxtLink :to="buildOrgPath('/admin/units')" class="t-accent-app underline">Units</NuxtLink> page.
-          </p>
-        </template>
-        <template v-else-if="!ballotPreflight">
-          <p class="t-text">{{ (preflight as { options: number }).options }} options, put to {{ audienceWords[form.target_audience] ?? "members" }}.</p>
-          <p class="t-text-muted">Members it is put to are told, and can vote until {{ form.closes ? "the deadline" : "you close it" }}.</p>
-        </template>
-        <template v-else-if="ballotPreflight">
-          <ul class="space-y-2">
-            <li class="flex gap-2"><Icon name="lucide:home" class="size-4 mt-0.5 t-text-muted shrink-0" aria-hidden="true" /><span>{{ ballotPreflight.eligibleUnits }} units on the list, frozen when it opens.</span></li>
-            <li class="flex gap-2"><Icon name="lucide:scale" class="size-4 mt-0.5 t-text-muted shrink-0" aria-hidden="true" /><span>{{ ballotPreflight.weightingSentence }}</span></li>
-            <li v-if="ballotPreflight.totalWarning" class="flex gap-2 text-warning"><Icon name="lucide:alert-triangle" class="size-4 mt-0.5 shrink-0" aria-hidden="true" /><span>{{ ballotPreflight.totalWarning }}. Quorum and pass mark are shares of that total.</span></li>
-            <li v-if="ballotPreflight.ownerWarning" class="flex gap-2 text-warning">
-              <Icon name="lucide:alert-triangle" class="size-4 mt-0.5 shrink-0" aria-hidden="true" />
-              <span>{{ ballotPreflight.ownerWarning }} ({{ ballotPreflight.unitsWithoutOwner.map((u) => u.unitNumber ?? "—").join(", ") }})</span>
-            </li>
-            <li class="flex gap-2"><Icon name="lucide:gavel" class="size-4 mt-0.5 t-text-muted shrink-0" aria-hidden="true" /><span>{{ ballotPreflight.rulesSentence }}</span></li>
-            <li class="flex gap-2"><Icon name="lucide:list" class="size-4 mt-0.5 t-text-muted shrink-0" aria-hidden="true" /><span>{{ ballotPreflight.options }} options, locked once it opens.</span></li>
-          </ul>
-          <p class="t-text-muted">Owners are told it is open. Counts stay hidden from everyone until it closes; a closed ballot cannot be reopened.</p>
-        </template>
+      <div v-if="preflight" :ref="opening.root" class="py-2">
+        <DecisionsOpenPreflight :preflight="preflight" :audience="audienceWords[form.target_audience] ?? 'members'" :until-closed="!form.closes" />
       </div>
       <template #footer>
         <AppButton type="button" variant="outline" @click="showOpen = false">Cancel</AppButton>
