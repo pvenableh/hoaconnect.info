@@ -322,7 +322,7 @@ export function registerPdfDoc(rows: readonly RegisterRow[], asOf: string, orgNa
   const live = rows.filter((r) => r.status !== "retired");
   const slug = (orgName || "community").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "community";
   return {
-    title: `${orgName ? `${orgName} — ` : ""}Who handles what`,
+    title: "Who handles what",
     subtitle: `As of ${longDate(asOf)}`,
     head: ["Job", "Who", "Cadence", "Basis", "Last verified"],
     sections: CATEGORIES.map((c) => ({

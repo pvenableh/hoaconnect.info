@@ -102,6 +102,18 @@ const edgeOf = (brand: Pick<DocumentBrand, "accent">): Rgb => tintOf(brandAccent
 
 // ── Drawing ─────────────────────────────────────────────────────────────────
 
+/**
+ * The current page's width and height in points: the page the document is on,
+ * portrait letter when jsPDF says none. Landscape pages (the register) draw
+ * their rules and footer to their own edges.
+ */
+export function pageOf(pdf: jsPDF): { w: number; h: number } {
+  const size = (pdf as { internal?: { pageSize?: { getWidth?: () => number; getHeight?: () => number } } }).internal?.pageSize;
+  const w = size?.getWidth?.();
+  const h = size?.getHeight?.();
+  return { w: w && w > 0 ? w : PAGE_W, h: h && h > 0 ? h : PAGE_H };
+}
+
 export interface LetterheadOptions {
   /** Top right, in the accent: "AGENDA", "RECEIPT". None on a letter. */
   kind: string | null;
@@ -142,7 +154,8 @@ export function drawLetterhead(pdf: jsPDF, brand: DocumentBrand, opts: Letterhea
   }
 
   font(pdf, 16, accent, true);
-  const textW = RIGHT - 110 - x;
+  const right = pageOf(pdf).w - MARGIN;
+  const textW = right - 110 - x;
   const nameLines = (pdf.splitTextToSize(pdfText(brand.name), textW) as string[]).slice(0, 2);
   const nameBlock = nameLines.length * NAME_LEAD;
   let addressLines: string[] = [];
@@ -166,12 +179,12 @@ export function drawLetterhead(pdf: jsPDF, brand: DocumentBrand, opts: Letterhea
     });
     if (opts.kind) {
       font(pdf, 12, accent, true);
-      pdf.text(pdfText(opts.kind), RIGHT, top + bandH / 2 + 4, { align: "right" });
+      pdf.text(pdfText(opts.kind), right, top + bandH / 2 + 4, { align: "right" });
     }
   }
 
   const rule = top + bandH + 9;
-  if (!dry) pdf.setDrawColor(accent[0], accent[1], accent[2]).setLineWidth(1.75).line(MARGIN, rule, RIGHT, rule);
+  if (!dry) pdf.setDrawColor(accent[0], accent[1], accent[2]).setLineWidth(1.75).line(MARGIN, rule, right, rule);
   return rule + 20;
 }
 
@@ -183,7 +196,7 @@ export function drawRunningHead(pdf: jsPDF, brand: DocumentBrand, kind: string |
   const edge = edgeOf(brand);
   font(pdf, 8.5, MUTED);
   pdf.text(pdfText(opts.text ?? [brand.name, kind].filter(Boolean).join(" · ")), MARGIN, 42);
-  pdf.setDrawColor(edge[0], edge[1], edge[2]).setLineWidth(0.5).line(MARGIN, 50, RIGHT, 50);
+  pdf.setDrawColor(edge[0], edge[1], edge[2]).setLineWidth(0.5).line(MARGIN, 50, pageOf(pdf).w - MARGIN, 50);
   return TOP_NEXT;
 }
 
@@ -194,13 +207,15 @@ export function drawRunningHead(pdf: jsPDF, brand: DocumentBrand, kind: string |
  */
 export function drawFooter(pdf: jsPDF, brand: DocumentBrand, kind: string | null, page: number, pages: number, opts: { text?: string; platformLine?: boolean } = {}): void {
   const edge = edgeOf(brand);
-  pdf.setDrawColor(edge[0], edge[1], edge[2]).setLineWidth(0.5).line(MARGIN, PAGE_H - 44, RIGHT, PAGE_H - 44);
+  const { w, h } = pageOf(pdf);
+  const right = w - MARGIN;
+  pdf.setDrawColor(edge[0], edge[1], edge[2]).setLineWidth(0.5).line(MARGIN, h - 44, right, h - 44);
   font(pdf, 8.5, MUTED);
-  const left = (pdf.splitTextToSize(pdfText(opts.text ?? [brand.name, kind].filter(Boolean).join(" · ")), WIDTH - 90) as string[])[0] ?? "";
-  pdf.text(left, MARGIN, PAGE_H - 30);
-  pdf.text(`Page ${page} of ${pages}`, RIGHT, PAGE_H - 30, { align: "right" });
+  const left = (pdf.splitTextToSize(pdfText(opts.text ?? [brand.name, kind].filter(Boolean).join(" · ")), right - MARGIN - 90) as string[])[0] ?? "";
+  pdf.text(left, MARGIN, h - 30);
+  pdf.text(`Page ${page} of ${pages}`, right, h - 30, { align: "right" });
   if (opts.platformLine && page === pages) {
     font(pdf, 7.5, MUTED);
-    pdf.text("Made with HOA Connect", MARGIN, PAGE_H - 18);
+    pdf.text("Made with HOA Connect", MARGIN, h - 18);
   }
 }
