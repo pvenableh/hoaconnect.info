@@ -21,6 +21,8 @@ import { residencyFor } from "#core/shared/members/residency";
 import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import type { RoleContext } from "#core/shared/roles/role-context";
 import type { CaughtUpFacts } from "#core/shared/home/needs";
+import { fromAcknowledgments, fromForms } from "#core/shared/home/need-sources";
+import type { AckNotice } from "#core/shared/home/acknowledgments";
 
 export type TileMarkData =
   | { kind: "sparkline"; values: number[] }
@@ -35,13 +37,21 @@ export interface TileValue {
   sub?: string;
   tone?: "bad" | "warn" | "good" | null;
   mark?: TileMarkData | null;
+  /** One plain sentence for "Right now" (docs/plan-home-right-now.md). */
+  say?: string;
+  /** Nothing to do: Right now shows it as a calm row with no button. */
+  calm?: boolean;
+  /** A sharper next step than the tile's own (`TILE_CATALOG[key].action`). */
+  action?: { label: string; route: string } | null;
 }
 
-export interface TileState extends Partial<TileValue> {
+export interface TileState extends Partial<Omit<TileValue, "action">> {
   key: TileKey;
   value: string;
   label: string;
   route: string;
+  /** The tile's plain next step ("Follow up"), shown under its number. */
+  actionLabel: string;
   loading: boolean;
   error: boolean;
 }
@@ -106,7 +116,7 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
   const members = () =>
     once("members", async () =>
       (await memberItems.list({
-        fields: ["id", "member_type", ...RESIDENCY_UNIT_FIELDS],
+        fields: ["id", "member_type", "date_created", ...RESIDENCY_UNIT_FIELDS],
         filter: { organization: { _eq: orgId() }, status: { _in: ["active", "inactive"] } },
         limit: -1,
       })) as any[],
@@ -126,17 +136,111 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
   const formPending = () =>
     once("form-pending", async () => (await $fetch<{ forms: { reached: number; signed: unknown[]; pending: unknown[] }[] }>("/api/org/forms/pending", { query: q() })).forms ?? []);
 
+  const openPolls = () =>
+    once("open-polls", async () => (isEnabled("polls") ? ((await $fetch<{ polls: any[] }>("/api/org/polls", { query: { orgId: orgId(), statuses: "open" } })).polls ?? []) : []));
+  const funds = () => once("funds", async () => ((await $fetch<{ funds: any[] }>("/api/org/funds", { query: q() })).funds ?? []).filter((f) => f.status !== "closed"));
+
+  const when = (d: string) =>
+    new Date(d).toLocaleString("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   const nextMeetingValue = async (): Promise<TileValue> => {
     const m = (await meetings())[0];
-    return m ? { value: short(m.meeting_date), sub: [m.title, m.location].filter(Boolean).join(" · ") } : { value: "None", sub: "Nothing scheduled" };
+    return m
+      ? { value: short(m.meeting_date), sub: [m.title, m.location].filter(Boolean).join(" · "), say: `${m.title || "Meeting"}, ${when(m.meeting_date)}${m.location ? ` · ${m.location}` : ""}` }
+      : { value: "None", sub: "Nothing scheduled", say: "No meetings scheduled", calm: true };
   };
 
+  // The tiles added with Right now (docs/plan-home-right-now.md §4).
+  const MORE = {
+    "votes-open": async (): Promise<TileValue> => {
+      const polls = (await openPolls()).sort((a, b) => String(a.closes_at ?? "9").localeCompare(String(b.closes_at ?? "9")));
+      if (!polls.length) return { value: "0", sub: "No votes open", say: "No votes are open", calm: true };
+      const p = polls[0];
+      const t = p.results?.turnout ?? {};
+      const of = t.eligibleUnits ? ` of ${t.eligibleUnits} homes` : "";
+      const closes = p.closes_at ? `, closes ${short(p.closes_at)}` : "";
+      return {
+        value: String(polls.length),
+        sub: `${p.title}: ${t.voted ?? 0}${of} voted`,
+        mark: t.eligibleUnits ? { kind: "ring", value: t.voted ?? 0, max: t.eligibleUnits } : null,
+        say: `${plural(polls.length, "vote")} open. "${p.title}": ${t.voted ?? 0}${of} voted${closes}`,
+        action: { label: polls.length === 1 ? "See the vote" : "See votes", route: polls.length === 1 ? `/polls/${p.id}` : "/polls" },
+      };
+    },
+    "my-votes": async (): Promise<TileValue> => {
+      const waiting = (await openPolls()).filter((p) => p.you?.canVote && !(p.you.units?.length ? p.you.units.every((u: any) => !!u.vote) : !!p.you.mine));
+      if (!waiting.length) return { value: "0", sub: "Nothing to vote on", say: "No votes are waiting for you", calm: true };
+      const p = waiting[0];
+      return {
+        value: String(waiting.length),
+        sub: p.title,
+        tone: "warn",
+        say: waiting.length === 1 ? `Your vote is waiting: "${p.title}"${p.closes_at ? `, closes ${short(p.closes_at)}` : ""}` : `${waiting.length} votes are waiting for you`,
+        action: { label: "Vote", route: waiting.length === 1 ? `/polls/${p.id}` : "/polls" },
+      };
+    },
+    "my-notices": async (): Promise<TileValue> => {
+      const [acks, forms] = await Promise.all([
+        $fetch<{ notices: AckNotice[] }>("/api/org/acknowledgments/mine", { query: q() }).then((r) => r.notices ?? []),
+        $fetch<{ forms: any[] }>("/api/org/forms/mine", { query: q() }).then((r) => r.forms ?? []).catch(() => []),
+      ]);
+      const now = new Date();
+      const a = fromAcknowledgments(acks, "owner", now).length;
+      const f = fromForms(forms.map((x) => ({ id: x.id, organization: orgId(), title: x.title, due_date: x.dueDate })), "owner", now).length;
+      const n = a + f;
+      if (!n) return { value: "0", sub: "Nothing to read", say: "Nothing for you to acknowledge or sign", calm: true };
+      const parts = [a ? plural(a, "notice") + " to acknowledge" : "", f ? plural(f, "form") + " to sign" : ""].filter(Boolean);
+      return { value: String(n), sub: parts.join(" · "), tone: "warn", say: `You have ${parts.join(" and ")}` };
+    },
+    "new-requests": async (): Promise<TileValue> => {
+      const rows = await managerReqs();
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const days = Array.from({ length: 7 }, (_, i) => new Date(today.getTime() - (6 - i) * DAY));
+      const counts = days.map((d) => rows.filter((r) => r.date_created && Date.parse(r.date_created) >= d.getTime() && Date.parse(r.date_created) < d.getTime() + DAY).length);
+      const n = counts.reduce((s, c) => s + c, 0);
+      return {
+        value: String(n),
+        sub: "In the last 7 days",
+        mark: { kind: "strip", values: days.map((d, i) => ({ label: d.toLocaleDateString("en-US", { weekday: "narrow" }), value: counts[i]! })) },
+        say: n ? `${plural(n, "new request")} this week` : "No new requests this week",
+        calm: n === 0,
+      };
+    },
+    "new-neighbours": async (): Promise<TileValue> => {
+      const since = Date.now() - 30 * DAY;
+      const n = (await members()).filter((m) => m.date_created && Date.parse(m.date_created) >= since).length;
+      return { value: String(n), sub: n ? "Joined in the last 30 days" : "No one new this month", say: n ? `${plural(n, "person", "people")} joined this month` : "No one new joined this month", calm: n === 0 };
+    },
+    funds: async (): Promise<TileValue> => {
+      const rows = await funds();
+      if (!rows.length) return { value: "None", sub: "No funds set up", say: "No funds are set up yet", calm: true };
+      const total = rows.reduce((s, f) => s + Number(f.balance ?? 0), 0);
+      const reserve = rows.find((f) => f.kind === "reserve" && Number(f.target) > 0);
+      const pct = reserve ? Math.round((Number(reserve.balance ?? 0) / Number(reserve.target)) * 100) : null;
+      return {
+        value: money(total),
+        sub: pct != null ? `Reserve at ${pct}% of its target` : `Across ${plural(rows.length, "fund")}`,
+        mark: reserve ? { kind: "ring", value: Math.max(0, Number(reserve.balance ?? 0)), max: Number(reserve.target) } : null,
+        tone: total < 0 ? "warn" : null,
+        say: total < 0 ? `The funds are ${money(-total)} below zero` : `The funds hold ${money(total)}${pct != null ? `; the reserve is at ${pct}% of its target` : ""}`,
+      };
+    },
+  } satisfies Partial<Record<TileKey, () => Promise<TileValue>>>;
+
   const READ: Record<TileKey, () => Promise<TileValue>> = {
+    ...MORE,
     "past-due": async () => {
       const h = await hub();
       const pd = { total: h.aging?.pastDue ?? 0, count: h.aging?.pastDueCount ?? 0 };
       const owed = h.aging?.outstanding ?? 0;
-      return { value: money(pd.total), sub: pd.count ? `${plural(pd.count, "charge")} · of ${money(owed)} owed` : "Every account is current", tone: pd.total > 0 ? "bad" : "good", mark: owed > 0 ? { kind: "meter", value: pd.total, limit: owed, money: true } : null };
+      return {
+        value: money(pd.total),
+        sub: pd.count ? `${plural(pd.count, "charge")} · of ${money(owed)} owed` : "Every account is current",
+        tone: pd.total > 0 ? "bad" : "good",
+        mark: owed > 0 ? { kind: "meter", value: pd.total, limit: owed, money: true } : null,
+        say: pd.total > 0 ? `${plural(pd.count, "charge")} ${pd.count === 1 ? "is" : "are"} past due, ${money(pd.total)} in all` : "Every account is paid up",
+        action: pd.total > 0 ? undefined : { label: "See balances", route: TILE_CATALOG["past-due"].route },
+      };
     },
     collected: async () => {
       const months = await collectedMonths();
@@ -145,7 +249,14 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
     "open-requests": async () => {
       const rows = await openReqs();
       const stale = staleRequests(rows);
-      return { value: String(rows.length), sub: stale ? `${stale} over 30 days` : "None over 30 days", tone: stale ? "warn" : null, mark: { kind: "bars", values: requestBuckets(rows).map((b) => ({ label: b.short, value: b.count })) } };
+      return {
+        value: String(rows.length),
+        sub: stale ? `${stale} over 30 days` : "None over 30 days",
+        tone: stale ? "warn" : null,
+        mark: { kind: "bars", values: requestBuckets(rows).map((b) => ({ label: b.short, value: b.count })) },
+        say: !rows.length ? "No requests are open" : `${plural(rows.length, "request")} open, ${stale ? `${stale} waiting over 30 days` : "none waiting long"}`,
+        calm: rows.length === 0,
+      };
     },
     members: async () => ({ value: String((await members()).length), sub: "In the directory" }),
     "owners-tenants": async () => {
@@ -167,12 +278,20 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       return { value: delivered ? `${Math.round((opened / delivered) * 100)}%` : "—", sub: delivered ? "Opened, last 7 days" : "Nothing sent lately", mark: { kind: "sparkline", values: days.map((d) => d.opened || 0) } };
     },
     "acks-outstanding": async () => {
-      const n = (await ackPending()).reduce((s, x) => s + x.pending.length, 0);
-      return { value: String(n), sub: n ? "Still to acknowledge" : "Everyone has acknowledged" };
+      const notices = await ackPending();
+      const n = notices.reduce((s, x) => s + x.pending.length, 0);
+      const open = notices.filter((x) => x.pending.length).length;
+      return {
+        value: String(n),
+        sub: n ? "Still to acknowledge" : "Everyone has acknowledged",
+        tone: n ? "warn" : null,
+        say: n ? `${plural(n, "acknowledgment")} still owed on ${plural(open, "notice")}` : "Everyone has acknowledged the notices",
+        calm: n === 0,
+      };
     },
     "forms-outstanding": async () => {
       const n = (await formPending()).reduce((s, x) => s + x.pending.length, 0);
-      return { value: String(n), sub: n ? "Signatures still owed" : "Everyone has signed" };
+      return { value: String(n), sub: n ? "Signatures still owed" : "Everyone has signed", say: n ? `${plural(n, "signature")} still owed` : "Everyone has signed", calm: n === 0 };
     },
     "ai-briefing": async () => {
       const res = await $fetch<{ briefing: { points?: string[]; savedAt?: string | null } | null }>("/api/ai/director/briefing", { query: q() });
@@ -186,12 +305,12 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
     unread: async () => {
       await unread.refresh();
       const n = unread.total.value;
-      return { value: String(n), sub: n ? "Unread messages" : "All read" };
+      return { value: String(n), sub: n ? "Unread messages" : "All read", say: n ? `${plural(n, "unread message")}` : "All messages read", calm: n === 0 };
     },
     "open-communities": async () => {
       const ctx = w.value.roleContext;
       const queue = delegatedQueue(await managerReqs(), (a) => !!ctx?.areas?.[a]?.canWork);
-      return { value: String(queue.length), sub: "Open in your queue" };
+      return { value: String(queue.length), sub: "Open in your queue", say: queue.length ? `${plural(queue.length, "request")} in your queue` : "Your queue is empty", calm: queue.length === 0 };
     },
     "hours-to-finish": async () => {
       const series = responseHoursSeries(await managerReqs(), new Date());
@@ -200,9 +319,14 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
     "oldest-open": async () => {
       const ctx = w.value.roleContext;
       const oldest = delegatedQueue(await managerReqs(), (a) => !!ctx?.areas?.[a]?.canWork)[0];
-      if (!oldest) return { value: "None", sub: "Nothing open" };
+      if (!oldest) return { value: "None", sub: "Nothing open", say: "Nothing has been waiting", calm: true };
       const days = Math.floor((Date.now() - Date.parse(oldest.date_created ?? "")) / DAY);
-      return { value: plural(days, "day"), sub: oldest.title ?? "Request", tone: days > 3 ? "warn" : null };
+      return {
+        value: plural(days, "day"),
+        sub: oldest.title ?? "Request",
+        tone: days > 3 ? "warn" : null,
+        say: `The oldest open request has waited ${plural(days, "day")}${oldest.title ? `: ${oldest.title}` : ""}`,
+      };
     },
     "open-by-community": async () => {
       const rows = (await managerReqs()).filter((r) => isOpenStatus(r.status));
@@ -218,7 +342,13 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
         const t = Date.parse(`${d}T00:00:00Z`) - Date.now();
         return t >= -DAY && t <= 90 * DAY;
       }).length;
-      return { value: String(soon), sub: "Ending in 90 days", tone: soon ? "warn" : null };
+      return {
+        value: String(soon),
+        sub: "Ending in 90 days",
+        tone: soon ? "warn" : null,
+        say: soon ? `${plural(soon, "vendor contract")} ${soon === 1 ? "ends" : "end"} in the next 90 days` : "No vendor contracts end soon",
+        calm: soon === 0,
+      };
     },
     signatures: async () => {
       const forms = await formPending();
@@ -235,7 +365,13 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
     "due-this-week": async () => {
       const days = weekStrip(await myTasks(), new Date());
       const n = days.reduce((s, d) => s + d.due, 0);
-      return { value: String(n), sub: "Due in 7 days", mark: { kind: "strip", values: days.map((d) => ({ label: d.label, value: d.due })) } };
+      return {
+        value: String(n),
+        sub: "Due in 7 days",
+        mark: { kind: "strip", values: days.map((d) => ({ label: d.label, value: d.due })) },
+        say: n ? `${plural(n, "task")} of yours ${n === 1 ? "is" : "are"} due this week` : "None of your tasks are due this week",
+        calm: n === 0,
+      };
     },
     "area-queue": async () => {
       const helps = w.value.roleContext?.helps ?? [];
@@ -245,15 +381,16 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       if (helps.includes("projects")) counts.projects = overdueProjectCount(await $fetch<any[]>("/api/org/projects", { query: { orgId: orgId(), parent: "none" } }), today);
       if (helps.includes("responsibilities")) counts.responsibilities = unassignedJobCount((await $fetch<{ responsibilities: any[] }>("/api/org/responsibilities", { query: q() })).responsibilities);
       const n = teamQueueRows(helps, counts).reduce((s, r) => s + r.count, 0);
-      return { value: String(n), sub: n ? "Waiting in your areas" : "Nothing waiting" };
+      return { value: String(n), sub: n ? "Waiting in your areas" : "Nothing waiting", say: n ? `${plural(n, "thing")} waiting in your areas` : "Nothing is waiting in your areas", calm: n === 0 };
     },
     balance: async () => {
       const mine = await myCharges();
       // One owner's standing: due now, net of the credit they hold (`memberStanding`).
       const { open: rows, owedNow: owed } = memberStanding(mine as any[], await myCredit());
-      if (owed > 0) return { value: money(owed), sub: "Due now", tone: "bad" };
+      if (owed > 0) return { value: money(owed), sub: "Due now", tone: "bad", say: `You owe ${money(owed)} now`, action: { label: "Pay now", route: "/payments" } };
       const next = rows[0];
-      return { value: "Paid up", sub: next ? `Next ${money(Number(next.amount_remaining))} ${short(next.due_date!)}` : "Nothing due", tone: "good" };
+      const nextLine = next ? `Next ${money(Number(next.amount_remaining))} ${short(next.due_date!)}` : "Nothing due";
+      return { value: "Paid up", sub: nextLine, tone: "good", say: next ? `You're paid up. Next: ${money(Number(next.amount_remaining))} on ${short(next.due_date!)}` : "You're paid up" };
     },
     "my-requests": async () => {
       const rows = openRequests(
@@ -266,7 +403,13 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       );
       const latest = rows[0];
       const state = latest ? String(latest.metadata?.workflow_state ?? latest.status ?? "").replace(/[_-]+/g, " ") : "";
-      return { value: String(rows.length), sub: latest ? `${latest.title ?? "Latest"}: ${state}` : "None open" };
+      return {
+        value: String(rows.length),
+        sub: latest ? `${latest.title ?? "Latest"}: ${state}` : "None open",
+        say: latest ? `${rows.length === 1 ? "Your request" : `${rows.length} of your requests are open. Latest`}: ${latest.title ?? "request"}, ${state || "open"}` : "You have no open requests",
+        calm: rows.length === 0,
+        action: latest ? { label: "Track it", route: "/requests" } : undefined,
+      };
     },
     "paid-this-year": async () => {
       const p = paidThisYear(await myCharges(), new Date().getFullYear());
@@ -282,6 +425,7 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       return docs[0] ? { value: short(docs[0].date_created), sub: docs[0].title } : { value: "None", sub: "No documents yet" };
     },
   };
+
 
   const values = ref<Record<string, TileValue>>({});
   const failed = ref<Record<string, boolean>>({});
@@ -329,15 +473,25 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
   );
 
   const tiles = computed<TileState[]>(() =>
-    toValue(keys).map((key) => ({
+    toValue(keys).map((key) => {
+      const { action, ...v } = values.value[key] ?? { value: "" };
+      return {
       key,
       label: TILE_CATALOG[key].label,
-      route: TILE_CATALOG[key].route,
-      ...(values.value[key] ?? { value: "" }),
+      ...v,
+      route: action?.route ?? TILE_CATALOG[key].route,
+      actionLabel: action?.label ?? TILE_CATALOG[key].action,
       loading: !values.value[key] && !failed.value[key],
       error: !!failed.value[key],
-    })),
+      };
+    }),
   );
+
+  /** Right now's facts for these keys, once each is read (docs/plan-home-right-now.md). */
+  const facts = (rowKeys: readonly TileKey[]) =>
+    rowKeys.filter((k) => values.value[k]).map((k) => ({ key: k, ...values.value[k]! }));
+  /** True once every one of these keys has answered (read or failed). */
+  const settled = (rowKeys: readonly TileKey[]) => rowKeys.every((k) => values.value[k] || failed.value[k]);
 
   /** The caught-up card's facts, from reads already made (or made now, once). */
   async function caughtUpFacts(roles: readonly string[]): Promise<CaughtUpFacts> {
@@ -364,5 +518,5 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
     return facts;
   }
 
-  return { tiles, refresh, retry, caughtUpFacts };
+  return { tiles, refresh, retry, caughtUpFacts, facts, settled };
 }

@@ -19,13 +19,13 @@ describe("catalog", () => {
   });
 
   it("matches the plan's sizes and the admin's defaults", () => {
-    expect(ROLE_TILES.admin.catalog).toHaveLength(12);
+    expect(ROLE_TILES.admin.catalog).toHaveLength(16);
     expect(ROLE_TILES.admin.defaults).toEqual(["past-due", "open-requests", "members"]);
-    expect(ROLE_TILES.manager.catalog).toHaveLength(5);
-    expect(ROLE_TILES.board.catalog).toHaveLength(7);
+    expect(ROLE_TILES.manager.catalog).toHaveLength(6);
+    expect(ROLE_TILES.board.catalog).toHaveLength(10);
     expect(ROLE_TILES.team.catalog).toHaveLength(4);
-    expect(ROLE_TILES.owner.catalog).toHaveLength(5);
-    expect(ROLE_TILES.tenant.catalog).toHaveLength(4);
+    expect(ROLE_TILES.owner.catalog).toHaveLength(8);
+    expect(ROLE_TILES.tenant.catalog).toHaveLength(5);
   });
 });
 

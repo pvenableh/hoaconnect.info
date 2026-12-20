@@ -27,6 +27,10 @@ export type TileKey =
   | "ai-briefing"
   | "payments"
   | "unread"
+  | "votes-open"
+  | "new-requests"
+  | "new-neighbours"
+  | "funds"
   // manager
   | "open-communities"
   | "hours-to-finish"
@@ -47,7 +51,9 @@ export type TileKey =
   | "paid-this-year"
   | "management-contact"
   | "next-in-building"
-  | "recent-documents";
+  | "recent-documents"
+  | "my-votes"
+  | "my-notices";
 
 /** The small mark under a tile's number. */
 export type TileMark = "sparkline" | "ring" | "meter" | "bars" | "strip" | null;
@@ -58,9 +64,19 @@ export interface TileNeeds {
   feature?: "forms" | "ai";
 }
 
+/**
+ * Which side of a person's life a tile is about (docs/plan-home-right-now.md §2):
+ * the community they help run, their own home, or both. The home's "Show"
+ * control filters by it for a person with hats on both sides.
+ */
+export type TileSide = "building" | "home" | "both";
+
 export interface TileDef {
   key: TileKey;
   label: string;
+  side: TileSide;
+  /** The plain next step the tile offers ("Follow up"); a read may say a sharper one. */
+  action: string;
   /** One line for the catalog sheet. */
   blurb: string;
   mark: TileMark;
@@ -74,17 +90,17 @@ export interface TileDef {
 const PLANS = "/admin/settings/organization?tab=subscription";
 
 export const TILE_CATALOG: Record<TileKey, TileDef> = {
-  "past-due": { key: "past-due", label: "Past due", blurb: "Owed past its due date, of all that is owed", mark: "meter", route: "/admin/receivables" },
-  collected: { key: "collected", label: "Collected", blurb: "Money in this month, with the last 12", mark: "sparkline", route: "/admin/payments" },
-  "open-requests": { key: "open-requests", label: "Open requests", blurb: "Open requests by age", mark: "bars", route: "/admin/requests" },
-  members: { key: "members", label: "Members", blurb: "People in the community", mark: null, route: "/admin/members" },
-  "owners-tenants": { key: "owners-tenants", label: "Owners vs tenants", blurb: "Who lives in the homes", mark: "meter", route: "/admin/members" },
-  occupancy: { key: "occupancy", label: "Occupancy", blurb: "Homes lived in", mark: "ring", route: "/admin/units" },
-  "email-engagement": { key: "email-engagement", label: "Email engagement", blurb: "Open rate over 30 days", mark: "sparkline", route: "/admin/email" },
-  "acks-outstanding": { key: "acks-outstanding", label: "Acknowledgments", blurb: "Notices people still owe", mark: null, route: "/admin/announcements" },
+  "past-due": { key: "past-due", label: "Past due", side: "building", action: "Follow up", blurb: "Owed past its due date, of all that is owed", mark: "meter", route: "/admin/receivables" },
+  collected: { key: "collected", label: "Collected", side: "building", action: "See payments", blurb: "Money in this month, with the last 12", mark: "sparkline", route: "/admin/payments" },
+  "open-requests": { key: "open-requests", label: "Open requests", side: "building", action: "See requests", blurb: "Open requests by age", mark: "bars", route: "/admin/requests" },
+  members: { key: "members", label: "Members", side: "building", action: "See members", blurb: "People in the community", mark: null, route: "/admin/members" },
+  "owners-tenants": { key: "owners-tenants", label: "Owners vs tenants", side: "building", action: "See members", blurb: "Who lives in the homes", mark: "meter", route: "/admin/members" },
+  occupancy: { key: "occupancy", label: "Occupancy", side: "building", action: "See homes", blurb: "Homes lived in", mark: "ring", route: "/admin/units" },
+  "email-engagement": { key: "email-engagement", label: "Email engagement", side: "building", action: "See email", blurb: "Open rate over 30 days", mark: "sparkline", route: "/admin/email" },
+  "acks-outstanding": { key: "acks-outstanding", label: "Acknowledgments", side: "building", action: "Remind them", blurb: "Notices people still owe", mark: null, route: "/admin/announcements" },
   "forms-outstanding": {
     key: "forms-outstanding",
-    label: "Forms to sign",
+    label: "Forms to sign", side: "building", action: "Remind them",
     blurb: "Signatures still owed",
     mark: null,
     route: "/admin/announcements",
@@ -93,7 +109,7 @@ export const TILE_CATALOG: Record<TileKey, TileDef> = {
   },
   "ai-briefing": {
     key: "ai-briefing",
-    label: "AI briefing",
+    label: "AI briefing", side: "building", action: "Read it",
     blurb: "Your assistant's saved briefing",
     mark: null,
     route: "/admin/boardroom",
@@ -102,35 +118,41 @@ export const TILE_CATALOG: Record<TileKey, TileDef> = {
   },
   payments: {
     key: "payments",
-    label: "Payments",
+    label: "Payments", side: "building", action: "See payments",
     blurb: "Paid online this month",
     mark: "sparkline",
     route: "/admin/payments",
     needs: { module: "payments" },
     unlock: { action: "Turn on payments", path: "/admin/settings/payments", reason: "Payments are off" },
   },
-  unread: { key: "unread", label: "Unread messages", blurb: "Conversations waiting", mark: null, route: "/inbox" },
+  unread: { key: "unread", label: "Unread messages", side: "both", action: "Open messages", blurb: "Conversations waiting", mark: null, route: "/inbox" },
 
-  "open-communities": { key: "open-communities", label: "Open", blurb: "Open requests across your communities", mark: null, route: "/manage/inquiries" },
-  "hours-to-finish": { key: "hours-to-finish", label: "Hours to finish", blurb: "Average hours to finish, 8 weeks", mark: "sparkline", route: "/manage/inquiries" },
-  "oldest-open": { key: "oldest-open", label: "Oldest open", blurb: "The request that has waited longest", mark: null, route: "/manage/inquiries" },
-  "open-by-community": { key: "open-by-community", label: "Open by community", blurb: "Where the work is", mark: "bars", route: "/manage/inquiries" },
+  "open-communities": { key: "open-communities", label: "Open", side: "building", action: "Work the queue", blurb: "Open requests across your communities", mark: null, route: "/manage/inquiries" },
+  "hours-to-finish": { key: "hours-to-finish", label: "Hours to finish", side: "building", action: "See requests", blurb: "Average hours to finish, 8 weeks", mark: "sparkline", route: "/manage/inquiries" },
+  "oldest-open": { key: "oldest-open", label: "Oldest open", side: "building", action: "Open it", blurb: "The request that has waited longest", mark: null, route: "/manage/inquiries" },
+  "open-by-community": { key: "open-by-community", label: "Open by community", side: "building", action: "See requests", blurb: "Where the work is", mark: "bars", route: "/manage/inquiries" },
 
-  "contracts-ending": { key: "contracts-ending", label: "Contracts ending", blurb: "Vendor contracts ending in 90 days", mark: null, route: "/vendors" },
-  signatures: { key: "signatures", label: "Signatures", blurb: "Forms signed so far", mark: "ring", route: "/board", needs: { feature: "forms" } },
-  "next-meeting": { key: "next-meeting", label: "Next meeting", blurb: "When and where", mark: null, route: "/meetings" },
-  "budget-used": { key: "budget-used", label: "Budget used", blurb: "Spent of this year's budget", mark: "meter", route: "/financials", needs: { module: "funds" } },
+  "contracts-ending": { key: "contracts-ending", label: "Contracts ending", side: "building", action: "Review contracts", blurb: "Vendor contracts ending in 90 days", mark: null, route: "/vendors" },
+  signatures: { key: "signatures", label: "Signatures", side: "building", action: "See forms", blurb: "Forms signed so far", mark: "ring", route: "/board", needs: { feature: "forms" } },
+  "next-meeting": { key: "next-meeting", label: "Next meeting", side: "both", action: "See meeting", blurb: "When and where", mark: null, route: "/meetings", needs: { module: "meetings" } },
+  "budget-used": { key: "budget-used", label: "Budget used", side: "building", action: "See budget", blurb: "Spent of this year's budget", mark: "meter", route: "/financials", needs: { module: "funds" } },
 
-  "tasks-done": { key: "tasks-done", label: "Tasks done", blurb: "Done this month of all you hold", mark: "ring", route: "/tasks" },
-  "due-this-week": { key: "due-this-week", label: "Due this week", blurb: "Your tasks, day by day", mark: "strip", route: "/tasks" },
-  "area-queue": { key: "area-queue", label: "Area queue", blurb: "Waiting in your areas", mark: null, route: "/tasks" },
+  "tasks-done": { key: "tasks-done", label: "Tasks done", side: "building", action: "See tasks", blurb: "Done this month of all you hold", mark: "ring", route: "/tasks" },
+  "due-this-week": { key: "due-this-week", label: "Due this week", side: "building", action: "See tasks", blurb: "Your tasks, day by day", mark: "strip", route: "/tasks" },
+  "area-queue": { key: "area-queue", label: "Area queue", side: "building", action: "Work the queue", blurb: "Waiting in your areas", mark: null, route: "/tasks" },
 
-  balance: { key: "balance", label: "Balance", blurb: "What you owe now, or your next dues", mark: null, route: "/payments" },
-  "my-requests": { key: "my-requests", label: "My requests", blurb: "Your open requests and where they stand", mark: null, route: "/requests" },
-  "paid-this-year": { key: "paid-this-year", label: "Paid this year", blurb: "Paid of this year's charges", mark: "ring", route: "/payments" },
-  "management-contact": { key: "management-contact", label: "Management", blurb: "Who to call", mark: null, route: "/support" },
-  "next-in-building": { key: "next-in-building", label: "Next in your building", blurb: "The next event or meeting", mark: null, route: "/meetings" },
-  "recent-documents": { key: "recent-documents", label: "Recent documents", blurb: "Newest shared files", mark: null, route: "/documents" },
+  balance: { key: "balance", label: "Balance", side: "home", action: "See payments", blurb: "What you owe now, or your next dues", mark: null, route: "/payments" },
+  "my-requests": { key: "my-requests", label: "My requests", side: "home", action: "See requests", blurb: "Your open requests and where they stand", mark: null, route: "/requests" },
+  "paid-this-year": { key: "paid-this-year", label: "Paid this year", side: "home", action: "See payments", blurb: "Paid of this year's charges", mark: "ring", route: "/payments" },
+  "management-contact": { key: "management-contact", label: "Management", side: "home", action: "Get help", blurb: "Who to call", mark: null, route: "/support" },
+  "next-in-building": { key: "next-in-building", label: "Next in your building", side: "home", action: "See what's on", blurb: "The next event or meeting", mark: null, route: "/meetings", needs: { module: "meetings" } },
+  "recent-documents": { key: "recent-documents", label: "Recent documents", side: "home", action: "See documents", blurb: "Newest shared files", mark: null, route: "/documents" },
+  "votes-open": { key: "votes-open", label: "Open votes", side: "building", action: "See votes", blurb: "Votes open now, and how many have voted", mark: "ring", route: "/polls", needs: { module: "polls" } },
+  "new-requests": { key: "new-requests", label: "New requests", side: "building", action: "See requests", blurb: "Requests sent in the last 7 days", mark: "strip", route: "/admin/requests" },
+  "new-neighbours": { key: "new-neighbours", label: "New neighbours", side: "building", action: "Say hello", blurb: "People who joined in the last 30 days", mark: null, route: "/admin/members" },
+  funds: { key: "funds", label: "Funds", side: "both", action: "See funds", blurb: "What the community holds, and the reserve's progress", mark: "ring", route: "/financials", needs: { module: "funds" } },
+  "my-votes": { key: "my-votes", label: "Your votes", side: "home", action: "Vote", blurb: "Votes waiting for you", mark: null, route: "/polls", needs: { module: "polls" } },
+  "my-notices": { key: "my-notices", label: "Your notices", side: "home", action: "Read them", blurb: "Notices to acknowledge and forms to sign", mark: null, route: "/announcements" },
 };
 
 export const ALL_TILE_KEYS = Object.keys(TILE_CATALOG) as TileKey[];
@@ -152,15 +174,19 @@ export const ROLE_TILES: Record<HomeRole, { catalog: readonly TileKey[]; default
       "ai-briefing",
       "payments",
       "unread",
+      "votes-open",
+      "new-requests",
+      "new-neighbours",
+      "funds",
     ],
     defaults: ["past-due", "open-requests", "members"],
   },
   manager: {
-    catalog: ["open-communities", "hours-to-finish", "oldest-open", "open-by-community", "unread"],
+    catalog: ["open-communities", "hours-to-finish", "oldest-open", "open-by-community", "unread", "new-requests"],
     defaults: ["open-communities", "hours-to-finish"],
   },
   board: {
-    catalog: ["past-due", "collected", "contracts-ending", "signatures", "members", "next-meeting", "budget-used"],
+    catalog: ["past-due", "collected", "contracts-ending", "signatures", "members", "next-meeting", "budget-used", "votes-open", "funds", "new-neighbours"],
     defaults: ["past-due", "collected", "contracts-ending"],
   },
   team: {
@@ -168,11 +194,11 @@ export const ROLE_TILES: Record<HomeRole, { catalog: readonly TileKey[]; default
     defaults: ["tasks-done", "due-this-week"],
   },
   owner: {
-    catalog: ["balance", "my-requests", "paid-this-year", "next-meeting", "management-contact"],
+    catalog: ["balance", "my-requests", "paid-this-year", "next-meeting", "management-contact", "my-votes", "my-notices", "funds"],
     defaults: ["balance", "my-requests"],
   },
   tenant: {
-    catalog: ["my-requests", "next-in-building", "management-contact", "recent-documents"],
+    catalog: ["my-requests", "next-in-building", "management-contact", "recent-documents", "my-notices"],
     defaults: ["my-requests", "next-in-building"],
   },
 };

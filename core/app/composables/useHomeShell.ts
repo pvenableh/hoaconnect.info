@@ -41,7 +41,7 @@ export function useHomeShell() {
   );
 
   const tileContext = computed<TileContext>(() => ({
-    modules: { payments: isEnabled("payments"), funds: isEnabled("funds") },
+    modules: { payments: isEnabled("payments"), funds: isEnabled("funds"), polls: isEnabled("polls"), meetings: isEnabled("meetings") },
     features: { forms: formsAllowed.value, ai: canUseAi("director") },
   }));
 

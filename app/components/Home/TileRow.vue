@@ -1,5 +1,5 @@
 <!--
-  HomeTileRow — "Your tiles" (docs/plan-home-hybrid.md (b) "The tiles").
+  HomeTileRow — "At a glance" (was "Your tiles") (docs/plan-home-hybrid.md (b) "The tiles").
 
   At rest: a phone gets a horizontal scroll-snap row, each tile 42 % wide so
   the next one peeks (the cue that it scrolls); from 768 px, a 3-column grid.
@@ -30,6 +30,7 @@ export interface TileRowItem {
   sub?: string | null;
   tone?: "bad" | "warn" | "good" | null;
   route?: string | null;
+  actionLabel?: string | null;
   loading?: boolean;
   error?: boolean;
 }
@@ -179,7 +180,7 @@ onBeforeUnmount(() => {
 <template>
   <section ref="root" class="tile-row" :class="{ 'tile-row--editing': editing }" :aria-labelledby="titleId">
     <div class="tile-row__head">
-      <h2 :id="titleId" class="type-micro">Your tiles</h2>
+      <h2 :id="titleId" class="type-micro">At a glance</h2>
       <span class="tile-row__tick">
         <AppButton
           ref="editButton"
@@ -229,6 +230,7 @@ onBeforeUnmount(() => {
             :sub="element.sub"
             :tone="element.tone"
             :route="element.route"
+            :action="element.actionLabel"
             :loading="element.loading"
             :error="element.error"
             :editing="editing"

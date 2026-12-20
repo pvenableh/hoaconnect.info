@@ -382,7 +382,7 @@ describe("the home's proposals", () => {
     vi.stubGlobal("useAppSlideOver", () => ({ open: vi.fn() }));
     vi.stubGlobal("useDirectorLayer", () => ({ proposeFromNotice: vi.fn(), proposingId: ref(null), proposeError: ref(null) }));
     vi.stubGlobal("useHomeTiles", () => ({ tiles: ref([]), editing: ref(false), atCap: ref(false), offer: ref({ catalog: [] }), flush: vi.fn() }));
-    vi.stubGlobal("useHomeTileValues", () => ({ tiles: ref([]), caughtUpFacts: vi.fn() }));
+    vi.stubGlobal("useHomeTileValues", () => ({ tiles: ref([]), caughtUpFacts: vi.fn(), facts: () => [], settled: () => true }));
     vi.stubGlobal("useAccountAppPrefs", () => ({ settled: ref(true), prefs: ref(null), load: vi.fn() }));
     vi.stubGlobal("useAiAccess", () => ({ can: () => false }));
     vi.stubGlobal("useHomeAmbient", () => ({ on: ref(false), style: ref("off") }));

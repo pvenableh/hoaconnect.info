@@ -29,6 +29,8 @@ import type { WhoRow } from "./WhoSheet.vue";
 import { failureReason } from "#core/shared/failure-reason";
 import { showsNextMeeting } from "#core/shared/home/next-meeting";
 import { headerText, stackGreeting } from "#core/shared/ai/greeting";
+import { hatsFor, LENS_ITEMS, rankRows, rightNowKeys, showsLens, tileFits, type HomeLens } from "#core/shared/home/right-now";
+import { TILE_CATALOG } from "#core/shared/home/tiles";
 
 const props = withDefaults(
   defineProps<{
@@ -67,10 +69,29 @@ const homeNeeds = useHomeNeeds(() => ({
 const roles = homeNeeds.roles;
 const needs = useNeeds(homeNeeds.sources, { scope: () => (orgId.value && props.userId ? `${orgId.value}:${props.userId}` : null) });
 
-const showNextMeeting = computed(() => showsNextMeeting(roles.value));
+/* ---- Show: one side at a time (docs/plan-home-right-now.md §2) ----------
+ * For a person with hats on both sides (runs the community and lives in it).
+ * Remembered per community on this device; Everything by default. */
+const lensShown = computed(() => showsLens(roles.value));
+const lensKey = computed(() => (orgId.value ? `home-lens:${orgId.value}` : null));
+const lensPick = ref<HomeLens>("all");
+onMounted(() => {
+  const saved = lensKey.value ? localStorage.getItem(lensKey.value) : null;
+  if (saved === "building" || saved === "home") lensPick.value = saved;
+});
+const lens = computed<HomeLens>(() => (lensShown.value ? lensPick.value : "all"));
+function setLens(v: string) {
+  lensPick.value = v === "building" || v === "home" ? v : "all";
+  if (lensKey.value) localStorage.setItem(lensKey.value, lensPick.value);
+}
+const lensRoles = computed(() => hatsFor(roles.value, lens.value));
+
+const showNextMeeting = computed(() => showsNextMeeting(lensRoles.value));
 const showHat = computed(() => showsHatWord(roles.value));
 const groupOf = computed(() => (showHat.value ? (i: NeedItem) => (i.source === "failed" ? "" : HAT_LABEL[i.hat]) : null));
-const stackItems = computed(() => needs.cards.value);
+const stackItems = computed(() =>
+  lens.value === "all" ? needs.cards.value : needs.cards.value.filter((i) => i.source === "failed" || lensRoles.value.includes(i.hat)),
+);
 const leaves = (i: NeedItem) => i.verb.kind === "instant" && i.source !== "failed";
 const live = ref("");
 const fanned = ref(false);
@@ -99,7 +120,7 @@ onMounted(() => {
 const greeting = computed(() => {
   if (!visitDay.value || !props.userId || !orgId.value || !canUseAi("assistant")) return null;
   if (!needs.settled.value) return null;
-  return stackGreeting(needs.cards.value, { seed: props.userId, today: visitDay.value, nowMs: Math.max(visitStart.value, Date.now()) });
+  return stackGreeting(stackItems.value, { seed: props.userId, today: visitDay.value, nowMs: Math.max(visitStart.value, Date.now()) });
 });
 /** With a greeting the description is the greeting, and the roles line moves up to the kicker. */
 const header = computed(() => headerText(greeting.value, hatsText.value));
@@ -260,10 +281,27 @@ async function onPropose(noticeId: string) {
 
 /* ---- Caught up --------------------------------------------------------- */
 const tiles = useHomeTiles(orgId, roles, () => props.tileContext, () => props.userId);
+/* ---- Right now (docs/plan-home-right-now.md §1) ------------------------ */
+const moduleOk = (k: TileKey) => {
+  const m = TILE_CATALOG[k].needs?.module;
+  return !m || props.tileContext.modules?.[m] !== false;
+};
+// The next-meeting card already shows (with Agenda and Join) for those it is for: no second line for it.
+const rightKeys = computed(() => rightNowKeys(lensRoles.value, (k) => moduleOk(k) && !(k === "next-meeting" && showNextMeeting.value)));
+const readKeys = computed(() => [...new Set([...tiles.tiles.value, ...rightKeys.value])]);
 const tileValues = useHomeTileValues(
-  () => tiles.tiles.value,
+  () => readKeys.value,
   () => ({ orgId: orgId.value, userId: props.userId, memberId: props.memberId, roleContext: props.roleContext }),
 );
+const rightRows = computed(() => rankRows(tileValues.facts(rightKeys.value)));
+// Shown once every row has answered, so "All clear" is never said early and the rows don't reshuffle.
+const rightLoading = computed(() => !tileValues.settled(rightKeys.value));
+/** The tile row: the person's layout only (Right now's extra reads are not tiles), filtered by Show unless editing. */
+const shownTiles = computed(() => {
+  const mine = new Set(tiles.tiles.value);
+  const rows = tileValues.tiles.value.filter((t) => mine.has(t.key));
+  return tiles.editing.value || lens.value === "all" ? rows : rows.filter((t) => tileFits(t.key, lens.value));
+});
 const caught = ref<CaughtUpLine>(caughtUpLine([]));
 watch(
   () => [needs.caughtUp.value, roles.value.join("|")] as const,
@@ -363,9 +401,18 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
          there. It is built on the device after mount, so it can't jump the first paint. -->
     <p v-if="greeting" class="type-body t-text-muted home-greeting-phone" data-home-greeting-phone>{{ greeting }}</p>
 
+    <div v-if="lensShown" class="home-lens" data-testid="home-lens">
+      <span class="type-meta t-text-secondary">Show</span>
+      <AppSegmentedControl :model-value="lens" :items="LENS_ITEMS" size="sm" label="Show on your home" @update:model-value="setLens" />
+    </div>
+
+    <ClientOnly>
+      <HomeRightNow v-if="rightKeys.length" :rows="rightRows" :loading="rightLoading" />
+    </ClientOnly>
+
     <slot name="before" />
 
-    <HomeNextMeeting v-if="showNextMeeting" :roles="roles" :organization-id="organizationId" :role-context="roleContext" />
+    <HomeNextMeeting v-if="showNextMeeting" :roles="lensRoles" :organization-id="organizationId" :role-context="roleContext" />
 
     <ClientOnly>
       <AppCardStack
@@ -425,10 +472,10 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     </section>
 
     <ClientOnly>
-      <section aria-label="Your tiles" data-home-band="tiles">
+      <section aria-label="At a glance" data-home-band="tiles">
         <HomeTileRow
           v-model:editing="tiles.editing.value"
-          :tiles="tileValues.tiles.value"
+          :tiles="shownTiles"
           :at-cap="tiles.atCap.value"
           @update:order="(keys: string[]) => tiles.setOrder(keys as TileKey[])"
           @remove="onRemoveTile"
@@ -535,6 +582,13 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
 }
 .home-page--ambient :deep(:is([data-testid="card-stack-fan"], .tile-row__edit)) {
   color: var(--theme-text-primary);
+}
+
+.home-lens {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
 }
 
 /* The phone's greeting line: the header's own description shows from 640px up. */

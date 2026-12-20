@@ -28,8 +28,10 @@ const props = withDefaults(
     removable?: boolean;
     /** Held by a long press or a drag: lifted (scale + deeper shadow), still. */
     lifted?: boolean;
+    /** The plain next step the tile opens ("Follow up"), shown at its foot (docs/plan-home-right-now.md §3). */
+    action?: string | null;
   }>(),
-  { sub: null, tone: null, route: null, loading: false, error: false, editing: false, removable: true, lifted: false },
+  { sub: null, tone: null, route: null, loading: false, error: false, editing: false, removable: true, lifted: false, action: null },
 );
 const emit = defineEmits<{ remove: []; retry: [] }>();
 
@@ -40,7 +42,8 @@ const shown = computed(() => (props.error ? "—" : props.value));
 const ariaLabel = computed(() => {
   const head = props.error ? `${props.label}: not available` : `${props.label}: ${props.value}`;
   const sub = props.sub && !props.error ? `, ${props.sub}` : "";
-  return props.editing ? `${head}${sub}. Delete to remove.` : `${head}${sub}`;
+  const act = props.action && linked.value ? `. ${props.action}` : "";
+  return props.editing ? `${head}${sub}. Delete to remove.` : `${head}${sub}${act}`;
 });
 
 function onKeydown(e: KeyboardEvent) {
@@ -97,6 +100,10 @@ function onKeydown(e: KeyboardEvent) {
     <div v-if="$slots.mark && !error && !loading" class="home-tile__mark" aria-hidden="true">
       <slot name="mark" />
     </div>
+    <span v-if="action && linked && !loading" class="home-tile__action type-meta" aria-hidden="true" data-tile-action>
+      {{ action }}
+      <Icon name="lucide:chevron-right" class="size-3.5" />
+    </span>
 
     <!-- allow-raw-button: the edit-mode badge, a 24px disc on a 44 × 44 hit area at the tile's corner -->
     <button
@@ -154,6 +161,18 @@ function onKeydown(e: KeyboardEvent) {
 .home-tile__mark {
   margin-top: auto;
   padding-top: 6px;
+}
+.home-tile__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: auto;
+  padding-top: 8px;
+  font-weight: 600;
+  color: var(--theme-accent-primary, currentColor);
+}
+.home-tile__mark + .home-tile__action {
+  margin-top: 0;
 }
 .home-tile__retry {
   align-self: flex-start;
