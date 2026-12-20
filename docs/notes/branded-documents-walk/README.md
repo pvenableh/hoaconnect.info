@@ -61,11 +61,19 @@ then turn each PDF into PNGs (the walk used a short Swift script over PDFKit; `p
    rules were plain grey. The Job column now takes the rest of the width, titles are in the accent and
    rules in its tint, as on the other documents.
 
+6. **Kind top right again, not repeated** (second pass, same day). The kind sits top right as plan §2
+   says, unless a pay block is there or the kind would cut the community's name short beside it
+   (`kindFits` in the letterhead; the wide-logo brand's long name is the case). Under the rule, it is
+   left out when the title already says it ("Statement", "2026 Year-End Statement").
+7. **Receipt.** The "Receipt number" row is gone (the title carries it), and no document leaves a gap
+   where an empty subtitle would be.
+8. **Launch email icon.** A community with an icon and no logo shows the icon beside its name in the
+   email's header (`headerIcon`, the launch email only; the agenda email's header has no icon).
+
 ## Checked and right
 
 - The letterhead is the same on every document (logo or icon or name, accent rule, kind).
-- The kind never meets the name or the pay block: beside a pay block, or when wider than 100 pt
-  (YEAR-END STATEMENT, OPENING BALANCES, FINANCIAL REPORT), it sits under the rule, left.
+- The kind never meets the name or the pay block (see 6 above).
 - Running head on every later page; footer with "Page n of m" on every page; batch statements number
   each household on its own; "Made with HOA Connect" on each money document's last page only.
 - Launch letter: the rule ends at about 124 pt with the long name and three address lines, above the
@@ -73,14 +81,7 @@ then turn each PDF into PNGs (the walk used a short Swift script over PDFKit; `p
 - Pale gold prints as a darker gold that reads on white, in every document.
 - Register landscape: rule, footer and running head to the landscape edges.
 
-## For Peter
+## Left as they are
 
-- **Where the kind goes.** With a pay block or a long kind, the kind sits under the rule on the left,
-  above the title ("STATEMENT / Statement"). Now that the letterhead makes room for a long kind, it could
-  stay top right when there is no pay block. Say if you want that.
-- **The receipt** shows its number in the title and again in the first row, and has a blank band where
-  a subtitle would be. Small; left as is.
-- **Launch email header.** It uses the logo only: an icon-only community gets its name as the header,
-  not the icon. A pale gold accent gives a dark button and band (the email palette's own fallback),
-  readable but not gold.
-- **Signed copy, register, papers** carry no "Made with HOA Connect" line (C1 named the money PDFs).
+- A pale gold accent gives the email a dark button and band: the email palette's readable fallback, on purpose.
+- Signed copy, register and the papers carry no "Made with HOA Connect" line: C1 keeps it to the money PDFs.

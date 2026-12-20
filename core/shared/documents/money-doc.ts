@@ -10,15 +10,15 @@ import type { autoTable as AutoTable } from "jspdf-autotable";
 import type { MoneyPdfDoc } from "../reporting/receipt-pdf";
 import { drawPayBlock, payBlockWidth } from "../reporting/pay-block";
 import {
-  brandAccent, drawFooter, drawLetterhead, drawRunningHead, pdfText, tintOf,
+  brandAccent, drawFooter, drawLetterhead, drawRunningHead, kindFits, pdfText, tintOf,
   INK, MARGIN, MUTED, PAGE_H, RIGHT, TOP_NEXT, WIDTH,
   type DocumentBrand, type Rgb,
 } from "./letterhead";
 
 /** Content stops above the footer's rule. */
 const BOTTOM = PAGE_H - 56;
-/** A kind wider than this goes under the rule, as beside a pay block. */
-const KIND_MAX_W = 100;
+/** The title already says the kind ("Statement" under STATEMENT): the label would only repeat it. */
+const titleSays = (title: string, kind: string) => title.toUpperCase().includes(kind);
 
 /**
  * Draw one document from the top of the current page; it may add pages.
@@ -42,9 +42,8 @@ export function drawMoneyDoc(pdf: jsPDF, autoTable: typeof AutoTable, doc: Money
   };
 
   const kind = doc.kind.toUpperCase();
-  pdf.setFont("helvetica", "bold").setFontSize(12);
-  // With a pay block the kind moves under the rule, so the two never collide.
-  const kindBelow = !!doc.payBlock || pdf.getTextWidth(kind) > KIND_MAX_W;
+  // Top right (plan §2), unless a pay block is there or the kind would cut the community's name short.
+  const kindBelow = !!kind && (!!doc.payBlock || !kindFits(pdf, brand, kind));
   y = drawLetterhead(pdf, brand, { kind: kindBelow ? null : kind, showAddress: !!doc.showAddress, top: MARGIN });
 
   // The pay block sits top right under the rule; the heading wraps beside it.
@@ -57,11 +56,11 @@ export function drawMoneyDoc(pdf: jsPDF, autoTable: typeof AutoTable, doc: Money
     headW = WIDTH - blockW - 16;
   }
   y += 6;
-  if (kindBelow && kind) text(kind, 12, accent, true, 10, headW);
+  if (kindBelow && kind && !titleSays(doc.title, kind)) text(kind, 12, accent, true, 10, headW);
   if (doc.notice) text(doc.notice, 10, INK, true, 6, headW);
   text(doc.title, 18, INK, true, 2, headW);
+  // No subtitle, no gap where it would be.
   if (doc.subtitle) text(doc.subtitle, 10, MUTED, false, 8, headW);
-  else y += 8;
   y = Math.max(y, blockBottom);
 
   if (doc.kpis.length) {

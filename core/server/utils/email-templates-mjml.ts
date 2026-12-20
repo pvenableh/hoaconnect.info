@@ -94,6 +94,8 @@ interface EmailTemplateOptions {
   preheader?: string | null;
   /** Classic layout: ask the mail app not to recolour the page in dark mode. */
   lightOnly?: boolean; // set for a letter from the board
+  /** Classic layout: with no logo, the community's icon beside its name in the header (the launch email). */
+  headerIcon?: boolean;
 }
 
 // Email type configurations with colors and styling.
@@ -1064,11 +1066,14 @@ function classicHeaderMjml(
   directusUrl: string,
   homepageUrl: string | null | undefined,
   headingFont: string,
-  headerText: string
+  headerText: string,
+  withIcon = false
 ): string {
   const settings = organization.settings as BlockSetting | undefined;
   const logoFile = settings?.logo;
   const logoId = typeof logoFile === "string" ? logoFile : (logoFile as DirectusFile | undefined)?.id;
+  const iconFile = (settings as { icon?: unknown } | undefined)?.icon;
+  const iconId = typeof iconFile === "string" ? iconFile : (iconFile as DirectusFile | null | undefined)?.id;
   const w = Number((logoFile as { width?: unknown } | undefined)?.width);
   const h = Number((logoFile as { height?: unknown } | undefined)?.height);
   // Known size: fit the box without enlarging. A square app icon comes out 80px, a wordmark 175px.
@@ -1081,6 +1086,8 @@ function classicHeaderMjml(
     {
       orgName: escapeHtml(organization.name || "Organization"),
       logoUrl: logoId ? `${directusUrl}/assets/${logoId}?width=${logoWidth * 2}&format=png&fit=inside&quality=80` : "",
+      // No logo: the square icon, 36px, beside the name, when the email asks for it.
+      iconUrl: !logoId && withIcon && iconId ? `${directusUrl}/assets/${iconId}?width=72&height=72&format=png&fit=inside&quality=80` : "",
       logoHref: homepageUrl || "",
       logoWidth,
       headingFont,
@@ -1148,7 +1155,7 @@ function buildClassicEmailMjml(options: EmailTemplateOptions): string {
       lightOnly: options.lightOnly ?? false,
     },
     {
-      header: classicHeaderMjml(organization, directusUrl, homepageUrl, fonts.heading, processHeaderText(headerText, orgName, organization.legal_name)),
+      header: classicHeaderMjml(organization, directusUrl, homepageUrl, fonts.heading, processHeaderText(headerText, orgName, organization.legal_name), options.headerIcon ?? false),
       content: contentSlot,
       footer: buildFooterMjml(options),
     },

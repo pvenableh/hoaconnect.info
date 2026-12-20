@@ -48,6 +48,16 @@ describe("the launch email", () => {
     expect(html.indexOf("Bills coming due")).toBeGreaterThan(html.indexOf("Owed today"));
   });
 
+  it("shows the icon beside the name when the community has an icon and no logo, and the logo alone when it has one", () => {
+    const iconOnly = { ...org, settings: { ...org.settings, logo: null, icon: "icon-file" } };
+    const { html } = renderLaunchEmail(input({ organization: iconOnly }));
+    expect(html).toContain("https://d.test/assets/icon-file?width=72");
+    expect(html).toContain("A &amp; B &lt;HOA&gt;</span>");
+    const withLogo = renderLaunchEmail(input({ organization: { ...org, settings: { ...org.settings, icon: "icon-file" } } })).html;
+    expect(withLogo).not.toContain("assets/icon-file");
+    expect(renderLaunchEmail(input({ organization: { ...org, settings: { ...org.settings, logo: null } } })).html).not.toContain("width=72");
+  });
+
   it("has no button without a link, and signs with the board's own words when it wrote them", () => {
     const { html } = renderLaunchEmail(input({ link: null, signOff: "Your treasurer" }));
     expect(html).not.toContain("See Your Bill and Pay");

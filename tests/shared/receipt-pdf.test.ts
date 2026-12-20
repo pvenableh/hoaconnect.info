@@ -31,7 +31,9 @@ describe("buildReceiptDoc", () => {
       ["Processing fee", "", "$3.00"],
     ]);
     expect(doc.tables[1]!.foot).toEqual(["Total", "", "$653.00"]);
-    expect(detail(doc, "Receipt number")).toBe("R-1A2B3C4D");
+    // The title carries the number; the details do not repeat it.
+    expect(detail(doc, "Receipt number")).toBeUndefined();
+    expect(doc.tables[0]!.body.map((r) => r[0])).toEqual(["Date paid", "Paid by", "Method"]);
     expect(detail(doc, "Method")).toBe("Visa ••4242");
     expect(doc.filename).toBe("receipt-oak-court-2026-12-01.pdf");
     expect(doc.notice).toBeNull();

@@ -73,7 +73,6 @@ export function buildReceiptDoc(i: ReceiptInput): MoneyPdfDoc {
         title: "",
         head: [],
         body: [
-          ["Receipt number", receiptNumber(i.transactionId)],
           [i.pending ? "Date sent" : "Date paid", i.fdate(i.date)],
           ["Paid by", i.forName ? `${i.paidBy} for ${i.forName}` : i.paidBy],
           ["Method", i.method || "Not recorded"],

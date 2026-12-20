@@ -106,6 +106,8 @@ export function renderLaunchEmail(i: LaunchEmailInput): { subject: string; html:
     ...sign,
     signature,
     lightOnly: true,
+    // A community with only an icon shows it beside its name, as on the printed letter.
+    headerIcon: true,
     mergeValues: { first_name: i.greeting, ...(i.unit ? { unit: i.unit } : {}) },
     complianceFooter: i.complianceFooter,
     // The classic content block draws the title, with the household's words as its body.

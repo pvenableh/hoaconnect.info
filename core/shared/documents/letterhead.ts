@@ -130,7 +130,7 @@ const font = (pdf: jsPDF, size: number, color: Rgb, bold = false) => {
 };
 
 /** The name at 16 pt in two lines at most; else smaller, down to 12, the last line cut short with an ellipsis. */
-function fitName(pdf: jsPDF, name: string, width: number, accent: Rgb): { size: number; lines: string[] } {
+function fitName(pdf: jsPDF, name: string, width: number, accent: Rgb): { size: number; lines: string[]; cut?: true } {
   for (const size of [16, 15, 14, 13, 12]) {
     font(pdf, size, accent, true);
     const lines = pdf.splitTextToSize(name, width) as string[];
@@ -138,10 +138,36 @@ function fitName(pdf: jsPDF, name: string, width: number, accent: Rgb): { size: 
       if (lines.length <= 2) return { size, lines };
       let last = lines[1]!;
       while (last && pdf.getTextWidth(`${last}...`) > width) last = last.slice(0, -1);
-      return { size, lines: [lines[0]!, `${last.trimEnd()}...`] };
+      return { size, lines: [lines[0]!, `${last.trimEnd()}...`], cut: true };
     }
   }
   return { size: 16, lines: [name] };
+}
+
+/** Where the name starts: right of the logo (within 150 × 44) or the icon, else at the margin. */
+function textLeft(brand: DocumentBrand): number {
+  const logoSize = brand.logo ? pngSize(brand.logo) : null;
+  if (logoSize) return MARGIN + logoSize.w * Math.min(LOGO_MAX_W / logoSize.w, LOGO_MAX_H / logoSize.h) + 12;
+  if (brand.icon && pngSize(brand.icon)) return MARGIN + ICON + 12;
+  return MARGIN;
+}
+
+/** The width the kind keeps at the right; the name and address take the rest. */
+function kindRoomOf(pdf: jsPDF, kind: string | null, accent: Rgb): number {
+  font(pdf, 12, accent, true);
+  return Math.max(110, kind ? pdf.getTextWidth(kind) + 16 : 0);
+}
+
+/**
+ * Whether `kind` can sit at the top right without cutting the community's
+ * name short beside it (two lines, 12 pt at the least). A document whose kind
+ * does not fit puts it under the rule instead.
+ */
+export function kindFits(pdf: jsPDF, brand: DocumentBrand, kind: string): boolean {
+  const accent = brandAccent(brand);
+  const cutWith = (room: number) => !!fitName(pdf, pdfText(brand.name), pageOf(pdf).w - MARGIN - room - textLeft(brand), accent).cut;
+  // A name too long for any letterhead is cut anyway; only a cut the kind causes moves it.
+  return !cutWith(kindRoomOf(pdf, pdfText(kind.toUpperCase()), accent)) || cutWith(110);
 }
 
 /**
@@ -171,9 +197,7 @@ export function drawLetterhead(pdf: jsPDF, brand: DocumentBrand, opts: Letterhea
   const right = pageOf(pdf).w - MARGIN;
   // The kind takes what it needs at the right, so a long one ("FINANCIAL REPORT") never runs into the name or address.
   const kind = opts.kind ? pdfText(opts.kind.toUpperCase()) : null;
-  font(pdf, 12, accent, true);
-  const kindRoom = Math.max(110, kind ? pdf.getTextWidth(kind) + 16 : 0);
-  const textW = right - kindRoom - x;
+  const textW = right - kindRoomOf(pdf, kind, accent) - x;
   // The name keeps to two lines: a long one steps down in size rather than losing its end.
   const { size: nameSize, lines: nameLines } = fitName(pdf, pdfText(brand.name), textW, accent);
   const nameLead = (nameSize * NAME_LEAD) / 16;
