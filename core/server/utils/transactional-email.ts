@@ -367,8 +367,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
       const recipientFirstName = u.first_name || undefined;
       const html = buildEmailHtml({
         organization: orgForEmail,
-        // The subject is plain text for the mail header; in the page it lands in <title>, so it is escaped there.
-        subject: escapeHtml(opts.subject),
+        subject: opts.subject,
         content,
         emailType,
         recipientFirstName,

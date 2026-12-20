@@ -1040,15 +1040,15 @@ function buildClassicFooterMjml(
       calloutColor: options.callout?.color ?? "",
       // The callout holds the links; without one they stand on their own.
       quickRow: options.callout ? "" : quickLinkCells(quickLinks, false),
-      orgName: v.orgName,
+      orgName: escapeHtml(v.orgName),
       // A letter runs from the board's names into the links; the rule is the newsletters'.
       rule: !options.signature,
-      signature: options.signature ? escapeHtml(options.signature) : v.orgName,
+      signature: escapeHtml(options.signature || v.orgName),
       salutation: v.closing,
       boardRows: boardRowsMjml,
       contactRow,
       year: new Date().getFullYear(),
-      legalSentence: legalNameSentence(v.legalName),
+      legalSentence: escapeHtml(legalNameSentence(v.legalName)),
       footerTextHtml: renderFooterTextHtml(footerText),
       footerImageUrl: v.footerImageUrl,
       homepageUrl: homepageUrl || "",
@@ -1079,12 +1079,12 @@ function classicHeaderMjml(
   return fillPartial(
     CLASSIC_PARTIALS.header,
     {
-      orgName: organization.name || "Organization",
+      orgName: escapeHtml(organization.name || "Organization"),
       logoUrl: logoId ? `${directusUrl}/assets/${logoId}?width=${logoWidth * 2}&format=png&fit=inside&quality=80` : "",
       logoHref: homepageUrl || "",
       logoWidth,
       headingFont,
-      headerText,
+      headerText: escapeHtml(headerText),
     },
     "_header-classic"
   );
@@ -1140,7 +1140,7 @@ function buildClassicEmailMjml(options: EmailTemplateOptions): string {
   const bannerHref = webViewUrl || (emailId && appUrl ? `${appUrl}/api/email/view/${emailId}` : null);
   return composeEmail(
     {
-      subject,
+      subject: escapeHtml(subject),
       preheader: preheaderText(options),
       webFonts: fonts.webFonts.map((f) => `<mj-font name="${f.name}" href="${f.href}" />`).join("\n    "),
       bodyFont: fonts.body,
@@ -1333,7 +1333,8 @@ export function buildEmailMjml(options: EmailTemplateOptions): string {
   const footer = buildFooterMjml(options);
   const mjmlTemplate = composeEmail(
     {
-      subject,
+      // Tags only: an `&` stays as written, as this layout's pinned output has it.
+      subject: subject.replace(/</g, "&lt;").replace(/>/g, "&gt;"),
       preheader: preheaderText(options),
       webFonts: fonts.webFonts.map((f) => `<mj-font name="${f.name}" href="${f.href}" />`).join("\n    "),
       bodyFont: fonts.body,

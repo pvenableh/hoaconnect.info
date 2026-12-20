@@ -68,9 +68,7 @@ export function renderLaunchEmail(i: LaunchEmailInput): { subject: string; html:
   const orgName = String(i.organization.name ?? "");
   const own = i.organization.settings && typeof i.organization.settings === "object" ? i.organization.settings : null;
   const { settings, ...dressing } = letterDressing(i.organization, own, urls);
-  // The classic header and footer set the community's name and phone into the page as they are: escape them here.
-  const safe = Object.fromEntries(["name", "legal_name", "phone"].map((k) => [k, i.organization[k] ? esc(String(i.organization[k])) : i.organization[k]]));
-  const organization = { ...i.organization, ...safe, settings } as any;
+  const organization = { ...i.organization, settings } as any;
   const branding = resolveEmailBranding(organization, null, { appUrl: i.appUrl });
   const sign = letterSign(orgName, i.board);
   // The board's own sign-off words name the signature; the default is the community's board by name.
@@ -94,14 +92,13 @@ export function renderLaunchEmail(i: LaunchEmailInput): { subject: string; html:
 
   const html = buildEmailHtml({
     organization,
-    // Plain text for the mail header; in the page it lands in <title>, so it is escaped there.
-    subject: esc(i.subject),
+    subject: i.subject,
     content: "",
     preheader: i.intro.replace(/\s+/g, " ").slice(0, 100),
     emailType: "notice",
     directusUrl: i.directusUrl,
     appUrl: i.appUrl,
-    headerText: branding.headerText ? esc(branding.headerText) : null,
+    headerText: branding.headerText,
     footerImage: branding.footerImage,
     homepageUrl: branding.homepageUrl,
     footerText: branding.footerText,
@@ -112,7 +109,7 @@ export function renderLaunchEmail(i: LaunchEmailInput): { subject: string; html:
     mergeValues: { first_name: i.greeting, ...(i.unit ? { unit: i.unit } : {}) },
     complianceFooter: i.complianceFooter,
     // The classic content block draws the title, with the household's words as its body.
-    contentPartial: { name: "org-email-classic", source: CLASSIC_PARTIALS.content, vars: { title: esc(i.subject), body } },
+    contentPartial: { name: "org-email-classic", source: CLASSIC_PARTIALS.content, vars: { body } },
   });
   return { subject: i.subject, html };
 }

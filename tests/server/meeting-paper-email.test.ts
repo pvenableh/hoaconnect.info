@@ -268,3 +268,20 @@ describe.each([
     expect(html).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   });
 });
+
+describe("escaping in the board's letter", () => {
+  it("writes a community's name and a subject with & once-escaped, header to footer", async () => {
+    org = { ...CLASSIC, name: "O'Brien & Sons", legal_name: "O'Brien & Sons <LLC>" };
+    const { sendBrandedTransactionalEmail } = await import("#core/server/utils/transactional-email");
+    await sendBrandedTransactionalEmail({ organizationId: "org-a", recipientUserIds: ["u1"], subject: "Pool & patio", heading: "Hello", bodyHtml: "<p>Words.</p>", letter: true });
+    const { html, subject, text } = sent[0];
+    expect(subject).toBe("Pool & patio");
+    expect(html).toContain("<title>Pool &amp; patio</title>");
+    expect(html).toMatch(/<h3[^>]*>Pool &amp; patio<\/h3>/);
+    expect(html).toContain("O'Brien &amp; Sons Board of Directors");
+    expect(html).toContain("O'Brien &amp; Sons &lt;LLC&gt;");
+    expect(html).not.toContain("&amp;amp;");
+    expect(html).not.toContain("O'Brien & Sons");
+    expect(text).toContain("O'Brien & Sons Board of Directors");
+  });
+});
