@@ -48,6 +48,7 @@ import {
   supportCountSpec,
 } from "#core/server/utils/idea-reads";
 import { mayCommentOnIdea } from "#core/server/utils/idea-comments";
+import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { trackApprovalsSpec, trackDecisionIn, trackDecisionSpecs } from "#core/server/utils/track-reads";
 import { trackFacts } from "#core/shared/track/facts";
 
@@ -91,7 +92,7 @@ export default defineEventHandler(async (event) => {
   // An approval made before the idea was linked names the decision only; one naming another idea is not this one's.
   const approvals = [...(rows.approvals ?? []), ...(linked?.trk_approvals ?? []).filter((a: any) => (refId(a.idea) ?? ideaId) === ideaId)];
   const track =
-    pollId && !linked ? null : trackFacts({ idea, decision: decisionIn, approvals }, { runs: viewer.runs, userId: userId || null, seesProjects: viewer.runs });
+    pollId && !linked ? null : trackFacts({ idea, decision: decisionIn, approvals }, { runs: viewer.runs, userId: userId || null, seesProjects: viewer.runs, meetings: meetingViewerOf(context) });
 
   return {
     idea: out.decision ? { ...out, decision: { ...out.decision, outcome } } : out,

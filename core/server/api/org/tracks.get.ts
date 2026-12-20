@@ -8,6 +8,7 @@
  * a choice, nothing about a record the caller may not see.
  */
 import { DECISION_FIELDS, decisionListSpecs, decisionOrgId, rowsForDecision } from "#core/server/utils/decision-reads";
+import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { TRACK_IDEA_FIELDS, trackApprovalsSpec } from "#core/server/utils/track-reads";
 import { decisionViewerOf } from "#core/shared/decisions/access";
 import { DECISION_STATUSES } from "#core/shared/decisions/records";
@@ -44,7 +45,7 @@ export default defineEventHandler(async (event) => {
   return {
     tracks: openTracks(
       { ideas: read.trk_ideas ?? [], decisions, approvals: read.trk_approvals ?? [] },
-      { runs: ideas.runs, userId: userId || null, seesProjects: ideas.runs }
+      { runs: ideas.runs, userId: userId || null, seesProjects: ideas.runs, meetings: meetingViewerOf(context) }
     ),
   };
 });

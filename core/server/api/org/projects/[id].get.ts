@@ -5,6 +5,7 @@ import { linkedIdeaOut } from "#core/shared/ideas/loop";
 import { trackApprovalsSpec, trackDecisionIn, trackDecisionSpecs, TRACK_IDEA_FIELDS } from "#core/server/utils/track-reads";
 import { approvalFor, trackFacts } from "#core/shared/track/facts";
 import { refId } from "#core/shared/ideas/records";
+import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 
 /**
  * Fetch one project with its events, tasks, attached requests, sub-projects,
@@ -70,13 +71,19 @@ async function trackOfProject(event: any, orgId: string, project: any, ideaRows:
   const pollId = refId(project.decision) ?? refId(approvalFor(approvals)?.decision) ?? refId(idea?.decision);
   let decision = null;
   let seesHidden = runs;
-  if (pollId) {
-    const { context, rows } = await getRoleContextWith(event, orgId, trackDecisionSpecs(orgId, pollId));
-    decision = trackDecisionIn(rows, context, userId);
-    seesHidden = context.hats.admin || context.hats.board || context.areas.feedback?.canWork === true;
+  let meetings = null;
+  // The role context comes with the decision's read; with no decision, it is read only to judge a meeting's audience.
+  const named = approvals.some((a) => a?.meeting && typeof a.meeting === "object");
+  if (pollId || named) {
+    const { context, rows } = await getRoleContextWith(event, orgId, pollId ? trackDecisionSpecs(orgId, pollId) : {});
+    if (pollId) {
+      decision = trackDecisionIn(rows, context, userId);
+      seesHidden = context.hats.admin || context.hats.board || context.areas.feedback?.canWork === true;
+    }
+    meetings = meetingViewerOf(context);
   }
   // The caller is already allowed this project, so it is theirs to be told about.
-  return trackFacts({ idea, decision, approvals, project }, { runs: seesHidden, userId, seesProjects: true });
+  return trackFacts({ idea, decision, approvals, project }, { runs: seesHidden, userId, seesProjects: true, meetings });
 }
 
 export default defineEventHandler(async (event) => {

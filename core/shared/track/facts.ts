@@ -8,12 +8,15 @@
  *             audience that does not reach a member hides it)
  *   approval  only with its decision (or, with none, its idea) visible: the
  *             status and what the one-line sentence needs, never a vote or a
- *             seat
+ *             seat. Its meeting only when that meeting reaches the caller
+ *             (`meetingVisibleTo`): an unpublished or board-only meeting is
+ *             absent, as the meetings pages have it
  *   project   shown to members, or a caller who sees every project
  *
  * Pure: no Directus, no H3, no clock.
  */
 import { refId } from "../ideas/records";
+import { meetingVisibleTo, type MeetingViewer } from "../meetings/audience";
 import { statusOfApproval } from "./approval";
 import { trackOf, type TrackApproval, type TrackDecision, type TrackFacts, type TrackIdea, type TrackProject, type Withheld } from "./stage";
 
@@ -23,6 +26,8 @@ export interface TrackViewer {
   readonly userId: string | null;
   /** Sees a project that is not `member_visible`. */
   readonly seesProjects: boolean;
+  /** Who they are to meetings (`meetingViewerOf`). Without it no meeting is named. */
+  readonly meetings?: MeetingViewer | null;
 }
 
 /** The decision as read: its raw row, and `decisionView`'s answer for this caller (null: not theirs to see). */
@@ -87,7 +92,9 @@ function decisionFact(input: TrackDecisionIn | null | undefined, viewer: TrackVi
 
 function approvalFact(row: any, viewer: TrackViewer): TrackApproval {
   const by = row.decided_by && typeof row.decided_by === "object" ? row.decided_by : null;
-  const meeting = row.meeting && typeof row.meeting === "object" ? row.meeting : null;
+  const read = row.meeting && typeof row.meeting === "object" ? row.meeting : null;
+  // A meeting the caller may not see is not named: not its title, not its date.
+  const meeting = read && viewer.meetings && meetingVisibleTo(read, viewer.meetings) ? read : null;
   // The ids are for whoever runs: the pipeline's hand-off and the minutes link.
   const runs = viewer.runs && !!row.id;
   return {

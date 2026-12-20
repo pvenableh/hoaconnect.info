@@ -41,7 +41,7 @@ beforeEach(() => {
   ];
   state.db.hoa_poll_votes = [{ id: "v1", poll: "dec-open", organization: ORG, option_id: "a", user: "uB" }];
   for (const c of ["hoa_poll_eligible_units", "hoa_poll_vote_log", "hoa_poll_options_images", "hoa_poll_options_attachments", "hoa_member_units", "hoa_board_approval_votes"]) state.db[c] = [];
-  state.db.hoa_meetings = [{ id: "m1", organization: ORG, title: "Board meeting", meeting_date: "2027-01-14T18:00:00Z" }];
+  state.db.hoa_meetings = [{ id: "m1", organization: ORG, title: "Board meeting", meeting_date: "2027-01-14T18:00:00Z", is_published: true, target_audience: "all" }];
   state.db.hoa_board_approvals = [];
   state.who = WHO.admin;
   state.requests = [];
@@ -87,6 +87,28 @@ describe("the track on the idea, decision and project pages", () => {
         expect(Object.keys(facts.approval!).sort()).toEqual(who === WHO.admin ? ["decidedAt", "decidedByName", "id", ...keys.slice(2)] : keys);
         expect(JSON.stringify(facts)).not.toMatch(/mBd|bv1|Approve the garden/);
       }
+    }
+  });
+
+  it("names the meeting only to a member it reaches", async () => {
+    approved();
+    const meeting = state.db.hoa_meetings![0]!;
+    for (const change of [{ is_published: false }, { target_audience: "board_members" }]) {
+      Object.assign(meeting, { is_published: true, target_audience: "all" }, change);
+      as(WHO.tenant);
+      for (const facts of [await readIdea("i-approved"), await readPoll("dec-open"), await readProject("proj-shown"), ...(await list())]) {
+        if (!facts.approval || "withheld" in facts.approval) continue;
+        expect(facts.approval.meeting).toBeNull();
+        expect(boardSentence(facts)).toBe("Approved by a board vote on January 14, 2027, 4 to 1.");
+        expect(JSON.stringify(facts)).not.toMatch(/Board meeting|m1/);
+      }
+      // A pending approval on that meeting's agenda does not name it either.
+      Object.assign(state.db.hoa_board_approvals![0]!, { status: "pending", yes: 0, no: 0, decided_at: null, project: null });
+      expect(boardSentence(await readPoll("dec-open"))).toBe("Waiting for the board.");
+      approved();
+      // Whoever works meetings still sees it.
+      as(WHO.admin);
+      expect((await readPoll("dec-open")).approval).toMatchObject({ meeting: { id: "m1", title: "Board meeting" } });
     }
   });
 

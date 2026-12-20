@@ -14,7 +14,7 @@ import type { TrackDecisionIn } from "#core/shared/track/facts";
 export const TRACK_APPROVAL_FIELDS = [
   "id", "status", "method", "yes", "no", "decided_at", "date_created", "decision", "idea",
   "project.id", "project.title", "project.status", "project.member_visible",
-  "meeting.id", "meeting.title", "meeting.meeting_date",
+  "meeting.id", "meeting.title", "meeting.meeting_date", "meeting.is_published", "meeting.target_audience",
   "decided_by.first_name", "decided_by.last_name",
 ] as const;
 

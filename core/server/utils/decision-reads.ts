@@ -20,6 +20,7 @@ import { optionsLocked } from "#core/shared/decisions/editing";
 import { decisionFileSpecs } from "./decision-files";
 import { linkedIdeasSpec } from "./idea-reads";
 import { linkedIdeaOut } from "#core/shared/ideas/loop";
+import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { trackApprovalsSpec, TRACK_IDEA_FIELDS } from "./track-reads";
 import { trackFacts } from "#core/shared/track/facts";
 import type { TrackFacts } from "#core/shared/track/stage";
@@ -235,7 +236,7 @@ export async function loadDecision(
     const ideaRow = ideas.find((r) => String(r?.id) === idea?.id) ?? ideas[0];
     track = trackFacts(
       { idea: ideaRow, decision: { row: poll, view }, approvals: (rows as Record<string, any[]>).dec_approvals },
-      { runs: viewer.runs, userId: userId || null, seesProjects: viewer.runs }
+      { runs: viewer.runs, userId: userId || null, seesProjects: viewer.runs, meetings: meetingViewerOf(context) }
     );
   }
   return {
