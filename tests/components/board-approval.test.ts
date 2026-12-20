@@ -432,6 +432,21 @@ describe("the method and the meeting", () => {
     expect(w.get(testid("board-approval-meeting")).text()).toContain("Board meeting");
   });
 
+  it("when making it a meeting vote fails, the page still shows it on the meeting and says it is not yet a vote there", async () => {
+    const w = await panel({ approval: approval(), decision: decision(), can: can(), seats, votes: [] });
+    await w.get(testid("board-approval-method")).get("[data-answer=meeting_vote]").trigger("click");
+    await flushPromises();
+    api.setMeeting.mockResolvedValue({ ...stateOf(voteRead({ votes: [], myVote: null }, { method: "sign_off", meeting: boardMeeting })), methodReset: false, paper: "agenda" });
+    api.setMethod.mockRejectedValue(Object.assign(new Error("boom"), { statusCode: 500 }));
+    toast.error.mockClear();
+    toast.success.mockClear();
+    await w.get(testid("board-approval-meeting-put")).trigger("click");
+    await flushPromises();
+    expect(w.get(testid("board-approval-meeting")).text()).toContain("Board meeting");
+    expect(toast.error).toHaveBeenCalledWith(expect.stringContaining("It's on the meeting's agenda, but not yet a vote at the meeting."));
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
   it("the method cannot change once a director has voted", async () => {
     const w = await panel(voteRead());
     expect(w.get(testid("board-approval-method")).find("[data-answer]").exists()).toBe(false);

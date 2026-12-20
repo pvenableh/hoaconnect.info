@@ -260,21 +260,38 @@ async function onMethod(value: unknown) {
   });
 }
 
-/** Put the motion on the chosen meeting, then make it a meeting vote. */
+/**
+ * Put the motion on the chosen meeting, then make it a meeting vote. Two calls:
+ * once the first lands the page shows it, so a failed second one says the
+ * motion is on the agenda but not yet voted there, and choosing At a meeting
+ * again finishes it.
+ */
 async function putOnMeeting() {
   const a = approval.value;
   if (!a || !meetingPick.value || saving.active.value) return;
   await saving.run("meeting", async () => {
+    let placed: Awaited<ReturnType<typeof api.setMeeting>>;
     try {
-      const placed = await api.setMeeting(a.id, meetingPick.value);
-      if (placed.warning) toast.warning(placed.warning);
-      applyState(placed.approval.method === "meeting_vote" ? placed : await api.setMethod(a.id, "meeting_vote"));
-      picking.value = false;
-      toast.success("On the meeting's agenda");
+      placed = await api.setMeeting(a.id, meetingPick.value);
     } catch (e: any) {
       toast.error(failureReason(e, "Couldn't put it on that meeting. Try again."));
       if (approvalRefusal(e) === "has_votes") await load();
+      return;
     }
+    if (placed.warning) toast.warning(placed.warning);
+    applyState(placed);
+    picking.value = false;
+    if (placed.approval.method !== "meeting_vote") {
+      try {
+        applyState(await api.setMethod(a.id, "meeting_vote"));
+      } catch (e: any) {
+        methodChoice.value = (placed.approval.method as BoardApprovalMethod) || "sign_off";
+        toast.error(`It's on the meeting's agenda, but not yet a vote at the meeting. ${failureReason(e, "Choose At a meeting again.")}`);
+        if (approvalRefusal(e) === "has_votes") await load();
+        return;
+      }
+    }
+    toast.success("On the meeting's agenda");
   });
 }
 
