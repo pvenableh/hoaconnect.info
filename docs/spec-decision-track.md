@@ -101,7 +101,9 @@ A community chooses how its board approves, in Settings, with a per-approval ove
 
 **Who votes:** current board seats, from the role context. A manager or admin with no seat runs the vote and does not cast one.
 
-**The rule** (`core/shared/track/board-rule.ts`, pure): passes when yes votes are more than half of the seats voting, abstentions aside, and at least half of all seats voted. A tie fails. A `board_vote` taken without a meeting is under "Open": many states allow a board to act without a meeting only by unanimous written consent, and this spec does not settle what the default should be.
+**The rule** (`core/shared/track/board-rule.ts`, pure): passes when yes votes are more than half of the seats voting, abstentions aside, and at least half of all seats voted. A tie fails. **A `board_vote` taken without a meeting passes only when every current seat votes yes** (unanimous written consent, which many states require for a board acting outside a meeting); one no, one abstention or one seat not voting, and it fails. A `meeting_vote` uses the majority rule above.
+
+**Votes are named** (decided 2026-12-19). Each director's vote (yes, no, abstain) is shown on the approval, written into the minutes row as a roll call ("Yes: Lee, Park, Chen. No: Diaz."), and carried by name in the `board_approval_*` ledger entry. The counts stay alongside. A director may change their vote until the vote is closed; after that it is fixed. A seat that did not vote is listed as not voting.
 
 ### Tying an approval to a meeting
 
@@ -151,8 +153,8 @@ Each is separate and can be dropped.
 
 ## Open
 
-1. **Are board votes named?** The ledger and minutes could carry counts only ("4 to 1") or each director's vote. Counts only matches how member votes are treated; many boards record a roll call.
-2. **A board vote without a meeting.** Require every seat to say yes, or a majority, or leave it to a community setting with unanimous as the default?
+1. ~~Are board votes named?~~ Yes: each director's vote is on the record (slice 2, "The rule").
+2. ~~A board vote without a meeting.~~ Every seat must say yes. A community setting to allow a majority instead is left for later.
 3. **Which method is the default,** and should an amount set it ("anything over $5,000 goes to a meeting")?
 4. **Does passing start the project by itself,** or is Start the project always a person's step? This spec keeps it a person's step, because project write access is a different grant.
 
