@@ -48,6 +48,9 @@ const fetchMock = vi.fn(async (_url: string, _o?: any): Promise<any> => ({
   seed: [],
 }));
 vi.stubGlobal("$fetch", fetchMock);
+// The meeting's board motions, read with its agenda: by default none.
+const motionsFor = vi.fn(async (_id: string): Promise<any> => ({ motions: [], minutes: null }));
+vi.stubGlobal("useBoardApprovals", () => ({ motionsFor }));
 vi.stubGlobal("useBoardroomMinutes", () => ({ list: minutesList, loading: ref(false), saving: ref(false), error: ref(null), refresh, record: vi.fn() }));
 
 const { default: MeetingsRoom } = await import("../../app/components/Meetings/Room.vue");
@@ -67,6 +70,7 @@ function mountPage(props: Record<string, unknown> = {}) {
       components: {
         BoardroomHeader: part("header"), BoardroomAgenda: part("agenda"),
         BoardroomSlides: defineComponent({ inheritAttrs: false, props: ["points", "heading"], setup: (p) => () => h("div", { "data-part": "slides", "data-points": (p.points || []).join("|"), "data-heading": p.heading ?? "" }) }), BoardroomBriefing: part("briefing"), BoardroomSteps: part("steps"),
+        MeetingsRoomMotion: defineComponent({ inheritAttrs: false, props: ["approvalId"], setup: (p) => () => h("div", { "data-part": "motion", "data-approval": p.approvalId }) }),
         BoardroomMinutesStrip: part("minutes-strip"), BoardroomMinutesList, AppGroupedList, AppGroupedRow, NuxtLink, Icon: pass("i"),
       },
     },
@@ -213,6 +217,33 @@ describe("a meeting's room", () => {
     expect(slides.attributes("data-heading")).toBe("On the agenda");
     // Joining a room with no plan on the table never asks the assistant (it would bill).
     expect(planThis).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("presenting a motion's slide puts the motion on screen; one added after the agenda was posted follows it", async () => {
+    fetchMock.mockResolvedValueOnce({
+      kind: "agenda",
+      paper: { status: "posted", posted_blocks: [{ id: "a", type: "item", text: "Call to order", children: [] }, { id: "m", type: "item", text: "Approve the lobby", approval: "ap1", children: [] }], blocks: [] },
+      seed: [],
+    });
+    motionsFor.mockResolvedValueOnce({
+      motions: [{ approval: { id: "ap1", motion: "Approve the lobby", method: "meeting_vote" } }, { approval: { id: "ap2", motion: "Approve the pool", method: "meeting_vote" } }],
+      minutes: null,
+    });
+    const w = mountPage({ sessionId: "s1" });
+    await flushPromises();
+    expect(motionsFor).toHaveBeenCalledWith("m1");
+    expect(w.get("[data-part=slides]").attributes("data-points")).toBe("Call to order|Approve the lobby|Approve the pool");
+    expect(w.find("[data-part=motion]").exists()).toBe(false);
+    session.value = { ...session.value, currentSlide: 1 };
+    await flushPromises();
+    expect(w.get("[data-part=motion]").attributes("data-approval")).toBe("ap1");
+    session.value = { ...session.value, currentSlide: 2 };
+    await flushPromises();
+    expect(w.get("[data-part=motion]").attributes("data-approval")).toBe("ap2");
+    session.value = { ...session.value, currentSlide: 0 };
+    await flushPromises();
+    expect(w.find("[data-part=motion]").exists()).toBe(false);
     w.unmount();
   });
 

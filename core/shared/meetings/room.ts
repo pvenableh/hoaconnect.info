@@ -71,13 +71,41 @@ export function recordsForMeeting<T extends RecordLike>(records: readonly T[], m
  * items, in order; sub-items stay with their item. A paragraph or callout is not an agenda line.
  */
 export function agendaSlides(blocks: readonly PaperBlock[] | null | undefined): string[] {
-  const out: string[] = [];
+  return roomSlides(blocks).points;
+}
+
+/** A board motion on the meeting, as the motions route lists it. */
+export interface RoomMotionLike {
+  approval: { id: string; motion: string; method: string };
+}
+
+/**
+ * The room's slides from the agenda, each with the board approval it is the motion for (null for any other
+ * line), so presenting a motion's slide puts the motion on everyone's screen (docs/spec-decision-track.md,
+ * slice 2, "In the meeting"). A meeting vote on this meeting whose item is not on the agenda as shown (added
+ * after the agenda was posted) follows at the end, so it can still be put on screen.
+ */
+export function roomSlides(
+  blocks: readonly PaperBlock[] | null | undefined,
+  motions: readonly RoomMotionLike[] = []
+): { points: string[]; approvals: Array<string | null> } {
+  const points: string[] = [];
+  const approvals: Array<string | null> = [];
   for (const b of blocks ?? []) {
     const text = b.type === "section" ? b.title : b.type === "item" ? b.text : "";
     const t = String(text ?? "").trim();
-    if (t) out.push(t);
+    if (!t) continue;
+    points.push(t);
+    approvals.push(b.type === "item" && b.approval ? b.approval : null);
   }
-  return out;
+  for (const m of motions) {
+    if (m.approval.method !== "meeting_vote" || approvals.includes(m.approval.id)) continue;
+    const t = m.approval.motion.replace(/\s+/g, " ").trim();
+    if (!t) continue;
+    points.push(t);
+    approvals.push(m.approval.id);
+  }
+  return { points, approvals };
 }
 
 /** The agenda blocks to show from a papers-route answer: what was posted, else the working copy, else the old text as blocks. */

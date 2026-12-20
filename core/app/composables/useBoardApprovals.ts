@@ -8,6 +8,9 @@
  * the route said; a button shown from it never grants anything, the route
  * checks again.
  */
+import type { MotionScreen } from "#core/shared/track/motion-screen";
+
+export type { MotionScreen };
 
 /** One option of the decision, as the board may name it. */
 export interface ApprovalOptionChoice {
@@ -288,5 +291,9 @@ export const useBoardApprovals = () => {
   const motionsFor = (meetingId: string) =>
     $fetch<{ motions: MeetingMotion[]; minutes: ApprovalMinutesLink | null }>(`/api/org/meetings/${encodeURIComponent(meetingId)}/motions`, { query: orgParam() });
 
-  return { forDecision, forIdea, send, decide, projectDraft, startProject, meetings, setMethod, setMeeting, vote, handVote, close, ratify, motionsFor };
+  /** A motion as the meeting room shows it: counts only while open, the roll call once decided. Ask for the image once. */
+  const screen = (id: string, withImage = true) =>
+    $fetch<MotionScreen>(path(id, "/screen"), { query: { ...orgParam(), ...(withImage ? {} : { image: "0" }) } });
+
+  return { forDecision, forIdea, send, decide, projectDraft, startProject, meetings, setMethod, setMeeting, vote, handVote, close, ratify, motionsFor, screen };
 };

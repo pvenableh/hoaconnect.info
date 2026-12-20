@@ -27,7 +27,7 @@ import { toast } from "vue-sonner";
 import type { DirectorPlanStep } from "#core/app/composables/useDirectorLayer";
 import type { BoardroomSession } from "#core/app/composables/useBoardroomSession";
 import { failureReason } from "#core/shared/failure-reason";
-import { MEETING_ENTITY, agendaBlocksOf, agendaSlides, meetingIdOfRoom, recordsForMeeting } from "#core/shared/meetings/room";
+import { MEETING_ENTITY, agendaBlocksOf, meetingIdOfRoom, recordsForMeeting, roomSlides } from "#core/shared/meetings/room";
 
 const props = defineProps<{
   /** The meeting this room is for; null for Plan with the assistant (or read from the room once joined). */
@@ -130,6 +130,9 @@ const isHost = computed(() => {
 
 // ── The meeting's agenda, as slides when no plan is on the table (spec §7 point 5) ──
 const agenda = ref<string[]>([]);
+/** Each agenda slide's board motion (its approval id), or null: presenting one puts the motion on screen. */
+const agendaMotions = ref<Array<string | null>>([]);
+const approvals = useBoardApprovals();
 /** The agenda has been asked for and answered, so "no agenda" is the truth, not a read still on its way. */
 const agendaLoaded = ref(false);
 let agendaRead = 0;
@@ -138,11 +141,20 @@ watch(
   async ([id, org]) => {
     const token = ++agendaRead;
     agenda.value = [];
+    agendaMotions.value = [];
     agendaLoaded.value = false;
     if (!id || !org) return;
     try {
-      const res = await $fetch<any>(`/api/org/meetings/${id}/papers/agenda`, { query: { orgId: org } });
-      if (token === agendaRead) agenda.value = agendaSlides(agendaBlocksOf(res));
+      // The meeting's motions ride along, so one added after the agenda was posted can still be put on screen.
+      const [res, motions] = await Promise.all([
+        $fetch<any>(`/api/org/meetings/${id}/papers/agenda`, { query: { orgId: org } }),
+        approvals.motionsFor(id).catch(() => null),
+      ]);
+      if (token === agendaRead) {
+        const slides = roomSlides(agendaBlocksOf(res), motions?.motions ?? []);
+        agenda.value = slides.points;
+        agendaMotions.value = slides.approvals;
+      }
     } catch {
       // No agenda the viewer may read: the room still runs.
     } finally {
@@ -284,6 +296,12 @@ const headerDescription = computed(() =>
 // A plan on the table leads; without one, a meeting's agenda is the slides.
 const slides = computed(() => (plan.value?.points?.length ? plan.value.points : agenda.value));
 const slidesHeading = computed(() => (plan.value?.points?.length ? "The short version" : "On the agenda"));
+/** The board motion on everyone's screen: the agenda slide being presented is a motion's (spec-decision-track, "In the meeting"). */
+const motionOnScreen = computed<string | null>(() => {
+  if (!meetingId.value || plan.value?.points?.length || !room.isLive.value) return null;
+  const at = room.session.value?.currentSlide;
+  return typeof at === "number" ? (agendaMotions.value[at] ?? null) : null;
+});
 </script>
 
 <template>
@@ -320,9 +338,11 @@ const slidesHeading = computed(() => (plan.value?.points?.length ? "The short ve
       :heading="slidesHeading"
       :current="room.session.value?.currentSlide"
       :interactive="room.isLive.value"
+      :marks="agendaMotions.map((a) => (a ? 'Motion' : null))"
       data-testid="meeting-room-agenda-slides"
       @select="room.present($event)"
     />
+    <MeetingsRoomMotion v-if="motionOnScreen" :key="motionOnScreen" :approval-id="motionOnScreen" />
     <p v-else-if="meetingId && !plan && agendaLoaded && !agenda.length" class="text-sm t-text-muted" data-testid="meeting-room-no-agenda">
       This meeting has no agenda yet. Write one from the meeting, or draft a plan with the assistant.
     </p>

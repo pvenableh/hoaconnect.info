@@ -17,6 +17,8 @@ const props = defineProps<{
   interactive?: boolean;
   /** The strip's heading; a meeting's agenda reads "On the agenda". */
   heading?: string;
+  /** A word under a slide, by its place ("Motion" for a board motion's agenda line); null for none. */
+  marks?: Array<string | null>;
 }>();
 
 const emit = defineEmits<{ (e: "select", index: number): void }>();
@@ -43,7 +45,13 @@ const has = computed(() => (props.points || []).length > 0);
             class="w-6 h-6 rounded-full t-bg-accent text-primary-foreground text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums"
             aria-hidden="true"
           >{{ i + 1 }}</span>
-          <span class="text-sm t-text leading-snug">{{ p }}</span>
+          <span class="text-sm t-text leading-snug">
+            {{ p }}
+            <span v-if="marks?.[i]" class="mt-1 flex items-center gap-1 type-meta" data-testid="boardroom-slide-mark">
+              <Icon name="i-lucide-gavel" class="size-3.5" aria-hidden="true" />
+              {{ marks[i] }}
+            </span>
+          </span>
         </component>
       </li>
     </ol>

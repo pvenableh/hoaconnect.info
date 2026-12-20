@@ -4,13 +4,13 @@
  * Against the in-memory community of the hand-off tests.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { ORG, WHO, ev, ideasDb, stubIdeaGlobals, type IdeaState, type Who } from "./__fixtures__/ideas-db";
+import { ORG, RELATIONS, WHO, ev, ideasDb, stubIdeaGlobals, type IdeaState, type Who } from "./__fixtures__/ideas-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/ideas-db")).sdkMock());
 
 type Handler = (e: any) => Promise<any>;
 const state: IdeaState = { who: WHO.board, db: ideasDb(), storage: {}, requests: [] };
-let read: Handler, send: Handler, decide: Handler, method: Handler, meeting: Handler, vote: Handler, hand: Handler, close: Handler, ratify: Handler, meetings: Handler, motions: Handler;
+let read: Handler, send: Handler, decide: Handler, method: Handler, meeting: Handler, vote: Handler, hand: Handler, close: Handler, ratify: Handler, meetings: Handler, motions: Handler, screen: Handler;
 
 beforeAll(async () => {
   stubIdeaGlobals(state);
@@ -28,6 +28,7 @@ beforeAll(async () => {
   ratify = (await import(`${api}/board-approvals/[id]/ratify.post`)).default;
   meetings = (await import(`${api}/board-approvals/meetings.get`)).default;
   motions = (await import(`${api}/meetings/[id]/motions.get`)).default;
+  screen = (await import(`${api}/board-approvals/[id]/screen.get`)).default;
 });
 
 /** Two more directors and a meetings helper: made here, so no other test's community has them. */
@@ -500,5 +501,53 @@ describe("the read", () => {
     expect((await read(ev({ query: { orgId: ORG, decision: "dec-closed" } }))).can).toMatchObject({ vote: false, voting: true });
     as(WHOS.meetings);
     expect((await read(ev({ query: { orgId: ORG, decision: "dec-closed" } }))).can).toMatchObject({ decide: false, runMeeting: true });
+  });
+});
+
+describe("the motion on the meeting room's screen", () => {
+  Object.assign(RELATIONS, {
+    hoa_poll_options_images: { hoa_poll_options_id: "hoa_poll_options", directus_files_id: "directus_files" },
+    hoa_poll_options: { poll: "hoa_polls" },
+  });
+  const look = (id: string, query: Record<string, string> = {}) => screen(ev({ params: { id }, query: { orgId: ORG, ...query } }));
+
+  it("while open, says how many seats have voted and never who or how; a director gets their own vote", async () => {
+    table("directus_files").push({ id: "f-dark" });
+    table("hoa_poll_options_images").push({ id: "j1", hoa_poll_options_id: "o-b", directus_files_id: "f-dark", sort: 1 });
+    const id = await newApproval();
+    await call(meeting, id, { meeting: "mt-1" });
+    await call(method, id, { method: "meeting_vote" });
+    await call(vote, id, { vote: "yes" });
+    as(WHOS.director2);
+    await call(vote, id, { vote: "no" });
+
+    const mine = await look(id);
+    expect(mine).toMatchObject({
+      open: true,
+      turnout: "2 of 3 directors have voted",
+      roll: null,
+      option: { label: "Dark", cost: 18400, image: "/api/directus/assets/f-dark" },
+      viewer: { canVote: true, myVote: "no" },
+    });
+    expect(JSON.stringify(mine)).not.toMatch(/Bea Board|Eli Dirk/);
+    // The reads that follow leave the image out.
+    expect((await look(id, { image: "0" })).option.image).toBeNull();
+
+    as(WHO.admin);
+    expect((await look(id)).viewer).toEqual({ canVote: false, myVote: null });
+    as(WHO.tenant);
+    await expect(look(id)).rejects.toMatchObject({ statusCode: 403 });
+  });
+
+  it("once closed, names the roll call", async () => {
+    const id = await newApproval();
+    await call(meeting, id, { meeting: "mt-1" });
+    await call(method, id, { method: "meeting_vote" });
+    table("hoa_meetings").find((m) => m.id === "mt-1")!.quorum = "met";
+    await call(hand, id, { votes: [{ memberId: "mBd", vote: "yes" }, { memberId: "mD2", vote: "yes" }, { memberId: "mD3", vote: "no" }] });
+    await call(close, id);
+    const res = await look(id);
+    expect(res).toMatchObject({ status: "passed", open: false, viewer: { canVote: false } });
+    expect(res.roll).toMatchObject({ result: "Passed 2 to 1.", yes: ["Bea Board", "Dee Dir"], no: ["Eli Dirk"] });
   });
 });
