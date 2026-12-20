@@ -36,7 +36,17 @@ export default defineEventHandler(async (event) => {
     const landed = await updateApprovalIf(orgId, id, { status: { _eq: "passed" }, meeting: { _null: true } }, { meeting: target });
     if (!landed) throw createError({ statusCode: 409, statusMessage: "This changed just now. Refresh to see it.", data: { reason: "changed" } });
     const by = approval.decided_by && typeof approval.decided_by === "object" ? `${approval.decided_by.first_name ?? ""} ${approval.decided_by.last_name ?? ""}`.trim() : "";
-    const outcome = method === "board_vote" ? outcomeOf(method, seats, votes) : null;
+    // The roll call of the vote as it was taken: the directors who voted then,
+    // by name, not the seats as they stand today (a director may have left, a
+    // new one joined).
+    const seatOrder = (m: string) => {
+      const i = seats.findIndex((s) => s.memberId === m);
+      return i < 0 ? seats.length : i;
+    };
+    const voters = [...votes]
+      .sort((a, b) => seatOrder(a.memberId) - seatOrder(b.memberId))
+      .map((v) => ({ memberId: v.memberId, name: v.name || seats.find((s) => s.memberId === v.memberId)?.name || "A board member" }));
+    const outcome = method === "board_vote" ? outcomeOf(method, voters, votes) : null;
     const earlier = outcome ? rollCallText(outcome) : `Signed off${by ? ` by ${by}` : ""}${approval.decided_at ? ` on ${String(approval.decided_at).slice(0, 10)}` : ""}.`;
     let agenda = "unchanged";
     let minutes = "unchanged";

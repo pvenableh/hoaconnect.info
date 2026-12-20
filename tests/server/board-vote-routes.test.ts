@@ -431,6 +431,26 @@ describe("ratifying", () => {
     expect(blocksOf("mt-1", "minutes")[0].rows[0]).toMatchObject({ tally: "3 to 0" });
     expect(blocksOf("mt-1", "minutes")[0].rows[0].decision).toContain("Yes: Bea Board, Dee Dir, Eli Dirk.");
   });
+
+  it("the ratifying row is the roll call of the vote as it was, though the board has changed since", async () => {
+    const id = await newApproval();
+    await call(method, id, { method: "board_vote" });
+    for (const who of [WHO.board, WHOS.director2, WHOS.director3]) {
+      as(who);
+      await call(vote, id, { vote: "yes" });
+    }
+    as(WHO.board);
+    await call(close, id);
+    // Dee leaves the board and someone new takes a seat.
+    table("hoa_board_members").find((t) => t.id === "term-2")!.term_end = "2026-06-01";
+    table("hoa_board_members").push({ id: "term-4", hoa_member: "mMt", status: "published", term_start: "2026-01-01", term_end: null });
+    await call(ratify, id, { meeting: "mt-1" });
+    const row = blocksOf("mt-1", "minutes")[0].rows[0];
+    expect(row).toMatchObject({ tally: "3 to 0" });
+    // Today's seats first, in the board's order; a director who has left after them.
+    expect(row.decision).toContain("Yes: Bea Board, Eli Dirk, Dee Dir.");
+    expect(row.decision).not.toContain("Not voting");
+  });
 });
 
 describe("the read", () => {
