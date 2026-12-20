@@ -36,8 +36,11 @@ export function costShareOf(units: readonly WeightedUnitRow[], ownedUnitIds: rea
   return { ...counted, fraction: owned.length / active.length, basis: "equal" };
 }
 
-/** A cost note that says the figure is already each unit's. */
-const PER_UNIT = /\b(per|a|each)\s+(unit|home|house|apartment|door|owner)\b|\/\s*(unit|home)\b|^\s*each\b/i;
+/**
+ * A cost note that says the figure is already each unit's. "each unit's
+ * windows" names what the whole cost covers, not a price per unit.
+ */
+const PER_UNIT = /\b(per|a|each)\s+(unit|home|house|apartment|door|owner)\b(?!\s*['’]s?\b)|\/\s*(unit|home)\b|^\s*each\b(?!\s+(unit|home|house|apartment|door|owner)['’])/i;
 
 const about = (n: number): string =>
   n < 1

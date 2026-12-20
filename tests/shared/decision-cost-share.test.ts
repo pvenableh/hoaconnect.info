@@ -44,6 +44,16 @@ describe("costShareWords", () => {
     expect(costShareWords({ cost: 250, cost_note: "each" }, { ...one, units: 2 })?.amount).toBe("Your 2 units' share: about $500");
   });
 
+  it("divides a whole cost whose note says what each unit gets", () => {
+    const two = { fraction: 2 / 28, units: 2, of: 28, basis: "equal" as const };
+    for (const note of ["covers each unit's windows", "replaces every balcony, each unit’s railing", "each unit's deck"]) {
+      expect(costShareWords({ cost: 28000, cost_note: note }, one)?.amount).toBe("Your unit's share: about $1,000");
+      expect(costShareWords({ cost: 28000, cost_note: note }, two)?.amount).toBe("Your 2 units' share: about $2,000");
+    }
+    expect(costShareWords({ cost: 250, cost_note: "$250 per unit" }, two)?.amount).toBe("Your 2 units' share: about $500");
+    expect(costShareWords({ cost: 250, cost_note: "each, paid in March" }, one)).toBeNull();
+  });
+
   it("says nothing without a cost or an owner", () => {
     expect(costShareWords({ cost: null, cost_note: "to be quoted" }, one)).toBeNull();
     expect(costShareWords({ cost: 100, cost_note: null }, null)).toBeNull();
