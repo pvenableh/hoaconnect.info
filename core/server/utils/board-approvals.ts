@@ -24,7 +24,9 @@ export const APPROVAL_FIELDS = [
   "yes", "no", "abstain", "decided_at", "note", "date_created",
   "decision.id", "decision.title",
   "idea.id", "idea.title",
-  "meeting.id", "meeting.title",
+  "meeting.id", "meeting.title", "meeting.meeting_date", "meeting.type", "meeting.status", "meeting.quorum", "meeting.organization",
+  "moved_by.id", "moved_by.first_name", "moved_by.last_name",
+  "seconded_by.id", "seconded_by.first_name", "seconded_by.last_name",
   "project.id", "project.title",
   "decided_by.id", "decided_by.first_name", "decided_by.last_name",
 ] as const;
@@ -71,6 +73,15 @@ export async function ideaApprovals(orgId: string, idea: any, found: readonly an
 const linked = (v: unknown): { id: string; title: string } | null =>
   v && typeof v === "object" && (v as any).id ? { id: String((v as any).id), title: String((v as any).title ?? "") } : null;
 
+const personOf = (v: any): { id: string; name: string } | null =>
+  v && typeof v === "object" && v.id ? { id: String(v.id), name: `${v.first_name ?? ""} ${v.last_name ?? ""}`.trim() } : null;
+
+/** The meeting an approval is on: id, title and when, so a page can say "the 14 January meeting". */
+const meetingOf = (v: any) =>
+  v && typeof v === "object" && v.id
+    ? { id: String(v.id), title: String(v.title ?? ""), date: (v.meeting_date ?? null) as string | null, type: (v.type ?? null) as string | null, status: (v.status ?? null) as string | null, quorum: (v.quorum ?? null) as string | null }
+    : null;
+
 export function approvalOut(row: any) {
   if (!row) return null;
   const by = row.decided_by && typeof row.decided_by === "object" ? row.decided_by : null;
@@ -89,7 +100,9 @@ export function approvalOut(row: any) {
     decidedByName: by ? `${by.first_name ?? ""} ${by.last_name ?? ""}`.trim() || null : null,
     decision: linked(row.decision),
     idea: linked(row.idea),
-    meeting: linked(row.meeting),
+    meeting: meetingOf(row.meeting),
+    movedBy: personOf(row.moved_by),
+    secondedBy: personOf(row.seconded_by),
     project: linked(row.project),
   };
 }
@@ -171,6 +184,8 @@ export async function recordIdeaSignOff(
 ): Promise<{ recorded: boolean; error: string | null } | null> {
   if (!decides) return null;
   if (existing.some((a) => a.status === "passed" || a.status === "failed")) return null;
+  // A motion the board votes on is answered by the vote, not by this button.
+  if (existing.some((a) => String(a.method ?? "sign_off") !== "sign_off")) return null;
   const { userId } = who;
   const decidedAt = new Date().toISOString();
   const decided = { status: "passed", method: "sign_off", decided_at: decidedAt, decided_by: userId, note };

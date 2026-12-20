@@ -9,7 +9,6 @@ import { ORG, RELATIONS, WHO, ev, ideasDb, stubIdeaGlobals, type IdeaState } fro
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/ideas-db")).sdkMock());
 
 Object.assign(RELATIONS, {
-  hoa_board_approvals: { organization: "hoa_organizations", decision: "hoa_polls", idea: "hoa_ideas", meeting: "hoa_meetings", project: "hoa_projects", decided_by: "directus_users" },
   hoa_poll_options_images: { hoa_poll_options_id: "hoa_poll_options", directus_files_id: "directus_files" },
   hoa_poll_options_attachments: { hoa_poll_options_id: "hoa_poll_options", directus_files_id: "directus_files" },
   hoa_poll_options: { poll: "hoa_polls" },

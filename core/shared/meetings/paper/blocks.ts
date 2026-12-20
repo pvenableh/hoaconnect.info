@@ -52,6 +52,8 @@ export interface ItemBlock {
   note?: string;
   /** The id of an earlier meeting whose minutes this line points to ("Review and approval of past minutes"). Offered by the editor, never forced. */
   minutesMeeting?: string;
+  /** The id of the board approval this item is the motion for (docs/spec-decision-track.md, slice 2). Set by the board approval routes, never typed. */
+  approval?: string;
   children: ItemBlock[];
 }
 
@@ -69,6 +71,8 @@ export interface DecisionRow {
   result: DecisionResult | null;
   /** "4 to 1". */
   tally?: string;
+  /** The id of the board approval this row was written from: the row is its record, kept by the vote route and never typed twice. */
+  approval?: string;
 }
 export interface ActionRow {
   id: string;
@@ -167,6 +171,7 @@ function normalizeItem(raw: Record<string, any>, ctx: Ctx, depth: number): ItemB
   const note = str(raw.note, PAPER_LIMITS.note, "An item's note").trim();
   if (note) item.note = note;
   if (typeof raw.minutesMeeting === "string" && ID_RE.test(raw.minutesMeeting)) item.minutesMeeting = raw.minutesMeeting;
+  if (typeof raw.approval === "string" && ID_RE.test(raw.approval)) item.approval = raw.approval;
   if (Array.isArray(raw.children)) {
     for (const c of raw.children) if (isObj(c)) item.children.push(normalizeItem(c, ctx, depth + 1));
   }
@@ -203,6 +208,7 @@ function normalizeCallout(raw: Record<string, any>, ctx: Ctx): CalloutBlock | nu
         };
         const tally = optLine(r.tally, PAPER_LIMITS.tally, "A tally");
         if (tally) row.tally = tally;
+        if (typeof r.approval === "string" && ID_RE.test(r.approval)) row.approval = r.approval;
         return row;
       }),
     };

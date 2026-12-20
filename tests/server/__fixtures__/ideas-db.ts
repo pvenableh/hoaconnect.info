@@ -28,6 +28,7 @@ export interface Who {
   board?: boolean;
   feedback?: boolean;
   projects?: boolean;
+  meetings?: boolean;
 }
 
 export const WHO = {
@@ -61,6 +62,9 @@ export const RELATIONS: Record<string, Record<string, string>> = {
   hoa_idea_reports: { idea: "hoa_ideas", reporter: "directus_users", resolved_by: "directus_users" },
   hoa_members: { user: "directus_users" },
   hoa_board_members: { hoa_member: "hoa_members" },
+  hoa_board_approvals: { organization: "hoa_organizations", decision: "hoa_polls", idea: "hoa_ideas", meeting: "hoa_meetings", project: "hoa_projects", decided_by: "directus_users", moved_by: "hoa_members", seconded_by: "hoa_members" },
+  hoa_board_approval_votes: { approval: "hoa_board_approvals", member: "hoa_members" },
+  hoa_meeting_papers: { meeting: "hoa_meetings" },
   hoa_team_members: { team: "hoa_teams", user: "directus_users" },
   directus_users: { avatar: "directus_files" },
   // Decisions, for the loop (idea-loop.test.ts): the open route's and the decision read's relational filters.
@@ -110,7 +114,7 @@ export function ideasDb(): Db {
         first_name: w.first_name ?? null,
         last_name: w.last_name ?? null,
         role: w.admin ? ROLES.hoaAdmin : w.feedback ? ROLES.propertyManager : ROLES.member,
-        manager_permissions: w.feedback ? { feedback: true } : null,
+        manager_permissions: w.feedback ? { feedback: true } : w.meetings ? { meetings: true } : null,
       })),
     // The board seat's current term: who runs ideas is read from it.
     hoa_board_members: [{ id: "term-1", hoa_member: "mBd", status: "published", term_start: "2026-01-01", term_end: null }],
@@ -407,6 +411,7 @@ export function contextOf(who: Who, orgId: string) {
     areas: {
       feedback: { canWork: admin || (active && !!who.feedback), isNotified: false },
       projects: { canWork: admin || (active && !!who.projects), isNotified: false },
+      meetings: { canWork: admin || (active && !!who.meetings), isNotified: false },
     },
   };
 }

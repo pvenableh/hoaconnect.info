@@ -10,7 +10,7 @@ export async function readApprovalsAs(event: H3Event, orgId: string, extra: Reco
   const { context, rows } = await getRoleContextWith(event, orgId, extra);
   const viewer: ApprovalViewer = approvalViewerOf(context);
   if (!canSeeApprovals(viewer)) {
-    throw createError({ statusCode: 403, statusMessage: "Board approvals are for the board and whoever runs decisions or projects." });
+    throw createError({ statusCode: 403, statusMessage: "Board approvals are for the board and whoever runs decisions, projects or meetings." });
   }
   return { userId, sessionUser: session.user as any, viewer, rows: rows as Record<string, any[]> };
 }

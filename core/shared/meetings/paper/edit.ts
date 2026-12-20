@@ -239,12 +239,12 @@ export function canUnnest(blocks: readonly PaperBlock[], id: string): boolean {
   return unnest(blocks, id).ok;
 }
 
-/** The same blocks under new ids, for a paper copied from another meeting. Details are kept, the past-minutes link is not. */
+/** The same blocks under new ids, for a paper copied from another meeting. Details are kept; the past-minutes link and the link to a board approval are not. */
 export function withFreshIds(blocks: readonly PaperBlock[], newId?: IdFn): PaperBlock[] {
   const strip = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(strip);
     if (v && typeof v === "object") {
-      const { id: _id, minutesMeeting: _m, ...rest } = v as Record<string, unknown>;
+      const { id: _id, minutesMeeting: _m, approval: _a, ...rest } = v as Record<string, unknown>;
       return Object.fromEntries(Object.entries(rest).map(([k, x]) => [k, strip(x)]));
     }
     return v;

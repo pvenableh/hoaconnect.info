@@ -3504,7 +3504,9 @@ type LinkedRecord = { readonly id: string; readonly title: string } | null;
 
 /**
  * The board's answer on a motion (docs/spec-decision-track.md, slice 1).
- * Counts only: whether votes are named is still open, so no member is carried.
+ * A vote by the board is named (slice 2, decided 2026-12-19): `rollCall` carries
+ * each director's vote by name and the seats that did not vote, and the sentence
+ * joins the summary. A sign-off carries none.
  */
 export function buildBoardApprovalEntry(input: {
   readonly organizationId: string;
@@ -3526,6 +3528,13 @@ export function buildBoardApprovalEntry(input: {
   readonly note: string | null;
   readonly actor: LedgerActor;
   readonly occurredAt: string;
+  readonly rollCall?: {
+    readonly sentence: string;
+    readonly yes: readonly string[];
+    readonly no: readonly string[];
+    readonly abstain: readonly string[];
+    readonly notVoting: readonly string[];
+  } | null;
 }): LedgerEntry {
   const a = input.approval;
   const eventType = `board_approval_${input.status}` as const;
@@ -3533,6 +3542,8 @@ export function buildBoardApprovalEntry(input: {
   const note = input.note?.trim() || null;
   let summary = `${words}: ${a.motion.replace(/[.\s]+$/, "")}.`;
   if (note) summary += ` ${note}${/[.!?…]$/.test(note) ? "" : "."}`;
+  const roll = input.rollCall ?? null;
+  if (roll) summary += ` ${roll.sentence}`;
   return {
     schema_version: LEDGER_SCHEMA_VERSION,
     organization: input.organizationId,
@@ -3561,6 +3572,7 @@ export function buildBoardApprovalEntry(input: {
       meeting_title: a.meeting?.title ?? null,
       idea_id: a.idea?.id ?? null,
       idea_title: a.idea?.title ?? null,
+      ...(roll ? { roll_call: { yes: [...roll.yes], no: [...roll.no], abstain: [...roll.abstain], not_voting: [...roll.notVoting] } } : {}),
     },
   };
 }
