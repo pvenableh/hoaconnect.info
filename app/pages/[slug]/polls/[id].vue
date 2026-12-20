@@ -64,6 +64,9 @@ watch(pollId, load);
 
 const d = computed(() => decision.value);
 const canManage = computed(() => viewer.value?.canManage === true);
+// Whoever starts projects sees a closed decision's board approval too (the route decides what they may do).
+const access = useCurrentDomainAccess();
+const seesApproval = computed(() => canManage.value || access.canWorkArea("projects"));
 const isBallot = computed(() => d.value?.kind === "ballot");
 const closed = computed(() => d.value?.status === "closed");
 const draft = computed(() => d.value?.status === "draft");
@@ -308,7 +311,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
         </section>
 
         <!-- Taken to the board (docs/spec-decision-track.md, slice 1); the route decides who sees it -->
-        <DecisionsBoardApproval v-if="closed && canManage" :poll-id="d.id" />
+        <DecisionsBoardApproval v-if="closed && seesApproval" :poll-id="d.id" />
 
         <!-- The rules and turnout -->
         <section class="ios-card p-4 sm:p-5" aria-labelledby="decision-rules">

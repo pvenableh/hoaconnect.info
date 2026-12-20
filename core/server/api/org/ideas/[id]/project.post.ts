@@ -14,6 +14,11 @@
  *               `projects` grant, a `projects` helper), on an approved idea
  *               (`canStartProject`). A `feedback`-only helper links instead.
  *
+ * With a passed board approval of an option and no project, the project is
+ * started through the board approval's hand-off instead (board-approval-start.ts:
+ * the option's draft, budget and files, the `decision` and `board_approval`
+ * links and the claim), as the decision page's Start the project does.
+ *
  * Then sets the idea's `project`, and its passed board approval's when that
  * has none (a claim: a project the decision page just started wins, and the
  * one made here is taken back). The idea's status does not change: Done is
@@ -30,7 +35,8 @@ import { ideaProjectDraft } from "#core/shared/ideas/loop";
 import { refId } from "#core/shared/ideas/records";
 import { ideaParam, ideasOrgId, loadIdeaAs, requireRunsIdeas, textField } from "#core/server/utils/idea-reads";
 import { oneLinkAtATime } from "#core/server/utils/idea-loop";
-import { ideaApprovalsSpec, updateApprovalIf } from "#core/server/utils/board-approvals";
+import { ideaApprovals, ideaApprovalsSpec, updateApprovalIf } from "#core/server/utils/board-approvals";
+import { applyDraftEdits, readApprovalHandoff, startApprovalProject } from "#core/server/utils/board-approval-start";
 import { createProject } from "#core/server/utils/project-create";
 
 export default defineEventHandler(async (event) => {
@@ -67,7 +73,7 @@ export default defineEventHandler(async (event) => {
       await link(String(project.id));
       // A passed board approval with no project takes the linked one, so the
       // decision page does not offer to start a second.
-      const approval = rows.approvals?.find((a: any) => a.status === "passed" && !a.project?.id);
+      const approval = (await ideaApprovals(orgId, idea, rows.approvals)).find((a: any) => a.status === "passed" && !a.project?.id);
       if (approval) {
         await updateApprovalIf(orgId, String(approval.id), { project: { _null: true } }, { project: String(project.id) }).catch((e: any) =>
           console.error("[ideas/project] approval not linked:", e?.message ?? e)
@@ -88,9 +94,19 @@ export default defineEventHandler(async (event) => {
   }
   if (!canStartProject(idea, viewer, true)) throw notApproved("starting");
 
-  const approval = rows.approvals?.find((a: any) => a.status === "passed" && !a.project?.id);
+  const approval = (await ideaApprovals(orgId, idea, rows.approvals)).find((a: any) => a.status === "passed" && !a.project?.id);
 
   return oneLinkAtATime(ideaId, "project", async () => {
+    // A passed approval of an option starts the project the way the decision
+    // page does: the option's draft, budget and files, and the links.
+    if (approval?.option_id) {
+      const handoff = await readApprovalHandoff(orgId, approval);
+      const { draft, wanted } = applyDraftEdits(handoff.draft, {});
+      const started = await startApprovalProject({ orgId, userId: access.userId || userId, approvalId: String(approval.id), handoff, draft, wanted });
+      // The hand-off links the idea it read; this makes sure of it.
+      await link(started.projectId).catch((e: any) => console.error("[ideas/project] idea not linked:", e?.message ?? e));
+      return { ideaId, projectId: started.projectId, created: true, files: started.files };
+    }
     const created: any = await createProject(orgId, ideaProjectDraft(idea), access.userId || userId);
     const id = String(created?.id ?? "");
     if (!id) throw createError({ statusCode: 502, statusMessage: "Couldn't create the project. Try again." });

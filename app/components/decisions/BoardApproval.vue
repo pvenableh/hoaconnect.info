@@ -193,8 +193,8 @@ const decidedLine = computed(() => {
 
     <!-- Not sent yet, nothing chosen: the board may still take it up -->
     <template v-else-if="!approval">
-      <p class="text-sm t-text-secondary" data-testid="board-approval-outcome">{{ decision?.sentence }}</p>
-      <template v-if="can.decide">
+      <p v-if="!can.decide" class="type-meta">The board hasn't been asked to approve it yet.</p>
+      <template v-else>
         <AppButton v-if="!anyway" variant="ghost" size="sm" data-testid="board-approval-anyway" @click="anyway = true">Send to the board anyway</AppButton>
         <form v-else :ref="saving.root" class="space-y-3" data-testid="board-approval-send" @submit.prevent="send">
           <p class="type-meta">The vote didn't settle it. Choose the option the board is asked to approve, and word the motion.</p>

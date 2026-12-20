@@ -145,7 +145,11 @@ describe("the board approval panel", () => {
   it("no option chosen: only a quiet Send to the board anyway, which asks for the option and the motion", async () => {
     const w = await panel({ approval: null, decision: decision({ outcome: "tied", chosenKey: null, sentence: "A tie." }), can: can() });
     expect(w.find(testid("board-approval-send")).exists()).toBe(false);
+    // The Result card just above says the outcome; the panel does not repeat it.
+    expect(w.find(testid("board-approval-outcome")).exists()).toBe(false);
+    expect(w.text()).not.toContain("A tie.");
     await w.get(testid("board-approval-anyway")).trigger("click");
+    expect(w.text()).not.toContain("A tie.");
     const button = w.get(testid("board-approval-send-button"));
     expect(button.attributes("disabled")).toBeDefined();
     w.getComponent(Select).vm.$emit("update:modelValue", "b");
@@ -156,6 +160,18 @@ describe("the board approval panel", () => {
     api.send.mockResolvedValue({ approval: approval(), created: true });
     await w.get(testid("board-approval-send")).trigger("submit");
     expect(api.send).toHaveBeenCalledWith("p1", { optionId: "b", motion: "Approve Option 2, Coastal Light, at $16,200" });
+  });
+
+  it("a projects helper sees the approved state and Start the project, never Send or the board's answer", async () => {
+    const helper = can({ decide: false, startProject: true });
+    const w = await panel({ approval: approval({ status: "passed", decidedByName: "Pat Lee", decidedAt: "2026-12-19T15:00:00Z" }), decision: decision(), can: helper });
+    expect(w.get(testid("board-approval-decided")).text()).toContain("Approved by Pat Lee");
+    expect(w.find(testid("board-approval-start")).exists()).toBe(true);
+    expect(w.find(testid("board-approval-send")).exists()).toBe(false);
+    expect(w.find(testid("board-approval-decide")).exists()).toBe(false);
+    const waiting = await panel({ approval: null, decision: decision({ outcome: "tied", chosenKey: null }), can: helper });
+    expect(waiting.find(testid("board-approval-send")).exists()).toBe(false);
+    expect(waiting.find(testid("board-approval-anyway")).exists()).toBe(false);
   });
 
   it("pending: Approve, Not approved and Table; the last two need a note", async () => {

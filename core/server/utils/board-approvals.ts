@@ -14,6 +14,8 @@ import { removeProjectFiles, storeProjectFile } from "./project-files";
 import { decisionResult } from "#core/shared/decisions/view";
 import { refId } from "#core/shared/decisions/records";
 import { approvalMotion, costOf, decisionProjectDraft, type ProjectDraft } from "#core/shared/track/handoff";
+import { buildBoardApprovalEntry } from "#core/shared/ledger/entries";
+import { fullName } from "#core/shared/members/display-name";
 import { statusOfApproval } from "#core/shared/track/approval";
 import { MAX_MOTION_LENGTH } from "#core/shared/track/records";
 
@@ -35,9 +37,35 @@ export function approvalsSpec(orgId: string, filter: Record<string, unknown>): R
   return { collection: "hoa_board_approvals", filter: { organization: { _eq: orgId }, ...filter }, fields: [...APPROVAL_FIELDS], sort: ["-date_created"], limit: 5 };
 }
 
-/** The approvals an idea has, directly or through the decision it was put to. */
+/** The approvals an idea has, by the idea. Its decision's are found by `ideaApprovals`. */
 export function ideaApprovalsSpec(orgId: string, ideaId: string): ReadSpec {
   return approvalsSpec(orgId, { idea: { _eq: ideaId } });
+}
+
+/**
+ * The approvals an idea has, directly or through the decision it was put to:
+ * one made before the idea was linked to the decision names the decision only.
+ * `found` is what `ideaApprovalsSpec` read in the caller's batch; the decision
+ * is read only when that found none. A decision's approval with no `idea` gets
+ * this one, so the next read finds it by the idea.
+ */
+export async function ideaApprovals(orgId: string, idea: any, found: readonly any[] | undefined): Promise<any[]> {
+  if (found?.length) return [...found];
+  const pollId = refId(idea?.decision);
+  if (!pollId) return [];
+  const rows = (await readItemsBatch({ by_decision: approvalsSpec(orgId, { decision: { _eq: pollId } }) })).by_decision ?? [];
+  const out: any[] = [];
+  for (const row of rows) {
+    if (row.idea?.id && String(row.idea.id) !== String(idea.id)) continue; // another idea's
+    if (!row.idea?.id) {
+      const set = await updateApprovalIf(orgId, String(row.id), { idea: { _null: true } }, { idea: String(idea.id) }).catch((e: any) => {
+        console.error("[board-approvals] idea not set on the approval:", e?.message ?? e);
+        return false;
+      });
+      out.push(set ? { ...row, idea: { id: String(idea.id), title: String(idea.title ?? "") } } : row);
+    } else out.push(row);
+  }
+  return out;
 }
 
 const linked = (v: unknown): { id: string; title: string } | null =>
@@ -124,40 +152,69 @@ export function handoffOf(rows: Partial<Record<string, any[]>>) {
 
 /**
  * The idea page's Approve button: a passed `sign_off` approval, made or
- * completed. A sign-off is a board seat's or an admin's (`decides`): whoever
- * else runs ideas approves the idea and leaves no board record. A passed one is
- * left as it is, and so is a failed one: that answer is final, and the ledger
- * already carries it. The idea is approved whatever happens here, so a
- * failure is logged and not thrown.
+ * completed, and its `board_approval_passed` ledger row, built as the decide
+ * route builds it so the record is the same either way. A sign-off is a board
+ * seat's or an admin's (`decides`): whoever else runs ideas approves the idea
+ * and leaves no board record. A passed one is left as it is, and so is a failed
+ * one: that answer is final, and the ledger already carries it. The idea is
+ * approved whatever happens here, so a failed approval write is logged and not
+ * thrown; a failed ledger write is returned (`recorded: false`) for the route
+ * to report. Null when nothing was written.
  */
-export async function recordIdeaSignOff(orgId: string, idea: any, existing: readonly any[], userId: string, note: string | null, decides: boolean): Promise<void> {
-  if (!decides) return;
-  if (existing.some((a) => a.status === "passed" || a.status === "failed")) return;
-  const decided = { status: "passed", method: "sign_off", decided_at: new Date().toISOString(), decided_by: userId, note };
+export async function recordIdeaSignOff(
+  orgId: string,
+  idea: any,
+  existing: readonly any[],
+  who: { userId: string; sessionUser: any; me: any; organizationName: string | null },
+  note: string | null,
+  decides: boolean
+): Promise<{ recorded: boolean; error: string | null } | null> {
+  if (!decides) return null;
+  if (existing.some((a) => a.status === "passed" || a.status === "failed")) return null;
+  const { userId } = who;
+  const decidedAt = new Date().toISOString();
+  const decided = { status: "passed", method: "sign_off", decided_at: decidedAt, decided_by: userId, note };
+  let row: any;
   try {
     const current = existing[0];
     if (current) {
       // Only while it is still open as read: the board panel may be answering it.
-      await updateApprovalIf(orgId, String(current.id), { status: { _in: ["pending", "tabled"] } }, decided);
-      return;
+      if (!(await updateApprovalIf(orgId, String(current.id), { status: { _in: ["pending", "tabled"] } }, decided))) return null;
+      row = { ...current, ...decided };
+    } else {
+      const pollId = refId(idea.decision);
+      row = {
+        id: pollId ? decisionApprovalId(pollId) : ideaApprovalId(String(idea.id)),
+        organization: orgId,
+        decision: pollId ? { id: pollId, title: String(idea.decision?.title ?? "") } : null,
+        idea: { id: String(idea.id), title: String(idea.title ?? "") },
+        motion: `Approve the idea: ${String(idea.title ?? "").trim()}`.slice(0, MAX_MOTION_LENGTH),
+        ...decided,
+      };
+      await getTypedDirectus().request(createItem("hoa_board_approvals" as any, { ...row, decision: pollId, idea: idea.id } as any));
     }
-    const directus = getTypedDirectus();
-    const pollId = refId(idea.decision);
-    await directus.request(
-      createItem(
-        "hoa_board_approvals" as any,
-        {
-          id: pollId ? decisionApprovalId(pollId) : ideaApprovalId(String(idea.id)),
-          organization: orgId,
-          decision: pollId,
-          idea: idea.id,
-          motion: `Approve the idea: ${String(idea.title ?? "").trim()}`.slice(0, MAX_MOTION_LENGTH),
-          ...decided,
-        } as any
-      )
-    );
   } catch (e: any) {
     console.error("[board-approvals] sign-off not recorded for idea", idea?.id, e?.message ?? String(e));
+    return null;
+  }
+  try {
+    const out = approvalOut({ ...row, decided_by: { id: userId, first_name: who.me?.first_name, last_name: who.me?.last_name } })!;
+    const u = who.sessionUser;
+    await writeAuditEntry(
+      buildBoardApprovalEntry({
+        organizationId: orgId,
+        organizationName: who.organizationName,
+        approval: { approvalId: out.id, ...out },
+        status: "passed",
+        note,
+        actor: { userId, name: fullName(who.me) || fullName(u) || u?.email || "A board member", email: u?.email ?? null },
+        occurredAt: decidedAt,
+      })
+    );
+    return { recorded: true, error: null };
+  } catch (e: any) {
+    console.error("[board-approvals] sign-off ledger write failed:", e);
+    return { recorded: false, error: e?.message || "The approval was saved but could not be recorded in the ledger." };
   }
 }
 

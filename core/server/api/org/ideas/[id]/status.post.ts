@@ -32,7 +32,7 @@ import { decideStatusChange, STATUS_REFUSAL_TEXT, type StatusRefusal } from "#co
 import { refId } from "#core/shared/ideas/records";
 import { ideaOut } from "#core/shared/ideas/view";
 import { applyIdeaStatus } from "#core/server/utils/idea-status-apply";
-import { ideaApprovalsSpec, recordIdeaSignOff } from "#core/server/utils/board-approvals";
+import { ideaApprovals, ideaApprovalsSpec, recordIdeaSignOff } from "#core/server/utils/board-approvals";
 import { ideaParam, ideasOrgId, loadIdeaAs, requireRunsIdeas } from "#core/server/utils/idea-reads";
 
 const REFUSAL_CODE: Record<StatusRefusal, number> = {
@@ -83,9 +83,18 @@ export default defineEventHandler(async (event) => {
   // "Approved" on the idea page is a sign-off, so the record is the same as the
   // board panel's (docs/spec-decision-track.md, "The idea follows").
   // A sign-off is a board seat's or an admin's; a `feedback` helper approves the idea only.
+  let recorded = applied.recorded;
+  let recordError = applied.recordError;
   if (to === "approved" && from !== "done") {
-    await recordIdeaSignOff(orgId, idea, rows.approvals ?? [], userId, note, context.hats.admin || context.hats.board);
+    const decides = context.hats.admin || context.hats.board;
+    const found = decides ? await ideaApprovals(orgId, idea, rows.approvals) : [];
+    const signed = await recordIdeaSignOff(orgId, idea, found, { userId, sessionUser: session.user, me: rows.me?.[0], organizationName: rows.org?.[0]?.name ?? null }, note, decides);
+    // The board's ledger row counts too, as on the decision page.
+    if (signed && !signed.recorded) {
+      recorded = false;
+      recordError = recordError ?? signed.error;
+    }
   }
 
-  return { idea: ideaOut(applied.row, viewer), from, to, ledger: applied.ledger, recorded: applied.recorded, recordError: applied.recordError, notified: applied.notified };
+  return { idea: ideaOut(applied.row, viewer), from, to, ledger: applied.ledger, recorded, recordError, notified: applied.notified };
 });

@@ -145,7 +145,8 @@ describe("the ledger", () => {
     as(WHO.board);
     const res = await to("i-anon", "approved", "Approved at the December meeting");
     expect(res).toMatchObject({ ledger: "idea_approved", recorded: true });
-    expect(state.ledger).toHaveLength(1);
+    // The board seat's Approve also leaves the board's own row, as the panel does.
+    expect(state.ledger!.map((e) => e.event_type)).toEqual(["idea_approved", "board_approval_passed"]);
     const [entry] = state.ledger!;
     expect(entry).toMatchObject({
       organization: ORG,
@@ -216,7 +217,8 @@ describe("the ledger", () => {
     expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
     const refused = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
     expect(refused.reason).toMatchObject({ statusCode: 409, data: { reason: "changed" } });
-    expect(state.ledger).toHaveLength(1);
+    expect(state.ledger!.filter((e) => e.event_type === "idea_approved")).toHaveLength(1);
+    expect(state.ledger!.filter((e) => e.event_type === "board_approval_passed")).toHaveLength(1);
     expect(events("i-anon").filter((e) => e.to_status === "approved")).toHaveLength(1);
     expect(noticesTo("uA")).toHaveLength(1);
   });

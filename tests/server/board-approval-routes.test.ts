@@ -71,6 +71,18 @@ describe("the panel", () => {
   });
 });
 
+describe("a projects helper", () => {
+  it("reads the passed approval and may start the project, but not send or decide", async () => {
+    const { approval } = await sent();
+    await sign(approval!.id, "passed");
+    state.who = WHO.projects;
+    const res = await read(ev({ query: { orgId: ORG, decision: "dec-closed" } }));
+    expect(res).toMatchObject({ approval: { status: "passed" }, can: { decide: false, startProject: true, projectWrite: true } });
+    await expect(sent()).rejects.toMatchObject({ statusCode: 403 });
+    await expect(sign(approval!.id, "failed", "No")).rejects.toMatchObject({ statusCode: 403 });
+  });
+});
+
 describe("sending and signing off", () => {
   it("makes one approval per decision, carrying the option and the idea", async () => {
     const first = await sent();
@@ -194,6 +206,39 @@ describe("the idea page's project", () => {
     await expect(begin(approval!.id)).rejects.toMatchObject({ statusCode: 409, data: { reason: "already_linked" } });
   });
 
+  it("started there after the board approved an option, it takes the option the way the decision page does", async () => {
+    const { approval } = await sent();
+    await sign(approval!.id, "passed");
+    state.who = WHO.admin;
+    const res = await ideaProject(ev({ params: { id: "i-named" }, body: { orgId: ORG } }));
+    expect(res).toMatchObject({ ideaId: "i-named", created: true, files: { copied: 0, failed: [] } });
+    const project = table("hoa_projects").find((p) => p.id === res.projectId)!;
+    expect(project).toMatchObject({ title: "Lobby", budget_amount: 18400, status: "planning", member_visible: true, decision: "dec-closed", board_approval: approval!.id });
+    expect(table("hoa_board_approvals")[0].project).toBe(res.projectId);
+    expect(idea().project).toBe(res.projectId);
+  });
+
+  it("with no passed board approval it starts the idea's own draft, as before", async () => {
+    state.who = WHO.admin;
+    const approved = table("hoa_ideas").find((i) => i.id === "i-approved")!;
+    approved.project = null;
+    const res = await ideaProject(ev({ params: { id: "i-approved" }, body: { orgId: ORG } }));
+    const project = table("hoa_projects").find((p) => p.id === res.projectId)!;
+    expect(project).toMatchObject({ status: "planning", member_visible: true });
+    expect(project.board_approval ?? null).toBeNull();
+    expect(table("hoa_board_approvals")).toHaveLength(0);
+  });
+
+  it("finds the approval through the decision when it never got the idea", async () => {
+    const { approval } = await sent();
+    await sign(approval!.id, "passed");
+    table("hoa_board_approvals")[0].idea = null;
+    state.who = WHO.admin;
+    const res = await ideaProject(ev({ params: { id: "i-named" }, body: { orgId: ORG } }));
+    expect(table("hoa_projects").find((p) => p.id === res.projectId)).toMatchObject({ budget_amount: 18400, board_approval: approval!.id });
+    expect(table("hoa_board_approvals")[0]).toMatchObject({ idea: "i-named", project: res.projectId });
+  });
+
   it("linked there, it is the approval's too", async () => {
     const { approval } = await sent();
     await sign(approval!.id, "passed");
@@ -257,6 +302,47 @@ describe("the idea page's Approve", () => {
     state.who = WHO.admin;
     await move(ev({ params: { id: "i-anon" }, body: { orgId: ORG, status: "approved" } }));
     expect(table("hoa_board_approvals")).toMatchObject([{ idea: "i-anon", status: "passed", method: "sign_off", decided_by: "uAd", motion: "Approve the idea: Quiet hours" }]);
+  });
+
+  it("writes the same ledger row the board panel does, and says so when it cannot", async () => {
+    state.who = WHO.admin;
+    await move(ev({ params: { id: "i-anon" }, body: { orgId: ORG, status: "approved" } }));
+    const rows = (state.ledger ?? []).filter((e) => e.event_type === "board_approval_passed");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ actor_user: "uAd", payload: { status: "passed", method: "sign_off", motion: "Approve the idea: Quiet hours", idea_id: "i-anon" } });
+
+    const real = (globalThis as any).writeAuditEntry;
+    let n = 0;
+    vi.stubGlobal("writeAuditEntry", async (entry: any) => {
+      if (++n === 2) throw new Error("ledger down");
+      return real(entry);
+    });
+    try {
+      table("hoa_ideas").find((i) => i.id === "i-approved")!.status = "under_review";
+      const res = await move(ev({ params: { id: "i-approved" }, body: { orgId: ORG, status: "approved" } }));
+      expect(res).toMatchObject({ recorded: false, recordError: "ledger down" });
+      expect(table("hoa_board_approvals").find((a) => a.idea === "i-approved")).toMatchObject({ status: "passed" });
+    } finally {
+      vi.stubGlobal("writeAuditEntry", real);
+    }
+  });
+
+  it("completing the approval waiting for the board writes its ledger row once", async () => {
+    const { approval } = await sent();
+    state.who = WHO.admin;
+    await move(ev({ params: { id: "i-named" }, body: { orgId: ORG, status: "approved" } }));
+    expect(table("hoa_board_approvals").find((a) => a.id === approval!.id)).toMatchObject({ status: "passed", decided_by: "uAd" });
+    expect((state.ledger ?? []).filter((e) => e.event_type === "board_approval_passed")).toHaveLength(1);
+  });
+
+  it("finds an approval made before the idea was linked, and sets its idea", async () => {
+    const { approval } = await sent();
+    table("hoa_board_approvals")[0].idea = null;
+    state.who = WHO.admin;
+    await move(ev({ params: { id: "i-named" }, body: { orgId: ORG, status: "approved" } }));
+    const rows = table("hoa_board_approvals");
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ id: approval!.id, idea: "i-named", status: "passed" });
   });
 
   it("by a feedback helper approves the idea and leaves no board record", async () => {
