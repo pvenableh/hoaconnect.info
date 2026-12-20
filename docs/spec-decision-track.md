@@ -150,6 +150,13 @@ A drag that is not allowed returns the card and says why in one sentence. Every 
 
 Each is separate and can be dropped.
 
+**Cost share, side by side and the turnout meter done 2026-12-19** (commits `9b65f957` to the fix after `fd295ca5`, local main). The other two wait on a schema change each:
+
+- **Questions on an option** needs `hoa_comments.option_id` (string, null): no existing field can hold an option id.
+- **Discussion before the vote** needs `hoa_polls.shared_at` (timestamp, null), set when a draft is shared as "Coming to a vote": a shared draft stays `draft`, so its options stay editable and nobody can vote.
+
+The cost share is read only by the decision page (`costShare` beside the decision, `core/shared/decisions/cost-share.ts`). A cost noted as per unit is not divided.
+
 - **Questions on an option.** A member asks about one option; whoever runs decisions answers; answered questions sit under that option for everyone. Stored as comments with the option's id, through `decision-comments.ts`.
 - **What this costs my unit.** Under an option's cost, for an owner: their share, from the unit's `voting_weight` when the community has defined it, else an equal split. Labelled an estimate.
 - **Side by side.** Two or three options next to each other: image, cost, tags.
