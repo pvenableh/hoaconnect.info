@@ -42,7 +42,7 @@ const LOG_FIELDS = ["poll", "unit", "member.id", "member.first_name", "member.la
 /** The caller's membership: residency, unit links (with the unit) and the name co-owners are told. */
 const ME_FIELDS = ["id", "status", "first_name", "last_name", "member_type", ...RESIDENCY_UNIT_FIELDS, "units.unit_id", "units.can_vote"] as const;
 
-export type DecisionKey = "dec_poll" | "dec_options" | "dec_votes" | "dec_eligible" | "dec_me" | "dec_log" | "dec_images" | "dec_attachments";
+export type DecisionKey = "dec_poll" | "dec_options" | "dec_votes" | "dec_eligible" | "dec_me" | "dec_log" | "dec_images" | "dec_attachments" | "dec_units";
 export type DecisionListKey = "dec_options" | "dec_votes" | "dec_eligible" | "dec_me";
 
 /** The caller's membership in `org`. */
@@ -61,6 +61,8 @@ export function decisionSpecs(orgId: string, pollId: string, userId: string): Re
     dec_votes: { collection: "hoa_poll_votes", filter: ofPoll, fields: [...VOTE_FIELDS], limit: -1 },
     dec_eligible: { collection: "hoa_poll_eligible_units", filter: ofPoll, fields: [...ELIGIBLE_FIELDS], limit: -1 },
     dec_me: meSpec(userId, org),
+    // For an owner's share of an option's cost (core/shared/decisions/cost-share.ts).
+    dec_units: { collection: "hoa_units", filter: { organization: org, status: { _eq: "active" } }, fields: ["id", "status", "voting_weight"], limit: -1 },
     dec_log: { collection: "hoa_poll_vote_log", filter: ofPoll, fields: [...LOG_FIELDS], sort: ["-at"], limit: 500 },
     ...decisionFileSpecs(orgId, pollId),
   };
@@ -157,6 +159,7 @@ export function rowsForDecision(poll: any, read: Partial<Record<DecisionListKey 
     votes: mine(read.dec_votes),
     eligible: mine(read.dec_eligible),
     log: read.dec_log ? mine(read.dec_log) : undefined,
+    units: read.dec_units,
     files: read.dec_images || read.dec_attachments ? { images: read.dec_images ?? [], attachments: read.dec_attachments ?? [] } : undefined,
   };
 }

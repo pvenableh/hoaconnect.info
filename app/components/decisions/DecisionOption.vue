@@ -7,6 +7,7 @@
  */
 import type { DecisionOptionOut } from "#core/shared/decisions/view";
 import type { OptionTally } from "#core/shared/decisions/weighting";
+import { costShareWords, type CostShare } from "#core/shared/decisions/cost-share";
 import { costWords, sharePercent } from "#core/shared/decisions/display";
 import { formatInterest } from "#core/shared/decisions/weighting";
 
@@ -27,6 +28,8 @@ const props = defineProps<{
   saving?: boolean;
   /** Whether a tap adds to a set of choices (multiple-choice poll). */
   multiple: boolean;
+  /** An owner's part of a cost; null for anyone else. */
+  costShare?: CostShare | null;
 }>();
 const emit = defineEmits<{ (e: "vote", key: string): void }>();
 
@@ -38,6 +41,7 @@ const openImage = (i: number) => {
 };
 
 const cost = computed(() => costWords(props.option));
+const yours = computed(() => costShareWords(props.option, props.costShare));
 const share = computed(() => (props.result ? sharePercent(props.result.weight, props.weightVoted) : 0));
 const countWords = computed(() => {
   const r = props.result;
@@ -97,6 +101,10 @@ const voteLabel = computed(() => {
       <p v-if="cost" class="text-sm t-text">
         <Icon name="lucide:receipt" class="size-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
         {{ cost }}
+      </p>
+      <p v-if="yours" class="text-sm t-text" data-testid="option-your-share">
+        <strong class="font-semibold">{{ yours.amount }}</strong>
+        <span class="block text-xs t-text-muted">{{ yours.how }}</span>
       </p>
 
       <ul v-if="option.attachments.length" class="space-y-1" aria-label="Attachments">

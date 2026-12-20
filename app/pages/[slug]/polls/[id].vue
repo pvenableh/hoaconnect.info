@@ -388,6 +388,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
               :busy="voting.active.value"
               :saving="voting.is(opt.key)"
               :multiple="d.allow_multiple"
+              :cost-share="you?.costShare"
               @vote="onVote"
             />
           </div>
