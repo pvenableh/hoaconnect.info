@@ -28,9 +28,13 @@ const { announce } = useNotifyEvent();
 const open = ref<string | null>(null);
 const text = ref("");
 const saving = useSaving();
-function write(which: string) {
+const root = ref<HTMLElement | null>(null);
+/** Open a box and put the cursor in it. */
+async function write(which: string) {
   open.value = which;
   text.value = "";
+  await nextTick();
+  root.value?.querySelector("textarea")?.focus();
 }
 
 async function send() {
@@ -58,7 +62,7 @@ const byline = (p: { by: string | null; at: string | null }) => [p.by, day(p.at)
 </script>
 
 <template>
-  <div v-if="questions.length || canAsk" class="border-t t-border pt-3 space-y-3" :data-questions="optionKey">
+  <div v-if="questions.length || canAsk" ref="root" class="border-t t-border pt-3 space-y-3" :data-questions="optionKey">
     <ul v-if="questions.length" class="space-y-3" :aria-label="`Questions about ${optionLabel}`">
       <li v-for="q in questions" :key="q.id" class="text-sm space-y-1">
         <!-- body is sanitized on write and again on read (core/shared/decisions/questions.ts) -->

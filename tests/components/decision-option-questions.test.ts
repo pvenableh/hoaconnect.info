@@ -1,10 +1,11 @@
 /** The questions under an option: who gets an Ask button and who an Answer one. */
 import { describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { computed, defineComponent, h, ref } from "vue";
+import { computed, defineComponent, h, nextTick, ref } from "vue";
 
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("ref", ref);
+vi.stubGlobal("nextTick", nextTick);
 const post = vi.fn(async () => ({ comment: { id: "new" } }));
 vi.stubGlobal("usePolls", () => ({ postOptionQuestion: post }));
 vi.stubGlobal("useNotifyEvent", () => ({ announce: vi.fn() }));
