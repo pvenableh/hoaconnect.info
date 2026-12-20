@@ -22,7 +22,6 @@ import { fullName } from "../members/display-name";
 import {
   ballotUnitsFor,
   canSeeDecision,
-  currentOwnedUnitIds,
   decideBallotVote,
   decidePollVote,
   seesUnitVote,
@@ -42,10 +41,8 @@ import {
   type ResultsVisibility,
   type VoteLogAction,
   type VoteLogRow,
-  type WeightedUnitRow,
   type Weighting,
 } from "./records";
-import { costShareOf, type CostShare } from "./cost-share";
 import { eligibleTotals, parseDecimal, tallyBallot, type DecisionTally, type OptionTally } from "./weighting";
 import { decisionFileOut, filesByOption, type DecisionFileOut } from "./files";
 import { sanitizeRichText } from "../rich-text";
@@ -67,8 +64,6 @@ export interface DecisionRowsIn {
   readonly log?: readonly VoteLogIn[];
   /** Its options' image and attachment junction rows (`directus_files_id` expanded), when read. */
   readonly files?: OptionFilesIn;
-  /** The community's active units with their weights, for an owner's share of a cost. Read for one decision's page. */
-  readonly units?: readonly WeightedUnitRow[];
 }
 
 /** `hoa_poll_options_images` and `hoa_poll_options_attachments` rows of one decision. */
@@ -124,8 +119,6 @@ export interface DecisionYou {
   readonly mine: { readonly optionIds: string[]; readonly at: string | null } | null;
   /** Ballot: the eligible units the caller may vote for: owned, or represented with voting on. */
   readonly units: readonly UnitVoteOut[];
-  /** An owner's part of an option's cost; null for anyone else, and on lists. */
-  readonly costShare: CostShare | null;
 }
 
 export interface DecisionResultsOut {
@@ -369,7 +362,7 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
     const canVote = units.some((u) => u.canVote);
     const none = units.length ? null : decide(null);
     const refusal = canVote ? null : (units[0]?.refusal ?? (none && "reason" in none ? none.reason : null));
-    you = { canVote, refusal, mine: null, units, costShare: null };
+    you = { canVote, refusal, mine: null, units };
   } else {
     tally = tallyPoll(options, votes);
     const own = caller.userId ? votes.filter((v) => refId(v.user) === caller.userId) : [];
@@ -381,11 +374,8 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
       refusal: "reason" in decided ? decided.reason : null,
       mine: hasVoted ? { optionIds: own.map((v) => v.option_id), at } : null,
       units: [],
-      costShare: null,
     };
   }
-  // Owners only: a tenant's or representative's links are not owner links.
-  if (rows.units) you = { ...you, costShare: costShareOf(rows.units, currentOwnedUnitIds(caller.links, now)) };
 
   const visible = resultsVisible(decision, { runs: viewer.runs, hasVoted });
   const closed = decision.status === "closed";

@@ -16,6 +16,7 @@ import type { Poll, PollViewer } from "#core/app/composables/usePolls";
 import { hasTrack, type TrackFacts } from "#core/shared/track/stage";
 import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
 import { awaitsYourVote, deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
+import type { CostShare } from "#core/shared/decisions/cost-share";
 import { rulesSentence } from "#core/shared/decisions/opening";
 import { weightingSentence } from "#core/shared/decisions/weighting";
 import { failureReason } from "#core/shared/failure-reason";
@@ -38,6 +39,8 @@ const viewer = ref<PollViewer | null>(null);
 /** The idea it was put from (docs/spec-ideas.md, "From an idea"), when the caller may see it. */
 const fromIdea = ref<{ id: string; title: string } | null>(null);
 const track = ref<TrackFacts | null>(null);
+/** An owner's part of an option's cost. */
+const costShare = ref<CostShare | null>(null);
 const loadError = ref<string | null>(null);
 const loaded = ref(false);
 
@@ -49,6 +52,7 @@ async function load() {
     viewer.value = answer.viewer;
     fromIdea.value = answer.idea ?? null;
     track.value = answer.track ?? null;
+    costShare.value = answer.costShare ?? null;
   } catch (e: any) {
     const code = e?.statusCode ?? e?.status;
     // A reread after a vote that could not be read keeps what is on screen.
@@ -397,7 +401,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
               {{ comparing ? "Hide comparison" : "Compare side by side" }}
             </AppButton>
           </div>
-          <DecisionsCompare v-if="comparing" :key="d.id" :options="d.options" :cost-share="you?.costShare" />
+          <DecisionsCompare v-if="comparing" :key="d.id" :options="d.options" :cost-share="costShare" />
           <div class="grid gap-4 md:grid-cols-2">
             <DecisionsDecisionOption
               v-for="(opt, i) in d.options"
@@ -413,7 +417,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
               :busy="voting.active.value"
               :saving="voting.is(opt.key)"
               :multiple="d.allow_multiple"
-              :cost-share="you?.costShare"
+              :cost-share="costShare"
               @vote="onVote"
             />
           </div>

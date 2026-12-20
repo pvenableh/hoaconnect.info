@@ -17,7 +17,7 @@ beforeEach(() => {
 
 const share = async (who: Who, id = "ballot") => {
   state.who = who;
-  return (await get(ev({ params: { id }, query: { orgId: ORG } }))).decision.you.costShare;
+  return (await get(ev({ params: { id }, query: { orgId: ORG } }))).costShare;
 };
 
 describe("an owner's share on the decision read", () => {

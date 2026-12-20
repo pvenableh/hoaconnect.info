@@ -13,7 +13,8 @@ import type { H3Event } from "h3";
 import type { BatchSpec } from "./directus-graphql";
 import { RESIDENCY_UNIT_FIELDS, representsWithoutVote, standingFor } from "#core/shared/members/residency";
 import { decisionView, type DecisionCaller, type DecisionItem, type DecisionRowsIn } from "#core/shared/decisions/view";
-import { decisionViewerOf, type DecisionViewer } from "#core/shared/decisions/access";
+import { currentOwnedUnitIds, decisionViewerOf, type DecisionViewer } from "#core/shared/decisions/access";
+import { costShareOf, type CostShare } from "#core/shared/decisions/cost-share";
 import type { OwnerLinkRow } from "#core/shared/decisions/records";
 import { optionsLocked } from "#core/shared/decisions/editing";
 import { decisionFileSpecs } from "./decision-files";
@@ -159,7 +160,6 @@ export function rowsForDecision(poll: any, read: Partial<Record<DecisionListKey 
     votes: mine(read.dec_votes),
     eligible: mine(read.dec_eligible),
     log: read.dec_log ? mine(read.dec_log) : undefined,
-    units: read.dec_units,
     files: read.dec_images || read.dec_attachments ? { images: read.dec_images ?? [], attachments: read.dec_attachments ?? [] } : undefined,
   };
 }
@@ -183,6 +183,8 @@ export interface LoadedDecision {
   readonly me: any | null;
   readonly rows: DecisionRowsIn;
   readonly view: DecisionItem;
+  /** An owner's part of an option's cost; null for anyone else. Beside the view, which lists and page blocks share. */
+  readonly costShare: CostShare | null;
   /** The idea this decision was put from, as the caller may see it (`withIdea` only; else null). */
   readonly idea: { id: string; title: string } | null;
   /** What this caller may know of the decision's track (`withIdea` only; else null). */
@@ -246,6 +248,8 @@ export async function loadDecision(
     me: membershipOf(rows.dec_me),
     rows: decisionRows,
     view,
+    // Owners only: a tenant's or representative's links are not owner links.
+    costShare: costShareOf(rows.dec_units ?? [], currentOwnedUnitIds(caller.links, now)),
     idea,
     track,
   };

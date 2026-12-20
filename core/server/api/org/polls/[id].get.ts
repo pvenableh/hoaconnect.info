@@ -8,7 +8,8 @@
  * title }` (docs/spec-ideas.md: "From an idea"), read in the same request: a
  * hidden idea only for whoever runs decisions and its author; else null.
  * `track` is what this caller may know of its track (core/shared/track/facts.ts),
- * read in that request too.
+ * read in that request too. `costShare` is an owner's part of an option's cost
+ * (core/shared/decisions/cost-share.ts), else null.
  */
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
@@ -17,6 +18,7 @@ export default defineEventHandler(async (event) => {
   const loaded = await loadDecision(event, orgId, pollId, new Date(), { withIdea: true });
   return {
     decision: loaded.view,
+    costShare: loaded.costShare,
     viewer: { canManage: loaded.viewer.runs, canVote: loaded.view.you.canVote, viaGrant: loaded.viaGrant },
     idea: loaded.idea,
     track: loaded.track,

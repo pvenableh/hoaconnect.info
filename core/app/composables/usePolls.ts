@@ -18,6 +18,7 @@
  * Closing and reopening additionally write the Community Ledger.
  */
 
+import type { CostShare } from "#core/shared/decisions/cost-share";
 import type { TrackFacts } from "#core/shared/track/stage";
 import type { DecisionItem } from "#core/shared/decisions/view";
 import type { OpenPreflight } from "#core/shared/decisions/opening";
@@ -104,9 +105,9 @@ export const usePolls = () => {
   };
 
   /** One decision with the caller's state and its results, as `GET /api/org/polls/:id` gives it. */
-  const getDecision = async (id: string): Promise<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null; track?: TrackFacts | null }> => {
+  const getDecision = async (id: string): Promise<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null; track?: TrackFacts | null; costShare?: CostShare | null }> => {
     if (!hasOrg()) throw new Error("No organization selected");
-    return await $fetch<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null; track?: TrackFacts | null }>(`/api/org/polls/${encodeURIComponent(id)}`, {
+    return await $fetch<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null; track?: TrackFacts | null; costShare?: CostShare | null }>(`/api/org/polls/${encodeURIComponent(id)}`, {
       query: orgParam(),
     });
   };
