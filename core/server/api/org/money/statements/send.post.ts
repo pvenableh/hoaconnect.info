@@ -18,6 +18,7 @@
  */
 import { sendBrandedTransactionalEmail } from "#core/server/utils/transactional-email";
 import { addPayBlocks, inGroups, periodStatement, statementRequest, uniqueIds } from "#core/server/utils/period-statements";
+import { documentBrand } from "#core/server/utils/document-brand";
 import { renderMoneyPdf } from "#core/server/utils/money-pdf";
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
 import { formatCalendarDay } from "#core/shared/calendar-day";
@@ -38,7 +39,7 @@ export default defineEventHandler(async (event) => {
 
   const asked = uniqueIds(body.memberIds, 500);
   const now = asked.slice(0, STATEMENTS_PER_REQUEST);
-  const { period, households, unknown } = await statementRequest(orgId, now, body.from, body.to);
+  const { period, households, unknown, org } = await statementRequest(orgId, now, body.from, body.to);
   const reachable = households.filter((h) => h.email);
   const today = todayDay();
   const words = `${formatCalendarDay(period.from)} to ${formatCalendarDay(period.to)}`;
@@ -63,13 +64,15 @@ export default defineEventHandler(async (event) => {
   const claimed = drawn.filter((d): d is NonNullable<typeof d> => d !== null);
   const links = await addPayBlocks(orgId, claimed.flatMap((d) => (d.statement ? [{ memberId: d.memberId, ...d.statement }] : [])));
 
+  const brand = await documentBrand(org);
+
   const results = await inGroups(claimed, 5, async ({ h, claim, statement }) => {
     let sent = 0;
     try {
       if (statement) {
         const { doc } = statement;
         const link = links.get(h.memberId);
-        const pdf = await renderMoneyPdf(doc);
+        const pdf = await renderMoneyPdf(doc, brand);
         sent = await sendBrandedTransactionalEmail({
           organizationId: orgId,
           recipientUserIds: [],

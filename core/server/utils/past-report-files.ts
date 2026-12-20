@@ -65,8 +65,9 @@ export function summaryDoc(r: PastReport): MoneyPdfDoc {
     if (compare.covers.length > 1) notes.push(`The old records cover ${compare.covers.join(" and ")} together.`);
   }
   return {
+    kind: "Year Summary",
     title: `${r.year} year summary`,
-    subtitle: [r.orgName || "Community", "From bank statements. Not reviewed.", r.startDate ? `Books start ${longDay(r.startDate)}` : ""].filter(Boolean).join(" · "),
+    subtitle: ["From bank statements. Not reviewed.", r.startDate ? `Books start ${longDay(r.startDate)}` : ""].filter(Boolean).join(" · "),
     kpis: [
       { label: "Opening", value: usd(r.openingCents) },
       { label: "Money in", value: usd(r.totalIn.cents) },

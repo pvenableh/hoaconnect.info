@@ -20,6 +20,7 @@ import { TEST_MODE_NOTICE } from "#core/shared/billing/stripe-mode";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { cents } from "#core/shared/money/charge-corrections";
 import { methodWords } from "#core/shared/money/my-account";
+import { DOCUMENT_BRAND_FIELDS, documentBrand } from "./document-brand";
 import { renderMoneyPdf } from "./money-pdf";
 import { appOrigin, payLinkKeysFromConfig } from "./pay-links";
 import { fundContext } from "./receivables";
@@ -80,7 +81,7 @@ function addressesOf(member: any, typed: string | undefined): Array<{ email: str
 }
 
 const MEMBER_FIELDS = ["id", "first_name", "last_name", "email", "user.id", "user.email"];
-const ORG_FIELDS = ["id", "name", "slug", "street_address", "city", "state", "zip", "payments_test_mode"];
+const ORG_FIELDS = [...DOCUMENT_BRAND_FIELDS, "slug", "payments_test_mode"];
 
 /** Where the receipt's button goes: the link's page (it decides on tap, §3.5), else the sign-in. */
 function autopayHref(link: any, slug: string): string {
@@ -148,7 +149,6 @@ export async function sendPayLinkReceipt(directus: Client, intent: Intent): Prom
     const orgName = String(orgRow.name ?? "").trim() || "your association";
     const doc = buildReceiptDoc({
       orgName: orgRow.name,
-      orgAddress: [orgRow.street_address, orgRow.city, [orgRow.state, orgRow.zip].filter(Boolean).join(" ")].filter(Boolean).join(", "),
       transactionId: String(tx.id),
       date,
       // The home, not the person: the typed address may be anyone holding the link (S4).
@@ -161,7 +161,7 @@ export async function sendPayLinkReceipt(directus: Client, intent: Intent): Prom
       currency: (v) => usd(Math.round(v * 100)),
       fdate: longDay,
     });
-    const pdf = await renderMoneyPdf(doc);
+    const pdf = await renderMoneyPdf(doc, await documentBrand(orgRow));
 
     const user = member?.user && typeof member.user === "object" ? member.user : null;
     const cta = { label: user?.id ? "Sign In to Turn On Autopay" : "Create Your Account", path: "", href: autopayHref(link, String(orgRow.slug ?? "")) };

@@ -5,6 +5,7 @@
  * it. `saveOldRecords` writes `past_years.old_records` and nothing else (§8.3),
  * making the year's record first when it has none.
  */
+import { DOCUMENT_BRAND_FIELDS } from "#core/server/utils/document-brand";
 import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
@@ -113,7 +114,7 @@ async function readPastBase(event: H3Event, orgId: string, opts: PastReadOpts): 
       ...(opts.specs ?? {}),
       ...yearSpecs(orgId),
       years: { collection: "past_years", fields: [...OLD_FIELDS, "closed_by", "reopened_reason"], filter: org, limit: -1 },
-      orgName: { collection: "hoa_organizations", fields: ["id", "name"], filter: { id: { _eq: orgId } }, limit: 1 },
+      orgName: { collection: "hoa_organizations", fields: [...DOCUMENT_BRAND_FIELDS], filter: { id: { _eq: orgId } }, limit: 1 },
     },
   });
   const start = booksStartFrom(read);

@@ -7,6 +7,7 @@
  * unit's charges, and the rows on them, leave (managed.ts). The owner's credit,
  * saved methods and autopay never do.
  */
+import { DOCUMENT_BRAND_FIELDS } from "#core/server/utils/document-brand";
 import { asApplyOrder, chargeKindOf } from "#core/shared/funds/allocate";
 import { accountStatement, methodWords, withAutopayLines, type AccountLine, type AccountTx, type AutopayRecordRow, type MyAccount, type PendingTx, type PlanMoveSource, type WaiverApproval } from "#core/shared/money/my-account";
 import type { AllocRow, StatementCharge, StatementFee, StatementKeep } from "#core/shared/receivables/statement";
@@ -54,6 +55,8 @@ export interface AccountData {
   /** The caller reading their own account is an owner. */
   isOwner: boolean;
   org: { name: string | null; testMode: boolean; applyOrder: string; booksStart?: string | null };
+  /** The organization as read, with `DOCUMENT_BRAND_FIELDS`, for a route that draws a document. */
+  orgRow?: Record<string, any>;
 }
 
 export async function readAccount(orgId: string, memberId: string, payer: string | null): Promise<AccountData> {
@@ -71,7 +74,7 @@ export async function readAccount(orgId: string, memberId: string, payer: string
   const org = { organization: { _eq: orgId } };
   const mine = { ...org, member: { _eq: subject } };
   const specs: Record<string, ReadSpec> = {
-    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name", "allocation_order", "payments_test_mode", "books_start_date"], limit: 1 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: [...DOCUMENT_BRAND_FIELDS, "allocation_order", "payments_test_mode", "books_start_date"], limit: 1 },
     funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "status", "date_created"], sort: ["sort", "name"], limit: -1 },
     person: { collection: "hoa_members", filter: { id: { _eq: subject }, ...org }, fields: ["id", "first_name", "last_name", "member_type"], limit: 1 },
     links: {

@@ -3,7 +3,6 @@ import { buildReceiptDoc, receiptNumber, type ReceiptInput } from "#core/shared/
 
 const base: ReceiptInput = {
   orgName: "Oak Court",
-  orgAddress: "1 Oak St, Miami, FL 33101",
   transactionId: "1a2b3c4d-0000-4000-8000-000000000000",
   date: "2026-12-01",
   paidBy: "Ann Lee",
@@ -36,6 +35,7 @@ describe("buildReceiptDoc", () => {
     expect(detail(doc, "Method")).toBe("Visa ••4242");
     expect(doc.filename).toBe("receipt-oak-court-2026-12-01.pdf");
     expect(doc.notice).toBeNull();
+    expect(doc).toMatchObject({ kind: "Receipt", showAddress: true, title: "Receipt R-1A2B3C4D", subtitle: "" });
   });
 
   it("names a bank and a check as they are, and says a pending one is on its way", () => {

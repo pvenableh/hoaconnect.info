@@ -28,6 +28,7 @@ import { bankRefId, guardBank } from "#core/server/utils/bank";
 import { readPastReport, type PastReportData } from "#core/server/utils/past-report";
 import { refusePast } from "#core/server/utils/past-books";
 import { startMonthOf } from "#core/server/utils/financial-reports";
+import { documentBrand } from "#core/server/utils/document-brand";
 import { renderMoneyPdf } from "#core/server/utils/money-pdf";
 import { summaryDoc } from "#core/server/utils/past-report-files";
 import { ADJUSTMENT_FIELDS, OPENING_FIELDS, OPENING_FUND_FIELDS, householdName, storeOpeningFile, type OpeningAccess, type OpeningContext } from "#core/server/utils/opening";
@@ -196,7 +197,7 @@ function askGuards(r: IntoBooksRead, year: number): { who: OpeningAccess; pastYe
 /** The year summary as a PDF in Records › Opening balances: the adjustment's document (W1). */
 async function summaryDocument(r: IntoBooksRead, userId: string): Promise<string> {
   const doc = summaryDoc(r.data.report);
-  const bytes = await renderMoneyPdf(doc);
+  const bytes = await renderMoneyPdf(doc, await documentBrand(r.data.read.orgName?.[0]));
   const stored = await storeOpeningFile(r.ctx.orgId, userId, { name: "file", filename: doc.filename, type: "application/pdf", data: bytes } as any);
   await addOrgStorageUsage(r.ctx.orgId, bytes.length);
   return stored.id;

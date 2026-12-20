@@ -22,11 +22,11 @@ import {
   type BalanceEntry, type BalancePlan,
 } from "#core/shared/money/opening-balances";
 import type { MoneyPdfDoc } from "#core/shared/reporting/receipt-pdf";
-import { booksOpen, householdName, readOpening, refuseOpening, storeOpeningFile, type OpeningAccess, type OpeningContext } from "./opening";
+import { booksOpen, householdName, openingSpecs, readOpening, refuseOpening, storeOpeningFile, type OpeningAccess, type OpeningContext } from "./opening";
 import { paidAheadSpecs } from "./paid-ahead";
 import { writeOpeningBatch } from "./opening-writers";
 import { renderMoneyPdf } from "./money-pdf";
-import { orgName } from "./org-name";
+import { DOCUMENT_BRAND_FIELDS, documentBrand } from "./document-brand";
 
 const { readItems } = directusSdk;
 
@@ -63,7 +63,11 @@ export interface BalancesRead {
 }
 
 /** The one batched read every balances route makes. The route then guards (`requireOpeningWrite`) and calls `balancesRead`. */
-export const readBalanceContext = (orgId: string): Promise<OpeningContext> => readOpening(orgId, { ...paidAheadSpecs(orgId), ...importSpecs(orgId) });
+export function readBalanceContext(orgId: string): Promise<OpeningContext> {
+  // The same organization read, with what the grid's PDF needs of the brand.
+  const { org } = openingSpecs(orgId);
+  return readOpening(orgId, { org: { ...org, fields: [...new Set([...org.fields, ...DOCUMENT_BRAND_FIELDS])] }, ...paidAheadSpecs(orgId), ...importSpecs(orgId) });
+}
 
 /** After the guards: refuses until the books are open (409). */
 export function balancesRead(ctx: OpeningContext, who: OpeningAccess): BalancesRead {
@@ -147,11 +151,12 @@ export function previewAnswer(r: BalancesRead, source: BalanceSource, p: { plan:
 // The PDF font has no U+2212 minus.
 const pdfUsd = (c: number) => `${c < 0 ? "-" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export function gridDoc(org: string | null, start: string, plan: BalancePlan, asker: string | null): MoneyPdfDoc {
+export function gridDoc(start: string, plan: BalancePlan, asker: string | null): MoneyPdfDoc {
   const t = plan.totals;
   return {
+    kind: "Opening Balances",
     title: `Balances on ${longDay(start)}`,
-    subtitle: [org || "Community", "From the association's records before HOA Connect", asker ? `Listed by ${asker}` : ""].filter(Boolean).join(" · "),
+    subtitle: ["From the association's records before HOA Connect", asker ? `Listed by ${asker}` : ""].filter(Boolean).join(" · "),
     kpis: [
       { label: "Homes", value: String(t.homes) },
       { label: "Owed", value: pdfUsd(t.broughtForwardCents) },
@@ -175,15 +180,15 @@ export function gridDoc(org: string | null, start: string, plan: BalancePlan, as
       },
     ],
     notes: [...plan.listed.map((l) => `Line ${l.line}, ${l.home}: ${l.words}`), ...plan.problems.map((p) => `Line ${p.line}: ${p.words} Not sent.`)],
-    footer: `Balances on ${longDay(start)}`,
+    footer: "",
     filename: `balances-${start}.pdf`,
   };
 }
 
 async function gridDocument(r: BalancesRead, plan: BalancePlan): Promise<string> {
   const asker = r.ctx.members.find((m: any) => String(m.user?.id ?? m.user ?? "") === r.who.userId);
-  const doc = gridDoc(await orgName(r.ctx.orgId).catch(() => null), r.start, plan, asker ? [asker.first_name, asker.last_name].filter(Boolean).join(" ") || null : null);
-  const bytes = await renderMoneyPdf(doc);
+  const doc = gridDoc(r.start, plan, asker ? [asker.first_name, asker.last_name].filter(Boolean).join(" ") || null : null);
+  const bytes = await renderMoneyPdf(doc, await documentBrand(r.ctx.org));
   const stored = await storeOpeningFile(r.ctx.orgId, r.who.userId, { name: "file", filename: doc.filename, type: "application/pdf", data: bytes } as any);
   await addOrgStorageUsage(r.ctx.orgId, bytes.length);
   return stored.id;

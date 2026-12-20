@@ -15,6 +15,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { methodWords } from "#core/shared/money/my-account";
 import { fullName } from "#core/shared/members/display-name";
 import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
+import { DOCUMENT_BRAND_FIELDS, documentBrand } from "#core/server/utils/document-brand";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { renderMoneyPdf, sendPdf } from "#core/server/utils/money-pdf";
 import { unitWords } from "#core/server/utils/my-account";
@@ -50,7 +51,7 @@ export default defineEventHandler(async (event) => {
       sort: ["date"],
       limit: 200,
     },
-    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["name", "street_address", "city", "state", "zip", "payments_test_mode"], limit: 1 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: [...DOCUMENT_BRAND_FIELDS, "payments_test_mode"], limit: 1 },
     funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "status", "date_created"], limit: -1 },
   });
   const tx = ((read.tx ?? []) as any[])[0];
@@ -145,7 +146,6 @@ export default defineEventHandler(async (event) => {
 
   const doc = buildReceiptDoc({
     orgName: orgRow.name,
-    orgAddress: [orgRow.street_address, orgRow.city, [orgRow.state, orgRow.zip].filter(Boolean).join(" ")].filter(Boolean).join(", "),
     transactionId: String(tx.id),
     date,
     pending: tx.status === "pending",
@@ -161,5 +161,5 @@ export default defineEventHandler(async (event) => {
     currency: (v) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(v),
     fdate: (d) => formatCalendarDay(d, { year: "numeric", month: "long", day: "numeric" }),
   });
-  return sendPdf(event, await renderMoneyPdf(doc), doc.filename);
+  return sendPdf(event, await renderMoneyPdf(doc, await documentBrand(orgRow)), doc.filename);
 });

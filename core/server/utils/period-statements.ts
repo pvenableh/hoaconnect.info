@@ -8,6 +8,7 @@ import { buildPeriodStatementDoc } from "#core/shared/reporting/statement-pdf";
 import { statementPeriod, type StatementPeriod } from "#core/shared/money/statement-period";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { fullName } from "#core/shared/members/display-name";
+import { DOCUMENT_BRAND_FIELDS } from "./document-brand";
 import { accountOf, readAccount } from "./my-account";
 import { statementPayLinks } from "./statement-pay-link";
 import type { IssuedPayLink } from "./pay-links";
@@ -26,7 +27,7 @@ const fdate = (d?: string | null) => formatCalendarDay(d ?? null);
 /** `from` and `to` checked against the community's start date, and the asked members that are its own. */
 export async function statementRequest(orgId: string, memberIds: string[], from: unknown, to: unknown) {
   const read = await readItemsBatch({
-    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "books_start_date"], limit: 1 },
+    org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: [...DOCUMENT_BRAND_FIELDS, "books_start_date"], limit: 1 },
     people: {
       collection: "hoa_members",
       filter: { organization: { _eq: orgId }, id: { _in: memberIds } },
@@ -41,7 +42,7 @@ export async function statementRequest(orgId: string, memberIds: string[], from:
     const p = byId.get(id);
     return p ? [{ memberId: id, name: fullName(p) || "Household", firstName: p.first_name ?? null, email: p.email || p.user?.email || null }] : [];
   });
-  return { period, households, unknown: memberIds.length - households.length };
+  return { period, households, unknown: memberIds.length - households.length, org: (read.org?.[0] ?? null) as Record<string, any> | null };
 }
 
 export async function periodStatementDoc(orgId: string, memberId: string, period: StatementPeriod, today: string) {

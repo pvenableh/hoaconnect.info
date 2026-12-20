@@ -7,6 +7,7 @@
 import { paidSummary, statementOfAccount } from "#core/shared/money/my-account";
 import { buildYearEndDoc } from "#core/shared/reporting/statement-pdf";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import { documentBrand } from "#core/server/utils/document-brand";
 import { accountOf, kindsOf, readAccount } from "#core/server/utils/my-account";
 import { payBlockFor, renderMoneyPdf, sendPdf } from "#core/server/utils/money-pdf";
 import { statementPayLink } from "#core/server/utils/statement-pay-link";
@@ -54,5 +55,5 @@ export default defineEventHandler(async (event) => {
     const link = await statementPayLink(orgId, String(memberId), account.balance?.leftCents ?? 0);
     if (link) doc.payBlock = payBlockFor(link, { testMode: data.org.testMode });
   }
-  return sendPdf(event, await renderMoneyPdf(doc), doc.filename);
+  return sendPdf(event, await renderMoneyPdf(doc, await documentBrand(data.orgRow)), doc.filename);
 });
