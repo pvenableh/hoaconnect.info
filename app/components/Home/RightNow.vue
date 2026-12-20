@@ -112,7 +112,8 @@ const SR: Record<RightNowRow["level"], string> = { urgent: "Urgent: ", attention
 <style scoped>
 .right-now__head {
   display: flex;
-  align-items: baseline;
+  min-height: 2.75rem;
+  align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
   margin-bottom: 0.5rem;

@@ -65,8 +65,14 @@ const props = withDefaults(
     live?: string;
     /** Nudge the top card once (the one-time swipe hint). */
     hint?: boolean;
+    /**
+     * Show the first this-many items as rows instead of a card pile (a wide
+     * layout has room to read several at once). 0: the pile. "See all" still
+     * opens the whole list.
+     */
+    rows?: number;
   }>(),
-  { loading: false, leaves: () => false, groupOf: null, live: "", hint: false },
+  { loading: false, leaves: () => false, groupOf: null, live: "", hint: false, rows: 0 },
 );
 
 const emit = defineEmits<{
@@ -96,6 +102,17 @@ const setEl = (key: string) => (el: unknown) => {
 };
 
 const visible = computed(() => props.items.slice(0, 3));
+/** Rows instead of the pile: the open list, or the first `rows` items when set. */
+const asRows = computed(() => fanned.value || props.rows > 0);
+const shownGroups = computed(() => (fanned.value ? groups.value : [{ label: "", items: props.items.slice(0, props.rows) }]));
+/** "1 of 11" for the pile, "3 of 11" for rows, "11" for the open list. */
+const countText = computed(() => {
+  if (fanned.value) return String(total.value);
+  const shown = props.rows > 0 ? Math.min(props.rows, total.value) : 1;
+  return shown >= total.value ? String(total.value) : `${shown} of ${total.value}`;
+});
+/** "See all" only when the open list would show more than is shown. */
+const canFan = computed(() => total.value > (props.rows > 0 ? props.rows : 1));
 const total = computed(() => props.items.length);
 const top = computed(() => props.items[0] ?? null);
 
@@ -384,7 +401,7 @@ const fanBtn = ref<{ $el?: HTMLElement } | null>(null);
 async function toggleFan() {
   if (busy.value) return;
   const opening = !fanned.value;
-  if (opening && total.value < 2) return;
+  if (opening && !canFan.value) return;
   // Guard first: reduced motion never loads GSAP.
   if (reduced() || !pileEl.value) {
     fanned.value = opening;
@@ -480,10 +497,10 @@ defineExpose({ toggleFan, fanned, focusTop });
   >
     <div class="mb-2 flex min-h-11 items-center justify-between gap-3 px-1">
       <h2 class="t-eyebrow">
-        {{ label }}<template v-if="total && !loading"> · {{ fanned ? total : `1 of ${total}` }}</template>
+        {{ label }}<template v-if="total && !loading"> · {{ countText }}</template>
       </h2>
       <AppButton
-        v-if="total > 1 && !loading"
+        v-if="(canFan || fanned) && !loading"
         ref="fanBtn"
         variant="link"
         size="sm"
@@ -514,8 +531,8 @@ defineExpose({ toggleFan, fanned, focusTop });
 
     <div v-else ref="pileEl">
       <!-- The fanned list: the same items as rows, the first three Flip from the cards. -->
-      <div v-if="fanned" class="ios-card overflow-hidden" role="list" :aria-label="`${label}, ${total} items`" data-testid="card-stack-list">
-        <template v-for="g in groups" :key="g.label">
+      <div v-if="asRows" class="ios-card overflow-hidden" role="list" :aria-label="`${label}, ${total} items`" data-testid="card-stack-list">
+        <template v-for="g in shownGroups" :key="g.label">
           <h3 v-if="g.label" class="t-eyebrow px-4 pt-3">{{ g.label }} ({{ g.items.length }})</h3>
           <div v-for="item in g.items" :key="item.key" role="listitem" class="card-stack__row" :data-flip-id="item.key">
             <slot name="row" :item="item" :do-it="() => rowDo(item)" :later="() => rowLater(item)" />
@@ -547,7 +564,7 @@ defineExpose({ toggleFan, fanned, focusTop });
           <slot v-else name="peek" :item="item" :depth="depth" />
         </div>
       </div>
-      <slot v-if="hint && !fanned" name="hint" />
+      <slot v-if="hint && !asRows" name="hint" />
     </div>
 
     <p class="sr-only" aria-live="polite" data-testid="card-stack-live">{{ live }}</p>

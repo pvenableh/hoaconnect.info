@@ -43,8 +43,10 @@ const agendaHref = computed(() =>
 </script>
 
 <template>
-  <section v-if="meeting" aria-labelledby="home-next-meeting-label" class="space-y-2" data-testid="home-next-meeting">
-    <h2 id="home-next-meeting-label" class="t-eyebrow px-1">Next meeting</h2>
+  <section v-if="meeting" aria-labelledby="home-next-meeting-label" data-testid="home-next-meeting">
+    <div class="mb-2 flex min-h-11 items-center px-1">
+      <h2 id="home-next-meeting-label" class="t-eyebrow">Next meeting</h2>
+    </div>
     <div class="ios-card p-4 flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
         <p class="type-card t-text break-words">{{ meeting.title || "Meeting" }}</p>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useElementSize } from "@vueuse/core";
 import { money } from "#core/shared/home/glances";
 /**
  * HomePage — every role's home (docs/plan-home-hybrid.md, option D): a stack of
@@ -297,6 +298,13 @@ const rightRows = computed(() => rankRows(tileValues.facts(rightKeys.value)));
 // Shown once every row has answered, so "All clear" is never said early and the rows don't reshuffle.
 const rightLoading = computed(() => !tileValues.settled(rightKeys.value));
 /**
+ * Two columns from a 900px-wide home (the container query in the styles): the
+ * left column has room to read the first three needs at once, as rows.
+ */
+const colsEl = ref<HTMLElement | null>(null);
+const { width: colsWidth } = useElementSize(colsEl);
+const stackRows = computed(() => (colsWidth.value >= 900 ? 3 : 0));
+/**
  * Nothing anywhere: Right now already says so, so the stack's own "all set"
  * card would only say it twice. The stack comes back the moment a card does.
  */
@@ -422,7 +430,7 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
          situation and the to-dos on the left, the numbers and the news on the
          right, so a laptop sees all four without scrolling. DOM order is the
          phone's reading order. -->
-    <div class="home-cols" data-home-cols>
+    <div ref="colsEl" class="home-cols" data-home-cols>
     <div class="home-cols__grid">
     <div class="home-main" data-home-col="main">
     <ClientOnly>
@@ -437,6 +445,7 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
       <AppCardStack
         v-if="!quietHome"
         :items="stackItems"
+        :rows="stackRows"
         id="needs-you"
         class="home-needs"
         label="Needs you"

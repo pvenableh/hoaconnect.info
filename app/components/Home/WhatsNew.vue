@@ -41,8 +41,10 @@ const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString(unde
 </script>
 
 <template>
-  <div class="space-y-3" data-testid="home-whats-new">
-    <h2 class="t-eyebrow">What's new</h2>
+  <div data-testid="home-whats-new">
+    <div class="mb-2 flex min-h-11 items-center px-1">
+      <h2 class="t-eyebrow">What's new</h2>
+    </div>
     <AppCard class="overflow-hidden py-0">
       <ul class="divide-y">
         <li v-for="k in know" :key="k.key" data-testid="home-whats-new-know">

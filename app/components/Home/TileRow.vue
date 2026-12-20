@@ -286,12 +286,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+/* Every home band's title row is one height, so two columns line up. */
 .tile-row__head {
   display: flex;
+  min-height: 2.75rem;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
   margin-bottom: 0.5rem;
+  padding-inline: 0.25rem;
 }
 .tile-row__tick {
   position: relative;
