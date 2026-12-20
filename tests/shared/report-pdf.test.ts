@@ -35,7 +35,7 @@ describe("buildFinancialReportDoc", () => {
   it("titles, KPIs (with Balance when an opening balance is set) and a dated filename", () => {
     const doc = buildFinancialReportDoc(input());
     expect(doc.title).toBe("Financial report");
-    expect(doc.kind).toBe("FINANCIAL REPORT");
+    expect(doc.kind).toBe("Financial Report");
     expect(doc.subtitle).toBe("Last 12 months · generated 2026-11-05");
     expect(doc.kpis.map((k) => k.label)).toEqual(["Income", "Expenses", "Net", "Balance", "Outstanding"]);
     expect(doc.kpis.find((k) => k.label === "Balance")!.value).toBe("$1,600.00");

@@ -8,6 +8,7 @@
  */
 import type { RegisterPdfDoc } from "#core/shared/responsibilities/views";
 import {
+  brandAccent,
   drawFooter,
   drawLetterhead,
   drawRunningHead,
@@ -16,11 +17,11 @@ import {
   MUTED,
   pageOf,
   pdfText,
+  tintOf,
   TOP_NEXT,
   type DocumentBrand,
 } from "#core/shared/documents/letterhead";
 
-const RULE: [number, number, number] = [229, 231, 235];
 const KIND = "Register";
 /** Room under the table for the footer: its rule sits 44 pt above the page's foot. */
 const FOOT = 64;
@@ -31,6 +32,9 @@ export async function renderRegisterPdf(doc: RegisterPdfDoc, brand: DocumentBran
   const { w, h } = pageOf(pdf);
   const width = w - MARGIN * 2;
   const limit = h - FOOT;
+  // Section titles in the accent and rules in its tint, as on every other document.
+  const accent = brandAccent(brand);
+  const RULE = tintOf(accent, 0.35);
   let y = drawLetterhead(pdf, brand, { kind: KIND, showAddress: false, top: MARGIN });
 
   pdf.setFont("helvetica", "bold").setFontSize(18).setTextColor(...INK);
@@ -47,7 +51,7 @@ export async function renderRegisterPdf(doc: RegisterPdfDoc, brand: DocumentBran
       pdf.addPage();
       y = TOP_NEXT;
     }
-    pdf.setFont("helvetica", "bold").setFontSize(12).setTextColor(...INK);
+    pdf.setFont("helvetica", "bold").setFontSize(12).setTextColor(...accent);
     pdf.text(pdfText(section.title), MARGIN, y);
     y += 8;
     if (!section.body.length) {
@@ -65,7 +69,9 @@ export async function renderRegisterPdf(doc: RegisterPdfDoc, brand: DocumentBran
       styles: { font: "helvetica", fontSize: 9, cellPadding: 4, textColor: INK, overflow: "linebreak", valign: "top" },
       headStyles: { fontStyle: "bold", textColor: MUTED, lineWidth: { bottom: 0.5 }, lineColor: RULE },
       bodyStyles: { lineWidth: { bottom: 0.25 }, lineColor: RULE },
-      columnStyles: { 0: { cellWidth: 230 }, 1: { cellWidth: 220 }, 2: { cellWidth: 70 }, 3: { cellWidth: 110 } },
+      // The job takes what the page has left, so the table runs margin to margin.
+      tableWidth: width,
+      columnStyles: { 0: { cellWidth: "auto" }, 1: { cellWidth: 180 }, 2: { cellWidth: 70 }, 3: { cellWidth: 120 }, 4: { cellWidth: 100 } },
     });
     y = ((pdf as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 26;
   }

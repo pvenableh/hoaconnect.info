@@ -129,6 +129,21 @@ const font = (pdf: jsPDF, size: number, color: Rgb, bold = false) => {
   pdf.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(color[0], color[1], color[2]);
 };
 
+/** The name at 16 pt in two lines at most; else smaller, down to 12, the last line cut short with an ellipsis. */
+function fitName(pdf: jsPDF, name: string, width: number, accent: Rgb): { size: number; lines: string[] } {
+  for (const size of [16, 15, 14, 13, 12]) {
+    font(pdf, size, accent, true);
+    const lines = pdf.splitTextToSize(name, width) as string[];
+    if (lines.length <= 2 || size === 12) {
+      if (lines.length <= 2) return { size, lines };
+      let last = lines[1]!;
+      while (last && pdf.getTextWidth(`${last}...`) > width) last = last.slice(0, -1);
+      return { size, lines: [lines[0]!, `${last.trimEnd()}...`] };
+    }
+  }
+  return { size: 16, lines: [name] };
+}
+
 /**
  * Draw the letterhead and return where the document's own content starts:
  * 20 pt under the accent rule.
@@ -153,11 +168,16 @@ export function drawLetterhead(pdf: jsPDF, brand: DocumentBrand, opts: Letterhea
     x = MARGIN + ICON + 12;
   }
 
-  font(pdf, 16, accent, true);
   const right = pageOf(pdf).w - MARGIN;
-  const textW = right - 110 - x;
-  const nameLines = (pdf.splitTextToSize(pdfText(brand.name), textW) as string[]).slice(0, 2);
-  const nameBlock = nameLines.length * NAME_LEAD;
+  // The kind takes what it needs at the right, so a long one ("FINANCIAL REPORT") never runs into the name or address.
+  const kind = opts.kind ? pdfText(opts.kind.toUpperCase()) : null;
+  font(pdf, 12, accent, true);
+  const kindRoom = Math.max(110, kind ? pdf.getTextWidth(kind) + 16 : 0);
+  const textW = right - kindRoom - x;
+  // The name keeps to two lines: a long one steps down in size rather than losing its end.
+  const { size: nameSize, lines: nameLines } = fitName(pdf, pdfText(brand.name), textW, accent);
+  const nameLead = (nameSize * NAME_LEAD) / 16;
+  const nameBlock = nameLines.length * nameLead;
   let addressLines: string[] = [];
   if (opts.showAddress && brand.addressLines.length) {
     font(pdf, 9, MUTED);
@@ -170,16 +190,16 @@ export function drawLetterhead(pdf: jsPDF, brand: DocumentBrand, opts: Letterhea
 
   if (!dry) {
     nameLines.forEach((l, i) => {
-      font(pdf, 16, accent, true);
-      pdf.text(l, x, start + 14 + i * NAME_LEAD);
+      font(pdf, nameSize, accent, true);
+      pdf.text(l, x, start + (nameSize * 14) / 16 + i * nameLead);
     });
     addressLines.forEach((l, i) => {
       font(pdf, 9, MUTED);
       pdf.text(l, x, start + nameBlock + 12 + i * ADDRESS_LEAD);
     });
-    if (opts.kind) {
+    if (kind) {
       font(pdf, 12, accent, true);
-      pdf.text(pdfText(opts.kind), right, top + bandH / 2 + 4, { align: "right" });
+      pdf.text(kind, right, top + bandH / 2 + 4, { align: "right" });
     }
   }
 

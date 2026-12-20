@@ -92,13 +92,38 @@ describe("drawLetterhead", () => {
     expect(texts(marks).map((m) => m[1])).toEqual(["Lenox Plaza Association"]);
   });
 
-  it("wraps a long name to two lines at most", async () => {
-    const long = "The Lenox Plaza Condominium Owners Association of Upper Manhattan, the Bronx and Parts of Westchester County";
-    const { marks } = await draw(brand({ name: long, logo: png(100, 100) }));
-    const name = texts(marks).filter((m) => m[5] === "helvetica/bold" && m[6] === 16);
+  it("keeps a long name whole in two lines, stepping down in size, with the lead in step", async () => {
+    const long = "The Lenox Plaza Condominium Owners Association of Upper Manhattan";
+    const { marks } = await draw(brand({ name: long, logo: png(600, 160) }));
+    const name = texts(marks).filter((m) => m[5] === "helvetica/bold" && m[1] !== "RECEIPT");
     expect(name).toHaveLength(2);
-    expect((name[1]![3] as number) - (name[0]![3] as number)).toBe(19);
-    expect(name.every((m) => (m[2] as number) === 54 + 44 + 12)).toBe(true);
+    expect(name.map((m) => m[1]).join(" ")).toBe(long);
+    const size = name[0]![6] as number;
+    expect(size).toBeLessThan(16);
+    expect(size).toBeGreaterThanOrEqual(12);
+    expect((name[1]![3] as number) - (name[0]![3] as number)).toBeCloseTo((size * 19) / 16);
+    expect(name.every((m) => (m[2] as number) === 54 + 150 + 12)).toBe(true);
+  });
+
+  it("ends a name too long even at 12 pt with an ellipsis on its second line", async () => {
+    const endless = "The Lenox Plaza Condominium Owners Association of Upper Manhattan, the Bronx and Parts of Westchester County, Dutchess County and Beyond";
+    const { marks } = await draw(brand({ name: endless, logo: png(100, 100) }));
+    const name = texts(marks).filter((m) => m[5] === "helvetica/bold" && m[6] === 12 && m[1] !== "RECEIPT");
+    expect(name).toHaveLength(2);
+    expect(String(name[1]![1]).endsWith("...")).toBe(true);
+  });
+
+  it("puts the kind in capitals, and keeps a wide kind clear of the name and address", async () => {
+    const { pdf, marks } = await recordingPdf();
+    const b = brand({ name: "Lenox Plaza Condominium Owners", logo: png(600, 160), addressLines: ["1234 Martin Luther King Junior Boulevard, Building Three", "New York, NY 10027"] });
+    drawLetterhead(pdf, b, { kind: "Financial Report", showAddress: true, top: 54 });
+    const kind = texts(marks).find((m) => m[1] === "FINANCIAL REPORT")!;
+    pdf.setFont("helvetica", "bold").setFontSize(12);
+    const kindLeft = 558 - pdf.getTextWidth("FINANCIAL REPORT");
+    for (const m of texts(marks).filter((t) => t !== kind)) {
+      pdf.setFont(...(String(m[5]).split("/") as [string, string])).setFontSize(m[6] as number);
+      expect((m[2] as number) + pdf.getTextWidth(String(m[1])), String(m[1])).toBeLessThan(kindLeft);
+    }
   });
 
   it("puts the address under the name, muted, only when asked", async () => {

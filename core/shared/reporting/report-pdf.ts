@@ -23,7 +23,7 @@ export interface ReportTable {
 export interface ReportDoc {
   /** A statement with something owed: the QR code and short link, top right of page one. */
   payBlock?: PayBlock;
-  /** The kind of document, at the letterhead's top right: "STATEMENT". */
+  /** The kind of document, at the letterhead's top right (in capitals there): "Statement". */
   kind?: string;
   title: string;
   subtitle: string;
@@ -185,7 +185,7 @@ export function buildFinancialReportDoc(i: ReportDocInput): ReportDoc {
     : null;
 
   return {
-    kind: "FINANCIAL REPORT",
+    kind: "Financial Report",
     title: "Financial report",
     subtitle: `${i.rangeLabel}${i.fundLabel ? ` · ${i.fundLabel}` : ""} · generated ${i.fdate(i.generatedAt)}`,
     kpis,

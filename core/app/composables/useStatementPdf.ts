@@ -67,7 +67,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
       note: res.startNote ?? null,
     });
     if (res.payLink) doc.payBlock = payBlockFor(res.payLink, { testMode: res.testMode === true });
-    await downloadReportPdf({ ...doc, kind: "STATEMENT" }, readBrand());
+    await downloadReportPdf(doc, readBrand());
   }
 
   /** The owner's own statement, from My account's lines (waivers and pending payments included). */
