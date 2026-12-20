@@ -26,7 +26,8 @@ export default defineEventHandler(async (event) => {
   const { dec_options, dec_votes, dec_eligible } = decisionListSpecs(userId, DECISION_STATUSES, org);
   const specs: Record<string, BatchSpec> = {
     trk_ideas: { collection: "hoa_ideas", filter: { organization: org }, fields: [...TRACK_IDEA_FIELDS], sort: ["-date_created"], limit: 200 },
-    trk_polls: { collection: "hoa_polls", filter: { organization: org, status: { _in: [...DECISION_STATUSES] } }, fields: [...DECISION_FIELDS], sort: ["-date_created"], limit: 100 },
+    // Every decision, as its options and votes are: a decision left out would put the idea it came from back at Idea.
+    trk_polls: { collection: "hoa_polls", filter: { organization: org, status: { _in: [...DECISION_STATUSES] } }, fields: [...DECISION_FIELDS], sort: ["-date_created"], limit: -1 },
     dec_options: dec_options!,
     dec_votes: dec_votes!,
     dec_eligible: dec_eligible!,

@@ -190,6 +190,14 @@ describe("GET /api/org/tracks", () => {
     expect(JSON.stringify(tracks)).not.toMatch(/dec-draft|Rude idea|proj-hidden/);
   });
 
+  it("keeps an idea's decision however many newer decisions there are", async () => {
+    for (let n = 0; n < 120; n++) {
+      state.db.hoa_polls!.push({ id: `dec-new-${n}`, organization: ORG, kind: "poll", status: "closed", title: `Newer ${n}`, date_created: `2027-02-01T00:00:${String(n % 60).padStart(2, "0")}Z` });
+    }
+    const facts = (await list()).find((f) => f.idea && "id" in f.idea && f.idea.id === "i-approved")!;
+    expect(facts.decision).toMatchObject({ id: "dec-open" });
+  });
+
   it("is not for someone outside the community", async () => {
     as(WHO.outsider);
     await expect(list()).rejects.toMatchObject({ statusCode: 403 });
