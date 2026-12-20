@@ -14,8 +14,24 @@
  * measures a group before it is drawn, so measuring and drawing cannot disagree.
  */
 import type { jsPDF } from "jspdf";
-import { accentOnWhite, tintOf, type PaperLayout, type PdfGroup, type PdfRow, type Rgb } from "#core/shared/meetings/paper/layout";
-import { accentRgb, pdfText, pngSize } from "./launch-letter";
+import type { PaperLayout, PdfGroup, PdfRow } from "#core/shared/meetings/paper/layout";
+import {
+  brandAccent,
+  drawFooter,
+  drawLetterhead,
+  drawRunningHead,
+  INK,
+  MARGIN,
+  MUTED,
+  PAGE_H,
+  pdfText,
+  RIGHT,
+  tintOf,
+  TOP_NEXT,
+  WIDTH,
+  type DocumentBrand,
+  type Rgb,
+} from "#core/shared/documents/letterhead";
 
 export interface PaperPdfContext {
   /** PNG bytes of the community's logo, when it has one. */
@@ -24,24 +40,16 @@ export interface PaperPdfContext {
   accent: string | null;
 }
 
-const INK: Rgb = [17, 24, 39];
-const MUTED: Rgb = [90, 98, 112];
 const WHITE: Rgb = [255, 255, 255];
 
-const PAGE_W = 612;
-const PAGE_H = 792;
-const MARGIN = 54;
-const RIGHT = PAGE_W - MARGIN;
-const WIDTH = RIGHT - MARGIN;
-const TOP_NEXT = 76;
 const BOTTOM = PAGE_H - 62;
-const LOGO_MAX_H = 44;
-const LOGO_MAX_W = 150;
 const CELL_X = 6;
 const CELL_Y = 5;
 
 export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: PaperLayout): void {
-  const accent = accentOnWhite(accentRgb(ctx.accent));
+  // The papers carry the letterhead every document shares (docs/plan-branded-documents.md §2).
+  const brand: DocumentBrand = { name: layout.community, legalName: null, addressLines: [], accent: ctx.accent, logo: ctx.logo, icon: null, contactLine: null };
+  const accent = brandAccent(brand);
   const tint = tintOf(accent, 0.07);
   const edge = tintOf(accent, 0.35);
 
@@ -76,9 +84,7 @@ export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: Paper
     if (dry) return;
     pdf.addPage();
     pageNo.n += 1;
-    text(layout.running, MARGIN, 42, 8.5, MUTED);
-    stroke(MARGIN, 50, RIGHT, 50, edge, 0.5);
-    y = TOP_NEXT;
+    y = drawRunningHead(pdf, brand, null, { text: layout.running });
   };
   /** Start a new page when `h` does not fit, but only where rows may flow. */
   const ensure = (h: number) => {
@@ -88,24 +94,7 @@ export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: Paper
   // ── Header ────────────────────────────────────────────────────────────────
 
   const drawHeader = () => {
-    const size = ctx.logo ? pngSize(ctx.logo) : null;
-    let x = MARGIN;
-    let logoH = 0;
-    if (ctx.logo && size) {
-      const scale = Math.min(LOGO_MAX_W / size.w, LOGO_MAX_H / size.h);
-      logoH = size.h * scale;
-      if (!dry) pdf.addImage(ctx.logo, "PNG", MARGIN, y, size.w * scale, logoH, "paper-logo", "FAST");
-      x = MARGIN + size.w * scale + 12;
-    }
-    const bandH = Math.max(logoH, 26);
-    font(16, accent, true);
-    const nameLines = wrap(layout.community, 16, RIGHT - 110 - x, true).slice(0, 2);
-    const nameBlock = nameLines.length * 19;
-    nameLines.forEach((l, i) => text(l, x, y + (bandH - nameBlock) / 2 + 14 + i * 19, 16, accent, { bold: true }));
-    text(layout.kindLabel, RIGHT, y + bandH / 2 + 4, 12, accent, { bold: true, align: "right" });
-    y += bandH + 9;
-    stroke(MARGIN, y, RIGHT, y, accent, 1.75);
-    y += 20;
+    y = drawLetterhead(pdf, brand, { kind: layout.kindLabel, showAddress: false, top: y, dry });
 
     for (const line of wrap(layout.title, 20, WIDTH, true)) {
       text(line, MARGIN, y + 16, 20, INK, { bold: true });
@@ -381,11 +370,7 @@ export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: Paper
   const pages = pdf.getNumberOfPages();
   for (let p = 1; p <= pages; p++) {
     pdf.setPage(p);
-    stroke(MARGIN, PAGE_H - 44, RIGHT, PAGE_H - 44, edge, 0.5);
-    font(8.5, MUTED);
-    const left = (pdf.splitTextToSize(pdfText(layout.footer), WIDTH - 90) as string[])[0] ?? "";
-    pdf.text(left, MARGIN, PAGE_H - 30);
-    pdf.text(`Page ${p} of ${pages}`, RIGHT, PAGE_H - 30, { align: "right" });
+    drawFooter(pdf, brand, null, p, pages, { text: layout.footer });
   }
 }
 

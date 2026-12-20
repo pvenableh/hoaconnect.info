@@ -1,0 +1,201 @@
+/**
+ * The community's letterhead on every generated document
+ * (docs/plan-branded-documents.md §2, §3.1). jsPDF draws the same in Node and
+ * the browser, so the drawing lives here, with jsPDF types only: the logo (or
+ * the icon), the community's name in its accent, the kind of document at the
+ * top right, an accent rule; a running head for later pages and a footer with
+ * the page count.
+ *
+ * The look is the meeting agenda's, unchanged: the papers draw through this.
+ */
+import type { jsPDF } from "jspdf";
+
+export type Rgb = [number, number, number];
+
+/** What a document needs of the community to carry its brand. */
+export interface DocumentBrand {
+  /** The community's name as it reads on its pages. */
+  name: string;
+  legalName: string | null;
+  /** The postal address, one line per entry; shown when the document goes to a household. */
+  addressLines: string[];
+  /** The accent as a hex string; darkened here when it fails on white. */
+  accent: string | null;
+  /** PNG bytes of the logo. */
+  logo: Uint8Array | null;
+  /** PNG bytes of the square icon, drawn when there is no logo. */
+  icon: Uint8Array | null;
+  contactLine: string | null;
+}
+
+export const INK: Rgb = [17, 24, 39];
+export const MUTED: Rgb = [90, 98, 112];
+
+export const PAGE_W = 612;
+export const PAGE_H = 792;
+export const MARGIN = 54;
+export const RIGHT = PAGE_W - MARGIN;
+export const WIDTH = RIGHT - MARGIN;
+/** Where content starts on a page under the running head. */
+export const TOP_NEXT = 76;
+
+const LOGO_MAX_H = 44;
+const LOGO_MAX_W = 150;
+const ICON = 32;
+const NAME_LEAD = 19;
+const ADDRESS_LEAD = 12;
+
+// ── Text and images ─────────────────────────────────────────────────────────
+
+/** The standard PDF fonts have no en or em dash and no U+2212 minus. */
+export const pdfText = (s: string): string => s.replace(/[‒-―−]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+
+/** A PNG's own size, so the logo keeps its shape. */
+export function pngSize(bytes: Uint8Array): { w: number; h: number } | null {
+  if (bytes.length < 24 || bytes[1] !== 0x50 || bytes[2] !== 0x4e) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const w = view.getUint32(16);
+  const h = view.getUint32(20);
+  return w && h ? { w, h } : null;
+}
+
+// ── Colour ──────────────────────────────────────────────────────────────────
+
+/** A hex colour as RGB; ink when it is not one. */
+export function accentRgb(hex: string | null): Rgb {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? "").trim());
+  if (!m) return INK;
+  const n = parseInt(m[1]!, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+const channel = (c: number) => {
+  const s = c / 255;
+  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+};
+const luminance = ([r, g, b]: Rgb) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+
+/** WCAG contrast ratio of a colour on white. */
+export const contrastOnWhite = (rgb: Rgb): number => 1.05 / (luminance(rgb) + 0.05);
+
+/**
+ * The accent, darkened until it reads on white (4.5:1, the text threshold).
+ * It carries the rule, the callout headers (white text on it) and the section
+ * titles, so one colour that passes on white passes everywhere.
+ */
+export function accentOnWhite(rgb: Rgb): Rgb {
+  let out: Rgb = [...rgb];
+  for (let i = 0; i < 40 && contrastOnWhite(out) < 4.5; i++) {
+    out = [Math.round(out[0] * 0.92), Math.round(out[1] * 0.92), Math.round(out[2] * 0.92)];
+  }
+  return out;
+}
+
+/** The accent mixed toward white, for a callout's tinted box. */
+export const tintOf = (rgb: Rgb, amount = 0.08): Rgb => rgb.map((c) => Math.round(255 - (255 - c) * amount)) as Rgb;
+
+/** The brand's accent as every document prints it: readable on white. */
+export const brandAccent = (brand: Pick<DocumentBrand, "accent">): Rgb => accentOnWhite(accentRgb(brand.accent));
+
+/** The pale accent of rules under the running head and above the footer. */
+const edgeOf = (brand: Pick<DocumentBrand, "accent">): Rgb => tintOf(brandAccent(brand), 0.35);
+
+// ── Drawing ─────────────────────────────────────────────────────────────────
+
+export interface LetterheadOptions {
+  /** Top right, in the accent: "AGENDA", "RECEIPT". None on a letter. */
+  kind: string | null;
+  /** The address under the name: for documents that go to a household. */
+  showAddress: boolean;
+  /** The top of the letterhead; the logo's top edge. */
+  top: number;
+  /** Measure only: nothing is drawn, the same bottom is returned. */
+  dry?: boolean;
+}
+
+const font = (pdf: jsPDF, size: number, color: Rgb, bold = false) => {
+  pdf.setFont("helvetica", bold ? "bold" : "normal").setFontSize(size).setTextColor(color[0], color[1], color[2]);
+};
+
+/**
+ * Draw the letterhead and return where the document's own content starts:
+ * 20 pt under the accent rule.
+ */
+export function drawLetterhead(pdf: jsPDF, brand: DocumentBrand, opts: LetterheadOptions): number {
+  const { top, dry = false } = opts;
+  const accent = brandAccent(brand);
+
+  // The mark: the logo within 150 × 44, kept in shape; else the icon at 32 square; else nothing.
+  const logoSize = brand.logo ? pngSize(brand.logo) : null;
+  const iconSize = !logoSize && brand.icon ? pngSize(brand.icon) : null;
+  let x = MARGIN;
+  let markH = 0;
+  if (brand.logo && logoSize) {
+    const scale = Math.min(LOGO_MAX_W / logoSize.w, LOGO_MAX_H / logoSize.h);
+    markH = logoSize.h * scale;
+    if (!dry) pdf.addImage(brand.logo, "PNG", MARGIN, top, logoSize.w * scale, markH, "letterhead-logo", "FAST");
+    x = MARGIN + logoSize.w * scale + 12;
+  } else if (brand.icon && iconSize) {
+    markH = ICON;
+    if (!dry) pdf.addImage(brand.icon, "PNG", MARGIN, top, ICON, ICON, "letterhead-icon", "FAST");
+    x = MARGIN + ICON + 12;
+  }
+
+  font(pdf, 16, accent, true);
+  const textW = RIGHT - 110 - x;
+  const nameLines = (pdf.splitTextToSize(pdfText(brand.name), textW) as string[]).slice(0, 2);
+  const nameBlock = nameLines.length * NAME_LEAD;
+  let addressLines: string[] = [];
+  if (opts.showAddress && brand.addressLines.length) {
+    font(pdf, 9, MUTED);
+    addressLines = brand.addressLines.flatMap((l) => pdf.splitTextToSize(pdfText(l), textW) as string[]).slice(0, 3);
+  }
+  const block = nameBlock + (addressLines.length ? 3 + addressLines.length * ADDRESS_LEAD : 0);
+  // Without an address the band is the agenda's: the mark's height, at least 26.
+  const bandH = Math.max(markH, 26, addressLines.length ? block : 0);
+  const start = top + (bandH - block) / 2;
+
+  if (!dry) {
+    nameLines.forEach((l, i) => {
+      font(pdf, 16, accent, true);
+      pdf.text(l, x, start + 14 + i * NAME_LEAD);
+    });
+    addressLines.forEach((l, i) => {
+      font(pdf, 9, MUTED);
+      pdf.text(l, x, start + nameBlock + 12 + i * ADDRESS_LEAD);
+    });
+    if (opts.kind) {
+      font(pdf, 12, accent, true);
+      pdf.text(pdfText(opts.kind), RIGHT, top + bandH / 2 + 4, { align: "right" });
+    }
+  }
+
+  const rule = top + bandH + 9;
+  if (!dry) pdf.setDrawColor(accent[0], accent[1], accent[2]).setLineWidth(1.75).line(MARGIN, rule, RIGHT, rule);
+  return rule + 20;
+}
+
+/**
+ * The head of every page after the first: one muted line and a pale accent
+ * rule. `text` defaults to "Name · Kind". Returns where content starts.
+ */
+export function drawRunningHead(pdf: jsPDF, brand: DocumentBrand, kind: string | null, opts: { text?: string } = {}): number {
+  const edge = edgeOf(brand);
+  font(pdf, 8.5, MUTED);
+  pdf.text(pdfText(opts.text ?? [brand.name, kind].filter(Boolean).join(" · ")), MARGIN, 42);
+  pdf.setDrawColor(edge[0], edge[1], edge[2]).setLineWidth(0.5).line(MARGIN, 50, RIGHT, 50);
+  return TOP_NEXT;
+}
+
+/**
+ * The foot of the current page: a pale accent rule, "Name · Kind" (or `text`)
+ * on the left, cut to one line, and "Page n of m" on the right.
+ */
+export function drawFooter(pdf: jsPDF, brand: DocumentBrand, kind: string | null, page: number, pages: number, opts: { text?: string } = {}): void {
+  const edge = edgeOf(brand);
+  pdf.setDrawColor(edge[0], edge[1], edge[2]).setLineWidth(0.5).line(MARGIN, PAGE_H - 44, RIGHT, PAGE_H - 44);
+  font(pdf, 8.5, MUTED);
+  const left = (pdf.splitTextToSize(pdfText(opts.text ?? [brand.name, kind].filter(Boolean).join(" · ")), WIDTH - 90) as string[])[0] ?? "";
+  pdf.text(left, MARGIN, PAGE_H - 30);
+  pdf.text(`Page ${page} of ${pages}`, RIGHT, PAGE_H - 30, { align: "right" });
+}

@@ -9,6 +9,7 @@ import type { jsPDF } from "jspdf";
 import { drawPayBlock, type PayBlock } from "#core/shared/reporting/pay-block";
 import { BILLS_COMING_DUE, launchBill, type LaunchHousehold, type LaunchRow } from "#core/shared/money/launch-kit";
 import { renderMoneyPdf, type DrawnPdfDoc } from "./money-pdf";
+import { accentRgb, pdfText, pngSize } from "#core/shared/documents/letterhead";
 
 type Rgb = [number, number, number];
 const INK: Rgb = [17, 24, 39];
@@ -46,24 +47,8 @@ export interface LetterPage {
   block: PayBlock | null;
 }
 
-/** The standard PDF fonts have no en or em dash and no U+2212 minus. */
-export const pdfText = (s: string): string => s.replace(/[‒-―−]/g, "-").replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
-
-export function accentRgb(hex: string | null): Rgb {
-  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? "").trim());
-  if (!m) return INK;
-  const n = parseInt(m[1]!, 16);
-  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-}
-
-/** A PNG's own size, so the logo keeps its shape. */
-export function pngSize(bytes: Uint8Array): { w: number; h: number } | null {
-  if (bytes.length < 24 || bytes[1] !== 0x50 || bytes[2] !== 0x4e) return null;
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const w = view.getUint32(16);
-  const h = view.getUint32(20);
-  return w && h ? { w, h } : null;
-}
+// Moved to the shared letterhead (docs/plan-branded-documents.md §3.1); re-exported for the callers not yet moved.
+export { accentRgb, pdfText, pngSize };
 
 function drawLetter(pdf: jsPDF, ctx: LetterContext, page: LetterPage): void {
   const accent = accentRgb(ctx.accent);

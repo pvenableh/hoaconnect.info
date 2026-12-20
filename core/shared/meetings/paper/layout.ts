@@ -19,7 +19,7 @@ import { gatherDecisions, resultText } from "./decisions";
 import { paperRows } from "./numbering";
 import { quorumText } from "./quorum";
 
-export type Rgb = [number, number, number];
+export type { Rgb } from "../../documents/letterhead";
 
 export interface PaperLayoutMeeting {
   title: string | null;
@@ -144,30 +144,8 @@ export const displayUrl = (url: string): string => url.trim().replace(/^https?:\
 
 // ── Colour ──────────────────────────────────────────────────────────────────
 
-const channel = (c: number) => {
-  const s = c / 255;
-  return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-};
-const luminance = ([r, g, b]: Rgb) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
-
-/** WCAG contrast ratio of a colour on white. */
-export const contrastOnWhite = (rgb: Rgb): number => 1.05 / (luminance(rgb) + 0.05);
-
-/**
- * The accent, darkened until it reads on white (4.5:1, the text threshold).
- * It carries the rule, the callout headers (white text on it) and the section
- * titles, so one colour that passes on white passes everywhere.
- */
-export function accentOnWhite(rgb: Rgb): Rgb {
-  let out: Rgb = [...rgb];
-  for (let i = 0; i < 40 && contrastOnWhite(out) < 4.5; i++) {
-    out = [Math.round(out[0] * 0.92), Math.round(out[1] * 0.92), Math.round(out[2] * 0.92)];
-  }
-  return out;
-}
-
-/** The accent mixed toward white, for a callout's tinted box. */
-export const tintOf = (rgb: Rgb, amount = 0.08): Rgb => rgb.map((c) => Math.round(255 - (255 - c) * amount)) as Rgb;
+// The colour helpers moved to the shared letterhead (docs/plan-branded-documents.md §3.1).
+export { accentOnWhite, contrastOnWhite, tintOf } from "../../documents/letterhead";
 
 // ── Rows ────────────────────────────────────────────────────────────────────
 
