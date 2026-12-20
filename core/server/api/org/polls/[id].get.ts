@@ -19,6 +19,7 @@ export default defineEventHandler(async (event) => {
   return {
     decision: loaded.view,
     costShare: loaded.costShare,
+    questions: loaded.questions,
     viewer: { canManage: loaded.viewer.runs, canVote: loaded.view.you.canVote, viaGrant: loaded.viaGrant },
     idea: loaded.idea,
     track: loaded.track,

@@ -139,6 +139,9 @@ const voteLabel = computed(() => {
           {{ voteLabel }}
         </AppButton>
       </div>
+
+      <!-- The option's questions (DecisionsOptionQuestions), from the page. -->
+      <slot />
     </div>
 
     <DecisionsImageLightbox v-if="option.images.length" v-model:open="lightbox" v-model:index="shown" :images="option.images" :title="option.label" />

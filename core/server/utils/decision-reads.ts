@@ -17,6 +17,8 @@ import { currentOwnedUnitIds, decisionViewerOf, type DecisionViewer } from "#cor
 import { costShareOf, type CostShare } from "#core/shared/decisions/cost-share";
 import type { OwnerLinkRow } from "#core/shared/decisions/records";
 import { optionsLocked } from "#core/shared/decisions/editing";
+import { decisionCommentsFor, decisionCommentsSpec } from "./decision-comments";
+import { optionQuestionsFor, type OptionQuestion } from "#core/shared/decisions/questions";
 import { decisionFileSpecs } from "./decision-files";
 import { linkedIdeasSpec } from "./idea-reads";
 import { linkedIdeaOut } from "#core/shared/ideas/loop";
@@ -186,6 +188,8 @@ export interface LoadedDecision {
   readonly view: DecisionItem;
   /** An owner's part of an option's cost; null for anyone else. Beside the view, which lists and page blocks share. */
   readonly costShare: CostShare | null;
+  /** The questions on its options this caller may read (`withIdea` only, the page's read). */
+  readonly questions: readonly OptionQuestion[];
   /** The idea this decision was put from, as the caller may see it (`withIdea` only; else null). */
   readonly idea: { id: string; title: string } | null;
   /** What this caller may know of the decision's track (`withIdea` only; else null). */
@@ -215,6 +219,10 @@ export async function loadDecision(
   if (opts.withIdea) {
     specs.dec_idea = { ...linkedIdeasSpec(orgId, "decision", pollId), fields: [...TRACK_IDEA_FIELDS] };
     specs.dec_approvals = trackApprovalsSpec(orgId, { decision: { _eq: pollId } }, { idea: { decision: { _eq: pollId } } });
+  }
+  if (opts.withIdea) {
+    const comments = decisionCommentsSpec(orgId, pollId);
+    specs.dec_questions = { ...comments, filter: { ...comments.filter, option_id: { _nnull: true } } };
   }
   const { context, allowed, rows } = await getRoleContextWith(event, orgId, specs);
   const viewer = decisionViewerOf(context);
@@ -253,6 +261,7 @@ export async function loadDecision(
     costShare: costShareOf(rows.dec_units ?? [], currentOwnedUnitIds(caller.links, now)),
     idea,
     track,
+    questions: optionQuestionsFor(decisionCommentsFor((rows as Record<string, any[]>).dec_questions ?? [], viewer, userId), viewer, userId),
   };
 }
 

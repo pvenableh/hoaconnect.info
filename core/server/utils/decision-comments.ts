@@ -14,6 +14,9 @@
  *             anyone else: no internal notes, a hidden comment only its author's
  *   comment   anyone who sees the decision and is an active member here, or runs it
  *   internal  whoever runs decisions
+ *
+ * A comment with `option_id` is a question on that option, or its answer
+ * (core/shared/decisions/questions.ts): read with the decision, not here.
  */
 import type { H3Event } from "h3";
 import type { BatchSpec, ReadSpec } from "#core/server/utils/directus-graphql";
@@ -22,7 +25,8 @@ import { MEETING_COMMENT_FIELDS } from "#core/server/utils/meeting-audience";
 import { DECISION_FIELDS } from "#core/server/utils/decision-reads";
 
 export const DECISION_COMMENT_TARGET = "hoa_polls";
-export const DECISION_COMMENT_FIELDS = MEETING_COMMENT_FIELDS;
+/** With the option a question is about (core/shared/decisions/questions.ts). */
+export const DECISION_COMMENT_FIELDS = [...MEETING_COMMENT_FIELDS, "option_id"] as const;
 
 const idOf = (v: unknown): string | null =>
   !v ? null : typeof v === "string" ? v : typeof v === "object" && (v as any).id ? String((v as any).id) : null;

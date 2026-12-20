@@ -5,6 +5,7 @@
  * community's) is a 404. The role context, the decision and its comments are
  * ONE Directus request; who sees which comment is `decisionCommentsFor`.
  */
+import { isOptionQuestionRow } from "#core/shared/decisions/questions";
 import { decisionCommentsFor, decisionCommentsSpec, readDecisionThread } from "#core/server/utils/decision-comments";
 
 export default defineEventHandler(async (event) => {
@@ -14,5 +15,6 @@ export default defineEventHandler(async (event) => {
   const { viewer, userId, rows } = await readDecisionThread(event, orgId, pollId, {
     comments: decisionCommentsSpec(orgId, pollId),
   });
-  return { comments: decisionCommentsFor(rows.comments ?? [], viewer, userId) };
+  const thread = (rows.comments ?? []).filter((c) => !isOptionQuestionRow(c));
+  return { comments: decisionCommentsFor(thread, viewer, userId) };
 });

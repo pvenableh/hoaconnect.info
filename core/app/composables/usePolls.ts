@@ -18,6 +18,7 @@
  * Closing and reopening additionally write the Community Ledger.
  */
 
+import type { OptionQuestion } from "#core/shared/decisions/questions";
 import type { CostShare } from "#core/shared/decisions/cost-share";
 import type { TrackFacts } from "#core/shared/track/stage";
 import type { DecisionItem } from "#core/shared/decisions/view";
@@ -105,12 +106,22 @@ export const usePolls = () => {
   };
 
   /** One decision with the caller's state and its results, as `GET /api/org/polls/:id` gives it. */
-  const getDecision = async (id: string): Promise<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null; track?: TrackFacts | null; costShare?: CostShare | null }> => {
+  const getDecision = async (id: string): Promise<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null; track?: TrackFacts | null; costShare?: CostShare | null; questions?: OptionQuestion[] }> => {
     if (!hasOrg()) throw new Error("No organization selected");
-    return await $fetch<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null; track?: TrackFacts | null; costShare?: CostShare | null }>(`/api/org/polls/${encodeURIComponent(id)}`, {
+    return await $fetch<{ decision: Poll; viewer: PollViewer; idea?: { id: string; title: string } | null; track?: TrackFacts | null; costShare?: CostShare | null; questions?: OptionQuestion[] }>(`/api/org/polls/${encodeURIComponent(id)}`, {
       query: orgParam(),
     });
   };
+
+  /** A question on one option, or (with `parentComment`) its answer. */
+  const postOptionQuestion = async (
+    pollId: string,
+    input: { body: string; optionId: string; parentComment?: string }
+  ): Promise<{ comment: { id: string } }> =>
+    await $fetch<{ comment: { id: string } }>(`/api/org/polls/${encodeURIComponent(pollId)}/comments`, {
+      method: "POST",
+      body: { ...orgParam(), ...input },
+    });
 
   const getOne = async (id: string): Promise<Poll> => (await getDecision(id)).decision;
 
@@ -296,6 +307,7 @@ export const usePolls = () => {
     fetchOrgPolls,
     getOne,
     getDecision,
+    postOptionQuestion,
     createPoll,
     closePoll,
     reopenPoll,

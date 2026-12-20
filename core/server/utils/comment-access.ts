@@ -37,6 +37,7 @@ import { displayName } from "#core/shared/members/display-name";
 import { pickMembership, ROLE_MEMBERSHIP_FIELDS, serverRoleIds } from "./role-context";
 import { canSeeDecision, decisionViewerOf } from "#core/shared/decisions/access";
 import { canSeeIdea, ideaViewerOf } from "#core/shared/ideas/access";
+import { isQuestion } from "#core/shared/decisions/questions";
 import { meetingVisibleTo } from "#core/shared/meetings/audience";
 import { reachesRecipient } from "#core/shared/home/acknowledgments";
 import { isCurrentBoardTerm, resolveRoleContext, todayUtc, type RoleContext } from "#core/shared/roles/role-context";
@@ -50,6 +51,9 @@ export interface CommentAccessRow {
   is_internal?: boolean | null;
   is_hidden?: boolean | null;
   user_created?: unknown;
+  /** Decisions: a question or answer on one option. */
+  option_id?: string | null;
+  parent_comment?: unknown;
 }
 
 /** The fields each kind of target is decided on. A target missing here is read by no one. */
@@ -88,6 +92,8 @@ export function mayReadComment(comment: CommentAccessRow, target: any, who: { us
     }
     case "hoa_polls": {
       const viewer = decisionViewerOf(context);
+      // A question still to be answered is its asker's and whoever runs decisions'.
+      if (isQuestion(comment) && !viewer.runs && idOf(comment.user_created) !== userId) return false;
       return canSeeDecision(target, viewer) && decisionCommentsFor([comment], viewer, userId).length > 0;
     }
     case "hoa_ideas": {

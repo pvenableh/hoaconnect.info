@@ -79,6 +79,8 @@ const HYDRATE_FIELDS: Record<string, string[]> = {
     "body",
     "is_internal",
     "is_hidden",
+    "option_id",
+    "parent_comment",
     "mentioned_users",
     "target_collection",
     "target_id",

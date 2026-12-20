@@ -16,6 +16,7 @@ import type { Poll, PollViewer } from "#core/app/composables/usePolls";
 import { hasTrack, type TrackFacts } from "#core/shared/track/stage";
 import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
 import { awaitsYourVote, deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
+import type { OptionQuestion } from "#core/shared/decisions/questions";
 import type { CostShare } from "#core/shared/decisions/cost-share";
 import { rulesSentence } from "#core/shared/decisions/opening";
 import { weightingSentence } from "#core/shared/decisions/weighting";
@@ -39,6 +40,7 @@ const viewer = ref<PollViewer | null>(null);
 /** The idea it was put from (docs/spec-ideas.md, "From an idea"), when the caller may see it. */
 const fromIdea = ref<{ id: string; title: string } | null>(null);
 const track = ref<TrackFacts | null>(null);
+const questions = ref<OptionQuestion[]>([]);
 /** An owner's part of an option's cost. */
 const costShare = ref<CostShare | null>(null);
 const loadError = ref<string | null>(null);
@@ -53,6 +55,7 @@ async function load() {
     fromIdea.value = answer.idea ?? null;
     track.value = answer.track ?? null;
     costShare.value = answer.costShare ?? null;
+    questions.value = answer.questions ?? [];
   } catch (e: any) {
     const code = e?.statusCode ?? e?.status;
     // A reread after a vote that could not be read keeps what is on screen.
@@ -419,7 +422,17 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
               :multiple="d.allow_multiple"
               :cost-share="costShare"
               @vote="onVote"
-            />
+            >
+              <DecisionsOptionQuestions
+                :poll-id="d.id"
+                :option-key="opt.key"
+                :option-label="opt.label"
+                :questions="questions.filter((q) => q.optionKey === opt.key)"
+                :can-ask="!closed"
+                :can-answer="canManage"
+                @changed="load"
+              />
+            </DecisionsDecisionOption>
           </div>
           <p v-if="!results?.visible && !draft" class="text-sm t-text-muted">
             {{ isBallot || d.results_visibility === "after_close" ? "Counts appear when voting closes." : "Counts appear once you have voted." }}
