@@ -379,6 +379,12 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
     headers: {},
   };
 
+  if (ctx.contentMode === "mjml" && recipientContent.includes(FOOTER_SENTINEL)) {
+    // A finished letter (the launch email): it carries its own sign-off and footer, with the
+    // recipient's compliance footer to be swapped in. Nothing is added to it.
+    return { msg: { ...common, html: recipientContent, text: letterText(recipientContent) } };
+  }
+
   if (ctx.contentMode === "mjml") {
     // Raw MJML/HTML mode: the author writes the body; the branded footer follows it.
     return { msg: { ...common, html: buildRawEmailHtml(recipientContent, {
@@ -413,6 +419,27 @@ export function renderDraft(ctx: RenderContext, target: RenderTarget): Draft {
     complianceFooter: SENTINEL_FOOTER,
   });
   return { msg: { ...common, html } };
+}
+
+/** The plain-text part of a finished letter: its words and links, without the page's styles. */
+export function letterText(html: string): string {
+  const body = html
+    .replace(/<head[\s\S]*?<\/head>|<style[\s\S]*?<\/style>|<!--[\s\S]*?-->/gi, "")
+    // The inbox preview line is hidden on the page, and no pictures.
+    .replace(/<div style="display:none[^>]*>[\s\S]*?<\/div>|<img\b[^>]*>/gi, "")
+    .replace(/\s+/g, " ")
+    .replace(/<a\s[^>]*>\s*<\/a>/gi, "")
+    // A link keeps its address: the pay button must work in the text part too.
+    .replace(/<a\s[^>]*?href="(https?:[^"]*)"[^>]*>\s*(.*?)\s*<\/a>/gi, "$2: $1 ")
+    .replace(/<br\s*\/?>|<\/(?:p|div|tr|li|h[1-6])>/gi, "\n")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+  return body.split("\n").map((l) => l.replace(/ +/g, " ").trim()).filter(Boolean).join("\n");
 }
 
 const swap = (s: string | undefined, value: string) => (s == null ? s : s.split(FOOTER_SENTINEL).join(value));

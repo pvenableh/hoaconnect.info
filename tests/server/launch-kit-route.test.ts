@@ -79,7 +79,7 @@ function seed(): Record<string, any[]> {
     hoa_organizations: [{
       id: ORG, name: "1033 Lenox Condominium Association", slug: "lenox", street_address: "1033 Lenox Ave", city: "Miami Beach", state: "FL", zip: "33139",
       phone: "305-555-0100", email: "board@lenox.example", payment_instructions: null, books_start_date: "2026-12-01", timezone: "America/New_York", is_demo: false, modules: {},
-      payments_test_mode: true, stripe_connect_account_id: "acct_1", connect_charges_enabled: true, allocation_order: null, settings: { colors: [{ primary: "#336699" }] },
+      payments_test_mode: true, stripe_connect_account_id: "acct_1", connect_charges_enabled: true, allocation_order: null, settings: { colors: [{ primary: "#336699" }], logo: { id: "logo-file", width: 400, height: 100 } },
     }],
     hoa_members: [
       { id: id(9, 1), organization: ORG, user: { id: ADMIN }, first_name: "Ada", last_name: "Admin", status: "active", role: "role-admin", email: "ada@example.test" },
@@ -276,7 +276,11 @@ describe("a 10-home community", () => {
     expect(state.db.launch_kits![0]!.previewed_by).toBe(ADMIN);
     const email = await emailDraft(event);
     expect(email.to.map((t: any) => t.email)).toEqual(["owner1@example.test", "luis@example.test"]);
-    const href = email.html.match(/href="([^"]+)"/)![1] as string;
+    // A letter from the board in the community's dress.
+    expect(email.html).toContain("https://d.test/assets/logo-file?");
+    expect(email.html.match(/Sincerely/g)).toHaveLength(1);
+    expect(email.html).toContain("1033 Lenox Condominium Association Board of Directors");
+    const href = email.html.match(/href="([^"]+\/pay\/[^"]+)"/)![1] as string;
     expect(href).toMatch(/\?preview=1$/);
     expect(state.sent).toEqual([]);
 

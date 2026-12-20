@@ -32,7 +32,7 @@ import {
 } from "./email-send-queue";
 import { runInlineTick } from "./email-send-tick";
 import { emailComplianceSchema } from "./email-compliance";
-import { kitChanged, renderHouseholdEmail, sendLinksFor, type LaunchContext } from "./launch-kit";
+import { kitChanged, kitWords, renderHouseholdEmail, sendLinksFor, type LaunchContext } from "./launch-kit";
 import { outboundAllowList } from "./sendgrid";
 import type { IssuedPayLink } from "./pay-links";
 
@@ -41,8 +41,15 @@ export const LAUNCH_BODY_FIELD = "launch_body";
 export const LAUNCH_EMAIL_CONTENT = `{{${LAUNCH_BODY_FIELD}}}`;
 
 const MAX_KEY = 160;
-/** Rows per createItems at enqueue. */
+/** Most rows per createItems at enqueue. */
 export const SNAPSHOT_ROWS = 100;
+/** Each row carries a whole letter: a createItems request stays under Directus' 1 MB default payload cap. */
+export const SNAPSHOT_BYTES = 700_000;
+
+export const snapshotBatchSize = (rows: NewRow[]): number => {
+  const largest = Math.max(1, ...rows.map((r) => Buffer.byteLength(JSON.stringify(r))));
+  return Math.min(SNAPSHOT_ROWS, Math.max(1, Math.floor(SNAPSHOT_BYTES / largest)));
+};
 
 /** `launch:<kitId>:<householdId>:<address>`; the address hashed only if the key would overflow the column. */
 export function launchDedupeKey(kitId: string, householdId: string, address: string): string {
@@ -172,12 +179,12 @@ export async function sendLaunchKit(ctx: LaunchContext, userId: string, deps: La
   if (!households.length) throw refuse(422, "no_email", "No household has an email address. Print the letters instead.");
 
   const links = await sendLinksFor(ctx, households);
-  const words = { subject: renderHouseholdEmail(ctx, households[0]!, null, { preview: false, footer: false }).subject };
+  const { subject } = kitWords(ctx);
   const emailId = await deps.createEmail(
     {
       organization: ctx.orgId,
       status: "draft",
-      subject: words.subject,
+      subject,
       content: LAUNCH_EMAIL_CONTENT,
       // Money owed: transactional, so community-email opt-outs do not hold it; a bounce does (§4.7).
       email_type: "notice",
@@ -205,7 +212,7 @@ export async function sendLaunchKit(ctx: LaunchContext, userId: string, deps: La
     runKey,
     households,
     allow,
-    render: (h) => renderHouseholdEmail(ctx, h, (links.get(h.memberId) as IssuedPayLink | null | undefined) ?? null, { preview: false, footer: false }).html,
+    render: (h) => renderHouseholdEmail(ctx, h, (links.get(h.memberId) as IssuedPayLink | null | undefined) ?? null, { preview: false }).html,
   });
   try {
     await writeSnapshot(deps.store, {
@@ -218,8 +225,7 @@ export async function sendLaunchKit(ctx: LaunchContext, userId: string, deps: La
       clock: { now: deps.now },
       expect: (status) => status === "draft",
       restoreStatus: "draft",
-      // Each row carries a whole email (a few KB): smaller batches keep a request under Directus' payload cap.
-      batchSize: SNAPSHOT_ROWS,
+      batchSize: snapshotBatchSize(plan.rows),
     });
   } catch (e) {
     await deps.releaseKit(kitId, emailId).catch(() => {});

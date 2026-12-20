@@ -173,6 +173,25 @@ function letterValues(userId: string, firstName: string | undefined, units: Map<
   return { ...(firstName ? { first_name: firstName } : {}), ...(units.get(userId) ? { unit: units.get(userId)! } : {}) };
 }
 
+/** The sign-off of a letter from the board: "Sincerely", the board, and its members by name. */
+export function letterSign<T>(orgName: string, boardMembers: T) {
+  return { salutation: "Sincerely", signature: `${orgName} Board of Directors`.trim(), boardMembers };
+}
+
+/**
+ * What a letter from the board wears under its words: the member page links, the community's social
+ * pages and its "we are here for you" block, on the white classic page whatever its own layout.
+ */
+export function letterDressing(org: object, settings: BlockSetting | null, urls: { appUrl: string; directusUrl: string }) {
+  const classic = { ...(settings ?? {}), email_layout: "classic" } as BlockSetting;
+  return {
+    settings: classic,
+    quickLinks: emailQuickLinks(org as { slug?: string | null; modules?: unknown }, urls.appUrl),
+    socialLinks: emailSocialLinks((classic as { social_links?: unknown }).social_links, urls.appUrl),
+    callout: emailCallout({ settings: classic, heroImage: (org as { hero?: { background_image?: unknown } | null }).hero?.background_image, directusUrl: urls.directusUrl }),
+  };
+}
+
 /** A letter's sign-off (the board in office today) and each recipient's unit: two reads, however many people. Either failing leaves its line out. */
 async function letterParts(admin: ReturnType<typeof getTypedDirectus>, orgId: string, orgName: string, userIds: string[], addressOf: Map<string, string> = new Map()) {
   const boardMembers = await loadEmailBoard(admin as never, orgId).catch((e) => {
@@ -199,7 +218,7 @@ async function letterParts(admin: ReturnType<typeof getTypedDirectus>, orgId: st
   } catch (e) {
     console.warn("[transactional-email] unit read failed; addressing without it", e);
   }
-  return { units, sign: { salutation: "Sincerely", signature: `${orgName} Board of Directors`.trim(), boardMembers } };
+  return { units, sign: letterSign(orgName, boardMembers) };
 }
 
 /** Returns how many emails SendGrid accepted. */
@@ -294,17 +313,12 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
     ...org,
     settings: (org.settings && typeof org.settings === "object" ? org.settings : null) as BlockSetting | null,
   };
-  if (opts.letter) orgForEmail.settings = { ...(orgForEmail.settings ?? {}), email_layout: "classic" } as BlockSetting;
+  const dressing = opts.letter ? letterDressing(org, orgForEmail.settings, { appUrl, directusUrl }) : null;
+  if (dressing) orgForEmail.settings = dressing.settings;
   const letter = opts.letter ? await letterParts(admin, opts.organizationId, org.name || "", recipients, new Map(addresses.flatMap((a) => (a.memberId ? [[a.memberId, a.email] as const] : [])))) : null;
-  const quickLinks = opts.letter ? emailQuickLinks(org as { slug?: string | null; modules?: unknown }, appUrl) : [];
-  const socialLinks = opts.letter ? emailSocialLinks((orgForEmail.settings as { social_links?: unknown } | null)?.social_links, appUrl) : [];
-  const callout = opts.letter
-    ? emailCallout({
-        settings: orgForEmail.settings,
-        heroImage: (org as { hero?: { background_image?: unknown } | null }).hero?.background_image,
-        directusUrl,
-      })
-    : null;
+  const quickLinks = dressing?.quickLinks ?? [];
+  const socialLinks = dressing?.socialLinks ?? [];
+  const callout = dressing?.callout ?? null;
 
   const content = transactionalContent(opts, { appUrl, slug, settings: orgForEmail.settings });
   const contentPartial = partialWithCta(opts.contentPartial, opts.cta, { appUrl, slug });

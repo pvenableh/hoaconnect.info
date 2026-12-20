@@ -22,18 +22,21 @@ import {
   DEFAULT_SIGN_OFF, INTRO_MAX, LINK_MIN_DAYS, SIGN_OFF_MAX, SUBJECT_MAX,
   type CodeFacts, type LaunchHousehold, type LaunchPlan,
 } from "#core/shared/money/launch-kit";
-import { renderLaunchEmail } from "#core/shared/money/launch-email";
+import { boardFromRows, boardSpec } from "./email-board";
+import type { EmailBoardMember } from "#core/shared/email/board";
+import { orgMailingAddress, recipientCompliance } from "#core/shared/email/unsubscribe";
+import { FOOTER_SENTINEL } from "./email-send-render";
+import { renderLaunchEmail } from "./launch-email";
 import { liveFieldsOf } from "./directus-graphql";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
 import { requireMoneyBillFrom, requireMoneyReadFrom } from "./money-access";
 import { orgMembersSpec, seatsOfMembers } from "./money-approvals";
 import { appOrigin, issuePayLinks, payLinksEnabled, type IssuedPayLink } from "./pay-links";
 import { FEE_FIELDS } from "./pay-quote";
-import { renderFooterTextHtml } from "./email-branding";
 import { outboundAllowList } from "./sendgrid";
 import { renderLaunchLetters, type LetterContext, type LetterPage } from "./launch-letter";
 import { storeRecordUpload } from "./private-uploads";
-import { DOCUMENT_BRAND_FIELDS, documentAccent, documentBrand } from "./document-brand";
+import { DOCUMENT_BRAND_FIELDS, documentBrand } from "./document-brand";
 
 export const KIT_FIELDS = [
   "id", "organization", "status", "as_of", "subject", "intro", "sign_off", "households", "letters_only", "no_code", "total_cents", "letters_file", "previewed_at", "email", "date_created",
@@ -43,7 +46,10 @@ export const LETTERS_PER_PART = 500;
 
 const ORG_FIELDS = [
   ...DOCUMENT_BRAND_FIELDS, "slug", "payment_instructions", "books_start_date", "timezone", "is_demo", "modules",
-  "payments_test_mode", "stripe_connect_account_id", "connect_charges_enabled", "allocation_order", "settings.email_footer_text",
+  "payments_test_mode", "stripe_connect_account_id", "connect_charges_enabled", "allocation_order",
+  // What the launch email wears, as a letter from the board.
+  "external_url", "hero.background_image", "settings.logo.id", "settings.logo.width", "settings.logo.height", "settings.header_text", "settings.homepage_url",
+  "settings.email_footer_text", "settings.footer_image", "settings.theme", "settings.social_links", "settings.email_callout", "settings.email_callout_image",
 ];
 
 const idOf = (v: unknown): string | null =>
@@ -55,6 +61,7 @@ function launchSpecs(orgId: string, now: Date) {
   return {
     members: { ...members, fields: [...members.fields.filter((f) => f !== "user"), "user.id", "user.email", "mailing_address"] },
     org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: [...ORG_FIELDS, ...FEE_FIELDS], limit: 1 },
+    board: boardSpec(orgId),
     units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number", "status", "voting_weight", "dues_rate", "address"], limit: -1 },
     links: {
       collection: "hoa_member_units",
@@ -102,6 +109,8 @@ export interface LaunchContext {
   timeZone: string;
   org: Record<string, any>;
   members: any[];
+  /** The board in office, who sign the email. */
+  board: EmailBoardMember[];
   kit: Record<string, any> | null;
   currentKitIds: string[];
   payLinks: any[];
@@ -132,7 +141,7 @@ export async function readLaunch(orgId: string, now: Date = new Date()): Promise
     modules: org.modules,
   });
   const kits = (read.kits ?? []) as any[];
-  return { orgId, now, today, timeZone, org, members: read.members as any[], kit: kits[0] ?? null, currentKitIds: kits.map((k) => String(k.id)), payLinks: read.payLinks as any[], lead, plan };
+  return { orgId, now, today, timeZone, org, members: read.members as any[], board: boardFromRows(read.board as any[], now), kit: kits[0] ?? null, currentKitIds: kits.map((k) => String(k.id)), payLinks: read.payLinks as any[], lead, plan };
 }
 
 export async function requireLaunchRead(event: H3Event, ctx: LaunchContext) {
@@ -240,32 +249,38 @@ export function householdOf(ctx: LaunchContext, memberId: string): LaunchHouseho
 }
 
 /**
- * One household's email. `preview`: the link opens the pay page read only
- * (`?preview=1`, the draft and Email Me This Preview); the send uses the real
- * link. `footer: false` leaves the community footer to the send queue, which
- * adds it with the compliance footer.
+ * One household's email, a letter from the board. `preview` (the draft and Email
+ * Me This Preview): the link opens the pay page read only (`?preview=1`) and the
+ * compliance footer is the one that goes out. Otherwise the send's: the real
+ * link, and the sentinel the send queue swaps for that footer.
  */
-export function renderHouseholdEmail(ctx: LaunchContext, household: LaunchHousehold, link: IssuedPayLink | null, opts: { preview: boolean; footer: boolean }) {
+export function renderHouseholdEmail(ctx: LaunchContext, household: LaunchHousehold, link: IssuedPayLink | null, opts: { preview: boolean }) {
   const words = kitWords(ctx);
+  const appUrl = appOrigin();
   return renderLaunchEmail({
-    community: String(ctx.org.name ?? ""),
-    accent: documentAccent(ctx.org),
+    organization: ctx.org,
+    board: ctx.board,
+    appUrl,
+    directusUrl: useRuntimeConfig().directus.url,
     subject: words.subject,
     intro: words.intro,
     signOff: words.signOff,
     greeting: household.greeting,
+    unit: household.units.length === 1 ? household.units[0]!.label.replace(/^Unit\s+/i, "") : null,
     bill: launchBill(household),
     link: link ? { url: opts.preview ? `${link.url}?preview=1` : link.url, shortUrl: link.shortUrl, worksUntil: longDate(worksUntil(ctx, link)) } : null,
     feeWords: fees(ctx),
     checkWords: checkWords(ctx),
-    footerHtml: opts.footer ? renderFooterTextHtml(ctx.org.settings?.email_footer_text) : "",
+    complianceFooter: opts.preview
+      ? recipientCompliance({ emailClass: "essential", org: ctx.org as any, mailingAddress: orgMailingAddress(ctx.org as any), appUrl }).footer
+      : { html: FOOTER_SENTINEL, text: FOOTER_SENTINEL },
   });
 }
 
 /** The email draft for one household; its link opens the pay page read only. */
 export async function draftEmail(ctx: LaunchContext, household: LaunchHousehold) {
   const link = (await linksFor(ctx, [household], { countSends: false })).get(household.memberId) ?? null;
-  const out = renderHouseholdEmail(ctx, household, link, { preview: true, footer: true });
+  const out = renderHouseholdEmail(ctx, household, link, { preview: true });
   return { ...out, to: household.recipients.map((r) => ({ name: r.name, email: r.email })), names: household.names };
 }
 

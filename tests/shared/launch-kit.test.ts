@@ -3,7 +3,6 @@
 // pay quote, the first dues bill, the words, and the checks.
 import { describe, expect, it } from "vitest";
 import { feeWords, launchBill, launchChecks, noCodeReason, planLaunch, type LaunchInput } from "#core/shared/money/launch-kit";
-import { renderLaunchEmail } from "#core/shared/money/launch-email";
 import { quote } from "#core/shared/billing/quote";
 import { DEFAULT_FEE_SETTINGS } from "#core/shared/billing/fee-settings";
 
@@ -174,19 +173,5 @@ describe("the words", () => {
     // Connecticut bans a bank fee too.
     expect(feeWords(DEFAULT_FEE_SETTINGS, "CT")).toBe("pay by bank transfer or card. No fee");
     expect(feeWords({ ...DEFAULT_FEE_SETTINGS, payer: "community" }, "FL")).toBe("pay by bank transfer or card. No fee");
-  });
-
-  it("escapes the board's words in the email, and has no button without a link", () => {
-    const ana = byMember(input(), "ana");
-    const out = renderLaunchEmail({
-      community: "A & B <HOA>", accent: "#336699", subject: "Pay", intro: "<script>x</script>", signOff: "The Board", greeting: ana.greeting, bill: launchBill(ana),
-      link: null, feeWords: "pay", checkWords: "Mail a check.", footerHtml: "",
-    });
-    expect(out.html).toContain("A &amp; B &lt;HOA&gt;");
-    expect(out.html).not.toContain("<script>");
-    expect(out.html).not.toContain("See Your Bill and Pay");
-    expect(out.html).toContain("$2,673.33");
-    // The bills ahead under their own heading, after Owed today.
-    expect(out.html.indexOf("Bills coming due")).toBeGreaterThan(out.html.indexOf("Owed today"));
   });
 });

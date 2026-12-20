@@ -13,22 +13,22 @@ export function emailBoardDate(email: { sent_at?: string | null; scheduled_at?: 
   return (email?.sent_at || email?.scheduled_at || new Date().toISOString()).slice(0, 10);
 }
 
-export async function loadEmailBoard(
-  client: DirectusLike,
-  orgId: string,
-  asOf: string | Date = new Date()
-): Promise<EmailBoardMember[]> {
-  const rows = (await client.request(
-    (sdk.readItems as any)("hoa_board_members", {
-      filter: {
-        hoa_member: { organization: { _eq: orgId } },
-        status: { _in: ["published", "archived"] },
-      },
-      fields: ["id", "status", "sort", "title", "icon", "term_start", "term_end", { hoa_member: ["id", "first_name", "last_name"] }],
-      sort: ["sort"],
-      limit: -1,
-    } as any)
-  )) as Array<any>;
+/** The terms read behind a board, for a caller folding it into its own batched read; hand the rows to `boardFromRows`. */
+export function boardSpec(orgId: string) {
+  return {
+    collection: "hoa_board_members",
+    filter: {
+      hoa_member: { organization: { _eq: orgId } },
+      status: { _in: ["published", "archived"] },
+    },
+    fields: ["id", "status", "sort", "title", "icon", "term_start", "term_end", "hoa_member.id", "hoa_member.first_name", "hoa_member.last_name"],
+    sort: ["sort"],
+    limit: -1,
+  };
+}
+
+/** The board in office on `asOf`, from `boardSpec` rows. */
+export function boardFromRows(rows: readonly any[] | null | undefined, asOf: string | Date = new Date()): EmailBoardMember[] {
   const terms: BoardTerm[] = (rows || [])
     .filter((r) => r.hoa_member)
     .map((r) => ({
@@ -43,4 +43,13 @@ export async function loadEmailBoard(
       name: `${r.hoa_member.first_name || ""} ${r.hoa_member.last_name || ""}`.trim(),
     }));
   return selectBoardAsOf(terms, asOf);
+}
+
+export async function loadEmailBoard(
+  client: DirectusLike,
+  orgId: string,
+  asOf: string | Date = new Date()
+): Promise<EmailBoardMember[]> {
+  const { collection, ...query } = boardSpec(orgId);
+  return boardFromRows((await client.request((sdk.readItems as any)(collection, query))) as any[], asOf);
 }
