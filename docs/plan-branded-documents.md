@@ -1,7 +1,8 @@
 # Plan — Every generated document carries the community's brand
 
 > Drafted 2026-12-19 against `main` at `910c2be6`.
-> Status: **ready**. Peter settled the four calls in §7 on 2026-12-19, each as recommended.
+> Status: **done** (BD.0 to BD.6, 2026-12-20, `ed3e5fdb` to `80481936`). Peter settled the four calls in §7 on 2026-12-19, each as recommended.
+> Pictures of every document for four brands: [notes/branded-documents-walk](notes/branded-documents-walk/README.md). Not proven: a launch email or receipt in a real inbox.
 > Run by its own conductor, from `main`, one package per commit.
 
 ---
