@@ -419,6 +419,7 @@ useMarkItemRead("hoa_meetings", () =>
 
           <!-- Beside the minutes, never merged with them (spec-community-simple §7 point 7). -->
           <MeetingsDecisionRecords v-if="rooms.canRun.value" :records="recordsForMeeting(decisionRecords.list.value, selected.id)" />
+          <MeetingsMotions v-if="rooms.canRun.value" :meeting-id="selected.id" />
 
           <div v-if="selected.recording_url">
             <h4 class="type-micro t-text-secondary mb-1">Recording</h4>

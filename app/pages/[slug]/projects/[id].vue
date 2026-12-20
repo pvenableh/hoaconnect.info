@@ -99,6 +99,10 @@ function eventMeta(ev: ProjectEventRow): string {
           <AppGroupedField v-if="project.idea" label="From an idea" data-testid="project-from-idea">
             <NuxtLink :to="buildOrgPath(`/ideas/${project.idea.id}`)" class="t-accent-app underline">{{ project.idea.title }}</NuxtLink>
           </AppGroupedField>
+          <AppGroupedField v-if="project.decision?.id" label="From a community vote" data-testid="project-from-decision">
+            <NuxtLink :to="buildOrgPath(`/polls/${project.decision.id}`)" class="t-accent-app underline">{{ project.decision.title }}</NuxtLink>
+            <DecisionsApprovalReference :poll-id="project.decision.id" class="mt-1" />
+          </AppGroupedField>
         </AppGroupedList>
 
         <!-- Milestone timeline (read-only) -->

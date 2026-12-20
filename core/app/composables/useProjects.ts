@@ -41,6 +41,8 @@ export interface ProjectRow {
   expense_total?: number | null;
   /** The idea this project came from (GET /:id only; docs/spec-ideas.md). */
   idea?: { id: string; title: string } | null;
+  /** The decision it came from (docs/spec-decision-track.md), when the board started it from one. */
+  decision?: { id: string; title: string } | null;
   date_created?: string | null;
   date_updated?: string | null;
 }

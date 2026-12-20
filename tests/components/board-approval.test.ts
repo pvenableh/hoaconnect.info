@@ -109,6 +109,7 @@ beforeEach(() => {
   navigateToOrg = vi.fn(async () => {});
   vi.stubGlobal("useBoardApprovals", () => api);
   vi.stubGlobal("useConfirm", () => ({ confirm }));
+  vi.stubGlobal("usePresentationsBase", () => ({ meetings: () => "/admin/meetings" }));
   vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}`, navigateToOrg }));
 });
 
@@ -176,7 +177,7 @@ describe("the board approval panel", () => {
 
   it("pending: Approve, Not approved and Table; the last two need a note", async () => {
     const w = await panel({ approval: approval(), decision: decision(), can: can() });
-    expect(w.findAll("[data-answer]").map((b) => b.text())).toEqual(["Approve", "Not approved", "Table"]);
+    expect(w.get(testid("board-approval-answer")).findAll("[data-answer]").map((b) => b.text())).toEqual(["Approve", "Not approved", "Table"]);
     expect(w.get(testid("board-approval-decide-button")).attributes("disabled")).toBeUndefined();
     await w.get("[data-answer=failed]").trigger("click");
     expect(w.get(testid("board-approval-decide-button")).attributes("disabled")).toBeDefined();
@@ -289,5 +290,216 @@ describe("the hand-off sheet", () => {
     await w.get(testid("handoff-budget")).setValue("");
     await w.get(testid("handoff-title")).setValue("  ");
     expect(w.get(testid("handoff-start")).attributes("disabled")).toBeDefined();
+  });
+});
+
+// ── Slice 2: the board vote and the meeting ───────────────────────────────────
+
+import BoardVote from "../../app/components/decisions/BoardVote.vue";
+import Motions from "../../app/components/Meetings/Motions.vue";
+import { approvalLine } from "../../core/app/composables/useBoardApprovals";
+Object.assign(components, { DecisionsBoardVote: BoardVote });
+
+const seats = [
+  { memberId: "m1", name: "Ana Lee", office: "President", voted: true },
+  { memberId: "m2", name: "Ben Park", office: null, voted: true },
+  { memberId: "m3", name: "Cy Diaz", office: null, voted: false },
+];
+const boardMeeting = { id: "mt1", title: "Board meeting", date: "2027-01-14T19:00:00", type: "board", status: "scheduled", quorum: null };
+const voteRead = (over: Record<string, unknown> = {}, apOver: Record<string, unknown> = {}) => ({
+  approval: approval({ method: "board_vote", ...apOver }),
+  decision: decision(),
+  can: can({ vote: true, voting: true, runMeeting: true }),
+  seats,
+  votes: [
+    { memberId: "m1", name: "Ana Lee", office: "President", vote: "yes" },
+    { memberId: "m2", name: "Ben Park", office: null, vote: "no" },
+  ],
+  myVote: "yes",
+  standing: { result: "failed", tally: "1 to 1", sentence: "Fails 1 to 1. Yes: Ana Lee. No: Ben Park. Not voting: Cy Diaz.", notVoting: ["Cy Diaz"] },
+  minutes: null,
+  ...over,
+});
+const stateOf = (r: any) => ({ approval: r.approval, seats: r.seats, votes: r.votes, myVote: r.myVote, standing: r.standing, minutes: r.minutes, can: r.can });
+
+function addSlice2Api() {
+  Object.assign(api, {
+    forIdea: vi.fn(),
+    meetings: vi.fn(async () => ({ next: boardMeeting, others: [] })),
+    setMethod: vi.fn(),
+    setMeeting: vi.fn(),
+    vote: vi.fn(),
+    handVote: vi.fn(),
+    close: vi.fn(),
+    ratify: vi.fn(),
+    motionsFor: vi.fn(),
+  });
+}
+
+describe("the board vote", () => {
+  beforeEach(addSlice2Api);
+
+  it("names every seat with whether it voted, where it stands, and the every-seat rule outside a meeting", async () => {
+    const w = await panel(voteRead());
+    const seatsList = w.get(testid("board-vote-seats")).text();
+    expect(seatsList).toContain("Ana Lee");
+    expect(seatsList).toContain("Voted");
+    expect(seatsList).toContain("Not yet");
+    expect(w.get(testid("board-vote-standing")).text()).toContain("Not voting: Cy Diaz");
+    expect(w.get(testid("board-vote-rule")).text()).toContain("every seat votes yes");
+    // No sign-off answer while it is a vote.
+    expect(w.find(testid("board-approval-decide")).exists()).toBe(false);
+  });
+
+  it("a director's vote: the current one is marked, and a new one is sent", async () => {
+    const w = await panel(voteRead());
+    expect(w.get(testid("board-vote-yes")).attributes("aria-pressed")).toBe("true");
+    const after = voteRead({ myVote: "no" });
+    api.vote.mockResolvedValue(stateOf(after));
+    await w.get(testid("board-vote-no")).trigger("click");
+    await flushPromises();
+    expect(api.vote).toHaveBeenCalledWith("ap1", "no");
+    expect(w.get(testid("board-vote-no")).attributes("aria-pressed")).toBe("true");
+  });
+
+  it("closing asks first, then sends; a quorum refusal links to the meeting", async () => {
+    const r = voteRead({}, { method: "meeting_vote", meeting: boardMeeting });
+    const w = await panel(r);
+    expect(w.get(testid("board-vote-rule")).text()).toContain("A tie fails");
+    api.close.mockRejectedValue({ data: { data: { reason: "quorum" }, statusMessage: "Record the quorum first." } });
+    await w.get(testid("board-vote-close")).trigger("submit");
+    await flushPromises();
+    expect(confirm).toHaveBeenCalled();
+    expect(api.close).toHaveBeenCalledWith("ap1", expect.objectContaining({ tabled: false }));
+    expect(w.get(testid("board-vote-error")).find("a").attributes("href")).toBe("/demo/admin/meetings/mt1/minutes");
+  });
+
+  it("tabling needs a note and sends it", async () => {
+    const w = await panel(voteRead({}, { method: "meeting_vote", meeting: boardMeeting }));
+    await w.get(testid("board-vote-table-open")).trigger("click");
+    await w.get(testid("board-vote-table")).trigger("click");
+    await flushPromises();
+    expect(api.close).not.toHaveBeenCalled();
+    expect(w.get(testid("board-vote-error")).text()).toContain("Say why");
+    await w.get(testid("board-vote-note")).setValue("Waiting on a second quote.");
+    api.close.mockResolvedValue({ ...stateOf(voteRead()), approval: approval({ status: "tabled" }), recorded: true, minutesError: null, ideaError: null });
+    await w.get(testid("board-vote-table")).trigger("click");
+    await flushPromises();
+    expect(api.close).toHaveBeenCalledWith("ap1", expect.objectContaining({ tabled: true, note: "Waiting on a second quote." }));
+  });
+
+  it("a hand vote sends every seat, with not voting as null", async () => {
+    const w = await panel(voteRead({}, { method: "meeting_vote", meeting: boardMeeting }));
+    await w.get(testid("board-vote-hand-open")).trigger("click");
+    api.handVote.mockResolvedValue(stateOf(voteRead()));
+    await w.get(testid("board-vote-hand-save")).trigger("click");
+    await flushPromises();
+    expect(api.handVote).toHaveBeenCalledWith("ap1", {
+      movedBy: null,
+      secondedBy: null,
+      votes: [
+        { memberId: "m1", vote: "yes" },
+        { memberId: "m2", vote: "no" },
+        { memberId: "m3", vote: null },
+      ],
+    });
+  });
+
+  it("a seat that is not a director sees the seats but no vote buttons", async () => {
+    const w = await panel(voteRead({ can: can({ vote: false, voting: true, decide: false, runMeeting: false }), myVote: null }));
+    expect(w.find(testid("board-vote-seats")).exists()).toBe(true);
+    expect(w.find(testid("board-vote-mine")).exists()).toBe(false);
+    expect(w.find(testid("board-vote-close")).exists()).toBe(false);
+  });
+});
+
+describe("the method and the meeting", () => {
+  beforeEach(addSlice2Api);
+
+  it("At a meeting offers the next board meeting first, puts it on the agenda, then makes it a meeting vote", async () => {
+    const w = await panel({ approval: approval(), decision: decision(), can: can(), seats, votes: [] });
+    await w.get(testid("board-approval-method")).get("[data-answer=meeting_vote]").trigger("click");
+    await flushPromises();
+    expect(api.meetings).toHaveBeenCalled();
+    expect(w.get(testid("board-approval-meeting-pick")).text()).toContain("Board meeting, January 14, 2027");
+    const placed = { ...stateOf(voteRead({}, { method: "sign_off", meeting: boardMeeting })), methodReset: false, paper: "agenda" };
+    api.setMeeting.mockResolvedValue(placed);
+    api.setMethod.mockResolvedValue(stateOf(voteRead({}, { method: "meeting_vote", meeting: boardMeeting })));
+    await w.get(testid("board-approval-meeting-put")).trigger("click");
+    await flushPromises();
+    expect(api.setMeeting).toHaveBeenCalledWith("ap1", "mt1");
+    expect(api.setMethod).toHaveBeenCalledWith("ap1", "meeting_vote");
+    expect(w.get(testid("board-approval-meeting")).text()).toContain("Board meeting");
+  });
+
+  it("the method cannot change once a director has voted", async () => {
+    const w = await panel(voteRead());
+    expect(w.get(testid("board-approval-method")).find("[data-answer]").exists()).toBe(false);
+    expect(w.get(testid("board-approval-method")).text()).toContain("can't change now");
+  });
+});
+
+describe("decided by a vote", () => {
+  beforeEach(addSlice2Api);
+
+  it("states the meeting, the count and the roll call by name, and links the minutes", async () => {
+    const w = await panel(
+      voteRead(
+        { can: can({ voting: false }), minutes: { meetingId: "mt1", posted: true, status: "posted" } },
+        { method: "meeting_vote", status: "passed", yes: 2, no: 1, meeting: { ...boardMeeting, status: "completed" }, movedBy: { id: "m1", name: "Ana Lee" } }
+      )
+    );
+    expect(w.get(testid("board-approval-decided")).text()).toBe("Approved by the board at the Board meeting on January 14, 2027, 2 to 1.");
+    expect(w.get(testid("board-approval-roll")).text()).toBe("Yes: Ana Lee. No: Ben Park. Not voting: Cy Diaz.");
+    expect(w.text()).toContain("Moved by Ana Lee.");
+    expect(w.get(testid("board-approval-minutes")).find("a").attributes("href")).toBe("/demo/admin/meetings/mt1/minutes");
+    expect(w.find(testid("board-approval-ratify")).exists()).toBe(false);
+  });
+
+  it("a passed sign-off can be brought to a meeting to ratify", async () => {
+    const w = await panel({ approval: approval({ status: "passed", decidedByName: "Ana Lee", decidedAt: "2026-12-19T10:00:00Z" }), decision: decision(), can: can(), seats, votes: [] });
+    await w.get(testid("board-approval-ratify-open")).trigger("click");
+    await flushPromises();
+    api.ratify.mockResolvedValue(stateOf(voteRead({}, { method: "sign_off", status: "passed", meeting: boardMeeting })));
+    await w.get(testid("board-approval-ratify-button")).trigger("click");
+    await flushPromises();
+    expect(api.ratify).toHaveBeenCalledWith("ap1", "mt1");
+    expect(w.get(testid("board-approval-minutes")).text()).toContain("To ratify at");
+  });
+});
+
+describe("approvalLine", () => {
+  it("says who signed off, or the board vote and its count", () => {
+    expect(approvalLine(approval({ status: "passed", decidedByName: "Ana Lee", decidedAt: "2026-12-19T12:00:00Z" }) as any)).toBe("Approved by Ana Lee on December 19, 2026.");
+    expect(approvalLine(approval({ method: "board_vote", status: "failed", yes: 2, no: 1, decidedAt: "2026-12-19T12:00:00Z" }) as any)).toBe("Not approved by a board vote on December 19, 2026, 2 to 1.");
+    expect(approvalLine(approval({ meeting: boardMeeting }) as any)).toBe("Waiting for the board, on the Board meeting agenda.");
+  });
+});
+
+describe("the meeting's motions", () => {
+  beforeEach(addSlice2Api);
+
+  it("lists each motion with its result, roll call and links, and nothing when there are none", async () => {
+    api.motionsFor.mockResolvedValue({
+      motions: [
+        {
+          approval: approval({ method: "meeting_vote", status: "passed", yes: 2, no: 1, meeting: boardMeeting }),
+          roll: { sentence: "Passed 2 to 1. Yes: Ana Lee, Cy Diaz. No: Ben Park.", yes: [], no: [], abstain: [], notVoting: [] },
+          decision: { id: "p1", title: "Lobby" },
+          project: { id: "pr1", title: "Lobby refresh" },
+        },
+      ],
+      minutes: null,
+    });
+    const w = mount(Motions, { props: { meetingId: "mt1" }, global: { components } });
+    await flushPromises();
+    expect(api.motionsFor).toHaveBeenCalledWith("mt1");
+    expect(w.get(testid("meeting-motion-roll")).text()).toContain("Yes: Ana Lee, Cy Diaz");
+    expect(w.findAll("a").map((a) => a.attributes("href"))).toEqual(["/demo/polls/p1", "/demo/projects/pr1"]);
+
+    api.motionsFor.mockRejectedValue(new Error("403"));
+    const none = mount(Motions, { props: { meetingId: "mt2" }, global: { components } });
+    await flushPromises();
+    expect(none.find(testid("meeting-motions")).exists()).toBe(false);
   });
 });

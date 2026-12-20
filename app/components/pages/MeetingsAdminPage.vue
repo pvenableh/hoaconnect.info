@@ -931,6 +931,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
           :records="recordsOf(editingId)"
           :href-base="boardroomRecordsHref"
         />
+        <MeetingsMotions v-if="editingId" :meeting-id="editingId" />
 
         <div class="grid grid-cols-2 gap-4">
           <div>

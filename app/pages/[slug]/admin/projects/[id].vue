@@ -247,6 +247,14 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             From an idea:
             <NuxtLink :to="buildOrgPath(`/ideas/${project.idea.id}`)" class="t-accent-app underline">{{ project.idea.title }}</NuxtLink>
           </p>
+          <div v-if="project.decision?.id" class="mt-2 space-y-1" data-testid="project-from-decision">
+            <p class="text-sm t-text-secondary">
+              <Icon name="lucide:vote" class="w-4 h-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
+              From a community vote:
+              <NuxtLink :to="buildOrgPath(`/polls/${project.decision.id}`)" class="t-accent-app underline">{{ project.decision.title }}</NuxtLink>
+            </p>
+            <DecisionsApprovalReference :poll-id="project.decision.id" />
+          </div>
         </div>
 
         <!-- Edit: a sheet at every width (2.2) -->

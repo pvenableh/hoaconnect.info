@@ -269,6 +269,7 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
                 />
                 <p v-if="idea.decision.outcome" class="idea-outcome text-sm t-text">{{ idea.decision.outcome }}</p>
                 <p v-else-if="idea.decision.status === 'open'" class="idea-outcome text-sm t-text-secondary">The board put this idea to the community. Have your say there.</p>
+                <DecisionsApprovalReference v-if="idea.decision.status === 'closed'" :idea-id="idea.id" class="idea-outcome" />
               </li>
               <li v-if="idea.project" data-testid="idea-project">
                 <AppGroupedRow

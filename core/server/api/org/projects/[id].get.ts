@@ -19,6 +19,8 @@ const PROJECT_FIELDS = [
   { team: ["id", "name", "color", "icon"] },
   { parent_project: ["id", "title"] },
   { parent_event: ["id", "title"] },
+  // The decision it came from (docs/spec-decision-track.md): the page links it and states the board's approval.
+  { decision: ["id", "title"] },
   "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
   "budget_amount", "actual_spend", "sort", "date_created", "date_updated",
   { assigned_to: [{ directus_users_id: ["id", "first_name", "last_name", "avatar", "email"] }] },
