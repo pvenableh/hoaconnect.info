@@ -4,7 +4,9 @@
  * A member gets their own; an admin or board member of this community gets
  * anyone's (pass memberId).
  */
+import { readItem } from "@directus/sdk";
 import { renderSignedCopyPdf } from "#core/server/utils/form-signed-copy";
+import { DOCUMENT_BRAND_FIELDS, documentBrand } from "#core/server/utils/document-brand";
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -18,15 +20,19 @@ export default defineEventHandler(async (event) => {
   const staff = context.hats.admin || context.hats.board;
   const memberId = staff && q.memberId ? String(q.memberId) : context.membershipId;
 
-  const [forms, sigs, recipients] = await Promise.all([
+  const [forms, sigs, recipients, org] = await Promise.all([
     readSignForms(orgId, { onlyId: id }),
     readSignatures(orgId, { member: memberId, form: id }),
     readAckRecipients(orgId),
+    getTypedDirectus()
+      .request(readItem("hoa_organizations", orgId, { fields: [...DOCUMENT_BRAND_FIELDS] as any }))
+      .catch(() => null),
   ]);
   const form = forms[0];
   const sig = sigs[0];
   if (!form || !sig) throw createError({ statusCode: 404, statusMessage: "No signature found." });
   const person = recipients.find((r) => r.memberId === memberId);
+  const brand = await documentBrand(org as Record<string, any> | null);
 
   const pdf = await renderSignedCopyPdf({
     formTitle: form.title ?? "Form",
@@ -36,7 +42,7 @@ export default defineEventHandler(async (event) => {
     signedAt: sig.signedAt,
     ip: sig.ip,
     userAgent: sig.userAgent,
-  });
+  }, brand);
   const safe = (form.title ?? "form").replace(/[^\w.-]+/g, "-").slice(0, 60);
   setResponseHeader(event, "Content-Type", "application/pdf");
   setResponseHeader(event, "Content-Disposition", `attachment; filename="signed-${safe}.pdf"`);
