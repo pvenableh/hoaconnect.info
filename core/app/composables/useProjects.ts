@@ -15,6 +15,8 @@ export interface ProjectAssignee {
 
 export interface ProjectRow {
   id: string;
+  /** GET /:id only: what the caller may know of its track (core/shared/track/stage.ts). */
+  track?: import("#core/shared/track/stage").TrackFacts | null;
   status?: ProjectStatus | string | null;
   title?: string | null;
   description?: string | null;

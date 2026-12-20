@@ -13,6 +13,7 @@
  */
 import { toast } from "vue-sonner";
 import type { Poll, PollViewer } from "#core/app/composables/usePolls";
+import type { TrackFacts } from "#core/shared/track/stage";
 import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
 import { awaitsYourVote, deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
 import { rulesSentence } from "#core/shared/decisions/opening";
@@ -36,6 +37,7 @@ const decision = ref<Poll | null>(null);
 const viewer = ref<PollViewer | null>(null);
 /** The idea it was put from (docs/spec-ideas.md, "From an idea"), when the caller may see it. */
 const fromIdea = ref<{ id: string; title: string } | null>(null);
+const track = ref<TrackFacts | null>(null);
 const loadError = ref<string | null>(null);
 const loaded = ref(false);
 
@@ -46,11 +48,13 @@ async function load() {
     decision.value = answer.decision;
     viewer.value = answer.viewer;
     fromIdea.value = answer.idea ?? null;
+    track.value = answer.track ?? null;
   } catch (e: any) {
     const code = e?.statusCode ?? e?.status;
     // A reread after a vote that could not be read keeps what is on screen.
     if (decision.value?.id === pollId.value && code !== 404 && code !== 403) return;
     decision.value = null;
+    track.value = null;
     loadError.value =
       code === 404 || code === 403
         ? "This decision isn't available to you. It may be a draft, or not put to you."
@@ -280,6 +284,8 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
       </div>
 
       <template v-else>
+        <TrackLine :facts="track" here="decision" />
+
         <div v-if="draft" class="ios-card p-4 flex flex-wrap items-center justify-between gap-3" role="status">
           <p class="text-sm t-text-secondary">
             <Icon name="lucide:eye-off" class="size-4 mr-1 align-[-3px]" aria-hidden="true" />
@@ -311,7 +317,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
         </section>
 
         <!-- Taken to the board (docs/spec-decision-track.md, slice 1); the route decides who sees it -->
-        <DecisionsBoardApproval v-if="closed && seesApproval" :poll-id="d.id" />
+        <DecisionsBoardApproval v-if="closed && seesApproval" :poll-id="d.id" @changed="load" />
 
         <!-- The rules and turnout -->
         <section class="ios-card p-4 sm:p-5" aria-labelledby="decision-rules">

@@ -130,6 +130,8 @@ A community chooses how its board approves, in Settings, with a per-approval ove
 
 ## Slice 3: the track, for members and for the board
 
+**Members' half done 2026-12-19.** `core/shared/track/stage.ts` (`trackOf`) and `facts.ts` (what one viewer may know), `Track/TrackLine.vue` on the idea, decision and project pages (member and admin), and "Where things stand" on the decisions page (`GET /api/org/tracks`). Walked in Payments Test HOA as an admin; a member's view is covered by `tests/server/track-reads.test.ts`, not walked. The pipeline is still to build.
+
 - **Members** see the track at the top of the idea, decision and project pages: five stops drawn as the projects line is, the current one marked, each with its sentence. `/[slug]/decisions` gains a "Where things stand" list of every track that is not finished.
 - **The board** gets a pipeline: a column per stage, a card per track. Dragging a card to the next column does the real thing, through the routes above and nothing else:
 

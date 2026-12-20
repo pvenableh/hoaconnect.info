@@ -201,6 +201,8 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           "
         />
 
+        <TrackLine :facts="project.track" here="project" />
+
         <!-- Identity strip -->
         <div class="ios-card p-6">
           <div class="flex items-start justify-between gap-4 flex-wrap">

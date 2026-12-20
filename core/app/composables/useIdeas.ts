@@ -13,6 +13,7 @@
  * answer. The pages (build step 5) keep their own state. The thread goes
  * through `useComments("hoa_ideas", id)`, which routes it here.
  */
+import type { TrackFacts } from "#core/shared/track/stage";
 import type { IdeaEventOut, IdeaImageOut, IdeaListQuery, IdeaOut, IdeaSort } from "#core/shared/ideas/view";
 import type { IdeaEditableField } from "#core/shared/ideas/access";
 import type { IdeaReportReason, IdeaStatus } from "#core/shared/ideas/records";
@@ -96,6 +97,8 @@ export interface IdeaDetail {
   images: IdeaImage[];
   history: IdeaEvent[];
   can: IdeaPermissions;
+  /** What the caller may know of the idea's track (core/shared/track/stage.ts). */
+  track?: TrackFacts | null;
 }
 
 export interface IdeaSupporter {

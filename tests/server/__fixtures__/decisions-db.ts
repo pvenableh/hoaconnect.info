@@ -225,6 +225,7 @@ function readSpecs(db: Db, who: Who, specs: Record<string, any>): Record<string,
       }
       case "hoa_ideas":
       case "hoa_idea_supports":
+      case "hoa_board_approvals":
         // The ideas a decision came from (the open route, the decision's read): the ideas fixture's generic reader.
         out[key] = readIdeaSpec(db, spec);
         break;

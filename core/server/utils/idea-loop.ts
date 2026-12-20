@@ -8,10 +8,6 @@
  */
 import { createItem, readAssetArrayBuffer, updateItem } from "@directus/sdk";
 import type { ReadSpec } from "./directus-graphql";
-import type { RoleContext } from "#core/shared/roles/role-context";
-import { decisionViewerOf } from "#core/shared/decisions/access";
-import { decisionView } from "#core/shared/decisions/view";
-import { DECISION_FIELDS, ELIGIBLE_FIELDS, OPTION_FIELDS } from "./decision-reads";
 import { removeDecisionFiles, storeDecisionFile } from "./decision-files";
 import { ideaStatusEventId } from "./idea-ids";
 import { sendIdeaNotices } from "./idea-notify";
@@ -19,38 +15,6 @@ import { isDuplicateRow } from "./idea-support";
 import { refId } from "#core/shared/ideas/records";
 import { decideStatusChange } from "#core/shared/ideas/status";
 import { statusChangeNotices } from "#core/shared/ideas/notices";
-
-// ── A closed decision's outcome ─────────────────────────────────────────────
-
-/**
- * The outcome sentence of a CLOSED decision an idea was put to, as the
- * decision page gives it to this caller (`decisionView`: the decision's
- * audience must reach them, and its results be visible, which they are once
- * closed). Null when it is not closed, not found, or not theirs to see. One
- * request; a failed read answers null (the idea page still loads).
- */
-export async function decisionOutcomeForIdea(orgId: string, pollId: string, context: RoleContext, userId: string | null): Promise<string | null> {
-  const ofPoll = { poll: { _eq: pollId }, organization: { _eq: orgId } };
-  let rows: Record<string, any[]>;
-  try {
-    rows = await readItemsBatch({
-      out_poll: { collection: "hoa_polls", filter: { id: { _eq: pollId }, organization: { _eq: orgId }, status: { _eq: "closed" } }, fields: [...DECISION_FIELDS], limit: 1 },
-      out_options: { collection: "hoa_poll_options", filter: ofPoll, fields: [...OPTION_FIELDS], sort: ["sort"], limit: -1 },
-      out_votes: { collection: "hoa_poll_votes", filter: ofPoll, fields: ["id", "poll", "option_id", "user", "unit"], limit: -1 },
-      out_eligible: { collection: "hoa_poll_eligible_units", filter: ofPoll, fields: [...ELIGIBLE_FIELDS], limit: -1 },
-    });
-  } catch (e: any) {
-    console.warn("[ideas] decision outcome not read:", e?.message ?? String(e));
-    return null;
-  }
-  const decision = rows.out_poll?.[0];
-  if (!decision) return null;
-  const view = decisionView(
-    { decision, options: rows.out_options ?? [], votes: rows.out_votes ?? [], eligible: rows.out_eligible ?? [] },
-    { viewer: decisionViewerOf(context), userId, memberId: context.membershipId ?? null, links: [], now: new Date() }
-  );
-  return view?.results.outcome?.sentence ?? null;
-}
 
 // ── One link at a time ──────────────────────────────────────────────────────
 

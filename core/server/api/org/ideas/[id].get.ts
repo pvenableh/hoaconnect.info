@@ -14,11 +14,12 @@
  * (core/shared/ideas/view.ts). One request: the role context, the idea, its
  * images, history, the caller's support, its support count and who commented.
  *
- * Once the linked decision is CLOSED, `idea.decision.outcome` is its outcome
- * sentence, as the decision page shows it (`decisionView`, so the same
- * results rule and the same audience: a member the decision does not reach
- * gets null). That is a second request, made only then: which decision to
- * tally is known once the idea is read.
+ * With a linked decision there is a second request (which decision is known
+ * once the idea is read): its turnout or outcome through `decisionView` (the
+ * same results rule and audience: a member it does not reach gets nothing) and
+ * the board's approval of it. `idea.decision.outcome` is the outcome sentence
+ * once closed. `track` is what this caller may know of the idea's track
+ * (core/shared/track/facts.ts).
  */
 import {
   canDeleteIdea,
@@ -47,7 +48,8 @@ import {
   supportCountSpec,
 } from "#core/server/utils/idea-reads";
 import { mayCommentOnIdea } from "#core/server/utils/idea-comments";
-import { decisionOutcomeForIdea } from "#core/server/utils/idea-loop";
+import { trackApprovalsSpec, trackDecisionIn, trackDecisionSpecs } from "#core/server/utils/track-reads";
+import { trackFacts } from "#core/shared/track/facts";
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event);
@@ -63,6 +65,7 @@ export default defineEventHandler(async (event) => {
     supports: supportCountSpec(orgId, ideaId),
     commenters: ideaCommentersSpec(orgId, ideaId),
     myReport: myOpenReportSpec(orgId, ideaId, userId),
+    approvals: trackApprovalsSpec(orgId, { idea: { _eq: ideaId } }),
   });
 
   const supports = (rows.mine ?? []).length > 0;
@@ -73,10 +76,26 @@ export default defineEventHandler(async (event) => {
   };
   const editableFields = editableIdeaFields(idea, viewer, activity);
   const out = ideaOut(idea, viewer, { supported: supports, images: rows.images });
-  const outcome = out.decision?.status === "closed" ? await decisionOutcomeForIdea(orgId, out.decision.id, context, userId) : null;
+
+  // The linked decision (its turnout or outcome, and the board's answer to it):
+  // which one is known once the idea is read. A failed read leaves them out.
+  const pollId = refId(idea.decision);
+  const linked: Partial<Record<string, any[]>> | null = pollId
+    ? await readItemsBatch({ ...trackDecisionSpecs(orgId, pollId), trk_approvals: trackApprovalsSpec(orgId, { decision: { _eq: pollId } }) }).catch((e: any) => {
+        console.warn("[ideas] decision not read:", e?.message ?? String(e));
+        return null;
+      })
+    : null;
+  const decisionIn = linked ? trackDecisionIn(linked, context, userId) : null;
+  const outcome = out.decision?.status === "closed" ? (decisionIn?.view?.results.outcome?.sentence ?? null) : null;
+  // An approval made before the idea was linked names the decision only; one naming another idea is not this one's.
+  const approvals = [...(rows.approvals ?? []), ...(linked?.trk_approvals ?? []).filter((a: any) => (refId(a.idea) ?? ideaId) === ideaId)];
+  const track =
+    pollId && !linked ? null : trackFacts({ idea, decision: decisionIn, approvals }, { runs: viewer.runs, userId: userId || null, seesProjects: viewer.runs });
 
   return {
     idea: out.decision ? { ...out, decision: { ...out.decision, outcome } } : out,
+    track,
     images: ideaImagesOut(rows.images, ideaId),
     history: ideaEventsOut(rows.events, idea, viewer),
     can: {

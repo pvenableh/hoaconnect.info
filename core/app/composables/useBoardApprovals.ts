@@ -9,8 +9,10 @@
  * checks again.
  */
 import type { MotionScreen } from "#core/shared/track/motion-screen";
+import { approvalLine } from "#core/shared/track/approval";
 
 export type { MotionScreen };
+export { approvalLine };
 
 /** One option of the decision, as the board may name it. */
 export interface ApprovalOptionChoice {
@@ -164,26 +166,6 @@ export interface CloseVoteInput {
   movedBy?: string | null;
   secondedBy?: string | null;
   votes?: Array<{ memberId: string; vote: BoardVoteChoice | null }>;
-}
-
-/** The one line other pages show for an approval: "Approved by the board at the Board meeting on January 14, 2027, 4 to 1." */
-export function approvalLine(a: Pick<BoardApproval, "status" | "method" | "yes" | "no" | "decidedAt" | "decidedByName" | "meeting">): string {
-  const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "");
-  if (a.status === "pending") return a.meeting ? `Waiting for the board, on the ${a.meeting.title} agenda.` : "Waiting for the board.";
-  const verb = a.status === "passed" ? "Approved" : a.status === "failed" ? "Not approved" : "Tabled";
-  if (a.method === "sign_off") {
-    const by = a.decidedByName ? ` by ${a.decidedByName}` : "";
-    const on = a.decidedAt ? ` on ${day(a.decidedAt)}` : "";
-    return `${verb}${by}${on}.`;
-  }
-  const count = a.status === "tabled" ? "" : `, ${a.yes} to ${a.no}`;
-  if (a.method === "meeting_vote" && a.meeting) {
-    const on = a.meeting.date ? ` on ${day(a.meeting.date)}` : "";
-    const title = /meeting$/i.test(a.meeting.title.trim()) ? a.meeting.title.trim() : `${a.meeting.title.trim()} meeting`;
-    return `${verb} by the board at the ${title}${on}${count}.`;
-  }
-  const on = a.decidedAt ? ` on ${day(a.decidedAt)}` : "";
-  return `${verb} by a board vote${on}${count}.`;
 }
 
 export interface ProjectHandoffFile {

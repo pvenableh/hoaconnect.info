@@ -4,7 +4,8 @@
  * Closed. The route stays `/polls` (spec §7 point 3), every layout; the tab is `?tab=`. A tab shows
  * when its feature is on and the viewer may open it (`tabsOf`): the `ideas` and `polls` switches
  * work on their own. `/ideas` redirects to `?tab=ideas`; `/ideas/:id` and `/polls/:id` stay.
- * Each tab body is today's list, unchanged.
+ * Each tab body is today's list. Above the strip, every track not yet finished
+ * (docs/spec-decision-track.md, slice 3).
  */
 definePageMeta({
   middleware: ["auth", "subscription"],
@@ -27,9 +28,15 @@ const active = computed(() => {
 
 <template>
   <DecisionsIdeasTab v-if="active === 'ideas'">
-    <template #tabs><AppTabStrip :items="tabs" label="Decisions" /></template>
+    <template #tabs>
+      <TrackWhereThingsStand />
+      <AppTabStrip :items="tabs" label="Decisions" />
+    </template>
   </DecisionsIdeasTab>
   <DecisionsVotesTab v-else-if="active" :key="active" :mode="active === 'closed' ? 'closed' : 'open'">
-    <template #tabs><AppTabStrip :items="tabs" label="Decisions" /></template>
+    <template #tabs>
+      <TrackWhereThingsStand />
+      <AppTabStrip :items="tabs" label="Decisions" />
+    </template>
   </DecisionsVotesTab>
 </template>

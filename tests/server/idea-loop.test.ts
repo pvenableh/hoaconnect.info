@@ -402,10 +402,10 @@ describe("GET /api/org/ideas/:id — the decision's outcome once closed", () => 
     expect((await readIdea("i-approved")).idea.decision.outcome).toEqual(expect.any(String));
   });
 
-  it("the outcome is a second read, made only once the decision is closed", async () => {
+  it("an idea with a decision is two reads: its turnout or outcome is known only once the idea is", async () => {
     state.requests = [];
     await readIdea("i-approved");
-    expect(state.requests.filter((r) => r.startsWith("batch") || r.startsWith("read"))).toEqual(["batch+context"]);
+    expect(state.requests.filter((r) => r.startsWith("batch") || r.startsWith("read"))).toEqual(["batch+context", "batch"]);
     closeWithVotes("dec-open");
     state.requests = [];
     await readIdea("i-approved");

@@ -2,6 +2,9 @@ import { readItems } from "@directus/sdk";
 import { batchWithAccessSnapshot } from "#core/server/utils/access-snapshot";
 import { linkedIdeasSpec } from "#core/server/utils/idea-reads";
 import { linkedIdeaOut } from "#core/shared/ideas/loop";
+import { trackApprovalsSpec, trackDecisionIn, trackDecisionSpecs, TRACK_IDEA_FIELDS } from "#core/server/utils/track-reads";
+import { approvalFor, trackFacts } from "#core/shared/track/facts";
+import { refId } from "#core/shared/ideas/records";
 
 /**
  * Fetch one project with its events, tasks, attached requests, sub-projects,
@@ -57,6 +60,25 @@ function dottedFields(fields: readonly unknown[], prefix = ""): string[] {
   return out;
 }
 
+/**
+ * What this caller may know of the project's track (core/shared/track/facts.ts).
+ * The idea and approvals came with the project; a decision behind them is one
+ * more request, with the role context its audience is judged by.
+ */
+async function trackOfProject(event: any, orgId: string, project: any, ideaRows: any[], approvals: any[], userId: string | null, runs: boolean) {
+  const idea = ideaRows.find((r) => String(r?.id) === project.idea?.id) ?? ideaRows[0];
+  const pollId = refId(project.decision) ?? refId(approvalFor(approvals)?.decision) ?? refId(idea?.decision);
+  let decision = null;
+  let seesHidden = runs;
+  if (pollId) {
+    const { context, rows } = await getRoleContextWith(event, orgId, trackDecisionSpecs(orgId, pollId));
+    decision = trackDecisionIn(rows, context, userId);
+    seesHidden = context.hats.admin || context.hats.board || context.areas.feedback?.canWork === true;
+  }
+  // The caller is already allowed this project, so it is theirs to be told about.
+  return trackFacts({ idea, decision, approvals, project }, { runs: seesHidden, userId, seesProjects: true });
+}
+
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, "id");
   if (!id) throw createError({ statusCode: 400, message: "id is required" });
@@ -67,7 +89,8 @@ export default defineEventHandler(async (event) => {
   const one = { filter: { id: { _eq: id }, organization: { _eq: orgId } }, limit: 1 };
   const batched = await batchWithAccessSnapshot(event, orgId, {
     pr_one: { collection: "hoa_projects", ...one, fields: dottedFields(PROJECT_FIELDS) },
-    pr_idea: linkedIdeasSpec(orgId, "project", id),
+    pr_idea: { ...linkedIdeasSpec(orgId, "project", id), fields: [...TRACK_IDEA_FIELDS] },
+    pr_approvals: trackApprovalsSpec(orgId, { project: { _eq: id } }, { idea: { project: { _eq: id } } }),
   }).catch(() => null);
 
   const access = await getProjectAccess(event, orgId);
@@ -92,6 +115,12 @@ export default defineEventHandler(async (event) => {
   const hidden = ideaRows.some((r) => r?.is_hidden === true);
   const runs = hidden ? (await getPollAccess(event, orgId)).canManage : false;
   project.idea = linkedIdeaOut(ideaRows, { runs, userId: access.userId || null });
+  project.track = batched
+    ? await trackOfProject(event, orgId, project, ideaRows, batched.pr_approvals ?? [], access.userId || null, runs).catch((e: any) => {
+        console.warn("[projects] track not read:", e?.message ?? String(e));
+        return null;
+      })
+    : null;
 
   // Its files are the project team's (project-files.ts): a resident is not told their names either.
   if (!access.elevated) return stripBudgetFields(project, [...PROJECT_BUDGET_FIELDS, "files"]);

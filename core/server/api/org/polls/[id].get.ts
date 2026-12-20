@@ -7,6 +7,8 @@
  * the caller's role context. `idea` is the idea it was put from, `{ id,
  * title }` (docs/spec-ideas.md: "From an idea"), read in the same request: a
  * hidden idea only for whoever runs decisions and its author; else null.
+ * `track` is what this caller may know of its track (core/shared/track/facts.ts),
+ * read in that request too.
  */
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
@@ -17,5 +19,6 @@ export default defineEventHandler(async (event) => {
     decision: loaded.view,
     viewer: { canManage: loaded.viewer.runs, canVote: loaded.view.you.canVote, viaGrant: loaded.viaGrant },
     idea: loaded.idea,
+    track: loaded.track,
   };
 });

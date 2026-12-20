@@ -19,6 +19,9 @@ import { optionsLocked } from "#core/shared/decisions/editing";
 import { decisionFileSpecs } from "./decision-files";
 import { linkedIdeasSpec } from "./idea-reads";
 import { linkedIdeaOut } from "#core/shared/ideas/loop";
+import { trackApprovalsSpec, TRACK_IDEA_FIELDS } from "./track-reads";
+import { trackFacts } from "#core/shared/track/facts";
+import type { TrackFacts } from "#core/shared/track/stage";
 
 export const DECISION_FIELDS = [
   "id", "kind", "status", "title", "description", "body", "cover_image", "allow_multiple", "is_anonymous",
@@ -179,6 +182,8 @@ export interface LoadedDecision {
   readonly view: DecisionItem;
   /** The idea this decision was put from, as the caller may see it (`withIdea` only; else null). */
   readonly idea: { id: string; title: string } | null;
+  /** What this caller may know of the decision's track (`withIdea` only; else null). */
+  readonly track: TrackFacts | null;
 }
 
 /**
@@ -201,7 +206,10 @@ export async function loadDecision(
   const session = await requireUserSession(event);
   const userId = String((session.user as any)?.id ?? "");
   const specs: Record<string, BatchSpec> = decisionSpecs(orgId, pollId, userId);
-  if (opts.withIdea) specs.dec_idea = linkedIdeasSpec(orgId, "decision", pollId);
+  if (opts.withIdea) {
+    specs.dec_idea = { ...linkedIdeasSpec(orgId, "decision", pollId), fields: [...TRACK_IDEA_FIELDS] };
+    specs.dec_approvals = trackApprovalsSpec(orgId, { decision: { _eq: pollId } }, { idea: { decision: { _eq: pollId } } });
+  }
   const { context, allowed, rows } = await getRoleContextWith(event, orgId, specs);
   const viewer = decisionViewerOf(context);
   if (!allowed && !viewer.runs) {
@@ -214,6 +222,17 @@ export async function loadDecision(
   const decisionRows = rowsForDecision(poll, rows);
   const view = decisionView(decisionRows, caller);
   if (!view) throw notFound();
+  const idea = opts.withIdea ? linkedIdeaOut((rows as Record<string, any[]>).dec_idea, { runs: viewer.runs, userId: userId || null }) : null;
+  let track: TrackFacts | null = null;
+  if (opts.withIdea) {
+    const ideas = (rows as Record<string, any[]>).dec_idea ?? [];
+    // The idea the page names; else the first linked one, which the facts keep back.
+    const ideaRow = ideas.find((r) => String(r?.id) === idea?.id) ?? ideas[0];
+    track = trackFacts(
+      { idea: ideaRow, decision: { row: poll, view }, approvals: (rows as Record<string, any[]>).dec_approvals },
+      { runs: viewer.runs, userId: userId || null, seesProjects: viewer.runs }
+    );
+  }
   return {
     orgId,
     userId,
@@ -224,7 +243,8 @@ export async function loadDecision(
     me: membershipOf(rows.dec_me),
     rows: decisionRows,
     view,
-    idea: opts.withIdea ? linkedIdeaOut((rows as Record<string, any[]>).dec_idea, { runs: viewer.runs, userId: userId || null }) : null,
+    idea,
+    track,
   };
 }
 

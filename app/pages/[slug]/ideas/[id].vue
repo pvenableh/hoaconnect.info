@@ -198,6 +198,8 @@ useHead(() => ({ title: idea.value?.title ? `${idea.value.title} · Ideas` : "Id
       </div>
 
       <div v-else class="idea-layout grid gap-6 lg:grid-cols-3">
+        <TrackLine :facts="detail?.track" here="idea" class="lg:col-span-3" />
+
         <div class="lg:col-span-2 space-y-6 min-w-0">
           <div v-if="idea.isHidden" class="ios-card p-4 flex items-start gap-2" role="status" data-testid="idea-hidden">
             <Icon name="lucide:eye-off" class="size-4 mt-0.5 shrink-0 t-text-muted" aria-hidden="true" />
