@@ -43,6 +43,7 @@ export interface MyStatementQuery {
 
 export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?: Ref<string | null | undefined>) {
   const { busy: drawing, downloadReportPdf } = useReportPdf();
+  const { read: readBrand } = useDocumentBrand(orgId);
   const reading = ref(false);
   const busy = computed(() => reading.value || drawing.value);
 
@@ -66,7 +67,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
       note: res.startNote ?? null,
     });
     if (res.payLink) doc.payBlock = payBlockFor(res.payLink, { testMode: res.testMode === true });
-    await downloadReportPdf(doc);
+    await downloadReportPdf({ ...doc, kind: "STATEMENT" }, readBrand());
   }
 
   /** The owner's own statement, from My account's lines (waivers and pending payments included). */

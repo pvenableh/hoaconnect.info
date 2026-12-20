@@ -196,6 +196,7 @@ const exportDelinquency = () => {
 // The same numbers as the screen and the CSVs, as one printable document.
 // jsPDF loads only on click (useReportPdf lazy-imports it).
 const { busy: pdfBusy, downloadReportPdf } = useReportPdf();
+const { read: readBrand } = useDocumentBrand(toRef(props, "orgId"));
 const exportPdf = async () => {
   try {
     await downloadReportPdf(
@@ -215,7 +216,8 @@ const exportPdf = async () => {
         monthLabel,
         catLabel,
         fdate,
-      })
+      }),
+      readBrand(),
     );
   } catch (e: any) {
     console.error("[reports] PDF export failed:", e);

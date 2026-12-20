@@ -34,7 +34,8 @@ const input = (over: Record<string, any> = {}) => ({
 describe("buildFinancialReportDoc", () => {
   it("titles, KPIs (with Balance when an opening balance is set) and a dated filename", () => {
     const doc = buildFinancialReportDoc(input());
-    expect(doc.title).toBe("Oak Court HOA — Financial report");
+    expect(doc.title).toBe("Financial report");
+    expect(doc.kind).toBe("FINANCIAL REPORT");
     expect(doc.subtitle).toBe("Last 12 months · generated 2026-11-05");
     expect(doc.kpis.map((k) => k.label)).toEqual(["Income", "Expenses", "Net", "Balance", "Outstanding"]);
     expect(doc.kpis.find((k) => k.label === "Balance")!.value).toBe("$1,600.00");
@@ -131,7 +132,8 @@ describe("buildStatementDoc", () => {
 
   it("one fund: one activity table with the opening and running balance, then the summary", () => {
     const doc = buildStatementDoc({ ...base, statement: oneFund });
-    expect(doc.title).toBe("Oak Court HOA — Statement");
+    expect(doc.title).toBe("Statement");
+    expect(doc).toMatchObject({ kind: "Statement", showAddress: true, footer: "" });
     expect(doc.subtitle).toBe("Unit 4B · Dec 2026");
     expect(doc.filename).toBe("oak-court-hoa-statement-unit-4b-2026-12-31.pdf");
     expect(doc.tables.map((t) => t.title)).toEqual(["Activity", "Summary"]);
