@@ -112,6 +112,7 @@ const {
   generateOrganizationNotices,
   collectOrgNotices,
   collectDirectorAgenda,
+  atCommunityDay,
   sortNotices,
   PROACTIVE_ACTIONS,
   NOTICE_THRESHOLDS,
@@ -507,6 +508,39 @@ describe("unpaid invoices", () => {
     rows.payment_requests = pr({ due_date: daysAhead(-30), amount_remaining: "0.00" });
     expect(await generatePaymentRequestNotices(directus, "i1", ORG, NOW)).toEqual([]);
   });
+  // 10 pm in New York on Dec 19 is already Dec 20 in UTC. A charge due Dec 19
+  // is not late yet there, which is what the Past due tile says (it ages by the
+  // community's day); the notice used to say "1 day late".
+  describe("on the community's own day", () => {
+    const evening = new Date("2026-12-20T03:00:00.000Z");
+    const dueToday = () => pr({ due_date: "2026-12-19" });
+
+    it("is not late on its due day in the community, though UTC has moved on", async () => {
+      rows.payment_requests = dueToday();
+      expect(await generatePaymentRequestNotices(directus, "i1", ORG, atCommunityDay(evening, "America/New_York"))).toEqual([]);
+    });
+
+    it("is a day late the next day there", async () => {
+      rows.payment_requests = dueToday();
+      const [n] = await generatePaymentRequestNotices(directus, "i1", ORG, atCommunityDay(new Date("2026-12-21T03:00:00.000Z"), "America/New_York"));
+      expect(n.title).toContain("1 day late");
+    });
+
+    it("the sweep reads the community's time zone and uses its day", async () => {
+      rows.payment_requests = dueToday();
+      rows.hoa_organizations = [{ id: ORG, timezone: "America/New_York" }];
+      expect(ids(await collectOrgNotices(directus, ORG, evening))).not.toContain("invoice-overdue-i1");
+      rows.hoa_organizations = [{ id: ORG, timezone: "UTC" }];
+      expect(ids(await collectOrgNotices(directus, ORG, evening))).toContain("invoice-overdue-i1");
+    });
+
+    it("the Board Room's one-record read does the same", async () => {
+      rows.payment_requests = dueToday();
+      rows.hoa_organizations = [{ id: ORG, timezone: "America/New_York" }];
+      const agenda = await collectDirectorAgenda(directus, ORG, evening, { entityType: "payment_request", entityId: "i1" });
+      expect(agenda.totalNotices).toBe(0);
+    });
+  });
 });
 
 describe("AI credits", () => {
@@ -646,7 +680,7 @@ describe("the sweep", () => {
     });
     await collectOrgNotices(directus, ORG, NOW);
     expect(batches).toEqual([
-      ["hoa_requests", "hoa_members", "hoa_projects", "hoa_channels", "hoa_vendors", "hoa_meetings", "payment_requests", "ai_wallets"],
+      ["hoa_requests", "hoa_members", "hoa_projects", "hoa_channels", "hoa_vendors", "hoa_meetings", "payment_requests", "ai_wallets", "hoa_organizations"],
       ["hoa_channel_messages", "hoa_channel_messages", "hoa_channel_messages"],
     ]);
 

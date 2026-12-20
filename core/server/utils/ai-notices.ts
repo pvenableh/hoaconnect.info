@@ -36,6 +36,7 @@
 
 import { vendorEndsOn } from "#core/shared/vendors/contract-end";
 import { readItems } from "@directus/sdk";
+import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import type { BatchSpec, ReadSpec } from "./directus-graphql";
 import { withBalances } from "#core/shared/money/member-balance";
 import { withOpenBalances } from "./member-balance";
@@ -170,6 +171,29 @@ async function readOwn(
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
+ * `now`, carrying the community's own calendar day. A due date is a day in the
+ * community, so "late" starts the day after it there, not when UTC's day turns
+ * over (10 pm in New York is already tomorrow in UTC, and a charge due today
+ * read "1 day late" on Home while the Past due tile, which ages by the
+ * community's day, said current). Every date-only comparison here reads
+ * `localDay` when it is set; timestamps are still measured in elapsed time.
+ */
+export type NoticeNow = Date & { localDay?: string };
+
+export function atCommunityDay(now: Date, timeZone: string): NoticeNow {
+  return Object.assign(new Date(now.getTime()), { localDay: localIsoDate(timeZone, now) });
+}
+
+/** The community's day from its row (or UTC's when it has none). */
+async function communityNow(directus: any, organizationId: string, now: Date): Promise<NoticeNow> {
+  if ((now as NoticeNow).localDay) return now;
+  const row = ((await directus
+    .request(ri("hoa_organizations", { filter: { id: { _eq: organizationId } }, fields: ["id", "timezone"], limit: 1 }))
+    .catch(() => [])) as any[])?.[0];
+  return atCommunityDay(now, orgTimeZone(row));
+}
+
+/**
  * Days from `now` to a stored value. Negative means it has already passed.
  *
  * Date-only columns — `hoa_projects.due_date`, `hoa_vendors.active_until` —
@@ -187,7 +211,8 @@ function calendarDelta(at: unknown, now: Date): number | null {
   if (!Number.isFinite(t)) return null;
 
   if (DATE_ONLY.test(raw)) {
-    const todayUtc = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+    const local = (now as NoticeNow).localDay;
+    const todayUtc = local ? Date.parse(`${local}T00:00:00Z`) : Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
     return Math.round((t - todayUtc) / 86_400_000);
   }
   // Deliberately fractional. Rounding here would have to pick a direction, and
@@ -213,8 +238,8 @@ function calendarDelta(at: unknown, now: Date): number | null {
  * now" can legitimately carry a future stamp. A negative age would flow
  * straight into the attention curve.
  */
-/** The UTC day of `now`, YYYY-MM-DD: due dates before it are past due. */
-const dayOf = (now: Date): string => now.toISOString().slice(0, 10);
+/** The community's day of `now` (UTC's when unknown), YYYY-MM-DD: due dates before it are past due. */
+const dayOf = (now: Date): string => (now as NoticeNow).localDay ?? now.toISOString().slice(0, 10);
 
 function ageInDays(at: unknown, now: Date): number | null {
   const delta = calendarDelta(at, now);
@@ -901,7 +926,10 @@ export async function collectOrgNotices(
     meetings: list("hoa_meetings", MEETING_FIELDS, { _and: [org, { status: { _neq: "canceled" } }] }),
     invoices: list("payment_requests", INVOICE_FIELDS, { _and: [org, { status: { _in: UNPAID_INVOICE_STATUSES } }] }),
     wallet: { collection: "ai_wallets", fields: WALLET_FIELDS, filter: org, limit: 1 },
+    community: { collection: "hoa_organizations", fields: ["id", "timezone"], filter: { id: { _eq: organizationId } }, limit: 1 },
   });
+  // Every date-only comparison below is on the community's day (`NoticeNow`).
+  now = (now as NoticeNow).localDay ? now : atCommunityDay(now, orgTimeZone(read.community[0]));
 
   // Only a published channel can speak, so only those need their newest message.
   const channels = read.channels.filter((c) => c?.status === "published");
@@ -1060,7 +1088,7 @@ export async function collectDirectorAgenda(
   if (focus?.entityType && focus.entityId) {
     const gen = FOCUSED_GENERATOR[focus.entityType];
     const notices = gen
-      ? await gen(directus, String(focus.entityId), organizationId, now).catch(() => [])
+      ? await gen(directus, String(focus.entityId), organizationId, await communityNow(directus, organizationId, now)).catch(() => [])
       : [];
     return {
       mode: "entity",
