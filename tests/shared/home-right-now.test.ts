@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hatsFor, rankRows, rightNowKeys, rightNowSummary, showsLens, tileFits, RIGHT_NOW_CAP } from "#core/shared/home/right-now";
+import { hatsFor, rankRows, rightNowKeys, rightNowSummary, rightNowTone, showsLens, tileFits, RIGHT_NOW_CAP } from "#core/shared/home/right-now";
 import { ALL_TILE_KEYS, TILE_CATALOG } from "#core/shared/home/tiles";
 
 describe("Show (the lens)", () => {
@@ -41,8 +41,12 @@ describe("Right now", () => {
     expect(rows.map((r) => r.level)).toEqual(["urgent", "attention", "info", "calm"]);
     expect(rows[0]!.action).toEqual({ label: "Follow up", route: "/admin/receivables" });
     expect(rows[3]!.action).toBeNull();
-    expect(rightNowSummary(rows)).toBe("2 need attention");
+    expect(rightNowSummary(rows)).toBe("3 things for you");
+    expect(rightNowSummary(rows.slice(2))).toBe("1 thing for you");
     expect(rightNowSummary(rows.slice(3))).toBe("All clear");
+    expect(rightNowTone(rows)).toBe("warn");
+    expect(rightNowTone(rows.slice(2))).toBe("plain");
+    expect(rightNowTone(rows.slice(3))).toBe("clear");
   });
   it("a read's own next step wins over the tile's", () => {
     const [row] = rankRows([{ key: "balance", tone: "bad", say: "You owe $50 now", action: { label: "Pay now", route: "/payments" } }]);

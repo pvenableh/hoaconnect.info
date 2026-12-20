@@ -55,6 +55,7 @@ const LABEL: Record<NeedSourceKey, string> = {
   "ack-tracking": "acknowledgments",
   "form-tracking": "forms",
   "delegated-queue": "the queue",
+  proposals: "your assistant",
   "my-tasks": "your tasks",
   "area-queue": "your areas",
   "up-next": "dues and votes",
@@ -72,7 +73,7 @@ export function useHomeNeeds(who: MaybeRefOrGetter<HomeNeedsWho>) {
     if (key === "setup-health" || key === "decide-do") return "admin" as const;
     if (key === "delegated-queue") return "manager" as const;
     if (key === "my-tasks" || key === "area-queue") return "team" as const;
-    if (key === "approvals" || key === "ack-tracking" || key === "form-tracking")
+    if (key === "approvals" || key === "ack-tracking" || key === "form-tracking" || key === "proposals")
       return r.includes("admin") ? ("admin" as const) : r.includes("board") ? ("board" as const) : ("manager" as const);
     return residencyHat.value;
   };
@@ -114,6 +115,12 @@ export function useHomeNeeds(who: MaybeRefOrGetter<HomeNeedsWho>) {
         if (!w.value.capabilities.includes("money:read")) return [];
         const res = await $fetch<{ approvals: any[] }>("/api/org/money/approvals", { query: { ...q(), view: "open" } });
         return fromApprovals(res.approvals ?? [], hat, w.value.userId, now());
+      }
+      case "proposals": {
+        // An admin's decide-do already deals these.
+        if (roles.value.includes("admin")) return [];
+        await stackApi.refreshActions();
+        return fromStackItems(stackApi.stacks.value.decide.filter((s) => s.kind === "proposal") as any, hat, now());
       }
       case "decide-do": {
         await stackApi.load(true);

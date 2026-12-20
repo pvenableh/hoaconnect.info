@@ -74,7 +74,7 @@ describe("home role config", () => {
   it("an owner on the board gets one stack over both hats' sources, and New request", () => {
     const bands = homeFor(ctx({ residency: "owner", board: true }));
     expect(bands.roles).toEqual(["board", "owner"]);
-    expect(bands.sources).toEqual(["approvals", "ack-tracking", "form-tracking", "up-next", "notices", "forms-to-sign"]);
+    expect(bands.sources).toEqual(["approvals", "ack-tracking", "form-tracking", "proposals", "up-next", "notices", "forms-to-sign"]);
     expect(bands.header).toBe("new-request");
   });
 

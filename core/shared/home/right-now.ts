@@ -108,9 +108,18 @@ export function rankRows(facts: readonly RowFacts[]): RightNowRow[] {
   return [...asks, ...rows.filter((r) => r.row.level === "calm")].map((r) => r.row);
 }
 
-/** The band's one-line summary. */
+/**
+ * The band's one-line summary. Every row with a button counts, so the number
+ * matches the buttons a person sees; "All clear" only when every row is calm.
+ */
 export function rightNowSummary(rows: readonly RightNowRow[]): string {
-  const n = rows.filter((r) => r.level === "urgent" || r.level === "attention").length;
+  const n = rows.filter((r) => r.level !== "calm").length;
   if (!rows.length) return "";
-  return n === 0 ? "All clear" : n === 1 ? "1 needs attention" : `${n} need attention`;
+  return n === 0 ? "All clear" : n === 1 ? "1 thing for you" : `${n} things for you`;
+}
+
+/** The summary's colour: green when all clear, amber when a row is red or amber, plain otherwise. */
+export function rightNowTone(rows: readonly RightNowRow[]): "clear" | "warn" | "plain" {
+  if (rows.some((r) => r.level === "urgent" || r.level === "attention")) return "warn";
+  return rows.every((r) => r.level === "calm") ? "clear" : "plain";
 }

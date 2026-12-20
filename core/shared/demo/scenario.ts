@@ -299,7 +299,7 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   const mtg = (title: string, status: string, startDays: number, extra: Record<string, any> = {}) =>
     ensure("hoa_meetings", title, { type: "board", status, meeting_date: at(startDays, 18), end_date: at(startDays, 20), location: "Lobby lounge", is_published: true, target_audience: "all", ...extra });
   await mtg("November board meeting", "completed", -18, { minutes: "Approved the lobby lighting contract. Reviewed reserve study." });
-  await mtg("December board meeting", "scheduled", 12, { agenda: "Budget draft\nGutter repair approval\nHoliday party" });
+  await mtg("December board meeting", "scheduled", 8, { agenda: "Budget draft\nGutter repair approval\nHoliday party" });
   await mtg("Annual owners meeting", "scheduled", 55, { type: "annual", agenda: "Board elections\nBudget vote" });
   // Each run reopens the RSVPs: drop the demo logins' answers.
   if (!dry) {
@@ -386,6 +386,52 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   };
   await projectTask("Patch and sand the level 3 walls", "new", 3);
   await projectTask("Pick the hallway paint color", "in_progress", 5);
+
+  // ── More of the building's life: projects at each stage, notices, a vote, and a discussion ──
+  // So every role's home and every list has rows to read (the purge clears
+  // projects, announcements and meetings each night; this puts them back).
+  await ensure("hoa_projects", "Lobby refresh", { status: "planning", start_date: day(14), due_date: day(75), description: "New lobby furniture, lighting and a mailroom shelf. Bids due next month." });
+  await ensure("hoa_projects", "Roof inspection", { status: "completed", start_date: day(-60), due_date: day(-30), description: "Annual roof inspection. Two small flashing repairs done; report filed in Documents." });
+  const elevator = await ensure("hoa_projects", "Elevator modernization", { status: "on_hold", start_date: day(-20), due_date: day(120), description: "Waiting on the board's vote on the controller replacement before ordering parts." });
+  if (elevator !== "DRY") {
+    await ensure("hoa_tasks", "Get a second elevator quote", { status: "new", priority: "high", category: "project", project: elevator, due_date: day(9), assigned_to: [{ directus_users_id: ids.manager.user }] }, { project: { _eq: elevator } });
+  }
+  await ann("Elevator maintenance Monday", "The north elevator is out 9am–noon Monday for service. The south elevator runs as usual.", 1);
+  await ann("Reserve study results are in", "The reserve fund is 68% funded. The full study is in Documents; the board will discuss it at the December meeting.", 8);
+  await poll("Holiday party date", 6, ["Friday, Dec 19", "Saturday, Dec 20"]);
+  await task("Check the fire extinguisher tags", "new", -2);
+  await task("Order salt for the front steps", "new", 1);
+
+  // A community discussion with a reply, written as the demo people (memory:
+  // an app-token create is authored by the token's user, so a second write sets it).
+  const chatSlug = "building-chat";
+  let chat = await findOne("hoa_channels", { organization: { _eq: t.orgId }, slug: { _eq: chatSlug } }, "id,status");
+  if (!chat)
+    chat = (
+      await mut("hoa_channels: #building-chat", "POST", "/items/hoa_channels", {
+        ...org, slug: chatSlug, name: "Building chat", description: "Neighbours talking about life in the building.", is_private: false, is_default: true, status: "published",
+      })
+    )?.data;
+  else if (chat.status !== "published" && !dry) await dx(`/items/hoa_channels/${chat.id}`, { method: "PATCH", body: JSON.stringify({ status: "published" }) });
+  if (chat?.id && chat.id !== "DRY" && !dry) {
+    for (const k of ["tenant", "owner", "board", "team", "manager"] as const)
+      if (!(await findOne("hoa_channel_members", { channel: { _eq: chat.id }, user: { _eq: ids[k].user } })))
+        await dx("/items/hoa_channel_members", { method: "POST", body: JSON.stringify({ channel: chat.id, user: ids[k].user, hoa_member: ids[k].member, role: "member", invited_by: t.adminUserId }) });
+    const say = async (who: Persona["key"], content: string, hoursAgo: number, parent: string | null = null): Promise<string | null> => {
+      const have = await findOne("hoa_channel_messages", { channel: { _eq: chat.id }, content: { _eq: content } }, "id");
+      if (have) return have.id;
+      const made = (await mut(`message from ${who}`, "POST", "/items/hoa_channel_messages", { channel: chat.id, content, parent_message: parent, status: "published" }))?.data;
+      if (made?.id) await dx(`/items/hoa_channel_messages/${made.id}`, { method: "PATCH", body: JSON.stringify({ user_created: ids[who].user, date_created: new Date(now.getTime() - hoursAgo * 3_600_000).toISOString() }) }).catch(() => {});
+      return made?.id ?? null;
+    };
+    const bikes = await say("owner", "<p>Does anyone know if the bike room vote covers e-bike charging too?</p>", 30);
+    if (bikes) {
+      await say("board", "<p>Good question. The plan has two outlets; we can add more if the vote passes.</p>", 26, bikes);
+      await say("tenant", "<p>Two would be enough for us on level 4, thanks!</p>", 20, bikes);
+    }
+    await say("team", "<p>Lobby decorating is Saturday at 2. We still need a ladder and two more hands.</p>", 12);
+    await say("tenant", "<p>Found a blue scarf in the mailroom. It is on the shelf by the door.</p>", 3);
+  }
 
   // ── Vendors with end dates across the year ──
   // Vendors are named by `name`, not `title`.

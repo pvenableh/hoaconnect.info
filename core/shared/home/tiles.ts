@@ -128,7 +128,7 @@ export const TILE_CATALOG: Record<TileKey, TileDef> = {
   unread: { key: "unread", label: "Unread messages", side: "both", action: "Open messages", blurb: "Conversations waiting", mark: null, route: "/inbox" },
 
   "open-communities": { key: "open-communities", label: "Open", side: "building", action: "Work the queue", blurb: "Open requests across your communities", mark: null, route: "/manage/inquiries" },
-  "hours-to-finish": { key: "hours-to-finish", label: "Hours to finish", side: "building", action: "See requests", blurb: "Average hours to finish, 8 weeks", mark: "sparkline", route: "/manage/inquiries" },
+  "hours-to-finish": { key: "hours-to-finish", label: "Time to finish", side: "building", action: "See requests", blurb: "Average hours to finish, 8 weeks", mark: "sparkline", route: "/manage/inquiries" },
   "oldest-open": { key: "oldest-open", label: "Oldest open", side: "building", action: "Open it", blurb: "The request that has waited longest", mark: null, route: "/manage/inquiries" },
   "open-by-community": { key: "open-by-community", label: "Open by community", side: "building", action: "See requests", blurb: "Where the work is", mark: "bars", route: "/manage/inquiries" },
 

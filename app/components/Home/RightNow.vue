@@ -6,14 +6,17 @@
 -->
 <script setup lang="ts">
 import type { RightNowRow } from "#core/shared/home/right-now";
-import { rightNowSummary } from "#core/shared/home/right-now";
+import { rightNowSummary, rightNowTone } from "#core/shared/home/right-now";
 
 const props = withDefaults(defineProps<{ rows: RightNowRow[]; loading?: boolean; place?: string | null }>(), { loading: false, place: null });
 
 const { buildOrgPath } = useOrgNavigation();
 const summary = computed(() => rightNowSummary(props.rows));
-/** Nothing red or amber: the summary reads green. */
-const allClear = computed(() => props.rows.length > 0 && props.rows.every((r) => r.level === "calm" || r.level === "info"));
+/** Green only when every row is calm; amber when one is red or amber. */
+const SUMMARY_CLASS = { clear: "text-success", warn: "text-warning", plain: "t-text-secondary" } as const;
+const summaryClass = computed(() => SUMMARY_CLASS[rightNowTone(props.rows)]);
+/** An in-page step ("#needs-you") stays on this page; any other is a page of the community. */
+const linkTo = (route: string) => (route.startsWith("#") ? { hash: route } : buildOrgPath(route));
 /** Rows that ask for something, shown; the calm ones fold into one line that opens. */
 const asks = computed(() => props.rows.filter((r) => r.level !== "calm"));
 const calm = computed(() => props.rows.filter((r) => r.level === "calm"));
@@ -21,7 +24,7 @@ const calmOpen = ref(false);
 const calmId = useId();
 const calmLine = computed(() => {
   const n = calm.value.length;
-  if (!asks.value.length) return n === 1 ? calm.value[0]!.say : `Nothing needs you here: ${n} things checked`;
+  if (!asks.value.length) return n === 1 ? calm.value[0]!.say : `You're all set: ${n} things checked`;
   return n === 1 ? `Also fine: ${calm.value[0]!.say.charAt(0).toLowerCase()}${calm.value[0]!.say.slice(1)}` : `${n} more things are fine`;
 });
 const titleId = useId();
@@ -38,11 +41,11 @@ const SR: Record<RightNowRow["level"], string> = { urgent: "Urgent: ", attention
 <template>
   <section class="right-now" :aria-labelledby="titleId" data-home-band="right-now" :aria-busy="loading || undefined">
     <div class="right-now__head">
-      <h2 :id="titleId" class="type-micro">Right now{{ place ? ` at ${place}` : "" }}</h2>
+      <h2 :id="titleId" class="t-eyebrow">Right now{{ place ? ` at ${place}` : "" }}</h2>
       <span
         v-if="!loading && summary"
         class="type-meta right-now__summary"
-        :class="allClear ? 'text-success' : 'text-warning'"
+        :class="summaryClass"
         data-testid="right-now-summary"
       >{{ summary }}</span>
     </div>
@@ -70,7 +73,7 @@ const SR: Record<RightNowRow["level"], string> = { urgent: "Urgent: ", attention
         </span>
         <NuxtLink
           v-if="row.action"
-          :to="buildOrgPath(row.action.route)"
+          :to="linkTo(row.action.route)"
           class="right-now__go"
           :class="{ 'right-now__go--strong': row.level === 'urgent' || row.level === 'attention' }"
           :aria-label="`${row.action.label}: ${row.say}`"

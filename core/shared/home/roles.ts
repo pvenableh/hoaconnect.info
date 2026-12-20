@@ -31,6 +31,7 @@ export type NeedSourceKey =
   | "setup-health"
   | "approvals"
   | "decide-do"
+  | "proposals"
   | "ack-tracking"
   | "form-tracking"
   | "delegated-queue"
@@ -53,8 +54,10 @@ export interface HomeConfig {
 export const ROLE_HOMES: Record<HomeRole, HomeConfig> = {
   admin: { sources: ["setup-health", "approvals", "decide-do", "ack-tracking", "form-tracking"], header: "new-menu" },
   // Approvals only for a manager who holds money:read; the gatherer checks the capability.
-  manager: { sources: ["delegated-queue", "approvals"], header: null },
-  board: { sources: ["approvals", "ack-tracking", "form-tracking"], header: null },
+  // The assistant's proposals reach a manager and the board too (the header's
+  // "N waiting" counts them); an admin gets them through decide-do instead.
+  manager: { sources: ["delegated-queue", "approvals", "proposals"], header: null },
+  board: { sources: ["approvals", "ack-tracking", "form-tracking", "proposals"], header: null },
   team: { sources: ["my-tasks", "area-queue"], header: null },
   // Up next carries dues, votes and the next meeting (RSVP).
   owner: { sources: ["up-next", "notices", "forms-to-sign"], header: "new-request" },

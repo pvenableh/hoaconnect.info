@@ -180,7 +180,7 @@ onBeforeUnmount(() => {
 <template>
   <section ref="root" class="tile-row" :class="{ 'tile-row--editing': editing }" :aria-labelledby="titleId">
     <div class="tile-row__head">
-      <h2 :id="titleId" class="type-micro">At a glance</h2>
+      <h2 :id="titleId" class="t-eyebrow">At a glance</h2>
       <span class="tile-row__tick">
         <AppButton
           ref="editButton"

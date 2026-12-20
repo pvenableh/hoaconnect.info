@@ -296,6 +296,18 @@ const tileValues = useHomeTileValues(
 const rightRows = computed(() => rankRows(tileValues.facts(rightKeys.value)));
 // Shown once every row has answered, so "All clear" is never said early and the rows don't reshuffle.
 const rightLoading = computed(() => !tileValues.settled(rightKeys.value));
+/**
+ * Nothing anywhere: Right now already says so, so the stack's own "all set"
+ * card would only say it twice. The stack comes back the moment a card does.
+ */
+const quietHome = computed(
+  () =>
+    rightKeys.value.length > 0 &&
+    !rightLoading.value &&
+    rightRows.value.every((r) => r.level === "calm") &&
+    needs.settled.value &&
+    stackItems.value.length === 0,
+);
 /** The tile row: the person's layout only (Right now's extra reads are not tiles), filtered by Show unless editing. */
 const shownTiles = computed(() => {
   const mine = new Set(tiles.tiles.value);
@@ -416,7 +428,10 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
 
     <ClientOnly>
       <AppCardStack
+        v-if="!quietHome"
         :items="stackItems"
+        id="needs-you"
+        class="home-needs"
         label="Needs you"
         :loading="!needs.settled.value"
         :leaves="leaves"
@@ -589,6 +604,11 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
+}
+
+/* Right now's "Sign it" lands here, below the floating top bar. */
+.home-needs {
+  scroll-margin-top: 6rem;
 }
 
 /* The phone's greeting line: the header's own description shows from 640px up. */

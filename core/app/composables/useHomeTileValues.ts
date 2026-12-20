@@ -21,7 +21,7 @@ import { residencyFor } from "#core/shared/members/residency";
 import { RESIDENCY_UNIT_FIELDS } from "#core/shared/members/residency";
 import type { RoleContext } from "#core/shared/roles/role-context";
 import type { CaughtUpFacts } from "#core/shared/home/needs";
-import { fromAcknowledgments, fromForms } from "#core/shared/home/need-sources";
+import { daysUntil, fromAcknowledgments, fromForms } from "#core/shared/home/need-sources";
 import type { AckNotice } from "#core/shared/home/acknowledgments";
 
 export type TileMarkData =
@@ -189,7 +189,10 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       const n = a + f;
       if (!n) return { value: "0", sub: "Nothing to read", say: "Nothing for you to acknowledge or sign", calm: true };
       const parts = [a ? plural(a, "notice") + " to acknowledge" : "", f ? plural(f, "form") + " to sign" : ""].filter(Boolean);
-      return { value: String(n), sub: parts.join(" · "), tone: "warn", say: `You have ${parts.join(" and ")}` };
+      // Forms are signed from their card in Needs you; notices are read on their page.
+      const label = !a ? (f === 1 ? "Sign it" : "Sign them") : !f ? (a === 1 ? "Read it" : "Read them") : "Open them";
+      const route = a ? "/announcements" : "#needs-you";
+      return { value: String(n), sub: parts.join(" · "), tone: "warn", say: `You have ${parts.join(" and ")}`, action: { label, route } };
     },
     "new-requests": async (): Promise<TileValue> => {
       const rows = await managerReqs();
@@ -314,7 +317,11 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
     },
     "hours-to-finish": async () => {
       const series = responseHoursSeries(await managerReqs(), new Date());
-      return { value: `${series.at(-1) ?? 0} h`, sub: "Average, last week", mark: { kind: "sparkline", values: series } };
+      // All zeros means nothing finished in the window, not "0 hours".
+      if (series.every((h) => h === 0)) return { value: "None yet", sub: "Nothing finished in 8 weeks" };
+      // Past two days, hours stop meaning much: "20 days" reads, "486 h" does not.
+      const h = series.at(-1) ?? 0;
+      return { value: h >= 48 ? plural(Math.round(h / 24), "day") : `${h} h`, sub: "Average, last week", mark: { kind: "sparkline", values: series } };
     },
     "oldest-open": async () => {
       const ctx = w.value.roleContext;
@@ -363,14 +370,24 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       return { value: `${p.done} of ${p.total}`, sub: "Tasks done", mark: p.total ? { kind: "ring", value: p.done, max: p.total } : null };
     },
     "due-this-week": async () => {
-      const days = weekStrip(await myTasks(), new Date());
+      const tasks = await myTasks();
+      const now = new Date();
+      const days = weekStrip(tasks, now);
       const n = days.reduce((s, d) => s + d.due, 0);
+      // Late tasks are the news: a week strip alone said "6 due" over 19 overdue cards.
+      const late = tasks.filter((t) => t.status !== "completed" && (daysUntil(t.due_date, now) ?? 0) < 0).length;
+      const week = n ? `${n} ${n === 1 ? "is" : "are"} due this week` : "none are due this week";
       return {
         value: String(n),
-        sub: "Due in 7 days",
+        sub: late ? `Due in 7 days · ${late} overdue` : "Due in 7 days",
         mark: { kind: "strip", values: days.map((d) => ({ label: d.label, value: d.due })) },
-        say: n ? `${plural(n, "task")} of yours ${n === 1 ? "is" : "are"} due this week` : "None of your tasks are due this week",
-        calm: n === 0,
+        tone: late ? "bad" : null,
+        say: late
+          ? `${plural(late, "task")} of yours ${late === 1 ? "is" : "are"} overdue, and ${week}`
+          : n
+            ? `${plural(n, "task")} of yours ${n === 1 ? "is" : "are"} due this week`
+            : "None of your tasks are due this week",
+        calm: n === 0 && late === 0,
       };
     },
     "area-queue": async () => {
