@@ -4,9 +4,10 @@
  * Whoever runs the meeting (a board seat, an admin, or the `meetings` grant)
  * types who moved, who seconded and each seat's vote. It records; it does not
  * close: Close the vote applies the rule. Only on a `meeting_vote` that is open
- * and on a meeting that is not over.
+ * and on a meeting that is not over. Votes that land as the vote closes are put
+ * back and refused (409 `closed`), as a director's own vote is.
  */
-import { oneApprovalAtATime, updateApprovalIf } from "#core/server/utils/board-approvals";
+import { oneApprovalAtATime, rereadApproval, updateApprovalIf } from "#core/server/utils/board-approvals";
 import { approvalOrgId } from "#core/server/utils/board-approval-reads";
 import { approvalAnswer, isVotable, loadVoteApproval } from "#core/server/utils/board-approval-view";
 import { handPatch, overlayVotes, parseHand } from "#core/server/utils/board-approval-hand";
@@ -27,7 +28,16 @@ export default defineEventHandler(async (event) => {
     if (Object.keys(patch).length && !(await updateApprovalIf(orgId, id, { status: { _in: ["pending", "tabled"] } }, patch))) {
       throw createError({ statusCode: 409, statusMessage: "The vote closed. Refresh to see it.", data: { reason: "closed" } });
     }
-    await writeVotes(orgId, id, hand.votes ?? []);
+    if (hand.votes?.length) {
+      await writeVotes(orgId, id, hand.votes);
+      // The vote may have closed while these were written: put them back rather than leave them uncounted.
+      const now = await rereadApproval(orgId, id);
+      if (!now || (now.status !== "pending" && now.status !== "tabled")) {
+        const earlier = hand.votes.map((v) => ({ memberId: v.memberId, vote: votes.find((c) => c.memberId === v.memberId)?.vote ?? null }));
+        await writeVotes(orgId, id, earlier).catch((e) => console.error("[board-approvals/hand-vote] late votes not taken back:", e?.message ?? e));
+        throw createError({ statusCode: 409, statusMessage: "The vote closed before these landed. They were not counted.", data: { reason: "closed" } });
+      }
+    }
     const nowVotes = overlayVotes(votes, hand);
     const nameOf = (m: string | null | undefined) => (m ? (seats.find((s) => s.memberId === m)?.name ?? "") : "");
     const row = {

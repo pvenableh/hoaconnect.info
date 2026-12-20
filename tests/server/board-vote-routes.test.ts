@@ -349,6 +349,20 @@ describe("a vote at a meeting", () => {
     expect(table("hoa_board_approval_votes").map((v) => v.member)).toEqual(["mD2"]);
   });
 
+  it("a hand vote that lands as the vote closes is put back and refused, never left uncounted", async () => {
+    const id = await atMeeting();
+    await call(vote, id, { vote: "yes" });
+    as(WHOS.meetings);
+    // Another server closes the vote while the hand vote is being written.
+    state.beforeRequest = (cmd) => {
+      if (cmd.collection !== "hoa_board_approval_votes") return;
+      state.beforeRequest = null;
+      Object.assign(approvalRow(), { status: "passed", decided_at: "2027-01-14T19:00:00.000Z" });
+    };
+    await expect(call(hand, id, { votes: [{ memberId: "mBd", vote: "no" }, { memberId: "mD2", vote: "yes" }] })).rejects.toMatchObject({ statusCode: 409, data: { reason: "closed" } });
+    expect(table("hoa_board_approval_votes").map((v) => [v.member, v.vote])).toEqual([["mBd", "yes"]]);
+  });
+
   it("a hand vote is for a meeting vote, from a seat, an admin or the meetings grant, and never a stranger", async () => {
     const id = await atMeeting();
     as(WHO.tenant);
