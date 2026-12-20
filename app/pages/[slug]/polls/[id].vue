@@ -190,6 +190,9 @@ const voteSheetClosed = () => {
   void load();
 };
 
+const comparing = ref(false);
+watch(pollId, () => (comparing.value = false));
+
 const resultOf = (key: string) => results.value?.options?.find((o) => o.key === key) ?? null;
 
 // ---- Running it ----
@@ -372,7 +375,14 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
 
         <!-- The options -->
         <section class="space-y-3" aria-labelledby="decision-options">
-          <h2 id="decision-options" class="type-section t-text" tabindex="-1">Options</h2>
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 id="decision-options" class="type-section t-text" tabindex="-1">Options</h2>
+            <AppButton v-if="d.options.length > 1" variant="outline" size="sm" :aria-expanded="comparing" data-testid="decision-compare-toggle" @click="comparing = !comparing">
+              <Icon name="lucide:columns-3" class="size-4 mr-1.5" />
+              {{ comparing ? "Hide comparison" : "Compare side by side" }}
+            </AppButton>
+          </div>
+          <DecisionsCompare v-if="comparing" :key="d.id" :options="d.options" :cost-share="you?.costShare" />
           <div class="grid gap-4 md:grid-cols-2">
             <DecisionsDecisionOption
               v-for="(opt, i) in d.options"
