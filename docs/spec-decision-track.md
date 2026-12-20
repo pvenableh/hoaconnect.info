@@ -91,6 +91,13 @@ What the operator asked to have first. It stands alone: no track view, no meetin
 
 ## Slice 2: the board vote, and the meeting it belongs to
 
+**Done 2026-12-19** (commits `c0a4de9c` to `98a144eb`, local main). Walked in Payments Test HOA: a board-only decision sent to the board, put on a board meeting, refused at close until the quorum was recorded, a director's vote plus a hand vote, closed 2 to 0 with the roll call in the minutes; a sign-off ratified at a meeting; the meeting's motions list and the project's reference line; the motion presented in the meeting room. Reviewed (`46ba333e` to `a82b9726`). Not built, against the points below:
+
+- **The Settings default for the method.** Every approval starts as a sign-off and is changed in the panel. Waits on open item 3.
+- **A motion slide in a presentation deck.** Needs a `motion` choice on `hoa_presentation_slides.kind` (a schema change). The meeting room shows it.
+- **Closing from the room.** A vote is closed from the decision page.
+- **Voting before the meeting starts.** Directors may vote while the meeting is scheduled, since nothing moves a meeting to in progress except the status dropdown; closing still needs the quorum. Peter to decide.
+
 A community chooses how its board approves, in Settings, with a per-approval override in the panel:
 
 | Method | Is | For |
