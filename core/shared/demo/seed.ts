@@ -194,21 +194,51 @@ export interface SeedIO {
   now?: Date;
   /** Seals the demo connections' empty credentials (./connections.ts). Without it they are not created. */
   connectionKeys?: ConnectionKeys | null;
+  /** Waits between retries. Tests pass a stub so nothing really sleeps. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
-function makeClient({ baseUrl, token }: SeedIO) {
+/** Statuses that mean "try again shortly": Directus's load shedding ("Under pressure") and rate limits. */
+const RETRY_STATUSES = new Set([429, 502, 503, 504]);
+export const SEED_RETRIES = 5;
+
+/**
+ * How long to wait before retry `attempt` (1-based): the server's Retry-After
+ * when it gives one (seconds), else 1, 2, 4, 8, 16 seconds.
+ */
+export function seedRetryDelayMs(attempt: number, retryAfter?: string | null): number {
+  const told = retryAfter ? Number(retryAfter) : NaN;
+  if (Number.isFinite(told) && told >= 0) return Math.min(told, 60) * 1000;
+  return 1000 * 2 ** (attempt - 1);
+}
+
+/**
+ * The seed's Directus client. A refusal under load is retried with backoff,
+ * so a busy instance no longer leaves the nightly reset half done: the purge
+ * runs first, and a seed that gave up after it left the demo empty. Directus
+ * sheds load before it handles a request, so a retried write is not doubled.
+ */
+export function makeClient({ baseUrl, token, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), log }: SeedIO) {
   return async function dx(endpoint: string, options: RequestInit = {}): Promise<any> {
-    const res = await fetch(`${baseUrl}${endpoint}`, {
-      ...options,
-      // A FormData body (a file upload) sets its own multipart content type.
-      headers: { ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), Authorization: `Bearer ${token}`, ...options.headers },
-    });
-    if (!res.ok) {
-      const err = await res.text();
-      throw new Error(`HTTP ${res.status} (${options.method || "GET"} ${endpoint}): ${err}`);
+    for (let attempt = 1; ; attempt++) {
+      const res = await fetch(`${baseUrl}${endpoint}`, {
+        ...options,
+        // A FormData body (a file upload) sets its own multipart content type.
+        headers: { ...(options.body instanceof FormData ? {} : { "Content-Type": "application/json" }), Authorization: `Bearer ${token}`, ...options.headers },
+      });
+      if (!res.ok) {
+        const err = await res.text();
+        if (RETRY_STATUSES.has(res.status) && attempt <= SEED_RETRIES) {
+          const wait = seedRetryDelayMs(attempt, res.headers.get("retry-after"));
+          log?.(`  … HTTP ${res.status} on ${options.method || "GET"} ${endpoint.split("?")[0]}, retry ${attempt} of ${SEED_RETRIES} in ${wait / 1000}s`);
+          await sleep(wait);
+          continue;
+        }
+        throw new Error(`HTTP ${res.status} (${options.method || "GET"} ${endpoint}): ${err}`);
+      }
+      const text = await res.text();
+      return text ? JSON.parse(text) : null;
     }
-    const text = await res.text();
-    return text ? JSON.parse(text) : null;
   };
 }
 const qs = (o: Record<string, any>) =>
