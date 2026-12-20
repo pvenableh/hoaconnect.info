@@ -9,7 +9,7 @@ import type { jsPDF } from "jspdf";
 import { drawPayBlock, type PayBlock } from "#core/shared/reporting/pay-block";
 import { BILLS_COMING_DUE, launchBill, type LaunchHousehold, type LaunchRow } from "#core/shared/money/launch-kit";
 import { renderMoneyPdf, type DrawnPdfDoc } from "./money-pdf";
-import { accentRgb, pdfText, pngSize } from "#core/shared/documents/letterhead";
+import { brandAccent, drawLetterhead, pdfText, type DocumentBrand } from "#core/shared/documents/letterhead";
 
 type Rgb = [number, number, number];
 const INK: Rgb = [17, 24, 39];
@@ -25,11 +25,8 @@ const WIDTH = RIGHT - MARGIN;
 const WINDOW = { x: 63, y: 144, w: 288 };
 
 export interface LetterContext {
-  community: string;
-  communityAddress: string[];
-  /** PNG bytes of the community's logo, when it has one. */
-  logo: Uint8Array | null;
-  accent: string | null;
+  /** The community's letterhead (document-brand.ts). */
+  brand: DocumentBrand;
   /** The day on the letter, in words. */
   date: string;
   intro: string;
@@ -47,11 +44,8 @@ export interface LetterPage {
   block: PayBlock | null;
 }
 
-// Moved to the shared letterhead (docs/plan-branded-documents.md §3.1); re-exported for the callers not yet moved.
-export { accentRgb, pdfText, pngSize };
-
 function drawLetter(pdf: jsPDF, ctx: LetterContext, page: LetterPage): void {
-  const accent = accentRgb(ctx.accent);
+  const accent = brandAccent(ctx.brand);
   const { household: h, block } = page;
   const bill = launchBill(h);
   let y = MARGIN;
@@ -91,18 +85,8 @@ function drawLetter(pdf: jsPDF, ctx: LetterContext, page: LetterPage): void {
     y += 6;
   };
 
-  // The community: logo, name, address.
-  let headX = MARGIN;
-  const size = ctx.logo ? pngSize(ctx.logo) : null;
-  if (ctx.logo && size) {
-    const scale = Math.min(56 / size.w, 56 / size.h);
-    pdf.addImage(ctx.logo, "PNG", MARGIN, MARGIN - 6, size.w * scale, size.h * scale, "launch-logo", "FAST");
-    headX = MARGIN + size.w * scale + 12;
-  }
-  write(ctx.community, 14, { color: accent, bold: true, x: headX, after: 1 });
-  for (const line of ctx.communityAddress) write(line, 9, { color: MUTED, x: headX });
-  y = Math.max(y, MARGIN + 56) + 4;
-  rule(accent, 1.5);
+  // The community's letterhead. A letter carries no kind, and it ends above the window.
+  drawLetterhead(pdf, ctx.brand, { kind: null, showAddress: true, top: MARGIN - 6 });
 
   // The window: who it goes to.
   y = WINDOW.y;

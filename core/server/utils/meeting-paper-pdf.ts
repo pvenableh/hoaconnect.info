@@ -36,6 +36,8 @@ import {
 export interface PaperPdfContext {
   /** PNG bytes of the community's logo, when it has one. */
   logo: Uint8Array | null;
+  /** PNG bytes of its square icon, drawn when there is no logo. */
+  icon?: Uint8Array | null;
   /** The community's accent as a hex string; darkened here when it fails on white. */
   accent: string | null;
 }
@@ -48,7 +50,7 @@ const CELL_Y = 5;
 
 export function drawMeetingPaper(pdf: jsPDF, ctx: PaperPdfContext, layout: PaperLayout): void {
   // The papers carry the letterhead every document shares (docs/plan-branded-documents.md §2).
-  const brand: DocumentBrand = { name: layout.community, legalName: null, addressLines: [], accent: ctx.accent, logo: ctx.logo, icon: null, contactLine: null };
+  const brand: DocumentBrand = { name: layout.community, legalName: null, addressLines: [], accent: ctx.accent, logo: ctx.logo, icon: ctx.icon ?? null, contactLine: null };
   const accent = brandAccent(brand);
   const tint = tintOf(accent, 0.07);
   const edge = tintOf(accent, 0.35);

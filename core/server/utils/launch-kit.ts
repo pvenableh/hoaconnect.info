@@ -9,7 +9,7 @@
  * leads, and the demo writes nothing.
  */
 import type { H3Event } from "h3";
-import { createItem, readAssetArrayBuffer, readItems, updateItem, updateItems } from "@directus/sdk";
+import { createItem, readItems, updateItem, updateItems } from "@directus/sdk";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { unappliedCredit } from "#core/shared/funds/balances";
 import { asApplyOrder } from "#core/shared/funds/allocate";
@@ -33,6 +33,7 @@ import { renderFooterTextHtml } from "./email-branding";
 import { outboundAllowList } from "./sendgrid";
 import { renderLaunchLetters, type LetterContext, type LetterPage } from "./launch-letter";
 import { storeRecordUpload } from "./private-uploads";
+import { DOCUMENT_BRAND_FIELDS, documentAccent, documentBrand } from "./document-brand";
 
 export const KIT_FIELDS = [
   "id", "organization", "status", "as_of", "subject", "intro", "sign_off", "households", "letters_only", "no_code", "total_cents", "letters_file", "previewed_at", "email", "date_created",
@@ -41,8 +42,8 @@ export const KIT_FIELDS = [
 export const LETTERS_PER_PART = 500;
 
 const ORG_FIELDS = [
-  "id", "name", "slug", "street_address", "city", "state", "zip", "phone", "email", "payment_instructions", "books_start_date", "timezone", "is_demo", "modules",
-  "payments_test_mode", "stripe_connect_account_id", "connect_charges_enabled", "allocation_order", "settings.logo", "settings.colors", "settings.email_footer_text",
+  ...DOCUMENT_BRAND_FIELDS, "slug", "payment_instructions", "books_start_date", "timezone", "is_demo", "modules",
+  "payments_test_mode", "stripe_connect_account_id", "connect_charges_enabled", "allocation_order", "settings.email_footer_text",
 ];
 
 const idOf = (v: unknown): string | null =>
@@ -197,23 +198,6 @@ export function questionsLine(ctx: LaunchContext): string | null {
 const paymentsUrl = (ctx: LaunchContext) => `${appOrigin()}/${ctx.org.slug}/payments`;
 const fees = (ctx: LaunchContext) => feeWords(feeSettingsOf(ctx.org), ctx.org.state ?? null);
 
-async function logoBytes(ctx: LaunchContext): Promise<Uint8Array | null> {
-  const id = idOf(ctx.org.settings?.logo);
-  if (!id) return null;
-  try {
-    const bytes = await getTypedDirectus().request((readAssetArrayBuffer as any)(id, { width: 200, format: "png", fit: "inside" }));
-    return new Uint8Array(bytes as ArrayBuffer);
-  } catch (e: any) {
-    console.warn("[launch] no logo on these letters", { orgId: ctx.orgId, message: e?.message ?? String(e) });
-    return null;
-  }
-}
-
-const accentOf = (org: Record<string, any>): string | null => {
-  const c = Array.isArray(org.settings?.colors) ? org.settings.colors[0]?.primary : null;
-  return typeof c === "string" && c.trim() ? c.trim() : null;
-};
-
 // ── Links ───────────────────────────────────────────────────────────────────
 
 /** The households' links. Drawing a preview counts no send. */
@@ -232,10 +216,7 @@ function blockFor(ctx: LaunchContext, link: IssuedPayLink | null | undefined) {
 export async function letterContext(ctx: LaunchContext): Promise<LetterContext> {
   const words = kitWords(ctx);
   return {
-    community: String(ctx.org.name ?? ""),
-    communityAddress: communityAddress(ctx.org),
-    logo: await logoBytes(ctx),
-    accent: accentOf(ctx.org),
+    brand: await documentBrand(ctx.org),
     date: longDate(ctx.today),
     intro: words.intro,
     signOff: words.signOff,
@@ -268,7 +249,7 @@ export function renderHouseholdEmail(ctx: LaunchContext, household: LaunchHouseh
   const words = kitWords(ctx);
   return renderLaunchEmail({
     community: String(ctx.org.name ?? ""),
-    accent: accentOf(ctx.org),
+    accent: documentAccent(ctx.org),
     subject: words.subject,
     intro: words.intro,
     signOff: words.signOff,

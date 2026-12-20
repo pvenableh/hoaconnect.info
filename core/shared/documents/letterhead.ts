@@ -189,13 +189,18 @@ export function drawRunningHead(pdf: jsPDF, brand: DocumentBrand, kind: string |
 
 /**
  * The foot of the current page: a pale accent rule, "Name · Kind" (or `text`)
- * on the left, cut to one line, and "Page n of m" on the right.
+ * on the left, cut to one line, and "Page n of m" on the right. `platformLine`
+ * adds "Made with HOA Connect" under it, on the last page only.
  */
-export function drawFooter(pdf: jsPDF, brand: DocumentBrand, kind: string | null, page: number, pages: number, opts: { text?: string } = {}): void {
+export function drawFooter(pdf: jsPDF, brand: DocumentBrand, kind: string | null, page: number, pages: number, opts: { text?: string; platformLine?: boolean } = {}): void {
   const edge = edgeOf(brand);
   pdf.setDrawColor(edge[0], edge[1], edge[2]).setLineWidth(0.5).line(MARGIN, PAGE_H - 44, RIGHT, PAGE_H - 44);
   font(pdf, 8.5, MUTED);
   const left = (pdf.splitTextToSize(pdfText(opts.text ?? [brand.name, kind].filter(Boolean).join(" · ")), WIDTH - 90) as string[])[0] ?? "";
   pdf.text(left, MARGIN, PAGE_H - 30);
   pdf.text(`Page ${page} of ${pages}`, RIGHT, PAGE_H - 30, { align: "right" });
+  if (opts.platformLine && page === pages) {
+    font(pdf, 7.5, MUTED);
+    pdf.text("Made with HOA Connect", MARGIN, PAGE_H - 18);
+  }
 }

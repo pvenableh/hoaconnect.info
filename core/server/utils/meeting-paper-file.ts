@@ -18,12 +18,11 @@ import type { ReadSpec } from "./directus-graphql";
 import { ALL_ATTENDEES } from "./meeting-audience";
 import { paperLayoutInput, type PaperLayoutSource } from "./meeting-paper-layout-input";
 import { reconcileSignature } from "./minutes-signature";
+import { DOCUMENT_BRAND_FIELDS, documentBrand } from "./document-brand";
 import { renderMeetingPaperPdf } from "./meeting-paper-pdf";
 import { removeMeetingFiles } from "./meeting-files";
 import { PAPER_FIELDS, PAPERS, pdfFileIdOf, storedBlocks } from "./meeting-papers";
 import { storeRecordUpload } from "./private-uploads";
-
-const idOf = (v: unknown): string | null => (v == null ? null : typeof v === "string" ? v : ((v as { id?: string }).id ?? null));
 
 /** What the drawing reads of a meeting, beyond what the audience decision reads. */
 export const PAPER_PDF_MEETING_FIELDS = [
@@ -36,7 +35,7 @@ export function paperOrgSpec(orgId: string): ReadSpec {
   return {
     collection: "hoa_organizations",
     filter: { id: { _eq: orgId } },
-    fields: ["id", "name", "slug", "timezone", "settings.logo", "settings.colors"],
+    fields: [...DOCUMENT_BRAND_FIELDS, "slug", "timezone"],
     limit: 1,
   };
 }
@@ -45,28 +44,11 @@ export interface PaperPdfSource extends PaperLayoutSource {
   orgId: string;
 }
 
-const accentOf = (org: Record<string, any> | null | undefined): string | null => {
-  const c = Array.isArray(org?.settings?.colors) ? org!.settings.colors[0]?.primary : null;
-  return typeof c === "string" && c.trim() ? c.trim() : null;
-};
-
-/** The logo as PNG bytes, or null (no logo, or it could not be read: the name alone is drawn). */
-async function logoBytes(org: Record<string, any> | null | undefined, orgId: string): Promise<Uint8Array | null> {
-  const id = idOf(org?.settings?.logo);
-  if (!id) return null;
-  try {
-    const bytes = await getTypedDirectus().request((readAssetArrayBuffer as any)(id, { width: 240, format: "png", fit: "inside" }));
-    return new Uint8Array(bytes as ArrayBuffer);
-  } catch (e: any) {
-    console.warn("[meeting-papers] no logo on the PDF", { orgId, message: e?.message ?? String(e) });
-    return null;
-  }
-}
-
 /** Draw the paper. */
 export async function drawPaperPdf(src: PaperPdfSource): Promise<Buffer> {
   const layout = meetingPaperLayout(paperLayoutInput(src));
-  return renderMeetingPaperPdf({ logo: await logoBytes(src.org, src.orgId), accent: accentOf(src.org) }, layout);
+  const { logo, icon, accent } = await documentBrand(src.org);
+  return renderMeetingPaperPdf({ logo, icon, accent }, layout);
 }
 
 /** "Board-of-Directors-Meeting-agenda.pdf". */
