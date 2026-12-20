@@ -418,6 +418,13 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
       <AppSegmentedControl :model-value="lens" :items="LENS_ITEMS" size="sm" label="Show on your home" @update:model-value="setLens" />
     </div>
 
+    <!-- One column on a phone and a tablet; from a wide container, the
+         situation and the to-dos on the left, the numbers and the news on the
+         right, so a laptop sees all four without scrolling. DOM order is the
+         phone's reading order. -->
+    <div class="home-cols" data-home-cols>
+    <div class="home-cols__grid">
+    <div class="home-main" data-home-col="main">
     <ClientOnly>
       <HomeRightNow v-if="rightKeys.length" :rows="rightRows" :loading="rightLoading" />
     </ClientOnly>
@@ -486,6 +493,8 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
       </div>
     </section>
 
+    </div>
+    <div class="home-side" data-home-col="side">
     <ClientOnly>
       <section aria-label="At a glance" data-home-band="tiles">
         <HomeTileRow
@@ -534,6 +543,9 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     </section>
 
     <slot name="after" />
+    </div>
+    </div>
+    </div>
 
     <!-- The sheets the cards open. -->
     <HomePaySheet :open="!!payId" :focus-charge-id="payId" @paid="sheetDone" @close="(payId = null), sheetClosed()" />
@@ -604,6 +616,51 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
   align-items: center;
   gap: 0.75rem;
   flex-wrap: wrap;
+}
+
+/* ---- Columns ------------------------------------------------------------
+   Sized by the home's own width, not the window's, so a narrow pane keeps one
+   column. Below that width this is the old single column, in the same order. */
+.home-cols {
+  container-type: inline-size;
+  container-name: home;
+}
+.home-cols__grid {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+.home-main,
+.home-side {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+@container home (min-width: 900px) {
+  .home-cols__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    gap: 2rem;
+  }
+  /* The side column is narrow: tiles two to a row, never the phone's scroller. */
+  .home-side :deep(.tile-row .tile-row__list--rest),
+  .home-side :deep(.tile-row .tile-row__list--grid) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    overflow: visible;
+  }
+  .home-side :deep(.tile-row .tile-row__list--rest) {
+    padding: 0;
+    margin: 0;
+  }
+}
+@container home (min-width: 1100px) {
+  .home-cols__grid {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
 }
 
 /* Right now's "Sign it" lands here, below the floating top bar. */
