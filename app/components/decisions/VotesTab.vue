@@ -35,15 +35,17 @@ const viaGrant = computed(() => data.value?.viewer?.viaGrant === true);
 
 const byDeadline = (a: Poll, b: Poll) => String(a.closes_at ?? "9999").localeCompare(String(b.closes_at ?? "9999"));
 const openPolls = computed(() => polls.value.filter((p) => p.status === "open").sort(byDeadline));
-const drafts = computed(() => polls.value.filter((p) => p.status === "draft"));
+const coming = computed(() => polls.value.filter((p) => p.status === "draft" && p.shared_at));
+const drafts = computed(() => polls.value.filter((p) => p.status === "draft" && !p.shared_at));
 const closedPolls = computed(() =>
   polls.value.filter((p) => p.status === "closed").sort((a, b) => String(b.closed_at ?? b.closes_at ?? "").localeCompare(String(a.closed_at ?? a.closes_at ?? "")))
 );
 
 /** What this tab lists, so its empty state speaks for the tab, not the whole page. */
-const shown = computed(() => (props.mode === "closed" ? closedPolls.value : [...openPolls.value, ...drafts.value]));
+const shown = computed(() => (props.mode === "closed" ? closedPolls.value : [...openPolls.value, ...coming.value, ...drafts.value]));
 
-const hrefOf = (p: Poll) => buildOrgPath(p.status === "draft" && canManage.value ? base.editor(p.id) : base.page(p.id));
+// A shared draft opens on its page, where its questions are; its page links the editor.
+const hrefOf = (p: Poll) => buildOrgPath(p.status === "draft" && !p.shared_at && canManage.value ? base.editor(p.id) : base.page(p.id));
 const startNew = () => navigateToOrg(base.editor("new"));
 
 // A poll's Vote opens the home's vote sheet; the list reads again once it closes.
@@ -83,6 +85,12 @@ useCreateIntent("poll", () => void startNew());
         <section v-if="mode === 'open' && openPolls.length" class="space-y-3" aria-labelledby="decisions-open">
           <h2 id="decisions-open" class="type-section t-text">Open</h2>
           <DecisionsDecisionCard v-for="p in openPolls" :key="p.id" :decision="p" :to="hrefOf(p)" @vote="(id) => (voteId = id)" />
+        </section>
+
+        <section v-if="mode === 'open' && coming.length" class="space-y-3" aria-labelledby="decisions-coming">
+          <h2 id="decisions-coming" class="type-section t-text">Coming to a vote</h2>
+          <p class="text-sm t-text-muted">Read the options and ask questions before voting starts.</p>
+          <DecisionsDecisionCard v-for="p in coming" :key="p.id" :decision="p" :to="hrefOf(p)" />
         </section>
 
         <section v-if="mode === 'open' && drafts.length" class="space-y-3" aria-labelledby="decisions-drafts">

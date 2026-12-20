@@ -158,6 +158,8 @@ export interface DecisionItem {
   readonly closes_at: string | null;
   readonly opened_at: string | null;
   readonly closed_at: string | null;
+  /** A draft shared as "Coming to a vote" (when it was). */
+  readonly shared_at: string | null;
   readonly quorum_percent: number | null;
   readonly threshold_percent: number | null;
   readonly threshold_base: string | null;
@@ -410,6 +412,7 @@ export function decisionView(rows: DecisionRowsIn, caller: DecisionCaller): Deci
     closes_at: decision.closes_at ?? null,
     opened_at: decision.opened_at ?? null,
     closed_at: decision.closed_at ?? null,
+    shared_at: decision.shared_at ?? null,
     quorum_percent: parseDecimal(decision.quorum_percent),
     threshold_percent: parseDecimal(decision.threshold_percent),
     threshold_base: decision.threshold_base ?? null,

@@ -38,6 +38,7 @@ export interface TrackDecisionIn {
     readonly title: string;
     readonly status: string | null;
     readonly closes_at: string | null;
+    readonly shared_at?: string | null;
     readonly kind?: string | null;
     readonly target_audience?: string | null;
     readonly results: {
@@ -82,6 +83,7 @@ function decisionFact(input: TrackDecisionIn | null | undefined, viewer: TrackVi
     id: v.id,
     title: v.title,
     status: v.status ?? "draft",
+    ...(v.status === "draft" && v.shared_at ? { shared: true } : {}),
     closesAt: v.closes_at,
     ...(v.kind === "ballot" || v.kind === "poll" ? { kind: v.kind } : {}),
     audience: v.target_audience ?? null,

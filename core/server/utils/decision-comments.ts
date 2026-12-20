@@ -86,7 +86,7 @@ export async function readDecisionThread<K extends string>(
     dec_poll: {
       collection: "hoa_polls",
       filter: { id: { _eq: pollId }, organization: { _eq: orgId } },
-      fields: DECISION_FIELDS.filter((f) => ["id", "kind", "status", "target_audience", "organization"].includes(f)),
+      fields: DECISION_FIELDS.filter((f) => ["id", "kind", "status", "target_audience", "organization", "shared_at"].includes(f)),
       limit: 1,
     },
   } as Record<K | "dec_poll", BatchSpec>);

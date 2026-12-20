@@ -79,7 +79,7 @@ function freshKey(taken: Set<string>): string {
  * next free `oN`. The old `id` field the poll form sends is read as the key.
  * A blank label is refused, not dropped: the editor shows every row.
  */
-export function normalizeOptions(raw: unknown): Checked<OptionInput[]> {
+export function normalizeOptions(raw: unknown, /** Keys a new option must not take: a removed option's questions still name it. */ reserved: readonly string[] = []): Checked<OptionInput[]> {
   if (!Array.isArray(raw)) return refuse("options", "Send the options as a list.");
   if (raw.length < MIN_OPTIONS) return refuse("options", `A decision needs at least ${MIN_OPTIONS} options.`);
   if (raw.length > MAX_OPTIONS) return refuse("options", `A decision has at most ${MAX_OPTIONS} options.`);
@@ -131,7 +131,7 @@ export function normalizeOptions(raw: unknown): Checked<OptionInput[]> {
 
     let key = sentKeys[i];
     if (!key) {
-      key = freshKey(taken);
+      key = freshKey(new Set([...taken, ...reserved]));
       taken.add(key);
     }
     out.push({ key, sort: n, label, summary: summary || null, tags, cost, cost_note: costNote || null });

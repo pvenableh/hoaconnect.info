@@ -156,7 +156,7 @@ export async function mayOpenDecisionFile(event: H3Event, fileId: string): Promi
       polls: {
         collection: "hoa_polls",
         filter: { id: { _in: pollIds }, organization: { _eq: orgId } },
-        fields: ["id", "kind", "status", "target_audience"],
+        fields: ["id", "kind", "status", "target_audience", "shared_at"],
         limit: pollIds.length,
       },
     });

@@ -33,11 +33,19 @@ export default defineEventHandler(async (event) => {
     {
       dec_options: { collection: "hoa_poll_options", filter: ofPoll, fields: [...OPTION_FIELDS], sort: ["sort"], limit: -1 },
       ...decisionFileSpecs(orgId, pollId),
+      // The options with questions: their keys are not given to a new option.
+      dec_questions: {
+        collection: "hoa_comments",
+        filter: { organization: { _eq: orgId }, target_collection: { _eq: "hoa_polls" }, target_id: { _eq: pollId }, option_id: { _nnull: true } },
+        fields: ["option_id"],
+        limit: -1,
+      },
     },
     { draftOnly: true }
   );
 
-  const checked = normalizeOptions(body.options);
+  const asked = (rows.dec_questions ?? []).map((c: any) => String(c.option_id ?? "")).filter(Boolean);
+  const checked = normalizeOptions(body.options, asked);
   if ("reason" in checked) throw createError({ statusCode: 400, statusMessage: checked.sentence, data: { reason: checked.reason } });
   const next = checked.value;
 

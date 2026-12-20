@@ -52,7 +52,11 @@ export function pollListSpecs(
   specs.polls_all = pollListSpec(orgId, requested, org);
   const publicStatuses = requested.filter((s) => s !== "draft");
   if (publicStatuses.length && publicStatuses.length !== requested.length) {
-    specs.polls_public = pollListSpec(orgId, publicStatuses, org);
+    // With the drafts shared as "Coming to a vote", which their audience sees (decisionView).
+    specs.polls_public = {
+      ...pollListSpec(orgId, publicStatuses, org),
+      filter: { organization: org, _or: [{ status: { _in: publicStatuses } }, { status: { _eq: "draft" }, shared_at: { _nnull: true } }] },
+    };
   }
   return specs;
 }

@@ -14,7 +14,7 @@
 import { toast } from "vue-sonner";
 import type { Poll, PollViewer } from "#core/app/composables/usePolls";
 import { hasTrack, type TrackFacts } from "#core/shared/track/stage";
-import { VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
+import { isComingToAVote, VOTE_REFUSAL_TEXT } from "#core/shared/decisions/access";
 import { awaitsYourVote, deadlineWords, logWords, voteConfirm } from "#core/shared/decisions/display";
 import type { OptionQuestion } from "#core/shared/decisions/questions";
 import type { CostShare } from "#core/shared/decisions/cost-share";
@@ -81,6 +81,8 @@ const seesApproval = computed(() => canManage.value || access.canWorkArea("proje
 const isBallot = computed(() => d.value?.kind === "ballot");
 const closed = computed(() => d.value?.status === "closed");
 const draft = computed(() => d.value?.status === "draft");
+/** A draft shared as "Coming to a vote": read and asked about, not voted on. */
+const coming = computed(() => !!d.value && isComingToAVote(d.value));
 const results = computed(() => d.value?.results ?? null);
 
 const when = (iso: string) =>
@@ -304,7 +306,16 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
       <template v-else>
         <TrackLine :facts="track" here="decision" />
 
-        <div v-if="draft" class="ios-card p-4 flex flex-wrap items-center justify-between gap-3" role="status">
+        <div v-if="coming" class="ios-card p-4 flex flex-wrap items-center justify-between gap-3" role="status" data-testid="decision-coming">
+          <p class="text-sm t-text-secondary">
+            <Icon name="lucide:message-circle-question" class="size-4 mr-1 align-[-3px]" aria-hidden="true" />
+            <strong class="t-text">Coming to a vote.</strong> Read the options and ask questions. Voting has not started, and the options may still change.
+          </p>
+          <AppButton v-if="canManage" as-child size="sm" variant="outline">
+            <NuxtLink :to="buildOrgPath(base.editor(d.id))">Open the editor</NuxtLink>
+          </AppButton>
+        </div>
+        <div v-else-if="draft" class="ios-card p-4 flex flex-wrap items-center justify-between gap-3" role="status">
           <p class="text-sm t-text-secondary">
             <Icon name="lucide:eye-off" class="size-4 mr-1 align-[-3px]" aria-hidden="true" />
             A draft. Members don't see it until it opens; this is how it will look.
@@ -428,7 +439,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
                 :option-key="opt.key"
                 :option-label="opt.label"
                 :questions="questions.filter((q) => q.optionKey === opt.key)"
-                :can-ask="!closed"
+                :can-ask="!closed && (!draft || coming)"
                 :can-answer="canManage"
                 @changed="load"
               />
@@ -440,7 +451,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
         </section>
 
         <!-- Comments -->
-        <section v-if="!draft" class="ios-card p-4 sm:p-5">
+        <section v-if="!draft || coming" class="ios-card p-4 sm:p-5">
           <CommentsCommentThread
             target-collection="hoa_polls"
             :target-id="d.id"

@@ -59,7 +59,7 @@ export interface CommentAccessRow {
 /** The fields each kind of target is decided on. A target missing here is read by no one. */
 const TARGET_FIELDS: Record<string, readonly string[]> = {
   hoa_meetings: [], // meetingByIdSpec names its own
-  hoa_polls: ["id", "kind", "status", "target_audience"],
+  hoa_polls: ["id", "kind", "status", "target_audience", "shared_at"],
   hoa_ideas: ["id", "status", "is_hidden", "user_created"],
   hoa_requests: ["id", "type", "submitted_by", "assigned_to", "member.user"],
   payment_requests: ["id", "member.user"],

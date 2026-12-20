@@ -279,6 +279,30 @@ const visibilityItems = [
   { value: "after_close", label: "When it closes" },
 ];
 
+// ---- Coming to a vote ----
+const shared = computed(() => isDraft.value && !!decision.value?.shared_at);
+async function toggleShared() {
+  const next = !shared.value;
+  if (next && dirty.value) return toast.error("Save the draft first.");
+  const ok = await confirm({
+    title: next ? "Share this as coming to a vote?" : "Stop sharing this draft?",
+    body: next
+      ? "The people it is put to can read it and ask questions. Nobody can vote until you open it, and you can still change the options."
+      : "Members stop seeing it. Questions already asked are kept and show again if you share it.",
+    confirmLabel: next ? "Share it" : "Stop sharing",
+  });
+  if (!ok) return;
+  await run(
+    "share",
+    async () => {
+      const answer = await polls.shareDraft(props.decisionId, next);
+      if (decision.value) decision.value = { ...decision.value, shared_at: answer.shared_at };
+      toast.success(next ? "Shared as coming to a vote" : "No longer shared");
+    },
+    "Couldn't change the sharing"
+  );
+}
+
 // ---- Open ----
 const preflight = ref<OpenPreflight | null>(null);
 const showOpen = computed({
@@ -321,7 +345,7 @@ const audienceWords: Record<string, string> = { all: "every member", owners: "ow
 
 const title = computed(() => (isNew.value ? "New decision" : decision.value?.title || "Decision"));
 const subtitle = computed(() =>
-  isNew.value ? "A draft until you open it." : `${ballot.value ? "Ballot" : "Poll"} · ${isDraft.value ? "Draft" : isOpen.value ? "Open" : "Closed"}`
+  isNew.value ? "A draft until you open it." : `${ballot.value ? "Ballot" : "Poll"} · ${shared.value ? "Draft, shared as coming to a vote" : isDraft.value ? "Draft" : isOpen.value ? "Open" : "Closed"}`
 );
 </script>
 
@@ -339,6 +363,10 @@ const subtitle = computed(() =>
           <AppButton v-if="isDraft" variant="outline" :saving="saving.is('delete')" saving-label="Deleting…" data-testid="decision-delete" @click="deleteDraft">
             <Icon name="lucide:trash-2" class="size-4 mr-1.5" />
             Delete draft
+          </AppButton>
+          <AppButton v-if="isDraft" variant="outline" :saving="saving.is('share')" data-testid="decision-share" @click="toggleShared">
+            <Icon :name="shared ? 'lucide:eye-off' : 'lucide:message-circle-question'" class="size-4 mr-1.5" />
+            {{ shared ? "Stop sharing" : "Share for questions" }}
           </AppButton>
           <AppButton v-if="isDraft" :saving="saving.is('preflight')" saving-label="Checking…" :disabled="dirty" data-testid="decision-open" @click="startOpen">
             <Icon name="lucide:send" class="size-4 mr-1.5" />

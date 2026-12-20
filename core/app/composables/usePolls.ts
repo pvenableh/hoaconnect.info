@@ -294,7 +294,12 @@ export const usePolls = () => {
   const deleteDraft = async (id: string): Promise<{ deleted: string; files: number }> =>
     await $fetch(pollPath(id), { method: "DELETE", query: orgParam() });
 
+  /** Share a draft as "Coming to a vote", or stop. */
+  const shareDraft = async (id: string, shared: boolean): Promise<{ shared_at: string | null }> =>
+    await $fetch(`${pollPath(id)}/share`, { method: "POST", body: { ...orgParam(), shared } });
+
   return {
+    shareDraft,
     deleteDraft,
     createDecision,
     patchDecision,

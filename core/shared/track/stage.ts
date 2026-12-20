@@ -46,6 +46,8 @@ export interface TrackDecision {
   readonly id: string;
   readonly title: string;
   readonly status: string;
+  /** A draft shared as "Coming to a vote". */
+  readonly shared?: boolean;
   readonly closesAt: string | null;
   /** Poll or ballot, and who it is asked of (`target_audience`): the pipeline's open sheet. */
   readonly kind?: "poll" | "ballot";
@@ -89,7 +91,7 @@ export interface TrackRecord {
   readonly kind: "idea" | "decision" | "project";
   readonly id: string;
   readonly title: string;
-  /** A decision that has not opened: whoever runs it edits it. */
+  /** A decision that has not opened and is not shared: whoever runs it edits it. */
   readonly draft?: boolean;
 }
 
@@ -162,7 +164,7 @@ function ideaRecord(f: TrackFacts): TrackRecord | null {
 
 function decisionRecord(f: TrackFacts): TrackRecord | null {
   const d = seen<TrackDecision>(f.decision);
-  return d ? { kind: "decision", id: d.id, title: d.title, ...(d.status === "draft" ? { draft: true } : {}) } : null;
+  return d ? { kind: "decision", id: d.id, title: d.title, ...(d.status === "draft" && !d.shared ? { draft: true } : {}) } : null;
 }
 
 function projectRecord(f: TrackFacts): TrackRecord | null {
@@ -185,7 +187,9 @@ function discussionSentence(f: TrackFacts, state: TrackStageState): string {
   if (state === "skipped") return "No vote was held.";
   const d = f.decision;
   if (isWithheld(d)) return NOT_SHOWN;
-  if (d?.status === "draft") return "The question is being written. Voting has not opened.";
+  if (d?.status === "draft") {
+    return d.shared ? "Coming to a vote. Questions are open; voting has not opened." : "The question is being written. Voting has not opened.";
+  }
   return "The question was written and put to a vote.";
 }
 

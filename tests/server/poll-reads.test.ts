@@ -24,7 +24,11 @@ describe("pollListSpecs", () => {
 
   it("adds the read without drafts when drafts are asked for with something else", () => {
     const specs = pollListSpecs(ORG, ["open", "draft"]);
-    expect((specs.polls_public as any).filter.status._in).toEqual(["open"]);
+    // Unshared drafts stay out; a draft shared as "Coming to a vote" comes along.
+    expect((specs.polls_public as any).filter._or).toEqual([
+      { status: { _in: ["open"] } },
+      { status: { _eq: "draft" }, shared_at: { _nnull: true } },
+    ]);
   });
 
   it("names the community by the filter given, both reads alike", () => {

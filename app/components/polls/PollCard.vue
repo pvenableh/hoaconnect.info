@@ -130,6 +130,7 @@ const notVotingNote = computed(() => {
         <Icon :name="isBallot ? 'lucide:vote' : 'lucide:bar-chart-3'" class="w-5 h-5" />
       </div>
       <div class="flex-1 min-w-0">
+        <p v-if="current.status === 'draft' && current.shared_at" class="text-xs font-medium t-text-accent">Coming to a vote</p>
         <div v-if="!hideKind || isBallot" class="flex items-center gap-2">
           <span class="text-xs font-medium uppercase tracking-wide t-text-muted">{{ isBallot ? "Ballot" : "Poll" }}</span>
           <span v-if="isClosed && !hideKind" class="text-[10px] font-medium t-text-muted uppercase">Closed</span>

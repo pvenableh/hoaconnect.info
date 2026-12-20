@@ -33,7 +33,7 @@ const votable = computed(() => awaitsYourVote(props.decision));
     </div>
     <div class="min-w-0 flex-1 space-y-1">
       <p class="type-label t-text-muted">
-        {{ isBallot ? "Ballot" : "Poll" }}<template v-if="draft"> · Draft</template><template v-else> · {{ deadline }}</template>
+        {{ isBallot ? "Ballot" : "Poll" }}<template v-if="draft"> · {{ decision.shared_at ? "Coming to a vote" : "Draft" }}</template><template v-else> · {{ deadline }}</template>
       </p>
       <h3 class="type-card t-text">
         <NuxtLink

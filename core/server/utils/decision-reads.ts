@@ -31,7 +31,7 @@ export const DECISION_FIELDS = [
   "id", "kind", "status", "title", "description", "body", "cover_image", "allow_multiple", "is_anonymous",
   "target_audience", "results_visibility", "closes_at", "opened_at", "closed_at", "quorum_percent",
   "threshold_percent", "threshold_base", "weighting", "eligible_units", "eligible_weight", "organization",
-  "date_created",
+  "date_created", "shared_at",
 ] as const;
 
 const COVER_FIELDS = ["cover_image.id", "cover_image.type", "cover_image.title", "cover_image.filename_download", "cover_image.width", "cover_image.height", "cover_image.tone"] as const;

@@ -7,7 +7,8 @@
  *          grant, a helper or committee holding it). As today.
  *   see    whoever runs sees every decision, drafts included. An active member
  *          sees an open or closed decision whose audience reaches them. A
- *          draft is absent for a member.
+ *          draft is absent for a member until it is shared as "Coming to a
+ *          vote" (`shared_at`), and then seen as an open one is, not voted on.
  *   vote   poll: an active member the audience reaches, as a resident (below).
  *          ballot: an active member with a CURRENT owner link to a unit on the
  *          ballot's eligibility list. A ballot's audience is always owners.
@@ -73,13 +74,18 @@ export function decisionReaches(
   return audienceReaches(decisionAudience(decision), viewer);
 }
 
+/** A draft shared as "Coming to a vote": readable and open for questions, not votable. */
+export function isComingToAVote(decision: { readonly status?: string | null; readonly shared_at?: string | null }): boolean {
+  return decision.status === "draft" && !!decision.shared_at;
+}
+
 /** May the viewer see this decision at all? A board seat runs, so it sees every one. */
 export function canSeeDecision(
-  decision: Pick<DecisionRow, "kind" | "status" | "target_audience">,
+  decision: Pick<DecisionRow, "kind" | "status" | "target_audience" | "shared_at">,
   viewer: DecisionViewer
 ): boolean {
   if (viewer.runs) return true;
-  if (decision.status !== "open" && decision.status !== "closed") return false;
+  if (decision.status !== "open" && decision.status !== "closed" && !isComingToAVote(decision)) return false;
   return decisionReaches(decision, viewer);
 }
 

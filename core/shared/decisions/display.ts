@@ -48,7 +48,7 @@ export function costWords(option: Pick<DecisionOptionOut, "cost" | "cost_note">)
  * to say (they run it and do not vote, or it is not put to them).
  */
 export function callerStateSentence(d: DecisionItem, when: DateWords): string | null {
-  if (d.status === "draft") return "Draft: members do not see it until it opens";
+  if (d.status === "draft") return d.shared_at ? "Questions are open. Voting has not started." : "Draft: members do not see it until it opens";
   const closed = d.status === "closed";
   if (d.kind === "ballot") {
     const units = d.you.units;
