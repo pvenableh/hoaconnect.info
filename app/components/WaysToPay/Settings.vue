@@ -8,6 +8,7 @@
 import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import { METHOD_NAMES, SETUP_NAMES, type PayMethodKey } from "#core/shared/payments/options";
+import { ownerPaysWords, onlineFeeLine } from "#core/shared/payments/fee-examples";
 import { dollars } from "#core/shared/payments/ways";
 import type { PayToView, WaysSettings } from "./ways-settings";
 
@@ -30,14 +31,14 @@ const instructions = ref("");
 watch(settings, (s) => (instructions.value = s?.instructions ?? ""), { immediate: true });
 useUnsavedWork().guardUnsaved(computed(() => !!settings.value && instructions.value !== (settings.value.instructions ?? "")));
 
-const METHODS: Array<{ key: PayMethodKey; sentence: string; fee: string; editable?: boolean }> = [
+const METHODS = computed<Array<{ key: PayMethodKey; sentence: string; fee: string; editable?: boolean }>>(() => [
   { key: "zelle", sentence: "Members send it from their bank's app.", fee: "No fee", editable: true },
   { key: "check", sentence: "Mailed or dropped off.", fee: "No fee", editable: true },
   { key: "bill_pay", sentence: "The member's bank mails or sends it.", fee: "No fee", editable: true },
-  { key: "online", sentence: "Card or bank, on the bill.", fee: "Card 3% and bank $3.00 unless your community pays it" },
+  { key: "online", sentence: "Card or bank, on the bill.", fee: settings.value ? onlineFeeLine(settings.value.feeExamples, settings.value.feePayer) : "" },
   { key: "quickbooks_link", sentence: "The link on a QuickBooks invoice.", fee: "Set in QuickBooks" },
   { key: "external", sentence: "A lockbox or your management company's site.", fee: "Set by them", editable: true },
-];
+]);
 
 const sheet = ref(false);
 const account = ref<PayToView | null>(null);
@@ -83,11 +84,10 @@ const feeChoices = computed(() => {
   const s = settings.value;
   if (!s) return [];
   const e = s.feeExamples;
-  const on = `On a ${dollars(e.billCents)} bill`;
   return [
-    { value: "owner", title: "The owner pays", text: `${on}: ${dollars(e.bankCents)} by bank, ${dollars(e.cardCents)} by card, added to what they pay.` },
+    { value: "owner", title: "The owner pays", text: ownerPaysWords(e) },
     { value: "community", title: "The community pays", text: "Owners pay exactly what they owe." },
-    ...(s.rules.ownerCardFeeOffered ? [{ value: "owner_card", title: "The owner pays on card only", text: `${on}: nothing by bank, ${dollars(e.cardCents)} by card.` }] : []),
+    ...(s.rules.ownerCardFeeOffered ? [{ value: "owner_card", title: "The owner pays on card only", text: `On a ${dollars(e.billCents)} bill: nothing by bank, ${dollars(e.cardCents)} by card.` }] : []),
   ];
 });
 </script>
