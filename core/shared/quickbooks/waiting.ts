@@ -35,7 +35,7 @@ export function waitingItem(r: OutboxRow): WaitingItem {
   const [code = "", detail = ""] = String(r.reason ?? "").split(":");
   const isWait = r.dedupe_key.startsWith("wait:");
   const subject = isWait ? (r.label ?? null) : code === "closed_period" ? (r.day ?? null) : code === "refused" && detail ? `QuickBooks error ${detail}.` : null;
-  const role = code === "account_missing" && subject && (r.kind === "payment" || r.kind === "payout") ? "bank" : (ROLE_OF[r.kind] ?? "clearing");
+  const role = code === "account_missing" && subject && (r.kind === "payment" || r.kind === "payout" || r.kind === "money_back") ? "bank" : (ROLE_OF[r.kind] ?? "clearing");
   const w = waitWords({ reason: code, subject, role });
   // "Write as a credit" is not built (spec §3.5): reopening the month is the way out.
   const wayOut = w.wayOut.filter((x) => x !== "write_as_credit");

@@ -227,6 +227,9 @@ export interface OurTransaction {
   unidentified?: boolean;
   /** The funds whose bank account it landed in (Zelle, ACH, wire; landed.ts); empty: Operating. */
   landedFundIds?: string[] | null;
+  /** The same answer without its bank line, and when that line was matched: a payment written before it kept the earlier account. */
+  landedBeforeBankFundIds?: string[] | null;
+  bankSeenAt?: string | null;
   payoutId?: string | null;
   reference?: string | null;
   description?: string | null;
@@ -312,6 +315,8 @@ export interface OutboxLite {
   payloadHash: string;
   reason?: string | null;
   qboId?: string | null;
+  /** `sent_at`. */
+  sentAt?: string | null;
   /** `amount` in cents: what the row wrote (an invoice's amount after it, a credit memo's). */
   cents?: number | null;
 }
@@ -861,7 +866,15 @@ export function planPush(state: PushState): PushPlan {
   }
 
   // ---- Money sent back -----------------------------------------------------------
-  for (const { tx: t, deposit } of [...pays.values()].sort((a, b) => cmp(a.tx.id, b.tx.id))) {
+  /** The account a written payment went to: a bank line matched after it does not move it (plan §7 Q14). */
+  const writtenTo = (key: string, t: OurTransaction, now: PayInfo["deposit"]): PayInfo["deposit"] => {
+    const sent = byKey.get(key);
+    const at = (x: string | null | undefined) => (x ? Date.parse(x) : NaN);
+    if (sent?.status !== "sent" || !(at(sent.sentAt) < at(t.bankSeenAt))) return now;
+    return depositFor({ ...t, landedFundIds: t.landedBeforeBankFundIds ?? [] });
+  };
+  for (const { key: payKey, tx: t, deposit: now } of [...pays.values()].sort((a, b) => cmp(a.tx.id, b.tx.id))) {
+    const deposit = writtenTo(payKey, t, now);
     const groups = new Map<string, { cents: number; day: string }>();
     for (const a of allocsOf.get(t.id) ?? []) {
       if (a.kind !== "refund") continue;
@@ -887,7 +900,7 @@ export function planPush(state: PushState): PushPlan {
         continue;
       }
       if (!deposit.id) {
-        wait("money_back", src, "account_missing", { role: deposit.role, suffix: ref });
+        wait("money_back", src, "account_missing", { role: deposit.role, suffix: ref, ...(deposit.subject ? { subject: deposit.subject } : {}) });
         continue;
       }
       emit({

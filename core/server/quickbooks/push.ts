@@ -197,6 +197,7 @@ const outboxLite = (r: Row): OutboxLite => ({
   payloadHash: String(r.payload_hash ?? ""),
   reason: r.reason ?? null,
   qboId: r.qbo_id ?? null,
+  sentAt: r.sent_at ?? null,
   cents: r.amount == null ? null : cents(r.amount),
 });
 
@@ -260,7 +261,7 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
   const sent = [...txs.values()].filter((t) => recv && ["zelle", "ach", "wire", "other"].includes(String(t.method)));
   chunks([...new Set(sent.map((t) => idOf(t.deposit)).filter((id): id is string => !!id))], ID_CHUNK).forEach((part, i) => {
     second[`dp${i}`] = { collection: "payment_deposits", filter: { _and: [org, { id: { _in: part } }] }, fields: ["id", "bank_account"], limit: -1 };
-    second[`bl${i}`] = { collection: "bank_transactions", filter: { _and: [org, { deposit: { _in: part } }, { removed_at: { _null: true } }] }, fields: ["id", "account", "deposit"], limit: -1 };
+    second[`bl${i}`] = { collection: "bank_transactions", filter: { _and: [org, { deposit: { _in: part } }, { removed_at: { _null: true } }] }, fields: ["id", "account", "deposit", "matched_at"], limit: -1 };
   });
   if (ways) {
     chunks(sent.map((t) => String(t.id)), ID_CHUNK).forEach((part, i) => {
@@ -270,6 +271,7 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
   const allocs = new Map<string, Row>();
   const depositAccount = new Map<string, string>();
   const lineAccount = new Map<string, string>();
+  const lineMatchedAt = new Map<string, string>();
   const noticePayTo = new Map<string, string>();
   const note = (into: Map<string, string>, key: unknown, value: unknown) => {
     const k = idOf(key);
@@ -283,7 +285,10 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
         if (k.startsWith("pt")) {
           if (!txs.has(String(r.id))) txs.set(String(r.id), r);
         } else if (k.startsWith("dp")) note(depositAccount, r.id, r.bank_account);
-        else if (k.startsWith("bl")) note(lineAccount, r.deposit, r.account);
+        else if (k.startsWith("bl")) {
+          note(lineAccount, r.deposit, r.account);
+          note(lineMatchedAt, r.deposit, r.matched_at);
+        }
         else if (k.startsWith("nt")) note(noticePayTo, r.transaction, r.pay_to);
         else allocs.set(String(r.id), r);
       }
@@ -313,14 +318,15 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
     const charge = charges.get(idOf(a.payment_request) ?? "");
     if (tx && charge) chargeFunds.set(tx, [...(chargeFunds.get(tx) ?? []), idOf(charge.fund)]);
   }
-  const landedOf = (t: Row): string[] => {
+  const landedOf = (t: Row) => {
     const deposit = idOf(t.deposit) ?? "";
-    return landedFundIds({
-      ...landing,
-      bankAccountId: depositAccount.get(deposit) ?? lineAccount.get(deposit) ?? null,
-      noticePayToId: noticePayTo.get(String(t.id)) ?? null,
-      chargeFundIds: chargeFunds.get(String(t.id)) ?? [],
-    });
+    const evidence = { ...landing, noticePayToId: noticePayTo.get(String(t.id)) ?? null, chargeFundIds: chargeFunds.get(String(t.id)) ?? [] };
+    const bankAccountId = depositAccount.get(deposit) ?? lineAccount.get(deposit) ?? null;
+    return {
+      landedFundIds: landedFundIds({ ...evidence, bankAccountId }),
+      // A payment written before its bank line was matched went where the rest said (plan §7 Q14).
+      ...(bankAccountId ? { landedBeforeBankFundIds: landedFundIds(evidence), bankSeenAt: lineMatchedAt.get(deposit) ?? null } : {}),
+    };
   };
   const ourCharges: OurCharge[] = [...charges.values()].map((c) => ({
     id: String(c.id),
@@ -353,7 +359,7 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
     origin: t.origin ?? null,
     intentId: t.stripe_payment_intent_id ?? null,
     unidentified: t.unidentified === true,
-    landedFundIds: landedOf(t),
+    ...landedOf(t),
     payoutId: idOf(t.payout),
     reference: t.reference ?? null,
     description: t.description ?? null,

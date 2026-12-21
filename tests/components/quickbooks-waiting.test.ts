@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, onMounted, ref, watch } from "vue";
 import { holdView, waitingItem } from "#core/shared/quickbooks/waiting";
+import { waitWords } from "#core/shared/quickbooks/push-words";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.stubGlobal("watch", watch);
@@ -41,6 +42,12 @@ describe("QuickBooksWaiting", () => {
     await flushPromises();
     expect(w.find('[data-row="r1"]').text()).toContain("QuickBooks refused this: QuickBooks error 2020.");
     expect(w.find('[data-row="r1"] button').text()).toBe("Try Again");
+  });
+
+  it("money back waiting on a fund's bank account says so, not the receivable", () => {
+    const back = (label: string | null) => waitingItem({ id: "w", kind: "money_back", dedupe_key: "wait:back:t1:re", status: "waiting", reason: "account_missing", label }).words;
+    expect(back("Reserve")).toBe(waitWords({ reason: "account_missing", role: "bank", subject: "Reserve" }).words);
+    expect(back(null)).toBe(waitWords({ reason: "account_missing", role: "receivable" }).words);
   });
 
   it("a board seat reads without buttons", async () => {

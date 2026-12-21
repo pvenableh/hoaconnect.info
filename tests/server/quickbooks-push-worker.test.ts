@@ -277,6 +277,14 @@ describe("a Zelle payment goes to the bank of the account it landed in", () => {
     db.payment_transactions![0]!.deposit = "dep-1";
     expect(await depositedTo()).toEqual(["f-res"]);
   });
+
+  it("a bank line keeps what the rest said, and when it was matched, for a payment written before it", async () => {
+    db.payment_deposits = [{ id: "dep-1", organization: ORG, bank_account: null }];
+    db.bank_transactions = [{ id: "bt-1", organization: ORG, account: "ba-res", deposit: "dep-1", removed_at: null, matched_at: "2026-12-05T10:00:00.000Z" }];
+    db.payment_transactions![0]!.deposit = "dep-1";
+    const t = (await push.readPushState({ orgId: ORG, link: { ...linkRow() } as any, operatingFundId: "f-op", fundNames: {} })).state.transactions[0]!;
+    expect(t).toMatchObject({ landedFundIds: ["f-res"], landedBeforeBankFundIds: ["f-op"], bankSeenAt: "2026-12-05T10:00:00.000Z" });
+  });
 });
 
 describe("the phase after the copy", () => {

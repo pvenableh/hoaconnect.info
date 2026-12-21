@@ -34,6 +34,16 @@ describe("which funds' bank account a payment landed in", () => {
     expect(landed({ chargeFundIds: [null, "res"] })).toEqual([]);
     expect(landed({ chargeFundIds: [] })).toEqual([]);
   });
+  it("evidence that names no fund gives way to the next, unless it names another bank account", () => {
+    // The bank feed account is no fund's and no pay-to's: the notice says where it was sent.
+    expect(landed({ bankAccountId: "ba-other", noticePayToId: "pt-roof" })).toEqual(["roof"]);
+    expect(landed({ bankAccountId: "ba-other", chargeFundIds: ["roof"] })).toEqual(["roof"]);
+    // A pay-to on another bank account than the one the money reached says nothing.
+    expect(landed({ bankAccountId: "ba-other", noticePayToId: "pt-res", chargeFundIds: ["res"] })).toEqual([]);
+    // An archived pay-to no fund uses: the charges say.
+    const payTos = [...base.payTos.filter((a) => a.id !== "pt-roof"), { id: "pt-old", bank_account: null, status: "archived" }, { id: "pt-roof", bank_account: null }];
+    expect(landed({ payTos, noticePayToId: "pt-old", chargeFundIds: ["roof"] })).toEqual(["roof"]);
+  });
   it("no pay-to accounts: Operating", () => {
     expect(landed({ payTos: [], funds: [{ id: "op" }, { id: "res" }], chargeFundIds: ["res"] })).toEqual([]);
   });

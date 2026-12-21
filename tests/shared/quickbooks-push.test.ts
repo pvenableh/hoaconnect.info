@@ -469,6 +469,36 @@ describe("§3.2 payments", () => {
     law(s);
   });
 
+  it("money back of a Zelle comes out of the account the payment was written to, not one its bank line showed later", () => {
+    const zelle = (over: Partial<OurTransaction>) => tx("t1", { method: "zelle", livemode: null, landedFundIds: [RES], landedBeforeBankFundIds: [], ...over });
+    let s = step(base({ charges: [charge("c1")] })).state;
+    s = step({ ...s, transactions: [zelle({ landedFundIds: [], landedBeforeBankFundIds: undefined })], allocations: [alloc("t1", "c1", 35000)] }).state;
+    expect(s.outbox.find((r) => r.dedupeKey === "pay:t1")?.status).toBe("sent");
+    const sentAt = "2027-02-10T15:00:00.000Z";
+    const back = (bankSeenAt: string) => {
+      const p = planPush({
+        ...s,
+        outbox: s.outbox.map((r) => (r.dedupeKey === "pay:t1" ? { ...r, sentAt } : r)),
+        transactions: [zelle({ bankSeenAt })],
+        allocations: [...s.allocations, alloc("t1", "c1", -35000, { kind: "refund", refundRef: "return", day: "2027-02-20" })],
+      });
+      return only<QboJournalWrite>(p, "money_back")[0]!.lines[1]!.accountId;
+    };
+    expect(back("2027-02-12T09:00:00.000Z")).toBe("BK-OP"); // matched after it was written
+    expect(back("2027-02-10T09:00:00.000Z")).toBe("BK-RES"); // matched before
+  });
+
+  it("money back waiting on a bank account names the fund", () => {
+    let s = step(base({ charges: [charge("c1")] })).state;
+    s = step({ ...s, transactions: [tx("t1", { method: "zelle", livemode: null, landedFundIds: [RES] })], allocations: [alloc("t1", "c1", 35000)] }).state;
+    const p = planPush({
+      ...s,
+      accounts: accounts.filter((a) => !(a.role === "bank" && a.fundId === RES)),
+      allocations: [...s.allocations, alloc("t1", "c1", -35000, { kind: "refund", refundRef: "return", day: "2027-02-20" })],
+    });
+    expect(p.waits.find((w) => w.kind === "money_back")).toMatchObject({ reason: "account_missing", role: "bank", subject: "Reserve" });
+  });
+
   it("money back of a payment that is not written is not written either", () => {
     const s = base({ transactions: [tx("t1", { day: "2026-12-20" })], allocations: [alloc("t1", null, 35000), alloc("t1", null, -100, { kind: "refund", refundRef: "re", day: "2027-01-05" })] });
     expect(planPush(s).intents).toEqual([]);
