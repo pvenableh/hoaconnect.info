@@ -13,11 +13,19 @@
  * the community's books are open (409: change it through an opening
  * adjustment, docs/spec-payments-desk.md §21.3) and while QuickBooks leads
  * (D-79). Other fields are unchanged.
+ *
+ * Florida (core/shared/funds/florida.ts, PAYMENT_OPTIONS only): `sirs` (718)
+ * and `shares_operating_account` are reserve tags; a 718 special assessment
+ * fund keeps its purpose and is not closed with money left until a close-out
+ * is recorded (409 `close_out_required`).
  */
 import { updateItem } from "@directus/sdk";
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { buildFundClosedEntry } from "#core/shared/ledger/entries";
 import { requireOurs } from "#core/server/utils/quickbooks";
+import { readFundRules } from "#core/server/utils/fund-rules";
+import { needsCloseOut } from "#core/shared/funds/florida";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
 
 const OPEN_CHARGE = ["draft", "active", "partially_paid", "overdue"];
 const conflict = (message: string) => createError({ statusCode: 409, message });
@@ -58,6 +66,27 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 409, message: "Change an opening through an opening adjustment.", data: { reason: "books_open" } });
     }
     await requireOurs(orgId, "fund");
+  }
+
+  const tags = patch.sirs !== undefined || patch.shares_operating_account !== undefined;
+  if (tags && !paymentOptionsOn()) {
+    throw createError({ statusCode: 503, statusMessage: "payment_options_not_ready", message: "Reserve tags are not set up yet." });
+  }
+  const rules = await readFundRules(orgId);
+  if (tags && fund.kind !== "reserve") throw createError({ statusCode: 400, message: "Only a reserve fund takes that tag." });
+  if (patch.sirs && rules.law !== "fl_718") throw createError({ statusCode: 400, message: "Structural-integrity reserves are a Florida condominium rule." });
+  if (rules.law === "fl_718" && fund.kind === "special_assessment") {
+    if (patch.purpose !== undefined && !patch.purpose?.trim()) throw conflict("A special assessment keeps its purpose (718.116(10)).");
+    if (closing) {
+      const balance = fundBalances({ funds: funds as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers, coveredFees: read.coveredFees }).find((b) => b.fundId === id)?.balance ?? 0;
+      if (needsCloseOut(rules.law, { kind: fund.kind, close_out: rules.funds.find((f) => f.id === id)?.close_out }, Math.round(balance * 100))) {
+        throw createError({
+          statusCode: 409,
+          message: "Money is left in this assessment. Record whether it is returned or credited first (718.116(10)).",
+          data: { reason: "close_out_required" },
+        });
+      }
+    }
   }
 
   const now = new Date().toISOString();

@@ -13,12 +13,17 @@
  * are told apart by `payment_requests.dedupe_key` (FUNDS_DEDUPE_KEYS=1,
  * core/shared/funds/dedupe.ts): the loser's create is refused, and it answers
  * as a replay. The ledger entry names no household.
+ *
+ * Florida with PAYMENT_OPTIONS=1: `notice` is required (422) and kept on the
+ * fund (core/shared/funds/florida.ts). Without the flag it is not stored.
  */
-import { deleteItem, readItems } from "@directus/sdk";
+import { deleteItem, readItems, updateItem } from "@directus/sdk";
 import { buildSpecialAssessmentPublishedEntry } from "#core/shared/ledger/entries";
 import { createManyAs } from "#core/server/utils/create-as";
 import { notifyChargesPosted } from "#core/server/utils/payment-notify";
 import { refuseNotOurs } from "#core/server/utils/quickbooks";
+import { readFundRules } from "#core/server/utils/fund-rules";
+import { noticeRefusal } from "#core/shared/funds/florida";
 import { assessmentDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 
 const refuse = (statusCode: number, message: string) => createError({ statusCode, message });
@@ -56,6 +61,10 @@ export default defineEventHandler(async (event) => {
   refuseNotOurs(chargeOwner, "charge");
 
   // Everything that can be refused, before the first write.
+  const rules = await readFundRules(orgId);
+  const noNotice = noticeRefusal(rules.law, body.notice, new Date().toISOString().slice(0, 10));
+  if (noNotice) throw refuse(422, noNotice);
+  const assessment_notice = rules.on && body.notice ? { sent_on: body.notice.sent_on, how: body.notice.how, meeting_on: body.notice.meeting_on ?? null } : null;
   const target = body.fund;
   let existing: any = null;
   if ("id" in target) {
@@ -77,12 +86,16 @@ export default defineEventHandler(async (event) => {
       "finance_funds",
       {
         organization: orgId, name: "name" in target ? target.name : "", kind: "special_assessment", status: "active", owner_visible: true,
+        ...(assessment_notice ? { assessment_notice } : {}),
         purpose: body.purpose, target_amount: body.totalAmount, project: ("project" in target ? target.project : null) ?? null, opening_balance: 0,
       },
       admin.userId,
       { query: { fields: [...FUND_FIELDS] } }
     ));
 
+  if (existing && assessment_notice) {
+    await getTypedDirectus().request(updateItem("finance_funds" as never, fund.id as never, { assessment_notice } as never));
+  }
   const many = plan.installments.length > 1;
   let posted: unknown[];
   try {

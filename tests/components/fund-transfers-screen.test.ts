@@ -56,6 +56,11 @@ describe("FundsTransfersScreen", () => {
     expect(proposed[0]).toMatchObject({ from: "op", to: "res", amount: 400, repays: "l1" });
   });
 
+  it("warns when the shared account holds less than its reserves", async () => {
+    const w = await open({ floor: { accountCents: 10000, reserveCents: 25000, account: "Checking ••1" } });
+    expect(w.find('[data-testid="shared-floor"]').text()).toContain("Checking ••1 holds $100.00, less than the $250.00");
+  });
+
   it("a reader who cannot enter money gets no buttons, and nothing owed says so", async () => {
     const w = await open({ canMove: false });
     expect(w.find('[data-testid="move-line"]').exists()).toBe(false);

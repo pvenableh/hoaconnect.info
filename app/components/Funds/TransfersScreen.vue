@@ -41,6 +41,7 @@ interface Answer {
   loans: Loan[];
   loansOn: boolean;
   funds: Array<{ id: string; name: string; kind: string; status: string }>;
+  floor?: { accountCents: number; reserveCents: number; account: string | null } | null;
   canMove: boolean;
   demo: boolean;
 }
@@ -93,6 +94,9 @@ const repay = (l: Loan) =>
         </AppEmptyState>
       </div>
       <template v-else-if="selectedOrgId">
+        <p v-if="data.floor" role="alert" class="ios-card p-4 text-sm text-warning" data-testid="shared-floor">
+          {{ data.floor.account }} holds {{ money(data.floor.accountCents) }}, less than the {{ money(data.floor.reserveCents) }} of reserve money kept in it.
+        </p>
         <section class="ios-card p-4 sm:p-6 space-y-3" aria-labelledby="wrong-title" data-testid="wrong-account">
           <h2 id="wrong-title" class="type-card t-text">Money in the Wrong Account</h2>
           <p v-if="!data.lines.length" class="text-sm t-text-muted">Each account holds its own fund's money.</p>

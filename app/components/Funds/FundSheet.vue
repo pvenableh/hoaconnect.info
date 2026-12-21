@@ -50,6 +50,17 @@ const blank = () => ({
   accountingClass: "",
 });
 const form = ref(blank());
+// Reserve tags (docs/plan-payment-options.md §3.7), on a reserve fund already made.
+const { rules, reload } = useFundRules(() => props.orgId);
+const ruleRow = computed(() => rules.value.funds.find((f) => f.id === props.fund?.id));
+const tagged = computed(() => rules.value.on && props.fund?.kind === "reserve");
+const tags = ref({ sirs: false, shared: false });
+watch(
+  [ruleRow, open],
+  () => (tags.value = { sirs: !!ruleRow.value?.sirs, shared: !!ruleRow.value?.shares_operating_account }),
+  { immediate: true }
+);
+watch(open, (isOpen) => isOpen && void reload());
 
 watch(
   () => [open.value, props.fund] as const,
@@ -94,7 +105,10 @@ async function save() {
     };
     try {
       if (props.fund) {
-        await $fetch(`/api/org/funds/${props.fund.id}`, { method: "PATCH", body: { orgId: props.orgId, fund: fields } });
+        const reserveTags = tagged.value
+          ? { shares_operating_account: tags.value.shared, ...(rules.value.law === "fl_718" ? { sirs: tags.value.sirs } : {}) }
+          : {};
+        await $fetch(`/api/org/funds/${props.fund.id}`, { method: "PATCH", body: { orgId: props.orgId, fund: { ...fields, ...reserveTags } } });
         toast.success("Fund saved");
       } else {
         await $fetch("/api/org/funds", { method: "POST", body: { orgId: props.orgId, fund: { ...fields, kind: f.kind } } });
@@ -166,6 +180,23 @@ async function save() {
         </span>
         <AppSwitch v-model="form.ownerVisible" />
       </label>
+
+      <template v-if="tagged">
+        <label v-if="rules.law === 'fl_718'" class="flex items-center justify-between gap-3 text-sm">
+          <span>
+            <span class="font-medium t-text">Structural-integrity reserve</span>
+            <span class="block text-xs t-text-muted">Its money can't be moved to any other use (718.112(2)(f)).</span>
+          </span>
+          <AppSwitch v-model="tags.sirs" />
+        </label>
+        <label class="flex items-center justify-between gap-3 text-sm">
+          <span>
+            <span class="font-medium t-text">Kept in the operating account</span>
+            <span class="block text-xs t-text-muted">You are warned if that account holds less than this reserve.</span>
+          </span>
+          <AppSwitch v-model="tags.shared" />
+        </label>
+      </template>
 
       <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="fund-sheet-error">{{ error }}</p>
 

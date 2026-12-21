@@ -13,6 +13,7 @@ import { toast } from "vue-sonner";
 import { transferKindLabel, type TransferKind } from "#core/shared/funds/bank-move";
 import TransferKindChoice from "./TransferKindChoice.vue";
 import { failureReason } from "#core/shared/failure-reason";
+import { needsVote, transferRefusal } from "#core/shared/funds/florida";
 
 interface FundOption { id: string; name: string; kind: string; status: string }
 interface Transfer {
@@ -75,6 +76,22 @@ interface Prefill {
   repays?: string;
 }
 
+// ── Florida's reserve rules (core/shared/funds/florida.ts) ───────────────────
+const { rules } = useFundRules(() => props.orgId);
+const vote = ref({ heldOn: "", result: "" });
+const ruleFund = (id: string) => rules.value.funds.find((f) => f.id === id);
+const votes = computed(() => needsVote(rules.value.law, ruleFund(draft.value.from), draft.value.kind));
+/** What no vote can change (SIRS money). */
+const blocked = computed(() => {
+  const r = transferRefusal({ law: rules.value.law, from: ruleFund(draft.value.from), to: ruleFund(draft.value.to), kind: draft.value.kind, vote: { held_on: "0000-01-01", result: "-" }, today: "9999-12-31" });
+  return r?.message ?? "";
+});
+const assessmentNote = computed(() => {
+  const from = ruleFund(draft.value.from);
+  if (rules.value.law !== "fl_718" || from?.kind !== "special_assessment" || draft.value.kind === "bank_move") return "";
+  return `Special assessment money is used only for its stated purpose (718.116(10))${from.purpose ? `: ${from.purpose}` : "."}`;
+});
+
 function startPropose(prefill?: Prefill | null) {
   const operating = openFunds.value.find((f) => f.kind === "operating");
   const other = openFunds.value.find((f) => f.kind !== "operating");
@@ -88,6 +105,7 @@ function startPropose(prefill?: Prefill | null) {
     repayBy: "",
     repays: prefill?.repays ?? "",
   };
+  vote.value = { heldOn: "", result: "" };
   proposeError.value = "";
   proposeOpen.value = true;
 }
@@ -97,7 +115,7 @@ const lending = computed(() => offersLoan.value && draft.value.isLoan);
 const canPropose = computed(
   () =>
     !!draft.value.from && !!draft.value.to && draft.value.from !== draft.value.to && Number(draft.value.amount) > 0 && !!draft.value.reason.trim() &&
-    (!lending.value || !!draft.value.repayBy)
+    (!lending.value || !!draft.value.repayBy) && !blocked.value && (!votes.value || (!!vote.value.heldOn && !!vote.value.result.trim()))
 );
 
 async function propose() {
@@ -113,6 +131,7 @@ async function propose() {
             from_fund: draft.value.from, to_fund: draft.value.to, amount: Number(draft.value.amount), reason: draft.value.reason.trim(), kind: draft.value.kind,
             ...(lending.value ? { is_loan: true, repay_by: draft.value.repayBy } : {}),
             ...(draft.value.repays ? { repays: draft.value.repays } : {}),
+            ...(votes.value ? { vote: { held_on: vote.value.heldOn, result: vote.value.result.trim() } } : {}),
           },
         },
       });
@@ -264,6 +283,19 @@ async function voidTransfer(t: Transfer) {
           </div>
         </div>
         <p v-if="draft.from && draft.from === draft.to" class="text-sm text-warning">Pick two different funds.</p>
+        <p v-if="blocked" role="alert" class="text-sm text-destructive" data-testid="transfer-blocked">{{ blocked }}</p>
+        <div v-else-if="votes" class="space-y-3" data-testid="transfer-vote">
+          <p class="text-sm t-text-muted">Reserve money moves only after the owners vote for it.</p>
+          <div class="space-y-1.5">
+            <Label for="tr-vote-date">Date of the vote</Label>
+            <DateInput id="tr-vote-date" v-model="vote.heldOn" />
+          </div>
+          <div class="space-y-1.5">
+            <Label for="tr-vote-result">Meeting and result</Label>
+            <AppInput id="tr-vote-result" v-model="vote.result" maxlength="500" placeholder="e.g. Annual meeting: 31 of 40 units in favor" />
+          </div>
+        </div>
+        <p v-if="assessmentNote" class="text-sm text-warning" data-testid="assessment-note">{{ assessmentNote }}</p>
         <LawReserveTransferNote :org-id="orgId" :from-kind="kindOf(draft.from)" :to-kind="kindOf(draft.to)" />
         <p v-if="proposeError" role="alert" class="text-sm text-destructive">{{ proposeError }}</p>
         <div class="flex justify-end gap-2">

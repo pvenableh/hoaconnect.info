@@ -8,11 +8,16 @@
  * asked to move money still in Stripe. A community with routed payouts has its
  * online money sent straight to each fund's account, so there the sweep's own
  * items are the lines. A community with no bank account in the feed has no
- * "wrong account" to show. Never names a payer.
+ * "wrong account" to show. A fund the board keeps in Operating's account is
+ * not in the wrong one; instead the account is warned about when it holds less
+ * than those reserves (core/shared/funds/florida.ts). Never names a payer.
  */
 import { readItems } from "@directus/sdk";
 import { fundLoans, wrongAccountLines, type BetweenTransferRow } from "#core/shared/funds/between-funds";
 import { moneyInBank, sweepAccountFor } from "#core/shared/funds/sweep";
+import { fundBalances, type FundRow } from "#core/shared/funds/balances";
+import { sharedShortfall } from "#core/shared/funds/florida";
+import { cents } from "#core/shared/money/charge-corrections";
 import { paymentOptionsOn } from "./payment-options";
 import { readSweepState, type SweepState } from "./fund-sweep";
 
@@ -56,6 +61,23 @@ export async function readLoanRows(orgId: string): Promise<Array<BetweenTransfer
   )) ?? []) as never;
 }
 
+/** What the shared operating account holds against the reserves in it; null when covered or unknown. */
+async function sharedFloor(orgId: string, state: SweepState) {
+  if (!state.shared.size) return null;
+  const account = sweepAccountFor(state.accounts, state.operatingFundId, state.operatingFundId);
+  if (!account) return null;
+  const [row] = ((await getTypedDirectus().request(
+    readItems("bank_accounts" as never, { filter: { organization: { _eq: orgId }, id: { _eq: account.id } } as never, fields: ["id", "balance_current"] as never, limit: 1 })
+  )) ?? []) as any[];
+  const rows = await readFundRows(orgId);
+  const balances = fundBalances({ funds: rows.funds as FundRow[], allocations: rows.allocations, expenses: rows.expenses, transfers: rows.transfers, coveredFees: rows.coveredFees });
+  const short = sharedShortfall(
+    row?.balance_current == null ? null : cents(row.balance_current),
+    balances.filter((b) => state.shared.has(b.fundId)).map((b) => cents(b.balance))
+  );
+  return short ? { ...short, account: accountLabel(account) } : null;
+}
+
 const accountLabel = (a: { name?: string | null; mask?: string | null } | null) =>
   a ? `${a.name?.trim() || "Account"}${a.mask ? ` ••${a.mask}` : ""}` : null;
 
@@ -68,7 +90,7 @@ export async function readTransfersScreen(orgId: string, today: string) {
   const lines = !state
     ? []
     : wrongAccounts(state)
-        .filter((l) => l.amountCents > 0)
+        .filter((l) => l.amountCents > 0 && !state.shared.has(l.from) && !state.shared.has(l.to))
         .map((l) => ({
           ...l,
           fromName: nameOf(l.from),
@@ -82,6 +104,7 @@ export async function readTransfersScreen(orgId: string, today: string) {
   const reasonOf = new Map(rows.map((r) => [String(r.id), r.reason ?? ""]));
   return {
     lines,
+    floor: state ? await sharedFloor(orgId, state) : null,
     loansOn,
     loans: loans.map((l) => ({ ...l, lenderName: nameOf(l.lender), borrowerName: nameOf(l.borrower), reason: reasonOf.get(l.id) ?? "" })),
     funds: funds.map((f: any) => ({ id: String(f.id), name: String(f.name), kind: String(f.kind), status: String(f.status ?? "active") })),

@@ -1,0 +1,125 @@
+/**
+ * Florida's fund rules at the routes (docs/plan-payment-options.md §3.7), for a
+ * 718 and a 720 community: the vote on reserve money, SIRS, tags, and the
+ * special assessment's close-out. The rules themselves are
+ * tests/shared/funds-florida.test.ts.
+ */
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { ID, ORG, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
+import { ROLE, stubMoney } from "./__fixtures__/money-env";
+
+vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
+vi.mock("#core/server/utils/directus-graphql", async (orig) => {
+  const m = await orig<any>();
+  return { ...m, readItemsBatch: m.readItemsBatchRest };
+});
+
+const F = { op: uuid(701), res: uuid(702), sirs: uuid(703), sa: uuid(704) };
+
+function db(law: string): Db {
+  const base = seed();
+  const fund = (id: string, extra: Record<string, unknown>) => ({ id, organization: ORG, status: "active", owner_visible: true, opening_balance: "0.00", ...extra });
+  return {
+    ...base,
+    hoa_organizations: base.hoa_organizations!.map((o) =>
+      o.id === ORG ? { ...o, governing_law: law, is_demo: false, active_addons: {}, modules: { board: true, finance_level: "track" } } : o
+    ),
+    hoa_members: base.hoa_members!.map((m) => (m.id === ID.memberAdmin ? { ...m, role: ROLE.admin } : m)),
+    finance_funds: [
+      fund(F.op, { name: "Operating", kind: "operating", sort: 0 }),
+      fund(F.res, { name: "Reserve", kind: "reserve", sort: 1 }),
+      fund(F.sirs, { name: "Structural", kind: "reserve", sort: 2, sirs: true }),
+      fund(F.sa, { name: "Roof", kind: "special_assessment", sort: 3, purpose: "Roof", opening_balance: "90.00" }),
+    ],
+    fund_transfers: [],
+    money_approvals: [],
+    money_approval_decisions: [],
+    payment_allocations: [],
+    payment_expenses: [],
+    payment_transactions: [],
+    payment_requests: [],
+  };
+}
+
+const state: { who: Who; db: Db } = { who: PERSONAS.admin, db: db("fl_718") };
+const h: Record<string, (e: any) => Promise<any>> = {};
+const ROUTES = {
+  propose: "#core/server/api/org/funds/transfers/index.post",
+  patch: "#core/server/api/org/funds/[id].patch",
+  closeOut: "#core/server/api/org/funds/close-out.post",
+  rules: "#core/server/api/org/funds/rules.get",
+};
+const status = (p: Promise<any>) => p.then(() => 200, (e) => e.statusCode ?? 500);
+const propose = (over: Record<string, unknown> = {}) =>
+  h.propose!(ev({ body: { orgId: ORG, transfer: { from_fund: F.res, to_fund: F.op, amount: 10, reason: "Cover", ...over } } }));
+const patch = (id: string, fund: Record<string, unknown>) => h.patch!(ev({ params: { id }, body: { orgId: ORG, fund } }));
+const closeOut = () => h.closeOut!(ev({ body: { orgId: ORG, fundId: F.sa, kind: "credit", decided_on: "2026-12-01" } }));
+const vote = { held_on: "2026-12-01", result: "31 of 40 in favor" };
+
+beforeAll(async () => {
+  const fake = stubGlobals(state);
+  await stubMoney(state);
+  const funds = await import("#core/server/utils/funds");
+  for (const [k, v] of Object.entries(funds)) vi.stubGlobal(k, v);
+  vi.stubGlobal("createAs", (await import("#core/server/utils/create-as")).createAs);
+  const addons = await import("#core/server/utils/addons");
+  for (const k of ["orgGateSpecs", "rememberOrgGate"] as const) vi.stubGlobal(k, addons[k]);
+  vi.stubGlobal("requireModule", async () => undefined);
+  vi.stubGlobal("requireAnyModule", async () => undefined);
+  vi.stubGlobal("requireAdminAccess", async () => ({ userId: PERSONAS.admin.userId, isAdmin: true }));
+  vi.stubGlobal("isDemoOrg", async () => false);
+  vi.stubGlobal("requireOurs", async () => undefined);
+  for (const [k, path] of Object.entries(ROUTES)) h[k] = (await import(/* @vite-ignore */ path)).default;
+  fake.reset();
+});
+
+beforeEach(() => {
+  process.env.PAYMENT_OPTIONS = "1";
+  state.who = PERSONAS.admin;
+});
+afterEach(() => {
+  delete process.env.PAYMENT_OPTIONS;
+});
+
+describe.each(["fl_718", "fl_720"])("a %s community", (law) => {
+  beforeEach(() => {
+    state.db = db(law);
+  });
+
+  it("refuses reserve money without the vote, and keeps the vote with the transfer", async () => {
+    expect(await status(propose())).toBe(422);
+    expect(state.db.fund_transfers).toHaveLength(0);
+    expect(await status(propose({ vote }))).toBe(200);
+    expect(state.db.fund_transfers![0]).toMatchObject({ vote: { held_on: "2026-12-01", result: "31 of 40 in favor" } });
+  });
+
+  it(`SIRS money: ${law === "fl_718" ? "refused even with a vote" : "no such rule"}`, async () => {
+    expect(await status(propose({ from_fund: F.sirs, vote }))).toBe(law === "fl_718" ? 422 : 200);
+  });
+
+  it(`closing a funded assessment: ${law === "fl_718" ? "needs its close-out first" : "needs none"}`, async () => {
+    if (law === "fl_718") {
+      expect(await status(patch(F.sa, { status: "closed" }))).toBe(409);
+      expect(await status(patch(F.sa, { purpose: null }))).toBe(409);
+      expect(await closeOut()).toMatchObject({ close_out: { kind: "credit", cents: 9000 } });
+      expect(await status(closeOut())).toBe(409);
+    }
+    expect(await status(patch(F.sa, { status: "closed" }))).toBe(200);
+  });
+
+  it("tags reserves only; SIRS only under 718", async () => {
+    expect(await status(patch(F.res, { shares_operating_account: true }))).toBe(200);
+    expect(await status(patch(F.op, { shares_operating_account: true }))).toBe(400);
+    expect(await status(patch(F.res, { sirs: true }))).toBe(law === "fl_718" ? 200 : 400);
+    expect(await h.rules!(ev({ query: { orgId: ORG } }))).toMatchObject({ on: true, law });
+  });
+});
+
+it("with the flag off nothing changes: no vote asked, and the new fields are refused", async () => {
+  state.db = db("fl_718");
+  delete process.env.PAYMENT_OPTIONS;
+  expect(await status(propose())).toBe(200);
+  expect(await status(propose({ vote }))).toBe(503);
+  expect(await status(patch(F.res, { sirs: true }))).toBe(503);
+  expect(await status(closeOut())).toBe(503);
+});

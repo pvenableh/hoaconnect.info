@@ -15,6 +15,7 @@
  */
 import { buildFundOpenedEntry } from "#core/shared/ledger/entries";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
+import { readFundRules } from "#core/server/utils/fund-rules";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -37,6 +38,9 @@ export default defineEventHandler(async (event) => {
   const funds = await ensureFunds(orgId, read.funds);
   if (fundNameTaken(funds, fund.name)) throw createError({ statusCode: 409, message: "Another active fund has that name." });
   await assertProjectInOrg(orgId, fund.project);
+  if (fund.kind === "special_assessment" && !fund.purpose?.trim() && (await readFundRules(orgId)).law) {
+    throw createError({ statusCode: 400, message: "Say what the special assessment is for." });
+  }
 
   const books = (read as any).books?.[0] as { books_start_date?: string | null; timezone?: string | null } | undefined;
   const opening = books?.books_start_date

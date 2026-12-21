@@ -14,7 +14,9 @@
  * A loan between funds (`is_loan`, `repay_by`) and a repayment (`repays`, the
  * loan's id) are fund moves (docs/plan-payment-options.md §3.4). Their fields
  * exist only with PAYMENT_OPTIONS=1; without it they are refused (503) and
- * never named in a write.
+ * never named in a write. So are Florida's reserve rules
+ * (core/shared/funds/florida.ts): money leaves a reserve only with the owners'
+ * `vote` (422), and SIRS money goes to no other use (422).
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
@@ -24,6 +26,8 @@ import { fundLoans } from "#core/shared/funds/between-funds";
 import { localIsoDate } from "#core/shared/org-timezone";
 import { paymentOptionsOn } from "#core/server/utils/payment-options";
 import { readLoanRows } from "#core/server/utils/transfers-screen";
+import { readFundRules } from "#core/server/utils/fund-rules";
+import { transferRefusal } from "#core/shared/funds/florida";
 
 const body = z
   .object({
@@ -43,12 +47,34 @@ const body = z
         is_loan: z.boolean().optional(),
         repay_by: z.string().date("Use a date like 2027-06-30.").optional(),
         repays: z.string().min(1).optional(),
+        vote: z
+          .object({ held_on: z.string().date("Use a date like 2026-12-01."), result: z.string().trim().min(1, "Say what the owners decided.").max(500, "Keep the result to 500 characters.") })
+          .strict()
+          .optional(),
       })
       .strict(),
   })
   .strict();
 
 const refuse = (message: string) => createError({ statusCode: 400, message });
+
+/** Florida's reserve rules, then the vote to write; `{}` when none was given. */
+async function voteFields(
+  orgId: string,
+  t: { kind: string; vote?: { held_on: string; result: string } },
+  fromId: string,
+  toId: string
+): Promise<{ vote?: Record<string, unknown> }> {
+  if (!paymentOptionsOn()) {
+    if (t.vote) throw createError({ statusCode: 503, statusMessage: "payment_options_not_ready", message: "Recording a vote is not set up yet." });
+    return {};
+  }
+  const rules = await readFundRules(orgId);
+  const fund = (id: string) => rules.funds.find((f) => f.id === id);
+  const refusal = transferRefusal({ law: rules.law, from: fund(fromId), to: fund(toId), kind: t.kind, vote: t.vote, today: localIsoDate("America/New_York", new Date()) });
+  if (refusal) throw createError({ statusCode: refusal.statusCode, message: refusal.message, data: { reason: refusal.reason } });
+  return t.vote ? { vote: { meeting: null, held_on: t.vote.held_on, result: t.vote.result, document: null } } : {};
+}
 
 /** The loan or repayment fields to write; `{}` for a plain transfer. */
 async function loanFields(
@@ -91,11 +117,12 @@ export default defineEventHandler(async (event) => {
   const funds = await ensureFunds(orgId);
   const from = await resolveFund(orgId, t.from_fund, funds);
   const to = await resolveFund(orgId, t.to_fund, funds);
+  const vote = await voteFields(orgId, t, from.id, to.id);
   const loan = await loanFields(orgId, t, from.id, to.id);
 
   const row = await createAs(
     "fund_transfers",
-    { organization: orgId, from_fund: from.id, to_fund: to.id, amount: t.amount, reason: t.reason, kind: t.kind, status: "proposed", proposed_by: viewer.userId, ...loan },
+    { organization: orgId, from_fund: from.id, to_fund: to.id, amount: t.amount, reason: t.reason, kind: t.kind, status: "proposed", proposed_by: viewer.userId, ...loan, ...vote },
     viewer.userId,
     { query: { fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "kind", "proposed_by", "date_created"] } }
   );

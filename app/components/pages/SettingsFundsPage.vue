@@ -13,6 +13,7 @@ import FundTransfers from "~/components/Funds/FundTransfers.vue";
 import AssessmentWizard from "~/components/Funds/AssessmentWizard.vue";
 import PayoutMap from "~/components/Funds/PayoutMap.vue";
 import SweepCard from "~/components/Funds/SweepCard.vue";
+import FundCloseOut from "~/components/Funds/FundCloseOut.vue";
 import { failureReason } from "#core/shared/failure-reason";
 
 const { buildOrgPath } = useOrgNavigation();
@@ -80,6 +81,12 @@ function published(r: { fund: { name: string }; created: number; replayed: boole
   toast.success(r.replayed ? "That assessment was already published" : `Assessment published: ${r.created} charge${r.created === 1 ? "" : "s"} for ${r.fund.name}`);
   void refresh();
 }
+
+// ── Close-out (special assessments, docs/plan-payment-options.md §3.7) ───────
+const { rules, reload: reloadRules } = useFundRules(() => selectedOrgId.value);
+const closingOut = ref<FundRow | null>(null);
+const closeOutOpen = computed({ get: () => !!closingOut.value, set: (v) => { if (!v) closingOut.value = null; } });
+const canCloseOut = (f: FundRow) => rules.value.on && f.kind === "special_assessment" && f.balance > 0 && !rules.value.funds.find((r) => r.id === f.id)?.close_out;
 
 // ── Transfers ────────────────────────────────────────────────────────────────
 const transfers = ref<InstanceType<typeof FundTransfers> | null>(null);
@@ -171,6 +178,9 @@ const fundMeta = (f: FundRow) =>
                   <AppDropdownMenuContent align="end">
                     <DropdownMenuItem @select="openFund(f)"><Icon name="lucide:pencil" class="w-4 h-4 mr-2" /> Edit</DropdownMenuItem>
                     <template v-if="f.kind !== 'operating'">
+                      <DropdownMenuItem v-if="canCloseOut(f)" @select="closingOut = f">
+                        <Icon name="lucide:coins" class="w-4 h-4 mr-2" /> Close Out Surplus
+                      </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem class="text-destructive" @select="closeFund(f)">
                         <Icon name="lucide:archive" class="w-4 h-4 mr-2" /> Close fund
@@ -190,6 +200,8 @@ const fundMeta = (f: FundRow) =>
       <!-- Where each fund's money goes (docs/spec-fund-routing.md §5): reads on a phone, changes at the desk. -->
       <PayoutMap v-if="selectedOrgId && !error && funds.length" :org-id="selectedOrgId" />
       </div>
+
+      <FundCloseOut v-if="selectedOrgId" v-model:open="closeOutOpen" :org-id="selectedOrgId" :fund="closingOut" @saved="reloadRules()" />
 
       <FundSheet v-if="selectedOrgId" v-model:open="sheetOpen" :org-id="selectedOrgId" :fund="editing" @saved="refresh()" />
 

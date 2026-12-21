@@ -41,6 +41,9 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { createAs } from "#core/server/utils/create-as";
 import { ensureFunds, resolveFund } from "#core/server/utils/funds";
+import { readFundRules } from "#core/server/utils/fund-rules";
+import { transferRefusal } from "#core/shared/funds/florida";
+import { localIsoDate } from "#core/shared/org-timezone";
 import { approverNames, loadApprovals, loadCurrentSeats, loadDecisions, notifyApprovers, openApproval, supersede, transferSubject } from "#core/server/utils/money-approvals";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, guardBank, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
 
@@ -201,6 +204,11 @@ export default defineEventHandler(async (event) => {
   const recorded = await findRecorded();
   if (recorded) return linkRecorded(recorded);
   const kind = parsed.data!.kind ?? refuse(400, "kind_needed", `Say whether this was ${to.name}'s own money or new money for it.`);
+  // Reserve money needs its vote (core/shared/funds/florida.ts): propose it under Transfers, and this pair links to it.
+  const rules = await readFundRules(orgId);
+  const ruleFund = (id: string) => rules.funds.find((f) => f.id === id);
+  const refusal = transferRefusal({ law: rules.law, from: ruleFund(from.id), to: ruleFund(to.id), kind, today: localIsoDate("America/New_York", new Date()) });
+  if (refusal) refuse(409, refusal.reason, refusal.reason === "vote_required" ? `${refusal.message} Propose it under Transfers, then confirm this pair.` : refusal.message);
 
   const reason = parsed.data!.reason?.trim() || `Bank transfer from ${phrase(outAccount)} to ${phrase(inAccount)}.`;
   const row = await guardBank(() =>

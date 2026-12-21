@@ -45,6 +45,11 @@ export const publishAssessmentBody = z
   .object({
     ...planFields,
     key: id,
+    /** Florida (PAYMENT_OPTIONS): the written notice (core/shared/funds/florida.ts). */
+    notice: z
+      .object({ sent_on: z.string().date("Use a date like 2026-12-01."), how: z.string().trim().min(1).max(200), meeting_on: z.string().date().nullable().optional() })
+      .strict()
+      .optional(),
     fund: z.union([
       z.object({ id }).strict(),
       z.object({ name: z.string().trim().min(1, "Give the fund a name.").max(80, "Keep the name to 80 characters."), project: id.nullable().optional() }).strict(),

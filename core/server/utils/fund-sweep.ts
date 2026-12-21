@@ -10,6 +10,7 @@ import { sweepAccountFor, sweepSuggestions, type SweepBankAccount, type SweepInp
 import { receivablesFieldsOn } from "./allocations";
 import { isSchemaMissing } from "#core/server/bank/sync";
 import { readPayoutContext } from "./payout-accounts";
+import { paymentOptionsOn } from "./payment-options";
 
 const refOf = (v: unknown): string | null =>
   v == null ? null : typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : String(v) || null;
@@ -21,6 +22,8 @@ export interface SweepState {
   timezone: string | null;
   funds: any[];
   accounts: SweepBankAccount[];
+  /** Funds the board keeps in Operating's account on purpose: nothing is asked to move for them. */
+  shared: Set<string>;
   items: SweepSuggestion[];
   /** What the items were read from, for `likelyPairKind` and `openTransferForPair`. Null with no operating fund, or routed with no payout context. */
   input: SweepInput | null;
@@ -37,7 +40,7 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
   let read: Record<string, any[]>;
   try {
     read = (await readItemsBatch({
-      funds: { collection: "finance_funds", fields: ["id", "name", "kind", "status", "opening_balance_date", "sort", "date_created"], filter: org, sort: ["sort", "name"], limit: -1 },
+      funds: { collection: "finance_funds", fields: ["id", "name", "kind", "status", "opening_balance_date", "sort", "date_created", ...(paymentOptionsOn() ? ["shares_operating_account"] : [])], filter: org, sort: ["sort", "name"], limit: -1 },
       allocations: {
         collection: "payment_allocations",
         fields: [
@@ -73,7 +76,8 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
   const operatingFundId = operatingFundOf(funds as FundRow[]);
   const routing = row?.fund_routing === "routed" ? "routed" : "sweep";
   const accounts: SweepBankAccount[] = (read.accounts ?? []).map((a) => ({ ...a, id: String(a.id), fund: refOf(a.fund) }));
-  const state = { routing, timezone: row?.timezone ?? null, funds, accounts } as const;
+  const shared = new Set(funds.filter((f) => f.shares_operating_account).map((f) => String(f.id)));
+  const state = { routing, timezone: row?.timezone ?? null, funds, accounts, shared } as const;
   if (!operatingFundId) return { ...state, operatingFundId: "", items: [], input: null };
 
   // Where each row went through, as the funds page reads it (funds/index.get).
@@ -109,7 +113,7 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
           deposits,
           routed,
         };
-  return { ...state, operatingFundId, items: input ? sweepSuggestions(input) : [], input };
+  return { ...state, operatingFundId, items: input ? sweepSuggestions(input).filter((i) => !shared.has(i.fundId)) : [], input };
 }
 
 /** "Reserve savings ••6789". */

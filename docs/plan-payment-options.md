@@ -346,6 +346,11 @@ Taken overnight, Track T (N5, 2026-12-20; Peter may override):
 - **T1.** Transfers is its own Money page (`/admin/transfers`; `/manage/transfers` for a manager with Projects). That manager may now read the transfer list, which the funds spec had kept to admins and the board. No payer is named on the page.
 - **T2.** A line counts only money that has reached the bank, as the guided sweep does. Proposing it is a bank move: no fund balance changes. The sweep card on Setup › Funds stays.
 - **T3.** A loan is a fund move with a repayment date; a repayment is a fund move the other way, never more than is left.
+- **T4.** Florida rules apply to the community's chosen law only, and only with `PAYMENT_OPTIONS=1`. The vote is a date and a line saying which meeting and the result; no meeting picker or document yet.
+- **T5.** A SIRS fund (718) moves money only to another SIRS fund. A special assessment moved to another use is warned about, not refused.
+- **T6.** A reserve kept in the operating account by the board's choice draws no "move it" line or sweep card; the Transfers page warns when the account holds less than it.
+- **T7.** A close-out records return or credit and the amount. It credits and returns nothing itself. Under 718 a funded assessment cannot be closed without one; 720 may record one.
+- **T8.** Publishing an assessment in Florida asks when and how the notice went out; 720 also asks the meeting date, at least 14 days later.
 
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
@@ -433,3 +438,4 @@ Morning walks, Track T (component and route tests only):
 2. As a second board seat: approve on Approvals; record it moved, or match the two bank rows; the line goes.
 3. As a manager with Projects: `/manage/transfers` in the menu; light, dark, phone.
 4. With `PAYMENT_OPTIONS=1`: lend from one fund to another, then repay part and all of it.
+5. With `PAYMENT_OPTIONS=1`, on a 718 and a 720 test community: a reserve transfer asks for the vote; the two reserve switches on Setup › Funds; publish a special assessment with its notice; close out its surplus.

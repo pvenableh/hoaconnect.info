@@ -265,6 +265,9 @@ const fundFields = {
   accounting_class: z.string().trim().max(100, "Keep the class name to 100 characters.").nullable().optional(),
 };
 
+/** Reserve tags (docs/plan-payment-options.md §3.7); written only with PAYMENT_OPTIONS=1 (the PATCH route). */
+const ruleFields = { sirs: z.boolean(), shares_operating_account: z.boolean() };
+
 /** POST /api/org/funds. Operating is the system's: one per community, made by ensureFunds. */
 export const createFundBody = z
   .object({
@@ -278,7 +281,7 @@ export const patchFundBody = z
   .object({
     orgId,
     fund: z
-      .object({ ...fundFields, status: z.literal("closed", { message: "A fund can only be closed here." }) })
+      .object({ ...fundFields, ...ruleFields, status: z.literal("closed", { message: "A fund can only be closed here." }) })
       .partial()
       .strict()
       .refine((v) => Object.keys(v).length > 0, "Nothing to change."),

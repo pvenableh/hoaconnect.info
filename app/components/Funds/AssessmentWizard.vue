@@ -8,6 +8,7 @@
   existing one comes from FundSelect. Not wired into a page here.
 -->
 <script setup lang="ts">
+import { noticeRefusal } from "#core/shared/funds/florida";
 import { Button } from "~/components/ui/button";
 import DateInput from "~/components/DateInput.vue";
 import FundSelect from "~/components/Funds/FundSelect.vue";
@@ -31,6 +32,7 @@ interface Plan {
 const steps = ["Amount", "Split", "Dates", "Review"] as const;
 const step = ref(0);
 const purpose = ref("");
+const notice = ref({ sentOn: "", how: "", meetingOn: "" });
 const total = ref<number | null>(null);
 const method = ref<Method>("equal");
 const dates = ref<Array<{ dueDate: string; share: number }>>([{ dueDate: "", share: 1 }]);
@@ -39,6 +41,10 @@ const fundName = ref("");
 const plan = ref<Plan | null>(null);
 const previewing = ref(false);
 const saving = useSaving();
+// Florida's written notice (core/shared/funds/florida.ts); no fields under another law.
+const { rules } = useFundRules(() => props.orgId);
+const noticeBody = computed(() => ({ sent_on: notice.value.sentOn, how: notice.value.how.trim(), meeting_on: notice.value.meetingOn || null }));
+const noticeProblem = computed(() => noticeRefusal(rules.value.law, noticeBody.value, new Date().toISOString().slice(0, 10)));
 const error = ref("");
 // One key per wizard session: a double click or a retry never bills twice.
 const key = ref(crypto.randomUUID());
@@ -90,7 +96,7 @@ async function publish() {
       const fund = existingFund.value ? { id: existingFund.value } : { name: fundName.value.trim(), ...(props.projectId ? { project: props.projectId } : {}) };
       const result = await $fetch<{ fund: { id: string; name: string }; created: number; replayed: boolean }>("/api/org/funds/assessments", {
         method: "POST",
-        body: { ...planBody(), key: key.value, fund },
+        body: { ...planBody(), key: key.value, fund, ...(rules.value.law ? { notice: noticeBody.value } : {}) },
       });
       emit("published", result);
     } catch (e) {
@@ -154,6 +160,18 @@ const addDate = () => dates.value.push({ dueDate: "", share: 1 });
       <label v-if="!existingFund" class="block text-sm">New fund name
         <input v-model="fundName" maxlength="80" class="mt-1 w-full px-3 py-2 border rounded-md bg-background" />
       </label>
+      <div v-if="rules.law" class="space-y-3" data-testid="assessment-notice">
+        <label class="block text-sm">Notice sent on
+          <DateInput v-model="notice.sentOn" />
+        </label>
+        <label class="block text-sm">How it was sent
+          <input v-model="notice.how" maxlength="200" class="mt-1 w-full px-3 py-2 border rounded-md bg-background" placeholder="Mailed and emailed to every owner" />
+        </label>
+        <label v-if="rules.law === 'fl_720'" class="block text-sm">Date of the meeting that levies it
+          <DateInput v-model="notice.meetingOn" />
+        </label>
+        <p v-if="noticeProblem" class="text-sm text-warning">{{ noticeProblem }}</p>
+      </div>
       <div v-if="plan" class="text-sm border rounded-md p-3 space-y-1">
         <p><strong>{{ money(plan.totalCents) }}</strong> for {{ purpose }}, across {{ plan.perUnit.length }} unit(s), {{ plan.charges.length }} charge(s).</p>
         <p v-if="plan.totalCents !== plan.requestedCents" class="text-warning">The charges total {{ money(plan.totalCents) }}, not {{ money(plan.requestedCents) }}.</p>
@@ -166,7 +184,7 @@ const addDate = () => dates.value.push({ dueDate: "", share: 1 });
     <div class="flex justify-between">
       <Button type="button" variant="outline" :disabled="step === 0 || previewing" @click="step--">Back</Button>
       <Button v-if="step < 3" type="button" :disabled="!canNext || previewing" @click="next">Next</Button>
-      <AppButton v-else type="button" :saving="saving.is()" saving-label="Publishing…" :disabled="previewing || (!existingFund && !fundName.trim())" @click="publish">Publish assessment</AppButton>
+      <AppButton v-else type="button" :saving="saving.is()" saving-label="Publishing…" :disabled="previewing || (!existingFund && !fundName.trim()) || !!noticeProblem" @click="publish">Publish assessment</AppButton>
     </div>
   </div>
 </template>
