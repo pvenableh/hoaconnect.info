@@ -73,6 +73,12 @@ and the two dry-run files it names. Peter is here.
    tell Peter he must say yes in that session himself. After each apply have that session run
    pnpm generate:types and pnpm snapshot:layout, check the generated types against the
    hand-written blocks, and commit.
+1b. After both applies, set PAYMENT_OPTIONS=1 and QUICKBOOKS_PUSH=1 in the local .env (plan §7
+   W7, Q9); without them the walks see the old screens. Say in one line that Vercel's
+   environments are Peter's to set.
+1c. One fresh Opus session checks plan §7 Q11 against Q4 and §3.1: a Zelle or ACH payment must
+   be written to QuickBooks against the bank account it landed in (its pay-to account), not
+   always Operating. Fix it with tests if Q11 is as written; report in six lines.
 2. One fresh Sonnet session runs the seeds and pnpm check:books. Then one fresh Opus session
    walks every setup as admin, treasurer, manager, bookkeeper and owner (light, dark, phone)
    from the walk list in §9, and fixes what it finds. No email is sent.
