@@ -25,14 +25,16 @@ const PAYOUT_GUARDS = ["guardPayoutAccounts"];
 const WAYS_GUARDS = [["paymentContext", "payment-settings"], ["waysMember", "ways-to-pay"], ["requireLedgerFiles", "ledger-files"]] as const;
 /** Finances and the month sheet (docs/spec-finance-dashboard.md §6.3): Expenses, or Financial reports where months are typed. */
 const MONTH_GUARDS = [["requireFinancesModule", "finances-viewer"], ["readMonthContext", "month-totals"]] as const;
-const CHECKS = new RegExp(`await (${[...MONTH_GUARDS.map(([name]) => name), "requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS, ...APPROVAL_GUARDS, ...PAYOUT_GUARDS, ...WAYS_GUARDS.map(([name]) => name)].join("|")})\\(`);
+/** The handoff sheets' shared guard (docs/spec-guides.md §5): it asks the payments module itself. */
+const HANDOFF_GUARDS = [["handoffContext", "handoff"]] as const;
+const CHECKS = new RegExp(`await (${[...MONTH_GUARDS.map(([name]) => name), "requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS, ...APPROVAL_GUARDS, ...PAYOUT_GUARDS, ...WAYS_GUARDS.map(([name]) => name), ...HANDOFF_GUARDS.map(([name]) => name)].join("|")})\\(`);
 
 describe("money routes check the finance setting", () => {
   it.each(ROUTES)("%s", (file) => {
     expect(readFileSync(join(API, file), "utf8")).toMatch(CHECKS);
   });
 
-  it.each([...MONTH_GUARDS, ...WAYS_GUARDS])("%s asks the module check itself", (name, file) => {
+  it.each([...MONTH_GUARDS, ...WAYS_GUARDS, ...HANDOFF_GUARDS])("%s asks the module check itself", (name, file) => {
     const source = readFileSync(resolve(process.cwd(), `core/server/utils/${file}.ts`), "utf8");
     const body = source.slice(source.indexOf(`export async function ${name}(`)).split("\n}\n")[0];
     expect(body).toMatch(/await requireModule\(/);

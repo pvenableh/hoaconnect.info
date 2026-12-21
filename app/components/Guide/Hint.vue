@@ -14,19 +14,19 @@ const { hint, shown, gotIt } = useGuideHint(props.id);
   <template v-if="shown && hint">
     <Popover v-if="variant === 'popover'">
       <PopoverTrigger as-child>
-        <AppButton variant="ghost" size="icon" aria-label="Tip" data-testid="guide-hint-button">
+        <AppButton type="button" variant="ghost" size="icon" aria-label="Tip" data-testid="guide-hint-button">
           <Icon name="lucide:circle-help" class="size-4" />
         </AppButton>
       </PopoverTrigger>
       <AppPopoverContent class="w-64">
         <p class="type-meta p-1">{{ hint.text }}</p>
-        <AppButton variant="ghost" size="sm" data-testid="guide-got-it" @click="gotIt">Got It</AppButton>
+        <AppButton type="button" variant="ghost" size="sm" data-testid="guide-got-it" @click="gotIt">Got It</AppButton>
       </AppPopoverContent>
     </Popover>
     <p v-else class="guide-hint type-meta" data-testid="guide-hint">
       <Icon name="lucide:lightbulb" class="size-4 shrink-0" />
       <span class="min-w-0 flex-1">{{ hint.text }}</span>
-      <AppButton variant="ghost" size="sm" data-testid="guide-got-it" @click="gotIt">Got It</AppButton>
+      <AppButton type="button" variant="ghost" size="sm" data-testid="guide-got-it" @click="gotIt">Got It</AppButton>
     </p>
   </template>
 </template>
