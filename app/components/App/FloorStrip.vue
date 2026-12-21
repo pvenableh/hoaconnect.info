@@ -45,12 +45,22 @@ function measureStuck() {
 const onScroll = () => {
   if (!frame) frame = requestAnimationFrame(measureStuck);
 };
+// The title above arrives after the strip on a cold load and pushes it down with
+// no scroll: measured only then, the strip stayed "stuck" and its fade lay over
+// the title.
+let titleSize: ResizeObserver | null = null;
 onMounted(() => {
   measureStuck();
+  const title = document.getElementById("app-header-outlet");
+  if (title && typeof ResizeObserver !== "undefined") {
+    titleSize = new ResizeObserver(onScroll);
+    titleSize.observe(title);
+  }
   window.addEventListener("scroll", onScroll, { passive: true });
   window.addEventListener("resize", onScroll, { passive: true });
 });
 onBeforeUnmount(() => {
+  titleSize?.disconnect();
   window.removeEventListener("scroll", onScroll);
   window.removeEventListener("resize", onScroll);
   if (frame) cancelAnimationFrame(frame);

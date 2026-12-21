@@ -11,12 +11,13 @@
  */
 import type { MaybeRefOrGetter, Ref } from "vue";
 
-export function useRailMagnify(railEl: Ref<HTMLElement | null>, compact: MaybeRefOrGetter<boolean> = false) {
+export function useRailMagnify(railEl: Ref<HTMLElement | null>, compact: MaybeRefOrGetter<boolean> = false, chip = 44) {
   const MAGNIFY_QUERY =
     "(min-width: 980px) and (any-hover: hover) and (any-pointer: fine) and (prefers-reduced-motion: no-preference)";
   const REACH = 160;
   const PEAK = 0.65;
-  const CHIP = 44;
+  /** The chip's resting width: 44 on the public dock, less on the app rail. */
+  const CHIP = chip;
 
   const magnifyMatches = ref(false);
   const magnify = computed(() => magnifyMatches.value && !toValue(compact));

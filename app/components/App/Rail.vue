@@ -64,8 +64,8 @@ function onTap(event: MouseEvent, id: NavAppId) {
 
 // ── The lens: one capsule that slides to the open app and stretches on the way
 // (useSlidingThumb). Every cell is indexed in reading order: the apps, with
-// More after the first group when it is there. While the pointer is on the pill
-// the chips magnify and the lens steps aside for the chip's own wash.
+// More after the first group when it is there. Not where the chips magnify: there
+// the open app's chip is the capsule itself.
 const cells = computed(() => {
   const out: string[] = [];
   groups.value.forEach((group, g) => {
@@ -95,6 +95,7 @@ const cellIndex = (id: string) => cells.value.indexOf(id);
 const { magnify, reset, onPointerMove, pillStyle, linkStyle, chipStyle } = useRailMagnify(
   railEl,
   () => !!props.compact,
+  38, // --_chip in rail.css
 );
 // ── The light on the glass's rim follows the mouse (useGlassLight) ──────────
 const { onLightMove, onLightLeave } = useGlassLight(railEl);
@@ -126,7 +127,9 @@ function onRailLeave() {
       @pointermove="onRailMove"
       @pointerleave="onRailLeave"
     >
-      <span class="app-rail__lens" :style="lensStyle" aria-hidden="true" />
+      <!-- Where the chips magnify, the open app's own chip is filled and grows with
+           the rest: a shape behind it stayed its resting size. -->
+      <span v-if="!magnify" class="app-rail__lens" :style="lensStyle" aria-hidden="true" />
       <template v-for="(group, g) in groups" :key="g">
         <span v-if="g > 0" class="app-rail__divider" aria-hidden="true" />
         <ul class="app-rail__list" :class="{ 'app-rail__list--foot': group[0]?.foot }">

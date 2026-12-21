@@ -33,30 +33,16 @@ const helpId = useId();
 const rootRef = ref<HTMLElement | null>(null);
 const paneRef = ref<HTMLElement | null>(null);
 
-const MARK_CLS: Record<StepState, string> = {
-  done: "t-bg-subtle t-text-muted",
-  late: "bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300",
-  current: "t-bg-accent/20 t-text",
-  next: "t-bg-accent/20 t-text",
-  upcoming: "t-bg-subtle t-text-secondary",
-  undated: "t-bg-subtle t-text-muted",
-};
-/** The bar's own ground and edge, then the part of it that is done. */
-const BAR_CLS: Record<StepState, string> = {
-  done: "bar-done",
-  late: "border-red-500 bg-red-100 dark:bg-red-950",
-  current: "bar-accent",
-  next: "bar-accent",
-  upcoming: "bar-plain",
-  undated: "",
-};
-const FILL_CLS: Record<StepState, string> = {
-  done: "",
-  late: "bg-red-500/40",
-  current: "fill-accent",
-  next: "fill-accent",
-  upcoming: "fill-plain",
-  undated: "",
+/** What a step's mark holds, in the ink of its colour. The colours are by state
+    (`[data-state]`, below) and never the community's accent: a red accent made
+    every step look late. */
+const STATE_ICON: Record<StepState, string> = {
+  done: "lucide:check",
+  late: "lucide:triangle-alert",
+  current: "lucide:play",
+  next: "lucide:arrow-right",
+  upcoming: "lucide:clock",
+  undated: "lucide:clock",
 };
 
 // ── The list ─────────────────────────────────────────────────────────────────
@@ -251,8 +237,7 @@ const markName = (s: Row) =>
               >
                 <span
                   aria-hidden="true"
-                  class="flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums"
-                  :class="MARK_CLS[s.state]"
+                  class="step-solid flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums"
                 >
                   <Icon v-if="s.state === 'done'" name="lucide:check" class="size-3.5" />
                   <template v-else>{{ s.state === "late" ? "!" : s.number }}</template>
@@ -278,8 +263,7 @@ const markName = (s: Row) =>
                   <span v-if="s.dates" class="whitespace-nowrap text-xs leading-4 tabular-nums t-text-secondary">{{ s.dates }}</span>
                   <span
                     v-if="s.stateLabel"
-                    class="whitespace-nowrap rounded-full px-1.5 text-[11px] font-medium leading-4"
-                    :class="MARK_CLS[s.state]"
+                    class="step-tint whitespace-nowrap rounded-full px-1.5 text-[11px] font-medium leading-4"
                   >{{ s.stateLabel }}</span>
                 </span>
               </button>
@@ -360,21 +344,26 @@ const markName = (s: Row) =>
                 <span
                   v-if="s.isPoint"
                   data-diamond
-                  class="size-3.5 rotate-45 border-[1.5px]"
-                  :class="BAR_CLS[s.state]"
+                  class="step-solid size-[18px] rotate-45 rounded-[3px]"
                 />
-                <span v-else class="absolute inset-0 overflow-hidden rounded-md border" :class="BAR_CLS[s.state]">
+                <span v-else class="step-solid absolute inset-0 overflow-hidden rounded-md">
+                  <!-- Tasks done so far: a line along the bar's foot, in its ink. -->
                   <span
                     v-if="s.progress && s.state !== 'done'"
                     data-fill
-                    class="absolute inset-y-0 left-0"
-                    :class="FILL_CLS[s.state]"
+                    class="step-progress absolute bottom-0 left-0 h-[3px]"
                     :style="{ width: s.progress.pct + '%' }"
                   />
                 </span>
+                <!-- Sticky: a bar that runs out of view keeps its icon on the part you see. -->
+                <Icon
+                  :name="STATE_ICON[s.state]"
+                  data-mark-icon
+                  class="step-ink pointer-events-none"
+                  :class="s.isPoint ? 'absolute size-2.5' : 'sticky inset-x-1.5 size-3.5'"
+                  aria-hidden="true"
+                />
                 <template v-if="!s.isPoint">
-                  <Icon v-if="s.state === 'done'" name="lucide:check" class="relative size-3.5 t-text-muted" />
-                  <span v-else-if="s.state === 'late'" class="relative text-xs font-bold text-red-700 dark:text-red-300">!</span>
                   <span
                     v-if="canWrite"
                     data-resize
@@ -454,23 +443,39 @@ const markName = (s: Row) =>
   height: 2px;
   background: var(--theme-text-primary);
 }
-/* Mixed with the card, not see-through: the connectors run behind the marks. */
-.bar-accent {
-  border-color: var(--theme-accent-primary);
-  background: color-mix(in srgb, var(--theme-accent-primary) 25%, var(--theme-bg-elevated));
+/* One colour per state, for the list's marks and the chart's alike. */
+[data-state] {
+  --step: var(--theme-text-muted);
+  --step-ink: var(--theme-bg-elevated);
 }
-.bar-plain {
-  border-color: var(--theme-text-muted);
-  background: var(--theme-bg-elevated);
+[data-state="done"] {
+  --step: var(--success);
+  --step-ink: var(--success-foreground);
 }
-.bar-done {
-  border-color: var(--theme-border-secondary);
-  background: var(--theme-bg-tertiary);
+[data-state="late"] {
+  --step: var(--destructive);
+  --step-ink: var(--destructive-foreground);
 }
-.fill-accent {
-  background: color-mix(in srgb, var(--theme-accent-primary) 60%, transparent);
+[data-state="current"] {
+  --step: var(--info);
+  --step-ink: var(--info-foreground);
 }
-.fill-plain {
-  background: color-mix(in srgb, var(--theme-text-muted) 30%, transparent);
+[data-state="next"] {
+  --step: var(--theme-text-primary);
+}
+.step-solid {
+  background: var(--step);
+  color: var(--step-ink);
+}
+.step-ink {
+  color: var(--step-ink);
+}
+.step-tint {
+  background: color-mix(in srgb, var(--step) 14%, var(--theme-bg-elevated));
+  color: color-mix(in srgb, var(--step) 65%, var(--theme-text-primary));
+}
+.step-progress {
+  background: var(--step-ink);
+  opacity: 0.75;
 }
 </style>

@@ -177,9 +177,8 @@
   box-shadow: var(--lg-lens-rim);
 }
 /* The App rail (`.app-rail--lens`): the lens is one capsule that slides to the
-   open app (.app-rail__lens, useSlidingThumb), so the chip drops its own wash
-   until the pointer is on the pill: magnified chips move on their own, and the
-   lens steps aside for the chip's wash. */
+   open app (.app-rail__lens, useSlidingThumb), so the chip drops its own wash.
+   Where the chips magnify there is no lens: the chip is filled instead (below). */
 .app-rail__lens {
   position: absolute;
   top: 0;
@@ -213,23 +212,22 @@
   background: transparent;
   box-shadow: none;
 }
-.app-rail--lens.app-rail--magnify:hover .app-rail__lens {
-  opacity: 0;
-}
-.app-rail--lens.app-rail--magnify:hover .app-rail__item--on .app-rail__chip {
-  background:
-    linear-gradient(
-      color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent),
-      color-mix(in srgb, var(--_accent) calc(16% * var(--glass-tint, 1)), transparent)
-    ),
-    var(--lg-lens);
-  box-shadow: var(--lg-lens-rim);
-}
 /* The app rail's own colours (the public dock keeps the bare glyphs above): each
    icon sits on a quiet capsule, and the open app is the filled one, in the text
    colour with the pane's colour for its glyph. No accent: a community whose
    accent is red read as an alert. Both tokens turn over with the pane on a photo. */
+.app-rail--lens {
+  --_chip: 38px; /* useRailMagnify is told the same number (App/Rail.vue) */
+  --_cell: max(var(--target-min, 44px), var(--_chip) + 4px);
+}
+.app-rail--lens.app-rail--compact {
+  --_chip: 36px;
+  --_cell: 44px;
+}
 .app-rail--lens .app-rail__chip {
+  /* A circle, not the public dock's wide capsule. */
+  width: var(--_chip);
+  height: var(--_chip);
   background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
 }
 .app-rail--lens .app-rail__item:not(.app-rail__item--on):hover .app-rail__chip {
@@ -238,8 +236,14 @@
 .app-rail--lens .app-rail__item--on {
   color: var(--chrome-float);
 }
+.app-rail--lens .app-rail__lens::before {
+  inset-inline: calc((var(--_cell) - var(--_chip)) / 2);
+  height: var(--_chip);
+  margin-top: calc(var(--_chip) / -2);
+}
 .app-rail--lens .app-rail__lens::before,
-.app-rail--lens.app-rail--magnify:hover .app-rail__item--on .app-rail__chip {
+.app-rail--lens.app-rail--magnify .app-rail__item--on .app-rail__chip,
+.app-rail--lens.app-rail--magnify .app-rail__item--on:hover .app-rail__chip {
   background: var(--theme-text-primary);
   box-shadow: none;
 }
