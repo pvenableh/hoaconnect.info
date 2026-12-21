@@ -39,10 +39,20 @@ describe("SetupWizard", () => {
     expect(result).toContain("QuickBooks invoice link");
   });
 
+  it("another system's books mean its bills too, so it is not asked", async () => {
+    const w = mountIt();
+    await pick(w, "books", "quickbooks");
+    await pick(w, "bills", "hoa_connect");
+    await pick(w, "books", "other");
+    expect(w.find('input[name="bills"]').exists()).toBe(false);
+    const result = w.find('[data-testid="wizard-result"]').text();
+    expect(result).toContain("Another system");
+    expect(result).toContain("payment site");
+  });
+
   it("posts the answers", async () => {
     const w = mountIt();
     await pick(w, "books", "other");
-    await pick(w, "bills", "other");
     await w.find("form").trigger("submit");
     await flushPromises();
     expect(fetchMock).toHaveBeenCalledWith("/api/org/money/setup", { method: "POST", body: { orgId: "org-1", answers: { books: "other", bills: "other", paysToday: [] } } });

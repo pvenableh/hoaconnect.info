@@ -341,7 +341,7 @@ Top to bottom:
 
 ### 6.2 Setup wizard (W.2)
 
-`app/components/WaysToPay/SetupWizard.vue`, a sheet: *Who keeps the books?* · *Who sends the bills?* · *How do members pay today?* (several). Then the result, drawn as three boxes (books, bills, money) with the arrows between them, what will be switched on, and what is left to fill in. **Use This Setup** posts `setup`. Books "HOA Connect" skips the second question. Picking QuickBooks says: "Connect QuickBooks next, under Setup › QuickBooks" and never fails because it is not connected.
+`app/components/WaysToPay/SetupWizard.vue`, a sheet: *Who keeps the books?* · *Who sends the bills?* · *How do members pay today?* (several). Then the result, drawn as three boxes (books, bills, money) with the arrows between them, what will be switched on, and what is left to fill in. **Use This Setup** posts `setup`. Only books "QuickBooks" asks the second question: the other two answer it. Picking QuickBooks says: "Connect QuickBooks next, under Setup › QuickBooks" and never fails because it is not connected.
 
 Copy for QuickBooks (plan §3.3a): "Each association needs its own QuickBooks company, owned by the association. Your bookkeeper is invited to it. If your books are inside a shared company, choose Another system for now."
 

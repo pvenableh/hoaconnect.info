@@ -24,7 +24,8 @@ watch(
 
 const answers = computed<SetupAnswers | null>(() => {
   if (!books.value) return null;
-  const b = books.value === "hoa_connect" ? "hoa_connect" : bills.value;
+  // Only QuickBooks leaves the bills open: our books bill here, another system's bill there.
+  const b = books.value === "quickbooks" ? bills.value : books.value;
   return b ? { books: books.value, bills: b, paysToday: paysToday.value } : null;
 });
 const setup = computed(() => (answers.value ? setupFromAnswers(answers.value) : null));
@@ -68,7 +69,7 @@ async function save() {
         </p>
       </fieldset>
 
-      <fieldset v-if="books && books !== 'hoa_connect'" class="space-y-2">
+      <fieldset v-if="books === 'quickbooks'" class="space-y-2">
         <legend class="font-medium">Who sends the bills?</legend>
         <label v-for="o in [['hoa_connect', 'HOA Connect'], ['bookkeeper', 'Our bookkeeper'], ['other', 'Another system']]" :key="o[0]" class="flex items-center gap-2 text-sm">
           <input v-model="bills" type="radio" name="bills" :value="o[0]" />{{ o[1] }}
@@ -92,7 +93,7 @@ async function save() {
           </template>
         </ol>
         <p class="text-sm">Switched on: {{ methods.map((k) => METHOD_NAMES[k]).join(", ") }}.</p>
-        <p class="type-meta">Next, fill in where members send money.</p>
+        <p class="type-meta">{{ setup === "other_system" ? "Next, add the link to their payment site." : "Next, fill in where members send money." }}</p>
       </div>
 
       <AppButton type="submit" :disabled="!answers" :saving="saving.active.value" saving-label="Saving…">Use This Setup</AppButton>
