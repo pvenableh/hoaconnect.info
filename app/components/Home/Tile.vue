@@ -169,7 +169,9 @@ function onKeydown(e: KeyboardEvent) {
   margin-top: auto;
   padding-top: 8px;
   font-weight: 600;
-  color: var(--theme-accent-primary, currentColor);
+  /* Ink, not the accent: a community's red made "See requests" look like the
+     overdue figure beside it. */
+  color: var(--theme-text-primary);
 }
 .home-tile__mark + .home-tile__action {
   margin-top: 0;
