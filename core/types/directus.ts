@@ -943,6 +943,12 @@ export interface FundTransfer {
 	repay_by?: string | null;
 	/** @description The loan this transfer pays back. */
 	repays?: FundTransfer | string | null;
+	/** @description Who made the row. Null is from before the QuickBooks link. */
+	origin?: 'app' | 'quickbooks' | null;
+	/** @description QuickBooks company id, once written. */
+	qbo_realm?: string | null;
+	/** @description QuickBooks entity id, once written. */
+	qbo_id?: string | null;
 }
 
 export interface HoaAcknowledgment {
@@ -4409,6 +4415,8 @@ export interface PaymentRequest {
 	qbo_realm?: string | null;
 	/** @description QuickBooks invoice id. The mirror keys on (qbo_realm, qbo_id); source_id stays a uuid. */
 	qbo_id?: string | null;
+	/** @description Who made the row. Null is from before the QuickBooks link. */
+	origin?: 'app' | 'quickbooks' | null;
 	transactions?: PaymentTransaction[] | string[];
 }
 
@@ -4539,6 +4547,8 @@ export interface PaymentTransaction {
 	available_on?: string | null;
 	/** @description Stripe's balance transaction (txn_…) for this payment. */
 	balance_transaction?: string | null;
+	/** @description Who made the row. Null is from before the QuickBooks link. */
+	origin?: 'app' | 'quickbooks' | null;
 }
 
 export interface PayoutAccount {
@@ -4759,6 +4769,26 @@ export interface PushSubscription {
 	date_created?: string | null;
 }
 
+export interface QuickbooksAccountMap {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	link: QuickbooksLink | string;
+	/** @description <link>:<role>:<fund or any>:<type or any> */
+	map_key?: string;
+	/** @required */
+	role: 'item' | 'credit_item' | 'class' | 'location' | 'receivable' | 'clearing' | 'fee' | 'bank' | 'undeposited';
+	fund?: FinanceFund | string | null;
+	request_type?: string | null;
+	/** @required */
+	qbo_id: string;
+	qbo_name?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
 export interface QuickbooksCustomerMap {
 	/** @primaryKey */
 	id: string;
@@ -4805,6 +4835,33 @@ export interface QuickbooksFundMap {
 	date_updated?: string | null;
 }
 
+export interface QuickbooksHold {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	link: QuickbooksLink | string;
+	/** @description <realm>:<Entity>:<id> */
+	hold_key?: string;
+	/** @required */
+	reason: 'possible_duplicate' | 'recorded_in_quickbooks' | 'billed_in_quickbooks' | 'changed_in_quickbooks' | 'deleted_in_quickbooks';
+	qbo_entity?: string | null;
+	qbo_id?: string | null;
+	qbo_customer_id?: string | null;
+	label?: string | null;
+	amount?: number | null;
+	day?: string | null;
+	/** @description The payment it may duplicate, or that was changed. */
+	transaction?: PaymentTransaction | string | null;
+	charge?: PaymentRequest | string | null;
+	status?: 'open' | 'settled';
+	decision?: 'same' | 'separate' | 'ignore' | 'restore' | null;
+	settled_by?: DirectusUser | string | null;
+	settled_at?: string | null;
+	date_created?: string | null;
+}
+
 export interface QuickbooksLink {
 	/** @primaryKey */
 	id: string;
@@ -4821,7 +4878,7 @@ export interface QuickbooksLink {
 	/** @description app_leads is refused until it is built. */
 	mode?: 'quickbooks_leads' | 'app_leads';
 	/** @description Frozen: disconnected or replaced; rows kept. One link not frozen per organization (route-checked). */
-	status?: 'backfilling' | 'live' | 'failing' | 'frozen' | 'confirming'; // quickbooks-push: adds confirming
+	status?: 'backfilling' | 'live' | 'failing' | 'frozen' | 'confirming';
 	/** @description Company change: nothing dated before it is imported. */
 	cutover_date?: string | null;
 	/** @description { entity, startPosition }; null when the backfill is done. */
@@ -4841,6 +4898,53 @@ export interface QuickbooksLink {
 	last_run_at?: string | null;
 	/** @description Our sentence, never Intuit's body. */
 	last_error?: string | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+	/** @description Who records Zelle, checks and cash. */
+	offline_recorder?: 'app' | 'bookkeeper';
+	/** @description Nothing of ours dated before it is written. Null: writing not started. */
+	push_from?: string | null;
+	push_state?: 'off' | 'on' | 'paused';
+	/** @description <environment>:<realm>; null once frozen; demo:<org> for the sample. */
+	active_key?: string | null;
+	/** @description { classes, locations }, from the company's preferences. */
+	tracking?: Record<string, any> | null;
+}
+
+export interface QuickbooksOutbox {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	link: QuickbooksLink | string;
+	/** @required */
+	kind: 'customer' | 'invoice' | 'invoice_update' | 'invoice_void' | 'payment' | 'money_back' | 'credit' | 'fee' | 'payout' | 'fund_transfer';
+	/** @description The collection of our row. @required */
+	source_collection: string;
+	/** @description Our row. @required */
+	source_id: string;
+	/** @description One write per key: a replay writes nothing twice. */
+	dedupe_key?: string;
+	/** @description First 40 hex of SHA-256 of dedupe_key; sent as requestid. @required */
+	request_id: string;
+	/** @description Of the planned record, to see a later change. @required */
+	payload_hash: string;
+	amount?: number | null;
+	day?: string | null;
+	/** @description For the screen. */
+	label?: string | null;
+	status?: 'waiting' | 'sending' | 'unknown' | 'sent' | 'needs_person' | 'not_needed';
+	/** @description A code; words are made on read. */
+	reason?: string | null;
+	attempts?: number;
+	next_try?: string | null;
+	/** @description Of the row while sending. */
+	lease_until?: string | null;
+	qbo_entity?: string | null;
+	qbo_id?: string | null;
+	sync_token?: string | null;
+	sent_at?: string | null;
 	date_created?: string | null;
 	date_updated?: string | null;
 }
@@ -4990,6 +5094,10 @@ export interface StripePayout {
 	route_key?: string | null;
 	/** @description [{ fund, cents }]: what a routed payout carries. */
 	route_lines?: Record<string, any> | null;
+	/** @description QuickBooks company id, once written. */
+	qbo_realm?: string | null;
+	/** @description QuickBooks transfer id, once written. */
+	qbo_id?: string | null;
 }
 
 export interface StripeWebhookEvent {
@@ -5757,9 +5865,12 @@ export interface Schema {
 	phone_directory_entries: PhoneDirectoryEntry[];
 	phone_lines: PhoneLine[];
 	push_subscriptions: PushSubscription[];
+	quickbooks_account_map: QuickbooksAccountMap[];
 	quickbooks_customer_map: QuickbooksCustomerMap[];
 	quickbooks_fund_map: QuickbooksFundMap[];
+	quickbooks_holds: QuickbooksHold[];
 	quickbooks_links: QuickbooksLink[];
+	quickbooks_outbox: QuickbooksOutbox[];
 	quickbooks_sync_runs: QuickbooksSyncRun[];
 	route_runs: RouteRun[];
 	setup_imports: SetupImport[];
@@ -5972,9 +6083,12 @@ export enum CollectionNames {
 	phone_directory_entries = 'phone_directory_entries',
 	phone_lines = 'phone_lines',
 	push_subscriptions = 'push_subscriptions',
+	quickbooks_account_map = 'quickbooks_account_map',
 	quickbooks_customer_map = 'quickbooks_customer_map',
 	quickbooks_fund_map = 'quickbooks_fund_map',
+	quickbooks_holds = 'quickbooks_holds',
 	quickbooks_links = 'quickbooks_links',
+	quickbooks_outbox = 'quickbooks_outbox',
 	quickbooks_sync_runs = 'quickbooks_sync_runs',
 	route_runs = 'route_runs',
 	setup_imports = 'setup_imports',
@@ -6013,131 +6127,3 @@ export enum CollectionNames {
 	directus_versions = 'directus_versions',
 	directus_extensions = 'directus_extensions'
 }
-
-// >>> quickbooks-push
-// Hand-written from scripts/add-quickbooks-push.ts, not yet applied. After the
-// apply, `pnpm generate:types` replaces this block (and `confirming` above).
-export interface PaymentRequest {
-	/** @description Who made the row. Null is from before the QuickBooks link. */
-	origin?: 'app' | 'quickbooks' | null;
-}
-
-export interface PaymentTransaction {
-	origin?: 'app' | 'quickbooks' | null;
-}
-
-export interface FundTransfer {
-	origin?: 'app' | 'quickbooks' | null;
-	qbo_realm?: string | null;
-	qbo_id?: string | null;
-}
-
-export interface StripePayout {
-	qbo_realm?: string | null;
-	qbo_id?: string | null;
-}
-
-export interface QuickbooksLink {
-	offline_recorder?: 'app' | 'bookkeeper';
-	/** @description Nothing of ours dated before it is written. Null: writing not started. */
-	push_from?: string | null;
-	push_state?: 'off' | 'on' | 'paused';
-	/** @description <environment>:<realm>, unique; null once frozen; demo:<org> for the sample. */
-	active_key?: string | null;
-	/** @description { classes, locations } */
-	tracking?: Record<string, any> | null;
-}
-
-export interface QuickbooksOutbox {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @required */
-	link: QuickbooksLink | string;
-	/** @required */
-	kind: 'customer' | 'invoice' | 'invoice_update' | 'invoice_void' | 'payment' | 'money_back' | 'credit' | 'fee' | 'payout' | 'fund_transfer';
-	/** @required */
-	source_collection: string;
-	/** @required */
-	source_id: string;
-	/** @required */
-	dedupe_key: string;
-	/** @required */
-	request_id: string;
-	/** @required */
-	payload_hash: string;
-	amount?: number | null;
-	day?: string | null;
-	label?: string | null;
-	status?: 'waiting' | 'sending' | 'unknown' | 'sent' | 'needs_person' | 'not_needed';
-	reason?: string | null;
-	attempts?: number;
-	next_try?: string | null;
-	lease_until?: string | null;
-	qbo_entity?: string | null;
-	qbo_id?: string | null;
-	sync_token?: string | null;
-	sent_at?: string | null;
-	date_created?: string | null;
-	date_updated?: string | null;
-}
-
-export interface QuickbooksHold {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @required */
-	link: QuickbooksLink | string;
-	/** @required */
-	hold_key: string;
-	/** @required */
-	reason: 'possible_duplicate' | 'recorded_in_quickbooks' | 'billed_in_quickbooks' | 'changed_in_quickbooks' | 'deleted_in_quickbooks';
-	qbo_entity?: string | null;
-	qbo_id?: string | null;
-	qbo_customer_id?: string | null;
-	label?: string | null;
-	amount?: number | null;
-	day?: string | null;
-	transaction?: PaymentTransaction | string | null;
-	charge?: PaymentRequest | string | null;
-	status?: 'open' | 'settled';
-	decision?: 'same' | 'separate' | 'ignore' | 'restore' | null;
-	settled_by?: DirectusUser | string | null;
-	settled_at?: string | null;
-	date_created?: string | null;
-}
-
-export interface QuickbooksAccountMap {
-	/** @primaryKey */
-	id: string;
-	/** @required */
-	organization: HoaOrganization | string;
-	/** @required */
-	link: QuickbooksLink | string;
-	/** @required */
-	map_key: string;
-	/** @required */
-	role: 'item' | 'credit_item' | 'class' | 'location' | 'receivable' | 'clearing' | 'fee' | 'bank' | 'undeposited';
-	fund?: FinanceFund | string | null;
-	request_type?: string | null;
-	/** @required */
-	qbo_id: string;
-	qbo_name?: string | null;
-	date_created?: string | null;
-	date_updated?: string | null;
-}
-
-export interface Schema {
-	quickbooks_account_map: QuickbooksAccountMap[];
-	quickbooks_holds: QuickbooksHold[];
-	quickbooks_outbox: QuickbooksOutbox[];
-}
-
-export enum CollectionNames {
-	quickbooks_account_map = 'quickbooks_account_map',
-	quickbooks_holds = 'quickbooks_holds',
-	quickbooks_outbox = 'quickbooks_outbox'
-}
-// <<< quickbooks-push
