@@ -104,7 +104,7 @@ Under `core/server/api/`, session required unless noted, `orgId` in query or bod
 | `GET quickbooks/sync` | cron (`cronJobHandler`) | Every 10 min (`vercel.json`): dirty links first, then links due (1 h), then backfills; each pass bounded, all within the function budget |
 | `GET quickbooks/disconnected` | none | Intuit's Disconnect URL: a plain page saying the connection ends in HOA Connect at the next sync |
 
-Every app write path refuses while a community's link is not frozen and `mode = quickbooks_leads`: `POST money/charges`, charge corrections, `POST payments/record`, `payments/[id]/reverse`, assessment publish, schedules; the billing worker skips generation and late fees for it; the Pay button hides on mirrored charges (Q3). One helper: `accountingLead(orgId)` in `core/server/utils/quickbooks.ts`, read in the route's existing batch; 409 `quickbooks_leads`.
+Every app write path refuses while a community's link is not frozen and `mode = quickbooks_leads`: `POST money/charges`, charge corrections, `POST payments/record`, `payments/[id]/reverse`, assessment publish, schedules; the billing worker skips generation and late fees for it; the Pay button hides on mirrored charges (Q3). As built, the check is `accountingLead(orgId)` in `core/server/utils/quickbooks.ts`, reached through `requireNoAccountingLead` and `refuseWhileQuickbooksLeads` (41 sites); 409 `quickbooks_leads`. This is the behaviour with `QUICKBOOKS_PUSH` unset. With it set, the lock is per kind of record (decision 6, amended).
 
 ## 5. Modules
 
@@ -208,6 +208,8 @@ Steps 1–12 and 14 need none of this. Step 13 needs items 1–4; step 15 needs 
 ## Decided
 
 Taken by the conductor on the recommendation, 2026-12-04, operator away; the operator may override.
+
+Decisions 3, 6 and 12 are amended by `docs/spec-quickbooks-push.md` (writing to QuickBooks, built behind `QUICKBOOKS_PUSH=1`, off by default). Each amendment sits under its decision below. With the flag unset, the text as first written is what runs.
 
 1. QuickBooks leads ships first, read-only; push is designed in the types and built later.
 2. Admin and a manager with `billing` match customers; fund mapping is admin only.

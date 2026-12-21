@@ -1,6 +1,6 @@
 # Plan — Payment options, QuickBooks both ways, and guides
 
-Status: **night run in progress 2026-12-21: built and reviewed (N1–N6); close (N7) left.** Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
+Status: **built and reviewed, F.1–F.3 done, nothing applied; walks and applies wait for the morning** (2026-12-21). Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
 
 Research behind this plan (read only the part a package names):
 - `docs/research/payments-options/market.md` — how HOA platforms, management firms and lockbox banks take payments. Its Georgia notes do not apply: the launch state is Florida.
@@ -233,9 +233,9 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| F.1 | Sonnet | all tracks | Seeds: one test community per setup | `pnpm` seed runs twice with no change | ☐ |
-| F.2 | Opus | F.1 | Full suite, typecheck, `pnpm check:books`; walk every setup as admin, treasurer, manager, bookkeeper and owner; light, dark, phone | Green; findings fixed or listed | ☐ |
-| F.3 | Haiku | F.2 | Update `spec-quickbooks.md`, `stripe-setup.md` and this plan's status | Docs match what was built | ☐ |
+| F.1 | Sonnet | all tracks | Seeds: one test community per setup | `pnpm` seed runs twice with no change | ☑ (script written, not run) |
+| F.2 | Opus | F.1 | Full suite, typecheck, `pnpm check:books`; walk every setup as admin, treasurer, manager, bookkeeper and owner; light, dark, phone | Green; findings fixed or listed | ◐ (suite and typecheck only; walks and `check:books` open) |
+| F.3 | Haiku | F.2 | Update `spec-quickbooks.md`, `stripe-setup.md` and this plan's status | Docs match what was built | ☑ |
 
 ## 5a. The unattended night run
 
@@ -425,12 +425,6 @@ Survey (0.1), 2026-12-20, by a Haiku subagent; the two lines marked (N1) were ad
 | W.5 | `b5d60093` | 1784 tests with W.6 | |
 | W.6 | `62d08997` | 1784 tests with W.5 | |
 
-Morning walks, Track W (build passed on component and route tests only):
-1. Ways to pay settings and wizard, as admin and as a manager with `billing`; light, dark, phone.
-2. Owner bill with one shared Zelle address and with one per fund; **I've Sent It** changes no balance.
-3. A bank's own Zelle QR code: scan it from the bill, from an email in Gmail and Apple Mail, and from the printed statement.
-4. Record a suggested bank line; move a test community to another system and back; bring in a CSV; copy a setup between two test communities; open All Communities.
-
 Track Q (N3). Nothing was applied, nothing was sent to Directus or QuickBooks, and `QUICKBOOKS_PUSH` is unset.
 
 | Id | Commit | Checks | Notes |
@@ -440,20 +434,6 @@ Track Q (N3). Nothing was applied, nothing was sent to Directus or QuickBooks, a
 | Q.3 | `24a403e3` | adapter and demo tests | |
 | Q.4 | `7b984877` | 2577 related tests (Opus subagent, re-run) | |
 | Q.5 | `d4e2eee0` | server, shared and component tests; eslint | No typecheck (F.2). 23 tests already fail from Track W files: 22 in `finance-off-routes`, 1 in `sheet-form-buttons`; unbuilt items in §7 Q12 |
-
-Morning walks, Track Q (component and route tests only so far):
-1. Apply Q.1 with a yes in that session, `pnpm add:quickbooks-push --apply`, `pnpm generate:types`, `pnpm snapshot:layout`, then set `QUICKBOOKS_PUSH=1`.
-2. Sample company in setups B and C, with each recorder: confirm the company, choose who does what, map accounts, see what the first pass writes, start, pause.
-3. Settle one possible duplicate each way; retry a refused write; add an unmatched home to QuickBooks.
-4. Link one company to a second community (refused, naming the first); connect as a manager holding only Connect QuickBooks.
-5. Then Q.0 and Q.6 with Intuit keys.
-
-Morning walks, Track T (component and route tests only):
-1. As treasurer: a line under Money in the Wrong Account, Propose Transfer, the list shows it covered.
-2. As a second board seat: approve on Approvals; record it moved, or match the two bank rows; the line goes.
-3. As a manager with Projects: `/manage/transfers` in the menu; light, dark, phone.
-4. With `PAYMENT_OPTIONS=1`: lend from one fund to another, then repay part and all of it.
-5. With `PAYMENT_OPTIONS=1`, on a 718 and a 720 test community: a reserve transfer asks for the vote; the two reserve switches on Setup › Funds; publish a special assessment with its notice; close out its surplus.
 
 Track G (N4). Nothing was applied, sent or written to Directus.
 
@@ -467,15 +447,17 @@ Track G (N4). Nothing was applied, sent or written to Directus.
 | T.3 | `422c990a` | as T.2 | Off until W.0 is applied and `PAYMENT_OPTIONS=1` |
 | W.R, Q.R, G, T review | `c4a574e2` `e349c634` `83daebe6` `4133f42d`, then `128889d0` `70c5d740` | full suite on main: 1111 files, 16540 tests | Two passes, the second on Opus; R1–R4 in §7 |
 
-Morning walks, Track G (component and route tests only, `PAYMENT_OPTIONS=1`):
-1. Open each guide on its screen in setups A and D, then B and C with the sample company (`QUICKBOOKS_PUSH=1`), as admin, manager, treasurer and owner; light, dark, phone.
-2. Read every guide once aloud.
-3. Print both handoff sheets from Ways to pay and from QuickBooks.
-4. Check each Florida guide and its link against current statute text before setting `confirmed`.
-
 Reviews (N6), 2026-12-21: W.R, Q.R and the same review of G and T, one `fix(...)` commit per track. 528 tests in the touched files and eslint pass; no typecheck (F.2), no browser walk.
 
 Second pass (N6, Opus), same day, over the money paths and the first pass's own fixes. Fixed in Q: Zelle was posted to Undeposited Funds, not the bank (Q4); an invoice update that was superseded or planned before its invoice was never sent and could stop the queue; a lost update or void was held as a change made in QuickBooks; a lost invoice sent again could keep the old amount; a charge moved away and back before sending got no invoice; Retry could send a row twice; a credit taken back before it was written was still written. Fixed in T: a transfer recorded done twice at once wrote two Ledger lines; R4. W and G: nothing further to fix.
+
+Final track (2026-12-21). Nothing was run against a database or a server.
+
+| Id | Commit | Checks | Notes |
+|---|---|---|---|
+| F.1 | `c0fd6263` `ed1355b5` | 9 seed tests pass against a fake Directus | `pnpm seed:payment-setups` is a dry run unless `--apply`; **the script was not run**. The second commit turns on the finance level the walks need |
+| F.2 | `8d1d975e` | full unit suite: 1112 files passed, 1 skipped, 16548 tests; typecheck passes | Eight Ways to pay components had called `failureReason` without importing it. No browser walk, no `pnpm check:books` |
+| F.3 | the commit of this row | docs checked against code | `spec-quickbooks.md`, `stripe-setup.md` and this plan |
 
 Left open by the reviews:
 - W: with the flag off, a bank row saying "Zelle" records as `zelle`, not `ach` (W11).
@@ -495,3 +477,36 @@ Left open by the reviews:
 - W: two changes of setup applied at the same moment by two admins could each write the differences; one change replayed cannot.
 - T: two simultaneous close-outs, or two repayments of one loan recorded at once, can both pass their check; balances do not double.
 - T: no route test for the bank-pair or approval path to the done check.
+
+### Morning list
+
+One list for every track; it replaces the per-track walk lists. Only test communities: no step may email 1033 Lenox.
+
+**Apply** (each on a yes given in the session that runs it)
+1. Read `docs/notes/payment-options-dry-run-w.txt` and `-q.txt`. Both still matched the scripts on 2026-12-21 (the text does not show field lengths; `external_ledger.dedupe_key` is 255).
+2. `pnpm add:payment-options --apply`, then `pnpm add:quickbooks-push --apply`.
+3. `pnpm generate:types`, `pnpm snapshot:layout`. In the diff of `core/types/directus.ts`, check the generated fields against the hand-written blocks (`>>> payment-options`, `>>> quickbooks-push`), then `pnpm typecheck`.
+4. Set `PAYMENT_OPTIONS=1` and `QUICKBOOKS_PUSH=1` in `.env`, restart the server, and run `pnpm add:quickbooks-push --apply` once more (links made before the flag was on get no `active_key`).
+
+**Seed**
+5. `pnpm seed:payment-setups` (dry run), then `--apply`, then once more: it must create nothing. It makes `/payments-setup-a` to `-d`; sign-ins go to `.env.test-setups`.
+6. These have no Stripe account and already have a setup chosen: use `/payments-test` (`scripts/seed-test-community.ts`) for online payments and for the three-question wizard.
+
+**Walk**, light, dark and phone width
+
+7. Ways to pay: the wizard and the settings, as admin and as a manager with `billing`.
+8. Owner bill with one shared Zelle address (A) and one per fund (B). **I've Sent It** shows "on its way" and changes no balance.
+9. A bank's own Zelle QR code: scan it from the bill, from an email in Gmail and Apple Mail, and from the printed statement.
+10. Desk: record a suggested bank line. Change a community to another system and back, balances unchanged. Bring in a CSV. Copy a setup between two communities. Open All Communities.
+11. Sample QuickBooks company in B and in C, with each recorder: confirm the company, choose who does what, map accounts, see what the first pass writes, start, pause.
+12. Settle one possible duplicate each way; retry a refused write; add an unmatched home to QuickBooks.
+13. Link the sample company to one community (a sample link is kept per community, so the one-company refusal waits for Q.0). Connect as a manager holding only Connect QuickBooks.
+14. Transfers: as treasurer, propose from a line under Money in the Wrong Account; as the president, approve on Approvals; record it moved, or match the two bank rows. As a manager with Projects, `/manage/transfers`.
+15. Lend between funds, repay part and then all. On a 718 and a 720 community (A and B): the vote on a reserve transfer, the two reserve switches on Setup › Funds, a special assessment with its notice, and its close-out.
+16. Every guide on its screen in A and D, then B and C, as admin, treasurer, manager, bookkeeper and owner. Read each once aloud.
+17. Print both handoff sheets from Ways to pay and from QuickBooks.
+18. Check each Florida guide and link against current statute text before setting `confirmed`.
+
+**Then**
+19. `pnpm check:books`.
+20. When Intuit keys exist: Q.0 (also settle the two lost-answer items left open above), then Q.6.

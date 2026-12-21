@@ -133,3 +133,18 @@ on the pay screen and receipt before the owner pays.
 - **Credit card:** the owner's fee is 3% of the payment.
 - The community can choose instead to cover these fees itself (Setup › Payments).
   Covered fees appear as "Bank and processing fees" in Finances.
+- **Who pays the online fee** is set on the Ways to pay page (built behind
+  `PAYMENT_OPTIONS=1`; see `docs/spec-payment-options.md`). Its third choice,
+  "The owner pays on card only", means the owner pays the card fee and the
+  community pays the bank fee. It is not offered to Florida communities
+  (`core/shared/payments/florida.ts`), and the server refuses it there, until the
+  law on card fees is settled.
+
+### Payouts in QuickBooks
+
+With `QUICKBOOKS_PUSH=1` (off by default; `docs/spec-quickbooks-push.md`), each
+Stripe payout to the bank is written to QuickBooks as a transfer from the
+clearing account to the bank account. Processing fees are written as one entry
+per automatic payout, or one per payment for routed or manual payouts, once the
+fee and clearing accounts are chosen. A payout that holds an item the app does
+not know is not written; it waits. Nothing is set in Stripe for this.
