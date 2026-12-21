@@ -195,12 +195,13 @@ useHead({ bodyAttrs: { class: "" } });
             @click="openProject(p)"
           >
             <span
-              class="w-2.5 h-2.5 rounded-full shrink-0"
-              :style="{ backgroundColor: p.color || 'var(--theme-accent-primary)' }"
+              class="project-dot size-3.5 rounded-full shrink-0"
+              :data-tone="PROJECT_STATUS_META[(p.status as string) || 'planning']?.dot"
+              aria-hidden="true"
             />
             <div class="flex-1 min-w-0">
               <p class="font-medium t-text truncate">{{ p.title }}</p>
-              <p class="text-xs t-text-muted capitalize">{{ (p.status as string)?.replace('_', ' ') }}</p>
+              <p class="text-xs t-text-muted">{{ statusWord(p) }}</p>
             </div>
             <Icon name="lucide:chevron-right" class="w-4 h-4 t-text-muted shrink-0" />
           </button>
@@ -209,3 +210,22 @@ useHead({ bodyAttrs: { class: "" } });
     </PageContainer>
   </div>
 </template>
+
+<style scoped>
+/* The status colour, as on the timeline and beside a project's title. */
+.project-dot {
+  background: var(--theme-text-muted);
+}
+.project-dot[data-tone="good"] {
+  background: var(--success);
+}
+.project-dot[data-tone="warn"] {
+  background: var(--warning);
+}
+.project-dot[data-tone="info"] {
+  background: var(--info);
+}
+.project-dot[data-tone="violet"] {
+  background: var(--tint-violet-ink);
+}
+</style>
