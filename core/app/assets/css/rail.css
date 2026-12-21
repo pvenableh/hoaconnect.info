@@ -220,6 +220,25 @@
   --_chip: 38px; /* useRailMagnify is told the same number (App/Rail.vue) */
   --_cell: max(var(--target-min, 44px), var(--_chip) + 4px);
 }
+/* White glass on a near-white page all but vanished: in light the pill has a
+   crisp edge and a deeper shadow than other glass, so it sits above the page.
+   (Dark, and a pill turned dark over a photo, keep the shared lift.) */
+html:not(.dark) .app-rail--lens:not(.lg--over-dark) {
+  --lg-lift: 0 0 0 1px rgb(15 21 29 / 0.09), 0 2px 5px rgb(15 21 29 / 0.12), 0 14px 32px -6px rgb(15 21 29 / 0.34);
+}
+/* And the page softens under it, as it does under the top bar (.lg-edge). */
+.app-rail-edge {
+  position: fixed;
+  z-index: 4;
+  inset: auto 0 0;
+  height: calc(var(--app-dock-h, 0px) + 1.5rem);
+  pointer-events: none;
+  background: linear-gradient(to top, var(--background) 0, color-mix(in srgb, var(--background) 80%, transparent) 45%, transparent 100%);
+  transition: opacity 300ms ease;
+}
+.app-rail-edge--away {
+  opacity: 0;
+}
 .app-rail--lens.app-rail--compact {
   --_chip: 36px;
   --_cell: 44px;

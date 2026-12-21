@@ -116,6 +116,7 @@ function onRailLeave() {
 
 <template>
   <TooltipProvider :delay-duration="120">
+    <div class="app-rail-edge" :class="{ 'app-rail-edge--away': away }" aria-hidden="true" />
     <nav
       :ref="setNav"
       class="app-rail app-rail--lens chrome-float lg"

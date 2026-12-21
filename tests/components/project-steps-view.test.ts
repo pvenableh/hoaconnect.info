@@ -134,6 +134,18 @@ describe("the chart", () => {
   });
 });
 
+describe("simple", () => {
+  it("draws thin lines with no icons and no connectors, and still moves a step", async () => {
+    const w = view({ simple: true });
+    expect(w.findAll("[data-link]")).toHaveLength(0);
+    expect(w.findAll("[data-mark-icon]")).toHaveLength(0);
+    expect(w.findAll("[data-line]")).toHaveLength(3);
+    expect(mark(w, "Delivery").find("[data-diamond]").exists()).toBe(true);
+    await dragBy(w, "Order shingles", PX);
+    expect(w.emitted("plan")).toEqual([["next", { start: "2026-12-22", duration: 3 }]]);
+  });
+});
+
 describe("compact", () => {
   it("is the list alone, with today between what has started and what has not", () => {
     const w = view({ compact: true });

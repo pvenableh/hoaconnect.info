@@ -4,6 +4,7 @@
   The list says what each step is, when it is and how it is going; the chart
   shows the same rows on a calendar. Both read core/shared/projects/steps.ts,
   so a step is "late" in both or in neither. `compact` (phones) is the list alone.
+  `simple` draws the chart as thin lines: no icons, no connectors.
 
   Shows and asks only: a row or a marker emits `open`, a drag or an arrow key
   emits `plan`. ProjectTimeline loads, saves and moves the steps that follow.
@@ -18,7 +19,7 @@ import { barKeyAction, daysFromPixels, planBarMove, planBarResize, type BarPlan 
 
 type Row = Step<ProjectEventRow>;
 
-const props = defineProps<{ steps: Row[]; today: string; canWrite?: boolean; compact?: boolean }>();
+const props = defineProps<{ steps: Row[]; today: string; canWrite?: boolean; compact?: boolean; simple?: boolean }>();
 const emit = defineEmits<{ open: [id: string]; plan: [id: string, plan: BarPlan] }>();
 
 const ROW_H = 48;
@@ -101,6 +102,7 @@ const marks = computed(() => {
 
 /** A thin elbow from the end of a step to the start of the one that comes after it. */
 const links = computed(() => {
+  if (props.simple) return [];
   const at = new Map(props.steps.map((s, i) => [s.id, i]));
   return props.steps.flatMap((s, i) => {
     const from = s.after && marks.value.get(s.after.id);
@@ -344,8 +346,11 @@ const markName = (s: Row) =>
                 <span
                   v-if="s.isPoint"
                   data-diamond
-                  class="step-solid size-[18px] rotate-45 rounded-[3px]"
+                  class="step-solid rotate-45"
+                  :class="simple ? 'size-2.5 rounded-[2px]' : 'size-[18px] rounded-[3px]'"
                 />
+                <!-- Simple: a thin line, in a mark that stays as easy to grab. -->
+                <span v-else-if="simple" data-line class="step-solid absolute inset-x-0 h-1.5 rounded-full" />
                 <span v-else class="step-solid absolute inset-0 overflow-hidden rounded-md">
                   <!-- Tasks done so far: a line along the bar's foot, in its ink. -->
                   <span
@@ -357,6 +362,7 @@ const markName = (s: Row) =>
                 </span>
                 <!-- Sticky: a bar that runs out of view keeps its icon on the part you see. -->
                 <Icon
+                  v-if="!simple"
                   :name="STATE_ICON[s.state]"
                   data-mark-icon
                   class="step-ink pointer-events-none"

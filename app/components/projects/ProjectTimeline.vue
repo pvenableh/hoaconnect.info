@@ -33,6 +33,27 @@ const summary = computed(() =>
   [`${done.value} of ${steps.value.length} done`, late.value ? `${late.value} late` : null].filter(Boolean).join(" · ")
 );
 
+// ── How much the chart draws ─────────────────────────────────────────────────
+// Thin lines by default; Details adds the icons, the progress and the lines
+// between steps. The choice stays on this device.
+const DETAILS_KEY = "project-timeline-details-v1";
+const details = ref(false);
+onMounted(() => {
+  try {
+    details.value = localStorage.getItem(DETAILS_KEY) === "1";
+  } catch {
+    /* storage is off: thin lines */
+  }
+});
+function setDetails(on: boolean) {
+  details.value = on;
+  try {
+    localStorage.setItem(DETAILS_KEY, on ? "1" : "0");
+  } catch {
+    /* not saved */
+  }
+}
+
 /** The read under way, so a date change made in the sheet works from what the sheet just saved. */
 let reading: Promise<void> = Promise.resolve();
 function load() {
@@ -160,11 +181,18 @@ async function commitPlan(id: string, plan: BarPlan) {
     <template v-else>
       <div class="flex items-center justify-between gap-3">
         <p class="text-sm t-text-muted" data-testid="project-timeline-summary">{{ summary }}</p>
-        <AppButton v-if="canWrite" size="sm" variant="outline" data-testid="project-step-add" @click="openStep(null)">
-          <Icon name="lucide:plus" class="mr-1 h-4 w-4" aria-hidden="true" />Add Step
-        </AppButton>
+        <div class="flex items-center gap-4">
+          <!-- A phone has the list alone, so there is no chart to simplify. -->
+          <label v-if="!compact" class="flex cursor-pointer items-center gap-2 text-sm t-text-secondary">
+            Details
+            <AppSwitch :model-value="details" aria-label="Show details on the chart" data-testid="project-timeline-details" @update:model-value="setDetails" />
+          </label>
+          <AppButton v-if="canWrite" size="sm" variant="outline" data-testid="project-step-add" @click="openStep(null)">
+            <Icon name="lucide:plus" class="mr-1 h-4 w-4" aria-hidden="true" />Add Step
+          </AppButton>
+        </div>
       </div>
-      <ProjectsProjectSteps :steps="steps" :today="today" :can-write="canWrite" :compact="compact" @open="openStep" @plan="commitPlan" />
+      <ProjectsProjectSteps :steps="steps" :today="today" :can-write="canWrite" :compact="compact" :simple="!details" @open="openStep" @plan="commitPlan" />
     </template>
 
     <ProjectsStepSheet
