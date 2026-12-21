@@ -198,7 +198,7 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 | W.4 | Opus | W.3 | Desk: match bank-feed lines to units using payee memory, memo and notices; confirm to record; stale notices | Tests: one line never records twice; a split payment allocates across funds to the cent | ☑ |
 | W.5 | Sonnet | W.2 | Changing setup wizard; CSV export in QuickBooks invoice layout; CSV import of balances and payments for setup D | A test community moves A to D and back with balances unchanged | ☑ |
 | W.6 | Sonnet | W.2 | Managers of several communities (§3.3a): "Use this setup for another community" and the all-communities list | Tests: bank accounts, Zelle details and the QuickBooks link are never copied; a manager sees only communities they manage | ☑ |
-| W.R | Opus | W.1–W.6, W.3b | Review of track W | Findings fixed or listed in §9 | ☐ |
+| W.R | Opus | W.1–W.6, W.3b | Review of track W | Findings fixed or listed in §9 | ☑ |
 
 ### Track G — Guides
 
@@ -218,7 +218,7 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 | Q.3 | Sonnet | Q.2 | Adapter write methods (`AccountingPush`), idempotency key, webhook accepting both formats | Adapter tests with fetch stubbed | ☑ |
 | Q.4 | Opus | Q.1, Q.3 | Outbox worker with lease and retry; the lock becomes per record kind per §3.3 | Lock tests rewritten: each cell of the §3.3 table | ☑ |
 | Q.5 | Sonnet | Q.4 | Setup › QuickBooks: who bills, who records, account mapping, what is waiting in plain words; pay link on copied invoices; online pay on setup C; the §3.3a guard rails (one company per community, confirm the company name, who may connect) | Walk with the sample company in B and in C; linking one company to a second community is refused | ◐ |
-| Q.R | Opus | Q.1–Q.5 | Review of track Q, money paths first | Findings fixed or listed in §9 | ☐ |
+| Q.R | Opus | Q.1–Q.5 | Review of track Q, money paths first | Findings fixed or listed in §9 | ☑ |
 | Q.6 | Sonnet | Q.0, Q.R | Live sandbox run end to end; then production keys | A sandbox company round-trips a charge, an online payment, a Zelle payment and a transfer. **Needs Peter** | ☐ |
 
 ### Track T — Transfers
@@ -361,6 +361,11 @@ From `docs/spec-guides.md`, taken overnight by N4:
 - **G10.** The bookkeeper sheet does not ask the bookkeeper to turn off QuickBooks' own emails: in setup C HOA Connect sends no reminders (Q6).
 - **Plan corrections.** There is no charges list page, so no `charges` screen. There is no expense approval limit. The bookkeeper pack is monthly. Stale notices are on Payments, and money approvals are on `/approvals`. The Florida page addresses are built from the statute site's pattern and every Florida guide is `confirmed: false` (C5).
 
+Taken overnight, review (N6, 2026-12-21; Peter may override):
+- **R1.** With `PAYMENT_OPTIONS` off, Florida's payment order and late-fee cap and the desk's payer suggestions are off too (spec §2.7: pages show today's screen).
+- **R2.** A change to a pay-to account sends its whole fund list; a fund left out goes back to the default account.
+- **R3.** A bank move with the same funds and amount as one still proposed or approved is refused, with the flag on or off.
+
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
 - **P2.** Intuit developer account and the security questionnaire: when.
@@ -465,3 +470,21 @@ Morning walks, Track G (component and route tests only, `PAYMENT_OPTIONS=1`):
 2. Read every guide once aloud.
 3. Print both handoff sheets from Ways to pay and from QuickBooks.
 4. Check each Florida guide and its link against current statute text before setting `confirmed`.
+
+Reviews (N6), 2026-12-21: W.R, Q.R and the same review of G and T, one `fix(...)` commit per track. 528 tests in the touched files and eslint pass; no typecheck (F.2), no browser walk.
+
+Left open by the reviews:
+- W: with the flag off, a bank row saying "Zelle" records as `zelle`, not `ach` (W11).
+- W: with the flag off, the Ways to pay menu entries and `ways_to_pay` merge field show (both empty); statement downloads call `my-ways` and ignore the 503.
+- W: moving a fund between pay-to accounts writes no `pay_to_changed` line (W2).
+- W: setup-change credits open approvals without notifying approvers.
+- W: the setup D import is one request (no batches); a large file could time out.
+- W: two staff matching one notice at once: the second link wins; no money moves.
+- Q: a lost answer for a journal entry, transfer or customer cannot be adopted; only `requestid` guards it. Settle at Q.0.
+- Q: Retry resends a refused row with its old request id; check at Q.0.
+- Q: links made after the Q.1 apply but before `QUICKBOOKS_PUSH=1` get no `active_key`; re-run `add:quickbooks-push --apply` after the flag is on.
+- Q: a QuickBooks note containing `hc:...` is taken as ours.
+- G: `/communities` with none selected shows no guides; every board seat counts as treasurer (`money:approve` does not exist).
+- T: an approved transfer the Florida rules now refuse cannot be voided.
+- T: two simultaneous "done" calls (older than T), repayments or close-outs can both pass their check; balances do not double.
+- T: no route test for the bank-pair or approval path to the done check.
