@@ -189,6 +189,8 @@ const feeChoices = computed(() => {
 
         <WaysToPayFiles v-if="settings.access.admin" :key="settings.setup" :org-id="selectedOrgId ?? ''" :setup="settings.setup" />
 
+        <WaysToPayCopySetup v-if="settings.access.admin && settings.chosen" :org-id="selectedOrgId ?? ''" />
+
         <WaysToPayMemberPreview :settings="settings" :instructions="instructions" />
 
         <WaysToPayToSheet v-model:open="sheet" :org-id="selectedOrgId ?? ''" :settings="settings" :account="account" @saved="refresh()" />

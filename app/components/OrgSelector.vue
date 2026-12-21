@@ -385,6 +385,10 @@ const goToAgency = async (accountId: string) => {
           <Icon name="i-lucide-settings-2" class="size-4" />
           Manage all organizations
         </DropdownMenuItem>
+        <DropdownMenuItem class="cursor-pointer" @click="goTo('/communities')">
+          <Icon name="i-lucide-hand-coins" class="size-4" />
+          Money in all communities
+        </DropdownMenuItem>
       </template>
     </AppDropdownMenuContent>
   </DropdownMenu>

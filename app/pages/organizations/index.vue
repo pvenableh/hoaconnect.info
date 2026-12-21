@@ -119,6 +119,13 @@ const handleManageSubscription = (orgId: string, _slug: string) => {
   // Navigate to subscription management for this org
   navigateTo(`/settings/subscription?org=${orgId}`);
 };
+
+// Only for someone who looks after two or more; empty while the feature is off.
+const { data: moneyElsewhere } = await useAsyncData(
+  "organizations-communities-money",
+  () => $fetch<{ communities: unknown[] }>("/api/user/communities-money").then((r) => r.communities.length > 1, () => false),
+  { server: false, default: () => false },
+);
 </script>
 
 <template>
@@ -126,6 +133,9 @@ const handleManageSubscription = (orgId: string, _slug: string) => {
     <main class="max-w-6xl mx-auto px-6 py-8">
       <AppPageHeader title="My Organizations" description="Manage all organizations you belong to">
         <template #actions>
+          <AppButton v-if="moneyElsewhere" as-child variant="outline">
+            <NuxtLink to="/communities">Money in All Communities</NuxtLink>
+          </AppButton>
           <AppButton as-child>
             <NuxtLink to="/organizations/new">
               <Icon name="lucide:plus" />
