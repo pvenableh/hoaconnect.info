@@ -25,6 +25,14 @@ const phone = usePhoneLayout();
 const orgId = useState<string | null>("selectedOrgId", () => null);
 const quick = useTaskQuickDone({ orgId, onCommitted: () => load() });
 
+// Who has each task, by the community's name for them.
+const { nameOf } = useMemberNames();
+const whoHas = (t: TaskRow) =>
+  (t.assigned_to ?? [])
+    .map((a) => (typeof a.directus_users_id === "object" ? nameOf(a.directus_users_id, "") : ""))
+    .filter(Boolean)
+    .join(", ");
+
 const tasks = ref<TaskRow[]>([]);
 const loading = ref(true);
 const newTitle = ref("");
@@ -150,6 +158,7 @@ watch(
           :task="node as any"
           :done="quick.isDone(node as any)"
           :depth="node.depth"
+          :who="whoHas(node)"
           @toggle="quick.toggle(node as any)"
         />
       </AppSwipeList>

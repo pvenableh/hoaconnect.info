@@ -14,6 +14,7 @@ import { defineComponent, getCurrentInstance, h, onMounted, onUnmounted, ref, re
 import { gate, openScreen } from "../helpers/saving-page";
 import { useSaveConflict, useSaveGuard as realSaveGuard } from "#core/app/composables/useSaveGuard";
 const presence: any[][] = [];
+vi.stubGlobal("useMemberNames", () => ({ nameOf: () => "" }));
 vi.stubGlobal("useEditingPresence", (...a: any[]) => (presence.push(a), { others: { value: [] } }));
 const memberUpdate = vi.fn();
 vi.stubGlobal("useSaveGuard", realSaveGuard);
@@ -71,7 +72,12 @@ for (const [name, value] of Object.entries({
   useAiContext: () => ({ setContext: vi.fn(), clearContext: vi.fn() }),
   useDecisionsBase: () => ({ editor: () => "", page: () => "" }),
   useRequests: () => ({ list: async () => [], updateRequest: api.updateRequest }),
-  useCurrentDomainAccess: () => ({ managerCan: () => true }),
+  useCurrentDomainAccess: () => ({
+    managerCan: () => true,
+    isAdminOfCurrentDomain: { value: true },
+    isBoardMemberOfCurrentDomain: { value: false },
+    isPropertyManagerOfCurrentDomain: { value: false },
+  }),
   useInquiries: () => ({ list: async () => [] }),
   useUserSession: () => ({ user: ref({ id: "u1" }) }),
   useGovernance: () => ({

@@ -651,7 +651,7 @@ defineExpose({
       </div>
 
       <!-- Editor Content -->
-      <EditorContent :editor="editorInstance" class="channel-editor-content" />
+      <EditorContent :editor="editorInstance" class="channel-editor-content" :class="{ 'channel-editor-content--bare': !showToolbar }" />
 
       <!-- Attachment button (when no toolbar) -->
       <div
@@ -712,10 +712,14 @@ defineExpose({
 }
 
 /* Phones (W2.2): 16 px text so iOS does not zoom the page on focus, and room
-   on the right for the attach buttons that sit over the field. */
+   on the right for the attach buttons that sit over the field when there is
+   no toolbar to hold them. */
 @media (max-width: 767px) {
   .channel-editor-content .tiptap {
-    @apply text-base pr-20;
+    @apply text-base;
+  }
+  .channel-editor-content--bare .tiptap {
+    @apply pr-20;
   }
 }
 

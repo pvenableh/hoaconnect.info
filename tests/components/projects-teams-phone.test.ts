@@ -38,7 +38,7 @@ const { toggleComplete, update, TASKS } = vi.hoisted(() => ({
   toggleComplete: vi.fn(async () => {}),
   update: vi.fn(async () => {}),
   TASKS: [
-    { id: "t1", title: "Get three quotes", status: "in_progress", parent_task: null },
+    { id: "t1", title: "Get three quotes", status: "in_progress", parent_task: null, due_date: "2099-02-01", assigned_to: [{ directus_users_id: { id: "u1", first_name: "Terry" } }] },
     { id: "t2", title: "Call the roofer", status: "in_progress", parent_task: "t1" },
     { id: "t3", title: "Book the crane", status: "completed", parent_task: null },
   ],
@@ -53,7 +53,7 @@ vi.stubGlobal("useAppSlideOver", () => ({ open: vi.fn() }));
 vi.stubGlobal("flipPayloadFrom", () => undefined);
 vi.stubGlobal("useRoute", () => ({ query: {}, params: {} }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}`, navigateToOrg: vi.fn() }));
-vi.stubGlobal("useMemberNames", () => ({ nameOf: () => "" }));
+vi.stubGlobal("useMemberNames", () => ({ nameOf: (u: any) => u?.first_name ?? "" }));
 vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true) }));
 
 vi.mock("#core/app/composables/useTasks", async (orig) => {
@@ -117,6 +117,8 @@ describe("a project's tasks on a phone", () => {
     const rows = list.findAll("[data-testid=task-row]");
     expect(rows.map((r) => r.find(".type-card").text())).toEqual(["Get three quotes", "Call the roofer", "Book the crane"]);
     expect(rows.map((r) => r.findAll("[data-testid=swipe-row-menu-item]").map((i) => i.text()).join())).toEqual(["Done", "Done", "Not done"]);
+    // Who has it, where someone does.
+    expect(rows.map((r) => r.find(".type-meta").text())).toEqual(["Due Feb 1 · Terry", "No due date", "Done"]);
     expect(w.findAllComponents(TaskItem)).toHaveLength(0);
     w.unmount();
   });

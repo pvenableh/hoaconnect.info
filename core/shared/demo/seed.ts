@@ -1151,6 +1151,12 @@ export async function purgeDemoContent(io: SeedIO): Promise<Record<string, numbe
           // Their unread notices go too: each reset recreates the row under a new
           // id, so a notice for the old one could never be opened or marked read,
           // and one piled up a day ("Please acknowledge: Water shut-off" ×7).
+          // Their comments too: they name the row by id, with nothing to cascade.
+          const said = (await dx(`/items/hoa_comments${qs({ filter: { organization: { _eq: org.id }, target_collection: { _eq: col }, target_id: { _in: ids } }, fields: "id", limit: -1 })}`))?.data || [];
+          if (said.length) {
+            await dx("/items/hoa_comments", { method: "DELETE", body: JSON.stringify(said.map((c: any) => c.id)) });
+            removed.hoa_comments = (removed.hoa_comments || 0) + said.length;
+          }
           removed.notifications = (removed.notifications || 0) + (await archiveNoticesFor(dx, col, ids));
         }
         removed[col] = (removed[col] || 0) + rows.length;

@@ -433,6 +433,22 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   };
   await projectTask("Patch and sand the level 3 walls", "new", 3);
   await projectTask("Pick the hallway paint color", "in_progress", 5);
+  // Its discussion: a question from a resident, answers, and a note staff keep to themselves.
+  if (hallway !== "DRY") {
+    const comment = async (who: Persona["key"], body: string, hoursAgo: number, extra: { parent_comment?: string | null; is_internal?: boolean } = {}): Promise<string | null> => {
+      const at = { target_collection: "hoa_projects", target_id: String(hallway) };
+      const have = await findOne("hoa_comments", { target_collection: { _eq: at.target_collection }, target_id: { _eq: at.target_id }, body: { _eq: body } }, "id");
+      if (have) return have.id;
+      const made = (await mut(`comment from ${who}`, "POST", "/items/hoa_comments", { ...org, ...at, body, status: "published", ...extra }))?.data;
+      if (!made?.id || made.id === "DRY") return null;
+      await dx(`/items/hoa_comments/${made.id}`, { method: "PATCH", body: JSON.stringify({ user_created: ids[who].user, date_created: new Date(now.getTime() - hoursAgo * 3_600_000).toISOString() }) });
+      return made.id;
+    };
+    const asked = await comment("owner", "<p>Will the level 3 hallway stay open while you paint?</p>", 50);
+    if (asked) await comment("team", "<p>Yes. We paint one side at a time, so there is always a way through.</p>", 46, { parent_comment: asked });
+    await comment("manager", "<p>Level 2 is running late: the first coat needed a second pass. Level 3 has started.</p>", 28);
+    await comment("manager", "<p>The painter agreed to hold the price for the extra coat.</p>", 27, { is_internal: true });
+  }
 
   // ── More of the building's life: projects at each stage, notices, a vote, and a discussion ──
   // So every role's home and every list has rows to read (the purge clears

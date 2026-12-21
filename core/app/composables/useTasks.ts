@@ -137,7 +137,9 @@ export const useTasks = () => {
       }
     }
     const sortRec = (nodes: TaskNode[]) => {
-      nodes.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+      // Someone's own order first; tasks nobody has moved read soonest due first, undated last.
+      const due = (n: TaskNode) => n.due_date?.slice(0, 10) || "9999";
+      nodes.sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || due(a).localeCompare(due(b)));
       nodes.forEach((n) => sortRec(n.children));
     };
     sortRec(roots);

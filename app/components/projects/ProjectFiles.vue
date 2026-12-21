@@ -15,6 +15,8 @@ const { confirm } = useConfirm();
 const saving = useSaving();
 const input = ref<HTMLInputElement | null>(null);
 const preparing = ref(false);
+// Nothing to drag from on a phone.
+const phone = usePhoneLayout();
 
 const rows = computed(() => (props.files ?? []).map(projectFileOut).filter((f): f is ProjectFile => !!f));
 const room = computed(() => Math.max(0, MAX_PROJECT_FILES - rows.value.length));
@@ -105,7 +107,7 @@ async function removeFile(f: ProjectFile) {
         size="sm"
         icon="lucide:paperclip"
         title="No files yet"
-        description="Keep bids, contracts, plans and photos with the project. Add them here, or drag them in."
+        :description="`Keep bids, contracts, plans and photos with the project.${phone ? '' : ' Add them here, or drag them in.'}`"
       />
       <ul v-else class="divide-y divide-[var(--theme-border-light)]" data-testid="project-file-list">
         <li v-for="f in rows" :key="f.id" class="flex items-center gap-3 py-2" :data-file-id="f.id">
@@ -113,8 +115,11 @@ async function removeFile(f: ProjectFile) {
           <span v-else class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md t-bg-subtle">
             <Icon name="lucide:file-text" class="h-5 w-5 t-text-muted" aria-hidden="true" />
           </span>
-          <a :href="f.url" target="_blank" rel="noopener" class="min-w-0 flex-1 truncate text-sm t-text hover:underline">{{ f.filename || "File" }}</a>
-          <span v-if="f.filesize" class="shrink-0 text-xs t-text-muted tabular-nums">{{ formatBytes(f.filesize) }}</span>
+          <!-- A phone gives the name two lines, with the size under it: bids often start alike. -->
+          <span class="flex min-w-0 flex-1 flex-col gap-0.5 sm:flex-row sm:items-center sm:gap-3">
+            <a :href="f.url" target="_blank" rel="noopener" class="min-w-0 text-sm t-text line-clamp-2 break-words hover:underline sm:line-clamp-1 sm:flex-1">{{ f.filename || "File" }}</a>
+            <span v-if="f.filesize" class="shrink-0 text-xs t-text-muted tabular-nums">{{ formatBytes(f.filesize) }}</span>
+          </span>
           <AppButton type="button" size="icon" variant="ghost" :saving="saving.is(f.id)" :aria-label="`Remove ${f.filename || 'file'}`" @click="removeFile(f)">
             <Icon name="lucide:x" class="h-4 w-4" aria-hidden="true" />
           </AppButton>

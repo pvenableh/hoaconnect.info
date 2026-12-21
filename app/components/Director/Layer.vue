@@ -130,6 +130,10 @@ const visibleNotices = computed(() =>
 );
 const hiddenNoticeCount = computed(() => Math.max(0, notices.value.length - MAX_COLLAPSED));
 
+/** "Open project" on that project's own page goes nowhere: no button. */
+const leadsElsewhere = (n: { actionRoute?: string }) =>
+  !!n.actionRoute && !(props.entityId && n.actionRoute.split(/[?#]/)[0]!.endsWith(`/${props.entityId}`));
+
 function openNotice(n: { actionRoute?: string }) {
   if (!n.actionRoute) return;
   // Notices carry an ORG-RELATIVE path; the community slug is ours to add.
@@ -403,8 +407,8 @@ const showAny = computed(() => showHeading.value || showApprovals.value || showN
                 </p>
                 <p v-if="n.description" class="text-xs t-text-muted truncate">{{ n.description }}</p>
               </div>
-              <div v-if="(n.actionLabel && n.actionRoute) || (proposalsOn && n.proposedAction)" class="director-line__row-actions">
-                <ActionButton v-if="n.actionLabel && n.actionRoute" icon="lucide:arrow-right" @click="openNotice(n)">
+              <div v-if="(n.actionLabel && leadsElsewhere(n)) || (proposalsOn && n.proposedAction)" class="director-line__row-actions">
+                <ActionButton v-if="n.actionLabel && leadsElsewhere(n)" icon="lucide:arrow-right" @click="openNotice(n)">
                   {{ n.actionLabel }}
                 </ActionButton>
                 <ActionButton

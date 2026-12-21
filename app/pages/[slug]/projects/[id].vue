@@ -18,21 +18,14 @@ import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProj
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { projectStatusLabel, projectStatusText, projectTone, timelineWindow } from "#core/shared/projects/resident-view";
 import { projectSteps, viewerDay, type Step } from "#core/shared/projects/steps";
-import { routeAllowed } from "#core/shared/nav/registry";
 
-definePageMeta({ layout: "auth" });
+// project-staff sends whoever works projects to the staff page, before this one loads.
+definePageMeta({ layout: "auth", middleware: ["project-staff"] });
 
 const route = useRoute();
 const { buildOrgPath } = useOrgNavigation();
 const { selectedOrgId } = await useSelectedOrg();
 
-// Staff work the project on its staff page.
-if (import.meta.client) {
-  const nav = useNavContext();
-  await nav.ready();
-  const staffPath = `/admin/projects/${route.params.id as string}`;
-  if (routeAllowed(staffPath, nav.ctx.value)) await navigateTo({ path: buildOrgPath(staffPath), hash: route.hash }, { replace: true });
-}
 const { getOne } = useProjects();
 const { list: listEvents } = useProjectEvents();
 

@@ -46,6 +46,8 @@ tab) and, since 2026-12-19, the resident page (`app/pages/[slug]/projects/[id].v
 project shown to members (`member_visible`), the only projects the resident page opens for them; internal notes and
 other people's hidden comments stay with whoever works projects (`mayReadComment`). The bell and the inbox open a
 project at `/projects/:id`; that page sends whoever may open the staff page on to it, so staff land where they were.
+A helper or committee member working projects is a plain member to Directus, so their internal notes go through
+`GET`/`POST /api/org/projects/:id/notes`, as a request's do.
 Directus needed no change: the member comment rules already cover any record in their communities. Every thread shows **Following / Stop following** in its header once I have a
 row in it, and marks itself read when it opens (`POST /api/org/threads/read`).
 

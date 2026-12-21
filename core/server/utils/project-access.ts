@@ -168,6 +168,14 @@ export async function getProjectMeta(projectId: string): Promise<{ id: string; o
   };
 }
 
+/** Whoever works projects may read and post this project's internal notes; 404 for another community's. */
+export async function requireProjectNotes(event: H3Event, organizationId: string, projectId: string): Promise<void> {
+  const meta = await getProjectMeta(projectId);
+  if (meta.organization !== organizationId) throw createError({ statusCode: 404, message: "Project not found" });
+  const access = await getProjectAccess(event, organizationId);
+  if (!access.canWriteAll) throw createError({ statusCode: 403, message: "Not authorized" });
+}
+
 export interface EventMeta {
   id: string;
   organization: string;

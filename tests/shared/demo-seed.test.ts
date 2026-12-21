@@ -307,6 +307,21 @@ describe("seedDemos — Round 3 is idempotent", () => {
     expect(fake.table("notifications").map((n) => [n.id, n.status])).toEqual([[901, "archived"], [902, "inbox"]]);
   });
 
+  it("the nightly reset removes the comments on the rows it deletes, and no others", async () => {
+    await seed(fake);
+    const org = orgId(fake, "demo");
+    fake.table("hoa_projects").push({ id: "p-old", organization: org, title: "Visitor's project" });
+    fake.table("hoa_comments").push(
+      { id: "c-gone", organization: org, target_collection: "hoa_projects", target_id: "p-old", body: "Hi" },
+      { id: "c-kept", organization: org, target_collection: "hoa_polls", target_id: "some-poll", body: "Hi" },
+    );
+    await purgeDemoContent(io(fake));
+    const left = fake.table("hoa_comments");
+    expect(left.some((c) => c.id === "c-gone")).toBe(false);
+    expect(left.some((c) => c.id === "c-kept")).toBe(true);
+    expect(left.some((c) => c.target_collection === "hoa_projects")).toBe(false);
+  });
+
   it("each demo shows one of every payment state", async () => {
     await seed(fake);
     for (const slug of ["demo", "demo-classic"]) {

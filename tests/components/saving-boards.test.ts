@@ -22,6 +22,7 @@ vi.mock("#core/app/composables/useTasks", () => ({ useTasks: () => tasksApi }));
 vi.mock("#core/app/composables/useProjects", () => ({ useProjects: () => ({ list: vi.fn(async () => []) }) }));
 
 const fetchMock = vi.fn(async (..._a: any[]): Promise<any> => ({}));
+vi.stubGlobal("useMemberNames", () => ({ nameOf: () => "" }));
 vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("useNuxtApp", () => ({ $gsap: null }));

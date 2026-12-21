@@ -33,6 +33,14 @@ async function load() {
 }
 onMounted(load);
 
+const { nameOf } = useMemberNames();
+const who = computed(() =>
+  (task.value?.assigned_to ?? [])
+    .map((a) => (typeof a.directus_users_id === "object" ? nameOf(a.directus_users_id, "") : ""))
+    .filter(Boolean)
+    .join(", ")
+);
+
 const done = computed(() => task.value?.status === "completed");
 
 async function setField(patch: Partial<TaskRow>) {
@@ -116,6 +124,8 @@ const onDelete = () =>
           @update:model-value="(v: string) => setField({ due_date: v || null })"
         />
       </div>
+
+      <p v-if="who" class="text-sm t-text-muted" data-testid="task-who">Assigned to <span class="t-text">{{ who }}</span></p>
 
       <div v-if="typeof task.project === 'object' && task.project" class="text-sm t-text-muted">
         Part of <span class="t-text-accent">{{ task.project.title }}</span>

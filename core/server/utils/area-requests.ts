@@ -86,14 +86,14 @@ export const NOTE_FIELDS = [
   "user_created.id", "user_created.first_name", "user_created.last_name", "user_created.email", "user_created.avatar",
 ] as const;
 
-/** A request's internal notes (board-only comments), oldest first. */
-export function internalNotesSpec(orgId: string, requestId: string): ReadSpec {
+/** A record's internal notes (board-only comments), oldest first: a request's, or a project's. */
+export function internalNotesSpec(orgId: string, id: string, collection: "hoa_requests" | "hoa_projects" = "hoa_requests"): ReadSpec {
   return {
     collection: "hoa_comments",
     filter: {
       organization: { _eq: orgId },
-      target_collection: { _eq: "hoa_requests" },
-      target_id: { _eq: requestId },
+      target_collection: { _eq: collection },
+      target_id: { _eq: id },
       is_internal: { _eq: true },
       status: { _neq: "deleted" },
     },

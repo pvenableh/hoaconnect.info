@@ -15,6 +15,8 @@ const props = defineProps<{
   done: boolean;
   /** A subtask's depth in a project's task tree (W11.2): indents the row. */
   depth?: number;
+  /** Who has it, where the list is not one person's own (a project's tasks). */
+  who?: string;
 }>();
 const emit = defineEmits<{ toggle: [] }>();
 const { buildOrgPath } = useOrgNavigation();
@@ -54,7 +56,7 @@ const leading = computed<SwipeAction[]>(() => [
       </button>
       <NuxtLink :to="buildOrgPath('/projects')" class="min-w-0 flex-1 py-1" data-testid="task-row-open" @click.prevent="taskPanel.open(task.id)">
         <span class="type-card block truncate" :class="done ? 't-text-muted line-through' : 't-text'">{{ title }}</span>
-        <span class="type-meta block truncate">{{ due }}</span>
+        <span class="type-meta block truncate">{{ who ? `${due} · ${who}` : due }}</span>
       </NuxtLink>
     </div>
   </AppSwipeRow>

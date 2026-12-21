@@ -20,6 +20,13 @@ const { buildOrgPath } = useOrgNavigation();
 const { selectedOrgId } = await useSelectedOrg();
 const { getOne, setStatus, remove } = useProjects();
 
+// A helper working projects is a plain member to Directus: they read the thread
+// as that, with the internal notes through the project's route (as RequestDetail does).
+const access = useCurrentDomainAccess();
+const threadAsStaff = computed(
+  () => access.isAdminOfCurrentDomain.value || access.isBoardMemberOfCurrentDomain.value || access.isPropertyManagerOfCurrentDomain.value
+);
+
 const projectId = computed(() => route.params.id as string);
 const tab = ref<"overview" | "tasks" | "timeline" | "files" | "discussion">("overview");
 // Set once the person picks a tab themselves, so a background refresh never
@@ -54,11 +61,16 @@ watch(
   [project, phone],
   ([p, onPhone]) => {
     if (!p) return;
-    if (tabPicked.value || onPhone) return;
+    if (tabPicked.value) return;
     // The bell and the inbox open a project's thread at #comments.
     if (route.hash === "#comments") {
       tab.value = "discussion";
       tabPicked.value = true;
+      return;
+    }
+    if (onPhone) {
+      // The phone reads as one only after mount: undo a tab picked as the desk.
+      tab.value = "overview";
       return;
     }
     tab.value = projectOpensOnTimeline(p as any) ? "timeline" : "overview";
@@ -364,7 +376,8 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             target-collection="hoa_projects"
             :target-id="String(project.id)"
             :organization-id="selectedOrgId"
-            is-board
+            :is-board="threadAsStaff"
+            :internal-notes-url="threadAsStaff ? null : `/api/org/projects/${project.id}/notes`"
             title="Discussion"
           />
         </div>
