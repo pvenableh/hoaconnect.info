@@ -362,6 +362,12 @@ describe("who may do what (§3)", () => {
     }
   });
 
+  it("the feed before any bank is connected is empty, and never asks for rows of no accounts", async () => {
+    state.db.bank_accounts = [];
+    expect(await feed({ page: "1", limit: "25" })).toEqual({ transactions: [], groups: [], names: true, page: 1, limit: 25, hasMore: false });
+    expect(await feed({ match_kind: "none", pending: "false" })).toMatchObject({ transactions: [], hasMore: false });
+  });
+
   it("act on the feed (note, ignore, expense): an admin and a board seat; not a billing manager", async () => {
     as("board");
     await expect(patchTx("t1", { note: "mowing" })).resolves.toMatchObject({ transaction: { note: "mowing" } });

@@ -82,11 +82,14 @@ export default defineEventHandler(async (event) => {
     filter.push({ pending: { _eq: q.pending === "true" } });
   }
 
+  const limit = Math.min(Math.max(Math.floor(Number(q.limit)) || 50, 1), 200);
+  const page = Math.max(Math.floor(Number(q.page)) || 1, 1);
+  // No bank connected yet: Directus refuses an empty `_in`.
+  if (!accounts.length) return { transactions: [], groups: [], names: true, page, limit, hasMore: false };
+
   const byParty = (["unit", "vendor"] as const).find((k) => typeof q[k] === "string" && q[k]);
   if (byParty) filter.push({ [byParty]: { _eq: q[byParty] } });
 
-  const limit = Math.min(Math.max(Math.floor(Number(q.limit)) || 50, 1), 200);
-  const page = Math.max(Math.floor(Number(q.page)) || 1, 1);
   const query = { filter: { _and: filter }, fields: [...TRANSACTION_FIELDS], sort: ["-date", "-id"], limit: limit + 1, offset: (page - 1) * limit };
   // The names on payments came after the feed: without them the feed still reads.
   const d = getTypedDirectus();
