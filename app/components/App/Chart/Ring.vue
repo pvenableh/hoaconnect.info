@@ -32,13 +32,16 @@ const centre = computed(() => {
 });
 
 const EMPTY_TEXT = "No reading yet";
+/** Below this the figure is wider than the hole; the ring is a mark beside its number. */
+const MIN_TEXT_SIZE = 56;
 const CIRCUMFERENCE = 100; // pathLength="100" on the circle, so dash math is in percent
 </script>
 
 <template>
   <ClientOnly>
     <div
-      class="relative mx-auto"
+      class="relative"
+      :class="{ 'mx-auto': size >= MIN_TEXT_SIZE }"
       role="meter"
       :aria-label="label ?? 'Progress'"
       :aria-valuemin="0"
@@ -48,7 +51,7 @@ const CIRCUMFERENCE = 100; // pathLength="100" on the circle, so dash math is in
       :style="{ width: `${size}px`, height: `${size}px` }"
     >
       <svg viewBox="0 0 100 100" class="w-full h-full -rotate-90" aria-hidden="true">
-        <circle cx="50" cy="50" r="40" fill="none" stroke="var(--theme-border)" stroke-width="10" />
+        <circle cx="50" cy="50" r="40" fill="none" stroke="color-mix(in srgb, var(--theme-text-primary) 14%, transparent)" stroke-width="10" />
         <circle
           v-if="value != null"
           cx="50"
@@ -64,7 +67,7 @@ const CIRCUMFERENCE = 100; // pathLength="100" on the circle, so dash math is in
           class="ring-arc"
         />
       </svg>
-      <div class="absolute inset-0 flex flex-col items-center justify-center">
+      <div v-if="size >= MIN_TEXT_SIZE" class="absolute inset-0 flex flex-col items-center justify-center">
         <span class="text-xl font-semibold t-text tabular-nums leading-none">{{ centre }}</span>
         <!-- allow-bare-empty: a figure in a card, its note is inline copy, not a page empty state -->
         <span v-if="value == null" class="type-micro t-text-muted mt-1">{{ EMPTY_TEXT }}</span>

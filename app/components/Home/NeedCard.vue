@@ -74,7 +74,12 @@ const stamp = computed(() => (props.item.verb.kind === "instant" ? props.item.ve
   height: 7px;
   flex: none;
   border-radius: 9999px;
-  background: var(--theme-accent-primary);
+  background: var(--theme-text-muted);
+}
+/* Neutral below "due soon": a community's accent can be red, and then a meeting
+   date reads like a late bill. */
+.need-card__why {
+  color: var(--theme-text-muted);
 }
 .need-card--t0 .need-card__dot {
   background: var(--destructive);
@@ -87,9 +92,6 @@ const stamp = computed(() => (props.item.verb.kind === "instant" ? props.item.ve
 }
 .need-card--t1 .need-card__why {
   color: var(--warning);
-}
-.need-card--t3 .need-card__dot {
-  background: var(--theme-text-muted);
 }
 /* The words that grow under the finger while the card is dragged
    (AppCardStack sets data-swipe and --swipe-progress on the card). */

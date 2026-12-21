@@ -212,7 +212,7 @@ export function useHomeNeeds(who: MaybeRefOrGetter<HomeNeedsWho>) {
         ]);
         const timeZone = personTimeZone(account.prefs.value?.timeZone, orgTimeZone({ timezone: tz }));
         const items = buildUpNext({ charges, meetings, polls }, { asOf: now(), timeZone, limit: 20 });
-        return fromUpNext(items, residencyHat.value, now());
+        return fromUpNext(items, residencyHat.value, now(), timeZone);
       }
       case "notices": {
         const res = await $fetch<{ notices: AckNotice[] }>("/api/org/acknowledgments/mine", { query: q() });

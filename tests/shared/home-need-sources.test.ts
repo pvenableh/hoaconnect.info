@@ -29,6 +29,15 @@ describe("dueEyebrow", () => {
     expect(dueEyebrow("2026-12-30", NOW)).toBe("Due Dec 30");
     expect(dueEyebrow(null, NOW)).toBe("No date");
   });
+
+  it("counts the reader's day, not UTC's, in the evening", () => {
+    // 8:18 pm on Dec 20 in New York; already Dec 21 in UTC.
+    const evening = new Date("2026-12-21T01:18:00Z");
+    expect(dueEyebrow("2026-12-01", evening, "Due", "America/New_York")).toBe("Overdue 19 days");
+    expect(dueEyebrow("2026-12-20", evening, "Due", "America/New_York")).toBe("Due today");
+    expect(dueEyebrow("2026-12-23", evening, "Due", "America/New_York")).toBe("Due Wednesday");
+    expect(dueEyebrow("2026-12-01", evening, "Due", "UTC")).toBe("Overdue 20 days");
+  });
 });
 
 describe("fromUpNext", () => {

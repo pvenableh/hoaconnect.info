@@ -54,13 +54,9 @@ const agendaHref = computed(() =>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <MeetingsRoomControl v-if="canJoin" :rooms="goRooms" :meeting="{ id: meeting.id, title: meeting.title }" />
-        <NuxtLink
-          :to="agendaHref!"
-          class="inline-flex min-h-11 items-center rounded-md border border-input px-3 text-sm font-medium t-text hover:bg-muted/50"
-          data-testid="home-next-meeting-agenda"
-        >
-          Agenda
-        </NuxtLink>
+        <AppButton as-child variant="outline" class="min-h-11 px-3.5">
+          <NuxtLink :to="agendaHref!" data-testid="home-next-meeting-agenda">Agenda</NuxtLink>
+        </AppButton>
       </div>
     </div>
   </section>

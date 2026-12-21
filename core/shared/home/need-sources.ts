@@ -15,6 +15,8 @@ import type { NeedItem, NeedTier } from "./needs";
 import type { HomeRole } from "./roles";
 import type { SetupIssue } from "./setup-health";
 import type { TeamQueueRow } from "./team-queue";
+import { fromAbsolute, toCalendarDate } from "@internationalized/date";
+import { daysBetween, localDay } from "../reminders/rules";
 import type { UpNextItem } from "./up-next";
 
 const DAY = 86_400_000;
@@ -28,13 +30,17 @@ export const MANAGER_SLA_DAYS = 3;
 export const RSVP_DAYS = 14;
 
 const parse = (v: string | null | undefined) => (v ? Date.parse(v.length === 10 ? `${v}T00:00:00Z` : v) : NaN);
-const startOfDay = (t: number) => t - (t % DAY);
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 
-/** Whole days from today to the due day (negative: past). Date-only, UTC. */
-export function daysUntil(due: string | null | undefined, now: Date): number | null {
-  const t = parse(due);
-  if (!Number.isFinite(t)) return null;
-  return Math.round((startOfDay(t) - startOfDay(now.getTime())) / DAY);
+/**
+ * Whole days from today to the due day (negative: past). "Today" is the
+ * reader's own calendar day, never UTC's: in New York UTC is a day ahead every
+ * evening, and a card then read "Overdue 20 days" over "19 days overdue".
+ */
+export function daysUntil(due: string | null | undefined, now: Date, timeZone = deviceZone()): number | null {
+  const day = localDay(due, timeZone);
+  if (!day) return null;
+  return daysBetween(toCalendarDate(fromAbsolute(now.getTime(), timeZone)), day);
 }
 
 /** Days since an instant, never negative. */
@@ -49,13 +55,14 @@ const shortDay = (t: number) => new Date(t).toLocaleDateString("en-US", { month:
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 
 /** "Overdue 3 days", "Due today", "Due tomorrow", "Due Friday", "Due Dec 20". */
-export function dueEyebrow(due: string | null | undefined, now: Date, verb = "Due"): string {
-  const d = daysUntil(due, now);
+export function dueEyebrow(due: string | null | undefined, now: Date, verb = "Due", timeZone = deviceZone()): string {
+  const d = daysUntil(due, now, timeZone);
   if (d == null) return "No date";
   if (d < 0) return `Overdue ${plural(-d, "day")}`;
   if (d === 0) return `${verb} today`;
   if (d === 1) return `${verb} tomorrow`;
-  const t = parse(due);
+  const day = localDay(due, timeZone)!;
+  const t = Date.UTC(day.year, day.month - 1, day.day);
   return d < 7 ? `${verb} ${weekday(t)}` : `${verb} ${shortDay(t)}`;
 }
 
@@ -77,12 +84,13 @@ const money = (n: number) => `$${n.toLocaleString("en-US", { minimumFractionDigi
 
 /* ---- Owner / tenant: dues, votes, meetings (the Up next rows) ----------- */
 
-export function fromUpNext(rows: readonly UpNextItem[], hat: HomeRole, now: Date): NeedItem[] {
+/** `timeZone`: the zone the rows were built in (buildUpNext), so both lines of a dues card count the same days. */
+export function fromUpNext(rows: readonly UpNextItem[], hat: HomeRole, now: Date, timeZone = deviceZone()): NeedItem[] {
   const out: NeedItem[] = [];
   for (const r of rows) {
     if (r.kind === "dues") {
       const due = new Date(r.at).toISOString().slice(0, 10);
-      const d = daysUntil(due, now) ?? 0;
+      const d = daysUntil(due, now, timeZone) ?? 0;
       const tier: NeedTier = d < 0 ? 0 : d <= DUE_SOON_DAYS ? 1 : 2;
       const amount = r.title.split(" · ")[0] ?? r.title;
       out.push({
@@ -91,7 +99,7 @@ export function fromUpNext(rows: readonly UpNextItem[], hat: HomeRole, now: Date
         hat,
         tier,
         due,
-        eyebrow: d < 0 ? `Overdue ${plural(-d, "day")}` : dueEyebrow(due, now),
+        eyebrow: d < 0 ? `Overdue ${plural(-d, "day")}` : dueEyebrow(due, now, "Due", timeZone),
         title: r.title.includes(" · ") ? `${amount} ${midSentence(r.title.slice(amount.length + 3))}` : r.title,
         detail: r.sub,
         verb: r.payable === false ? { label: "How to pay", kind: "link" } : { label: `Pay ${amount.replace(/\.00$/, "")}`, kind: "sheet", money: true },

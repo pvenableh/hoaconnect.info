@@ -199,7 +199,8 @@ const SR: Record<RightNowRow["level"], string> = { urgent: "Urgent: ", attention
   min-height: 44px;
   padding-inline: 14px;
   border-radius: 999px;
-  border: 1px solid var(--theme-border-primary);
+  /* In the dark the hairline is nearly the card's own colour; the button needs an edge. */
+  border: 1px solid light-dark(var(--theme-border-primary), color-mix(in srgb, var(--theme-text-primary) 24%, transparent));
   font-size: 0.875rem;
   font-weight: 600;
   color: var(--theme-text-primary);
@@ -210,12 +211,14 @@ const SR: Record<RightNowRow["level"], string> = { urgent: "Urgent: ", attention
   background: color-mix(in srgb, var(--theme-text-primary) 6%, transparent);
 }
 .right-now__go--strong {
-  background: var(--theme-text-primary);
-  border-color: var(--theme-text-primary);
+  /* Dimmed in the dark like .glass-btn-primary: the full ink glares there. */
+  --go-ink: light-dark(var(--theme-text-primary), color-mix(in srgb, var(--theme-text-primary) 85%, var(--theme-bg-elevated)));
+  background: var(--go-ink);
+  border-color: var(--go-ink);
   color: var(--theme-bg-primary);
 }
 .right-now__go--strong:hover {
-  background: color-mix(in srgb, var(--theme-text-primary) 88%, transparent);
+  background: color-mix(in srgb, var(--go-ink) 88%, transparent);
 }
 .right-now__go:focus-visible {
   outline: 2px solid var(--theme-accent-primary, currentColor);

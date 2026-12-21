@@ -224,6 +224,8 @@ html.theme-app {
 	--accent: var(--theme-bg-tertiary);
 	--accent-foreground: var(--theme-text-primary);
 	--border: var(--theme-border-primary);
+	/* The charts' name for the same line; it was read in ten places and never set. */
+	--theme-border: var(--theme-border-primary);
 	--input: var(--theme-border-primary);
 	--ring: var(--theme-accent-primary);
 	/* Status colours. These existed only as hardcoded Tailwind palette classes
