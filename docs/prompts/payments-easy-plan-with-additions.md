@@ -1,0 +1,890 @@
+# Plan — Payments that are easy and exact (better than PayHOA)
+
+> Drafted 2026-12-11 on `main` at `c4de6849`. Status: **proposed, nothing built.**
+> Written to be run by a **conductor session** that hands each package to a
+> nested session on a non-Fable model (§7). Kickoff prompt in §11.
+>
+> **Hold (Peter, 2026-12-11): Phase 2 onward waits for the site update that
+> follows the new home page.** Run Phase 0 and Phase 1 now, then stop. See §6.
+>
+> Companions: [plan-payhoa-parity.md](plan-payhoa-parity.md) (scope),
+> [plan-funds-and-ar.md](plan-funds-and-ar.md) (funds, receivables, bank feed,
+> QuickBooks: all built and merged), [spec-funds.md](spec-funds.md),
+> [spec-receivables.md](spec-receivables.md),
+> [spec-bank-accounts.md](spec-bank-accounts.md), [ux-standards.md](ux-standards.md).
+
+---
+
+## 0. What this plan is for
+
+The engine exists: funds, allocations, receivables, deposits, the bank feed,
+approvals, the billing worker. What is missing is the last mile. An owner
+cannot pay everything at once, cannot turn on autopay, and is charged an amount
+the server never checks. A treasurer cannot set up "every home pays $400 a
+month, $80 of it to reserves" without a seed script. And the money for three
+funds still lands in one bank account.
+
+This plan does three things, in this order:
+
+1. **Exact.** Fix the money-path defects in §2 and add a standing books check.
+2. **Easy.** One bill, one Pay button, autopay, pay-by-link for owners; a dues
+   wizard, a collections desk and a bank-row-to-payment step for managers.
+3. **Routed.** Each fund names the bank account its money belongs in, and the
+   app gets it there (or tells the treasurer exactly what to move).
+
+The scope decisions in plan-payhoa-parity (no general ledger, no bill pay) and
+plan-funds-and-ar §0 (fund tagging, not fund accounting) stand.
+
+---
+
+## 1. What PayHOA sells (the three files in `~/Projects/1033/PAY HOA`)
+
+| File | What it shows | What we take from it |
+|---|---|---|
+| `PAYHOA_Introduction_Corporate.pptx` (12 slides, a board pitch) | Online dues and assessments by ACH and card; scheduled and recurring payments; automated reminders and late fees; real-time dashboards; delinquency tracking over time; exportable reports; rollout = import units, residents **and balances**, board reviews templates, launch letter and email to residents | Every claim is a checkbox we must tick visibly. The rollout steps are a product in themselves (Phase 5) |
+| `Welcome to PayHOA- Owners.docx` (owner launch letter) | Owner waits for an activation email, or self-registers by typing a long URL, waits to be granted access, sets a password, watches two YouTube videos, adds a payment method, then pays | **Their weakest point.** Five steps and two videos before a first payment. Ours: scan the code on the letter, see the bill, pay. Account optional (Phase 3) |
+| `Unit + Upload + Template (NEW-BLANK) (3).xlsx` | One row per unit: address, unit number, up to three owners with email and phone, mailing address, account number, custom fields | Our import accepts this file unchanged, plus a balance column per fund (Phase 5) |
+
+PayHOA's feature menu (slides 4–5) lists Invoicing & Payments, Accounting,
+Budgets & Reports, Bank Integrations, Payables, Bookkeeping Services. Nothing in
+the material mentions funds, reserves, or where assessment money lands. That is
+the opening: **"Dues, reserves and assessments each go where they belong, and
+every owner can see it."**
+
+Where we beat them, stated as tests a board member could run:
+
+- An owner with no account pays from a letter in under a minute.
+- One Pay covers dues, the reserve contribution and an assessment, and the
+  receipt shows the split.
+- The treasurer sets up dues for the whole community in one sheet and sees the
+  exact charges before they go out.
+- A cheque that shows up in the bank feed becomes a recorded payment in two taps.
+- Reserve money reaches the reserve account without a spreadsheet.
+- The books check is green, and anyone on the board can open it.
+- A board that is deciding can try all of it on a test community, with test
+  cards and a test bank, before a dollar moves.
+
+---
+
+## 2. Where the code is today (surveyed 2026-12-11)
+
+Package S0 re-checks this section before anything is built; line numbers are hints.
+
+### Defects on the money path (Phase 1 fixes all of these)
+
+| # | Defect | Where |
+|---|---|---|
+| D1 | **The server charges whatever amount the browser sends.** It is never compared to what the charge still owes | `core/server/api/stripe/paymentintent.post.ts:16,164` |
+| D2 | **The card fee is booked as the owner's credit.** The browser adds 2.9% + $0.30 (hard-coded), the webhook allocates the whole `paymentIntent.amount`, the excess becomes a `credit` line in Operating, and the worker applies it to the owner's next charge. The owner gets the fee back and Operating is overstated | `app/components/Payment/Methods.vue:127-144`, `core/server/api/stripe/webhook.post.ts:338`, `core/shared/funds/allocate.ts:123-132` |
+| D3 | The pay sheet passes a relative return URL to `new URL(...)`, which throws; a paid owner may see "Payment Error". It also points at the legacy `/payments` page | `app/components/Home/PaySheet.vue:82`, `app/components/Payment/StripeCard.vue:319` |
+| D4 | A new PaymentIntent on every tab switch, with no idempotency key | `StripeCard.vue:183-202` |
+| D5 | ACH `payment_intent.processing` is not handled: the charge looks unpaid for days and the owner may pay twice. A failed payment notifies nobody. `charge.dispute.*` is not handled | `webhook.post.ts` |
+| D6 | Autopay retries a failure only on next month's autopay day, and charges things not yet due | `core/shared/billing/engine.ts:503-523` |
+| D7 | Late-fee kind, repeat and cap have no setting. Grace days default to 15 in the form and 0 in the worker | `app/components/Settings/PaymentSettingsForm.vue:92`, `scripts/billing-worker.ts` |
+| D8 | "Collected" on the Money hub is the all-time sum of `amount_paid`; partial payments and credit are missing from the activity feed | `app/pages/[slug]/admin/payments/index.vue:110-117` |
+| D9 | `ownership_pct` means "split one unit among co-owners" in dues and "split the total across units" in assessments. `per_unit_rate` is hard-coded to 1 because units carry no rate | `engine.ts:357`, `core/server/utils/fund-assessments.ts:90-118`, `billing-worker.ts:859` |
+| D10 | Stale or dead: `default_monthly_dues` and `payment_instructions` are edited and never read; `webhook.post.ts:238` and `core/shared/finance/levels.ts:75` describe things that do not exist | — |
+
+### Missing
+
+Owner: autopay sign-up (the route and worker exist, no screen), paying several
+charges at once, saved methods, a chosen amount, wallets, a running ledger on
+screen, a receipt PDF, a notice when a charge is posted, pay without signing in.
+
+Manager: a community-wide dues schedule (the form makes one for one member
+only), a dues split across funds, bulk charges, fines as charges, a manual
+credit, an in-app refund, bulk statements, "collected this month" and collection
+rate, send-a-reminder-now, per-unit opening balances, Stripe payouts stored or
+matched, a bank row that becomes a payment, payment plans.
+
+Routing: one Express account, one payout destination. `bank_accounts.fund` and
+"Operating owes Reserve" exist; the money itself is not routed.
+
+### Checked 2026-12-11 (S0)
+
+Checked on `main` at cf45e94d (read-only; the plan's line numbers were hints and are corrected below). "Still true" means the claim holds as written; "partly" means the mechanism is real but the wording overstates or points at the wrong place.
+
+**Defects**
+
+| # | Verdict | Current evidence (file:line) |
+|---|---|---|
+| D1 | Still true | The amount is taken from the body: `paymentintent.post.ts:16` (schema) and `:164` (`amount: validatedData.amount`). The only charge check (`:117-131`) confirms that the named `payment_requests` row exists for this member and org; it never compares the amount to what is still owed. With no `paymentRequestId` there is no check at all. |
+| D2 | Still true | Fee is added in the browser: `app/components/Payment/Methods.vue:127-131` (`stripeFee` = 2.9% + $0.30, hard-coded), total at `:133-144`, and `:transaction :amount="total"` goes to `StripeCard` (`Methods.vue:57-66`). Webhook books the whole intent: `core/server/api/stripe/webhook.post.ts:338` (`amountCents: paymentIntent.amount`). Excess becomes a credit: `core/shared/funds/allocate.ts:123-132` (`allocatePayment`, credit line at `:130`). |
+| D3 | Partly true | Stale legacy path: `app/components/Home/PaySheet.vue:82` (`return-url="/payments?payment_success=true"`) is still there. The throw is narrower than stated: `app/components/Payment/StripeCard.vue:319` (`new URL(defaultReturnUrl.value)`) runs only in the no-redirect branch (succeeded/processing without a redirect, `:316-324`). `defaultReturnUrl` is `:150-151`. |
+| D4 | Still true | `StripeCard.vue:183-202` (`createPaymentIntent`, no idempotency key; grep for `idempotenc` finds none in the payment path). It runs on every mount, `StripeCard.vue:354`. `Methods.vue:53-78` uses `v-if` / `v-else-if` with keyed `PaymentStripeCard`, so each tab switch remounts and creates a new intent. |
+| D5 | Still true | Webhook switch (`webhook.post.ts:115-175`) handles `payment_intent.succeeded`, `payment_failed`, `canceled` only: no `payment_intent.processing`, no `charge.dispute.*` (grep). `handlePaymentIntentFailed` (`:385-409`) writes one `payment_transactions` row with status failed and nothing else. `core/server/utils/payment-notify.ts` notifies on received payments only (`:33`, `notifyPaymentReceived`), and its only caller is `webhook.post.ts:367`. |
+| D6 | Still true (line corrected) | `core/shared/billing/engine.ts:509-523` (`autopayRunsFor`): a method runs only when `day === today.d` (`:519`, clamped to month end), so a failed attempt is not retried until next autopay day. Open charges are all included regardless of due date (`:503-505` doc comment, "a generated charge is a bill, regardless of its due date"). |
+| D7 | Still true (lines corrected) | Form default grace 15: `app/components/Settings/PaymentSettingsForm.vue:133` (placeholder) and `:211`, `:230`, `:247`. Worker default 0: `scripts/billing-worker.ts:425` (`org.payment_grace_period_days ?? 0`), `:460`. No late-fee kind, repeat or cap field in the form (grep for `cap`/`repeat`/`kind` in the form finds nothing). The plan's `PaymentSettingsForm.vue:92` is the Late Fee card heading, not the default. |
+| D8 | Partly true (line corrected) | "Collected" is `app/pages/[slug]/admin/payments/index.vue:115-117` (`totalCollected`, all-time `sum(amount_paid)`), shown at `:295` and `:339`. The activity feed (`:141`) includes only requests with `paid_at`, so partial payments and credit are not in it. |
+| D9 | Still true (lines corrected) | Dues split: `core/shared/billing/engine.ts:357` (`splitCents`, ownership_pct weights) used at `:415-416`. Assessments: `core/server/utils/fund-assessments.ts:90-118`. There, `ownership_pct` weighs units by `voting_weight` (`:118`, `percentageInterest`), not by ownership %, and `rate: null` at `:117`. Per-unit rate hard-coded: `scripts/billing-worker.ts:859` (`unit_rate: 1`) and `engine.ts:425` (`Number(l.unit_rate ?? 1)`). |
+| D10 | Partly true | The two stored-but-unread fields are still true: `default_monthly_dues` and `payment_instructions` are written in `app/components/Settings/PaymentSettingsForm.vue:207-262`, typed in `core/types/directus.ts:2046,2050`, and read nowhere else in app, core or scripts (tests only, `tests/server/public-org-fields.test.ts:73,78`). The pointer `webhook.post.ts:238` is no longer wrong: the comment describes `metadata.charge_ids`, which `scripts/billing-worker.ts:562` does send and `webhook.post.ts` does read. It overstates for the owner's "Pay" button: no file under `app/` sends `charge_ids`. `core/shared/finance/levels.ts:75` says "autopay": the worker exists, but no owner-facing autopay sign-up screen (see Missing). |
+
+**Summary:** 7 still true (D1, D2, D4, D5, D6, D7, D9), 3 partly (D3, D8, D10), 0 no longer true.
+
+**"Missing" (§2)**
+
+Owner
+
+| Item | Verdict | Proof |
+|---|---|---|
+| Autopay sign-up | Partly present | Server route `core/server/api/stripe/connect/setup-intent.post.ts`; worker `scripts/billing-worker.ts`. No caller of `setup-intent` under `app/`. No screen: `app/pages/[slug]/payments/[id].vue` only displays an autopay payment (`:10`, `:311`). |
+| Pay several charges at once | Partly present (server only) | `webhook.post.ts` parses `charge_ids`; `allocate.ts` splits. The app's pay sheet sends one `paymentRequestId` (`PaySheet.vue`, `paymentintent.post.ts:117`). |
+| Saved methods | Partly present | `paymentintent.post.ts` accepts `customer`/`saveCard`; `setup-intent.post.ts` exists; no UI caller under `app/`. |
+| Chosen amount | Absent | `PaySheet.vue` takes the charge's amount; no custom-amount input found. |
+| Wallets | Absent | No wallet code for owners found. |
+| Running ledger on screen | Partly present, not fully inspected | `core/shared/ledger/entries.ts` and `core/shared/ledger/events.ts` exist. I did not confirm an owner-facing running ledger screen. |
+| Receipt PDF | Partly present | `app/pages/payment/confirmation.vue:42-46` links to a receipt (Stripe's "View Receipt"). No PDF generation found. |
+| Notice when a charge is posted | Absent for charges; received-payment notice present | `core/server/utils/payment-notify.ts:33` (received only). |
+| Pay without signing in | Absent | `paymentintent.post.ts:61-96` requires the caller and binds the charge to the caller's member id. |
+
+Manager
+
+| Item | Verdict | Proof |
+|---|---|---|
+| Community-wide dues schedule | Partly present (one member only) | `app/components/Payment/ChargeForm.vue:57,79` requires `memberId` for a `payment_schedules` row. |
+| Dues split across funds | Absent | No match for a fund-split feature. |
+| Bulk charges | Absent | No bulk-charge code. (`BulkAddSheet` is units, `ImportSheet` is members.) |
+| Fines as charges | Not found | No fine-charge kind found by search. Not exhaustively checked in `app/components/Receivables/`. |
+| Manual credit | Absent | No manual-credit creation found. Automatic member credit exists (`allocate.ts:130`). |
+| In-app refund | Partly present | Ops only: `app/components/Ops/RefundDialog.vue`, `core/server/api/ops/charges/[id]/refund.post.ts`. Community admins can reverse a payment (`app/components/Receivables/ReversePaymentSheet.vue`), which is not a Stripe refund. |
+| Bulk statements | Partly present | `app/components/Receivables/StatementsTab.vue` (header): one statement per unit or household per period, not bulk. |
+| "Collected this month" and collection rate | Absent | `payments/index.vue:115-117` is all-time; no rate. |
+| Send a reminder now | Not found | `app/components/Settings/RemindersSettingsForm.vue` covers automatic reminders. No "send now" action found. |
+| Per-unit opening balances | Partly present (not per unit) | "opening balance" appears in `Settings/PaymentSettingsForm.vue`, `Funds/FundSheet.vue`, `Finance/MissingRecords.vue`, `Payment/FinancialsReport.vue`. Not inspected in detail. |
+| Stripe payouts stored or matched | Absent (stored); bank matching exists | `webhook.post.ts` payout handler (~`:760-772`) only `console.log`s. Bank deposit matching: `core/server/api/org/bank/matches/deposit.post.ts`. |
+| Bank row becomes a payment | Partly present | `deposit.post.ts` matches a bank row to a closed deposit; it does not create a payment. |
+| Payment plans | Absent | No payment-plan code found. |
+
+Routing
+
+- `bank_accounts.fund`: present. `core/types/directus.ts`, `core/server/bank/sync.ts:249` (new account reads as Operating), `core/server/utils/bank.ts:200,235`.
+- "Operating owes Reserve": present. `app/components/pages/SettingsFundsPage.vue:87,122`, `core/server/api/org/funds/index.get.ts:6,15` (`dueToFunds`).
+- Money is not routed: one destination per org, `paymentintent.post.ts:196-206` (`stripe_connect_account_id`, one connected account). Partly true as stated.
+
+**Import and onboarding code (units, residents, PAY HOA)**
+
+No spreadsheet parser (`xlsx`, `papaparse`, `exceljs`) is in `package.json`. No PAY HOA template reader exists. The matches for "payhoa" are docs and comments only (e.g. `scripts/create-billing-engine.ts:2`).
+
+- `app/components/Members/ImportSheet.vue` (`:123` accepts `.csv,.tsv,.txt`): bulk invite from pasted rows or a CSV (name, email, unit, owner/tenant), with preview, then one request. Closest existing "residents file" import.
+- `core/shared/members/bulk-members.ts`: parses pasted rows or CSV (tab or comma, quoted cells, header row) and validates them; shared by the sheet and the server.
+- `core/server/api/hoa/invite-members.post.ts`: issues invitations for those rows (`issueInvitations`). It does not write `hoa_members` rows directly.
+- `app/components/units/BulkAddSheet.vue` + `core/shared/units/bulk-units.ts` + `core/server/api/hoa/units/bulk-create.post.ts`: units from a floors/numbering pattern or pasted rows. Paste only, no file upload.
+- `core/server/api/hoa/units/create.post.ts`: single unit.
+- `core/shared/members/onboarding.ts`: portal onboarding state (has account / invited / not invited). Reads only; no import.
+- `scripts/migrate-parking-spots.ts`: reads a CSV or JSON file of `vehicle, spot` (`readFileSync`), for parking spaces, not units or residents. Its header says `pnpm migrate:1033` writes `logs/1033-parking-spots.csv`.
+- `scripts/migrate-1033.ts` and `scripts/migrate-1033/*.ts`: one-off 1033 Lenox migration; grep for `readFile`/`readFileSync` found no residents or units file read in them. Not read in full.
+- `core/shared/transition/*`: grep for file reads found none.
+- CSV output only (not import): `core/shared/export/csv.ts`, `app/pages/your-data.vue`, `core/server/api/org/receivables/aging.get.ts`.
+
+**Corrections (for the plan)**
+
+1. D1: add that the server checks the charge's existence only (`paymentintent.post.ts:117-131`), not its amount.
+2. D3: the throw happens only in the no-redirect branch (`StripeCard.vue:316-324`), not on every card payment.
+3. D4: the cause is `Methods.vue:53-78` remounting `StripeCard` on tab switch.
+4. D6: `engine.ts:509-523`, not `503-523`.
+5. D7: default 15 is `PaymentSettingsForm.vue:211`; worker default `billing-worker.ts:425`. Not line 92.
+6. D8: `index.vue:115-117`, not `110-117`.
+7. D9: assessments weigh `ownership_pct` by `voting_weight` (`fund-assessments.ts:118`). Add `engine.ts:415-416` and `:425` for dues.
+8. D10: `webhook.post.ts:238` now describes real behaviour (`charge_ids`, sent by the worker at `billing-worker.ts:562`); the wrong part is the owner "Pay" button, which sends no `charge_ids`. `levels.ts:75` mentions autopay, which has no owner screen.
+9. Missing "Pay several charges" and "Saved methods": server routes exist, no UI. Mark as partly present, not absent.
+10. Missing "Bulk statements": `StatementsTab.vue` exists (one statement at a time). Mark partly present.
+11. Missing "Stripe payouts stored": the payout webhook only logs. Mark absent.
+
+---
+
+## 3. Product rules (every package follows these)
+
+1. **The server prices every payment.** The browser sends charge ids and a
+   method. The server answers the amount, the fee and the total.
+2. **A fee is never dues.** It has its own field on the transaction, is left
+   out of allocation, and appears as its own line on the receipt.
+3. **One bill.** Charges due on the same day show to the owner as one bill with
+   a line per fund. A charge still belongs to exactly one fund (spec-funds).
+4. **The owner never chooses a fund or an account.** The charge carries the
+   fund; the fund names the account.
+5. **Every number opens its rows.** A total on any money screen can be tapped
+   to show what it is made of.
+6. **Plain words.** "Reserve savings", "Roof assessment", "On its way" (ACH
+   pending), "Covered by your credit". No "allocation", "AR" or "ledger entry"
+   on an owner screen.
+7. **Owner screens work at phone width first** and for older residents: one
+   primary action, 44px targets, no hover-only controls.
+8. **Nothing moves money without a person**, except what the owner signed up
+   for (autopay) and payouts to the association's own bank accounts.
+9. Cents inside, dollars at the edges. Pure logic in `core/shared/<area>/` with
+   Vitest. Routes under `core/server/api/org/`. Role check, then
+   `requireModule`, then the QuickBooks lead lock on every money write.
+
+---
+
+## 4. Decisions for Peter (answer once, before Phase 1 starts)
+
+The conductor records the answers in §10 and proceeds. Each has a recommendation.
+
+| # | Question | Recommendation |
+|---|---|---|
+| Q1 | **Who pays the processing fee?** | **Decided, see §10.** The amounts are still open: see Q2 |
+| Q2 | **Platform revenue per payment.** Today 2% of gross on both card and ACH | Keep a platform share inside the Q1 fee; cap the ACH share at a flat amount so a $5,000 assessment by ACH is not charged $100. Peter sets the numbers |
+| Q3 | **How money reaches each fund's account** (Phase 6) | Option A: the association adds each account in its Stripe Express dashboard, payouts switch to manual, and a daily job sends one payout per account for exactly what that account's funds collected. Fallback where an account is not added: today's "Operating owes Reserve $X" with a one-tap "I moved it" that the bank feed confirms. R2 proves A in test mode before anything is built |
+| Q4 | **Pay without signing in** from a signed link or the code on a letter | Yes. The link shows the unit, the amount due and the lines, nothing else, expires after 60 days, and can be turned off per community |
+| Q5 | **Autopay scope** | Owner picks "dues only" (default) or "everything, including assessments", with an optional monthly ceiling. It runs on the due date, never early, emails three days before with the amount, and retries a failure once after three days |
+| Q6 | **Returned-payment fee** when an ACH comes back | Off by default; a flat amount per community, posted to Operating, waivable like any charge |
+| Q7 | **Payment plans** | Phase 7, last. Owner asks, the board approves through money approvals, the plan replaces the due dates and stops late fees while it is kept |
+| Q8 | **In-app refunds** for online payments | Yes, admin only, through money approvals, full or by line. Today it needs the Stripe dashboard |
+| Q9 | **Test mode for demonstrations** | **Decided, see §10.** |
+
+---
+
+## 5. Phases and packages
+
+Status: ☐ not started · ◐ in progress · ☑ committed · ✗ blocked (say why).
+Each phase opens with a spec package and ends with a review package. One
+schema script per phase, so Peter is asked to apply once per phase at most.
+
+### Phase 0 — Survey, research, decisions (parallel)
+
+| Id | Model | Package | Done when | Status |
+|---|---|---|---|---|
+| S0 | Haiku | Re-check §2 against the code; list any import or onboarding code that already reads a units file | A dated "Checked" note under §2; changed lines corrected || ☑ |
+| R1 | Haiku | Card surcharge and convenience-fee rules (Visa, Mastercard, US states), NACHA notice rules for recurring debits of changing amounts. Official sources only | Findings in §12 with links; "unconfirmed" where not stated officially || ☑ |
+| R2 | Sonnet | Stripe, test mode only: manual payouts with `destination` on an Express account with two external accounts; whether direct and destination charges can both feed it; balance-by-source reporting; Financial Connections balance check for ACH; wallet domain registration on Connect | A yes/no per item in §12 with the calls used. No live-mode call || ☑ |
+| Q | Conductor | Put §4 to Peter in one message | Answers recorded in §10 | ☑ |
+
+### Phase 1 — Exact (fix the money path)
+
+Spec: [`docs/spec-payments-exact.md`](spec-payments-exact.md). Its §11 build
+order replaces this phase's table (rule 3, §7): files in scope, tests and
+done-when are there. Decisions D-A to D-G in its §10 are adopted on their
+recommendations. One schema script (1.2's, carrying 1.10's field), one apply.
+
+| # | Id | Model | Package | Status |
+|---|---|---|---|---|
+| 0 | 1.0 | Opus | Spec | ☑ |
+| 1 | 1.1 | Opus | Quote and server pricing (D1) | ☑ `ea346f73` |
+| 2 | 1.2 | Sonnet | Fee fields, webhook, receipt, "Who pays the fee" (D2); schema dry run | ☑ `bcd62cc1`; applied 2026-12-11 |
+| 3 | 1.10 | Opus | Test mode per community; joins 1.2's apply | ☑ `cc567f7d`; applied 2026-12-11 |
+| 4 | 1.3 | Sonnet | Pay sheet plumbing (D3, D4) | ☑ `26ef0944`; walked: card and bank test payments |
+| 5 | 1.4 | Opus | Pending, failed, returned, disputed (D5) | ☑ `5446b0ea` |
+| 6 | 1.5 | Sonnet | Autopay timing and notices (D6) | ☑ `381d56c1`; worker dry run clean, live autopay path first exercised in 1.11 |
+| 7 | 1.6 | Sonnet | Late-fee settings, stale fields (D7, D10) | ☑ `e304a933`; walked, save not exercised |
+| 8 | 1.7 | Sonnet | Money hub numbers (D8) | ☑ `d4b66a03`; walked on demo |
+| 9 | 1.11 | Sonnet | Test users and reset | ☑ `2b20c94a`; walked card, bank, pending, autopay run; late-fee save 403 (below) |
+| 10 | 1.8 | Opus | Books check | ☑ `7c8ba1b7`; green on demo, demo-classic, payments-test |
+| 11 | 1.9 | Opus | Phase review | ☑ `f10b1667`; walked card and bank (pending → succeeded); books green on demo, demo-classic, payments-test; permission script applied on Peter's word 2026-12-11 |
+
+Notes for 1.9 (conductor):
+- `add-payment-fee-fields` applied on Peter's word, 2026-12-11; types regenerated and typecheck clean.
+  `PAYMENT_FEE_FIELDS=1` is set in the worktree's `.env` only; 1.9 removes the gate now that the fields exist (or production needs the flag).
+- `restrict-feature-locks-writes` re-checked: `payments_test_mode` is not writable by HOA Admin. It does **not** cover
+  `convenience_fee_bank_cents` and `convenience_fee_card_bps`, which the spec says only the operator writes: 1.9 adds
+  them to that script (a permission apply for Peter).
+- From 1.4: an ACH return arriving as `charge.refunded` is not handled (only `charge.failed` on a booked payment counts as a
+  return); confirm in Stripe's docs which event an ACH return sends. Two racing `succeeded` deliveries on one pending row can
+  both book unless `FUNDS_DEDUPE_KEYS=1` is on: decide whether that flag is on everywhere or the guard needs no flag.
+- From 1.5: the ceiling applies per run, but §10 item 5 says a **monthly** ceiling: make it a calendar-month total.
+  No email to the owner on the first autopay failure (only on the stop after the retry): §10 item 5 and 1.4 want one.
+  A notice counts as sent only when the email goes out, so autopay never runs without a SendGrid key: 1.11 needs a test
+  email path for its autopay walk. The worker's send/run path has no tests: 1.9 adds them.
+- From 1.6: the late-fee form's save to Directus was not walked (demo data left alone): 1.11 saves it on the test
+  community. The pay sheet's no-fee line shows only when there is a fee.
+- From 1.7: "Income vs expenses (all time)" and the Charges tab's Paid bar still sum all-time `amount_paid`. Pending and
+  failed rows in the activity feed and the Collected dialog were not seen on screen: 1.11's walk covers them.
+- From 1.11: **the late-fee/payment settings save returns 403 for HOA Admin**, because the form sends
+  `convenience_fee_payer`, which that role cannot write. Must be fixed before `payments-easy` merges to `main`. 1.9 writes
+  one permission script (dry run) that grants HOA Admin `convenience_fee_payer` and closes
+  `convenience_fee_bank_cents`/`convenience_fee_card_bps` to it: one apply for Peter.
+  Also: the worker reminds an owner about a charge whose bank payment is on its way; the Payouts panel says "Not
+  connected" for the seeded test account; the Reset route ran only in unit tests (no operator sign-in), the seed's
+  `--apply` reset path was used instead. Test sign-ins are in the gitignored `.env.test-users` of 1.11's worktree;
+  re-running the seed makes new ones.
+- From 1.8: the Books check panel was not seen on screen (no board sign-in in the browser). `transition-test` fails rules
+  1–2 on one pre-allocation `manual_…` payment ($450.25): old data, `pnpm backfill:allocations --org <id>` fixes it.
+  payments-test was empty when checked: re-run `check:books` after 1.9's walk with payments in it.
+
+1.9 findings (review of every Phase 1 money path, 2026-12-11):
+- **Fixed** — `PAYMENT_FEE_FIELDS` gate removed everywhere (fee fields and `payments_test_mode`/`livemode` always read).
+- **Fixed** — ACH return: Stripe's docs (ACH Direct Debit, "Transaction failures") say a failure after `succeeded` comes
+  as a **dispute** with reason `insufficient_funds`, `incorrect_account_details` or `bank_cannot_process`, not
+  `charge.refunded`. `handleDispute` now treats those on a bank payment as a return (unbooks, returned-payment fee);
+  card disputes are unchanged. The event sequence beyond the reason was not seen live.
+- **Fixed** — pending → succeeded guard: two racing deliveries now book once without `FUNDS_DEDUPE_KEYS` (the booking
+  re-reads its own rows and forces dedupe keys); a failed (declined) row is retried and booked on a later success, a
+  returned row is never booked again.
+- **Fixed** — autopay ceiling is a calendar-month total; first failure emails the owner (`failed_retry` notice); the
+  worker's run/send path moved to `scripts/lib/autopay-pass.ts` with tests.
+- **Fixed** — no reminder (worker or reminder tick) and no new quote (409 `on_its_way`) for a charge with a bank payment on its way.
+- **Fixed** — Payouts "Not connected": the seed wrote `connect_onboarding_status: "complete"`, not a valid value; now `"active"`.
+- **Fixed** (reviewer) — summary and the test-mode wall treat a null `livemode` as the community's mode; run-day
+  late fee no longer charged on held charges; a pay intent with no charges is refused (it booked credit on the platform
+  account); books rule 8 cap includes the absorbed fee; the intent idempotency key covers save-card/email/description.
+- **Permission script** — `scripts/restrict-feature-locks-writes.ts` is now dry run by default: HOA Admin update row
+  #98 gains `convenience_fee_payer` (76 → 77 fields); `convenience_fee_bank_cents`, `convenience_fee_card_bps`,
+  `payments_test_mode` stay closed (#98 and #148). One apply for Peter; the Payment Settings save is 403 until then.
+- **Listed** — "Income vs expenses (all time)" and the Charges tab's Paid bar still sum all-time `amount_paid` (Phase 2).
+- **Listed** — `transition-test`'s pre-allocation $450.25 payment fails rules 1–2; `pnpm backfill:allocations --org <id>`.
+- **Listed** — re-pricing trusts the client's `paymentMethodId` for card funding (debit/prepaid); needs a server-side
+  confirm or a funding check in the webhook.
+- **Listed** — an identical partial payment within 10 minutes returns the earlier intent (Phase 2 partial payments).
+- **Listed** — an autopay notice that can't be emailed is never stamped, so the charge waits forever with no staff alert.
+- **Listed** — the Reg E "amount changed" check compares subtotals, not fee-inclusive totals.
+- **Listed** — `returned_payment_fee` has no settings field and HOA Admin can't write it.
+- **Listed** — manual bank entry (microdeposits) leaves the pay sheet on "Pay" with only a console error
+  ("Additional verification required"); the owner sees nothing. The walk verified it with Stripe's test amounts by CLI.
+- **Listed** — `pnpm lint` fails on the warning cap (252 > 148); one is in a touched file (unused `subscriptionId`,
+  `webhook.post.ts`, older than 1.9), the rest in untouched files.
+- **Not walked** — the admin views (Books check panel, Payment Settings save, Payouts panel) in the browser: the
+  admin's test sign-in could not be read in this session. Checked instead: `check:books` green, the seeded status is
+  `active`, the dry run shows the 403's cause.
+
+### Phase 2 — The owner's money screen
+
+Spec: `docs/spec-payments-owner.md` (Opus), with a phone-width mockup of the
+page and the pay sheet in the spec.
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| 2.0 | Opus | Phase 1 | Spec and mockup | Committed | ☑ `987de94a`. The spec's §13 build order replaces 2.1–2.6 below (2.2 split into 2.2a on Opus and 2.2b; schema stop in 2.3). Building waits for W12.5 |
+| 2.1 | Sonnet | 2.0 | **One bill, one Pay.** The pay sheet lists what is due, grouped as bills with a line per fund, everything due ticked; "Pay $X" follows the ticks; "Pay a different amount" applies oldest first and says what it will cover. Multi-unit owners see a unit heading per group | An owner with dues, a reserve line and an assessment pays all three in one payment and the receipt shows three lines | ☐ |
+| 2.2 | Sonnet | 2.1 | Saved methods (bank first), "Use this next time" on by default; Apple Pay and Google Pay where R2 allows; ACH shown as the no-fee choice | Second payment takes two taps | ☐ |
+| 2.3 | Sonnet | 2.2, 1.5 | **Autopay card** on the payments page and offered once after a successful payment: method, scope, ceiling, next run with its amount; off in one tap. Signing up and every run write to the owner's history | Sign up, run through the worker in test mode, turn off | ☐ |
+| 2.4 | Sonnet | 2.0 | **My account**: a running ledger on screen (charge, payment, credit, fee waived, balance), filters for unit, fund and year; statement for any year; a server-made receipt PDF per payment; a year-end statement | Ledger's closing balance equals the statement's and the books check's | ☐ |
+| 2.5 | Sonnet | 2.0 | Notices by email and push, in the community's branding: a charge was posted (with a Pay button), payment received (with the split), on its way, failed, autopay in three days. Each can be turned off by the owner except failure | Each arrives in the test inbox; wording follows button-type-case-system | ☐ |
+| 2.7 | Sonnet | 2.4 | **Three balance lines** (§13 F). The owner's balance reads as: what is posted, payments on their way, and money received but not yet applied. While QuickBooks leads, the first line says "as of" the last sync. Ask the HOA answers a balance question from the same route, with the same three lines and the same date | The page, the statement and an Ask the HOA answer give the same three numbers | ☐ |
+| 2.6 | Opus | all | Review; browser walk as owner, multi-unit owner, representative and tenant, light and dark, 375px and 1280px; route-specific checks | Clean | ☐ |
+
+### Phase 3 — Pay from a letter or an email, no account
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| 3.0 | Opus | Phase 2, Q4 | Spec `docs/spec-pay-link.md`: token shape (signed, per household, expiring, revocable), what the page may show, rate limits, what is logged | Committed | ☐ |
+| 3.1 | Opus | 3.0 | Token module (pure, tested) and `GET/POST /api/pay/[token]`: reads the bill through the quote, creates the intent for that household only. Refuses demo, Records level, QuickBooks-led and switched-off communities | Tampered, expired and revoked tokens refused; no member data beyond unit label and lines | ☐ |
+| 3.2 | Sonnet | 3.1 | Public page `/pay/[token]`: the bill, Pay, receipt by email, then "Create your account to turn on autopay" | Paid from a fresh browser with no session | ☐ |
+| 3.3 | Sonnet | 3.1 | The link in every charge and reminder email; a QR code and the short link on the statement PDF and the launch letter (Phase 5) | Scanned from a printed statement at phone width | ☐ |
+| 3.5 | Opus | 3.1 | **Webhook guards** (§13 G). Every Stripe event id is recorded and a second delivery is a no-op before any handler runs; an event from a connected account is refused unless `event.account` is the account of the community named in its metadata (every owner payment is a direct charge since Decided 10, so every dues event carries one) | Replay test per event type; a mismatched account is refused and logged | ☐ |
+| 3.4 | Opus | all | Review, including the security review skill over the diff | Clean | ☐ |
+
+### Phase 4 — The treasurer's and manager's desk
+
+Spec: `docs/spec-payments-desk.md` (Opus). Schema: a dues rate on units and
+schedule fields as the spec finds needed (one script).
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| 4.0 | Opus | Phase 1 | Spec, including one meaning for each split method: `equal`, `unit_rate` (a per-unit amount stored on the unit), `percent_interest` (the unit's share of the whole, today's `voting_weight`); co-owner split named separately | Committed; D9's rename mapped | ☑ `0b3398f1`: `docs/spec-payments-desk.md`, D-18 to D-35; its build order replaces 4.1–4.6 (4.4 and 4.5 split, webhook and refund parts on Opus). Schema and permission stop in 4.1 (`scripts/add-desk-fields.ts`); 4.3 needs no new fields |
+| 4.1 | Sonnet | 4.0 | Schema script (dry run), types, export map. Schedule writes move behind `POST/PATCH /api/org/money/schedules` (closes the open QuickBooks create gap in plan-funds-and-ar §9) | **Stop for Peter to apply** | ☐ |
+| 4.2 | Sonnet | 4.1 | **Dues wizard** (Money › Recurring › Set Up Dues): who pays (every home, a group, one home), how much (same for all, per-unit amount, by percent interest), **where it goes** (for example $320 Operating and $80 Reserve savings: one schedule per fund, one bill to the owner), how often, first due date. The last step previews the exact charges and totals per fund | A community-wide split schedule made in the browser generates the previewed charges in a worker dry run | ☐ |
+| 4.3 | Sonnet | 4.0 | **Collections desk** replacing the Overview: this month billed, collected, rate; who is late in three stages (reminded, past grace, 60 days); per household: Send Reminder Now, Record Payment, Statement; select several to send statements or reminders in bulk | Numbers equal the books check; a bulk send of three statements arrives | ☐ |
+| 4.4 | Sonnet | 4.0 | Charges: bulk charge (pick homes, or all), a fine from a violation request as a charge, Issue a Credit (through approvals), Refund an online payment (Q8, through approvals, by line) | Each writes allocations the books check accepts | ☐ |
+| 4.5 | Sonnet | 4.0 | **Bank row to payment.** A deposit row with a confirmed name gets "Record as Payment": the record sheet opens with the household, amount, date and method filled and the split proposed. Stripe payouts are stored and matched to bank rows, each showing the payments and funds inside it | A sample-bank cheque row becomes a payment in two taps; a payout row lists its payments | ☐ |
+| 4.7 | Sonnet | 4.1 | **The unit is the account** (§13 D). Every charge and every payment carries its unit (manual charges and `payment_transactions` do not today). On a sale the seller's link ends and their history is kept as it was; what is unpaid stays visible on the unit for the board. Whether the buyer owes it is the board's call, not the app's | A unit sold mid-month keeps the seller's rows unchanged; aging by unit equals aging by household in total | ☐ |
+| 4.8 | Sonnet | 4.5 | **Unidentified money and the clearing check** (§13 B, C). A deposit nobody can name is recorded as received with no household and no allocation, listed under "Needs a name", and assigned later through the record sheet. Books check rule: for every Stripe payout, payments in it, less Stripe's fees, the application fee, refunds and returns, equal the payout to the cent (direct charges, Decided 10) | An unnamed check is recorded, then assigned; a payout that does not add up is named by the check | ☐ |
+| 4.9 | Opus | 4.0 | **Late fees, interest and the order payments apply, by the governing documents** (§13 E, Decided 12). (a) Late-fee rule "the greater of a flat amount or a percent of each late installment". (b) **Interest, an option per community**, off by default: an annual rate, simple, on unpaid assessment amounts only (never on interest, late fees or costs), from the due date until paid; posted by the worker as its own `interest` lines and brought up to the day in every quote, so a payoff figure is exact. (c) A `collection_cost` charge type for collection costs and attorney's fees, entered by staff. (d) A new apply order, **interest, then late fees, then collection costs, then assessments**, alongside the three that exist; the pay sheet's "Pay a different amount" and the record sheet both say what a payment will cover in that order. (e) A state preset: choosing "Florida condominium" sets the greater of $25 or 5%, 18% a year unless the declaration says otherwise, and the order in (d); every value stays editable and the screen says to check the declaration. (f) A "Fees and interest that will post" list on the collections desk the day before, with Skip per row. The 4.0 spec reads § 718.116(3) and § 720.3085 from the statute itself before any number is hard-coded into a preset | Engine tests: greater-of; interest over a partial payment and a rate change; a $100 payment against interest, a late fee and principal lands in that order; the list matches what the worker posts; books check accepts interest and cost lines | ☐ |
+| 4.10 | Opus | 4.5, 4.8 | **Bookkeeper's pack** (§13 A). A monthly download for the outside bookkeeper, for QuickBooks Online, QuickBooks Desktop or anything else: one row per allocation (payout, settled date, how it was paid, unit, fund, assessment, class name, gross, fee, net, reference), a payout summary that returns to zero, and a separate list of what is not settled (on its way, failed, disputed, unidentified). Fund-to-class names are set once in Setup. A `bookkeeper` grant lets an outside firm download the pack and post reports, and nothing else. Hidden while QuickBooks leads | A payment split across Operating and an assessment exports two gross lines and one fee line; the summary ends at $0.00; the grant cannot record, waive or see bank controls | ☐ |
+| 4.6 | Opus | all | Review; browser walk as admin, treasurer seat, manager with and without the `billing` grant | Clean | ☐ |
+
+### Phase 5 — Switching and launch (PayHOA's rollout, done better)
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| 5.0 | Opus | S0, Phase 4 | Spec `docs/spec-payments-onboarding.md` | Committed | ☐ |
+| 5.1 | Sonnet | 5.0 | **Import** in Setup: accepts PayHOA's unit upload template unchanged and a plain CSV; maps columns, shows what will be made and what is wrong, then creates units, owners and co-owners | PayHOA's blank template with five sample rows imports on a test org | ☐ |
+| 5.2 | Sonnet | 5.1 | **Opening balances per home, per fund**: a column in the import or a paste-in grid; each becomes a dated "Balance brought forward" charge or credit in its fund | Aging on the opening date equals the imported total | ☐ |
+| 5.3 | Sonnet | 3.3 | **Launch kit**: a letter and an email per home with the owner's name, what they owe, the QR code and the link, in the community's branding, as one print-ready PDF and a queued send. Board previews one before sending all | A 10-home test org produces a 10-page PDF with working codes | ☐ |
+| 5.4 | Sonnet | 5.1–5.3 | "Go live with payments" checklist on the setup progress: payouts connected, funds and accounts named, dues set up, balances in, letter sent, first payment received | Each step links to its screen and ticks itself | ☐ |
+| 5.5 | Opus | all | Review | Clean | ☐ |
+
+### Phase 6 — Each fund's money in its own account
+
+Starts only after Q3 is answered and R2 says yes or no. If R2 says no, 6.2 is
+dropped and 6.3 becomes the product.
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| 6.0 | Opus | R2, Q3, 4.5 | Spec `docs/spec-fund-routing.md`: fund → account mapping screen, the daily routing rule in cents (what each account is owed from settled payments, less refunds and returns, never more than the Stripe balance), holdback for ACH not yet settled, what happens on a failed payout | Committed | ☐ |
+| 6.1 | Opus | 6.0 | `core/shared/funds/routing.ts` (pure): from settled allocations, refunds and earlier payouts to one amount per account. Tests for refunds after payout, a closed fund, an unmapped fund (goes to the default account and is reported) | Sum of the planned payouts equals the available balance to the cent | ☐ |
+| 6.2 | Sonnet | 6.1 | Routed payouts: a guided step to add the second account in the Express dashboard, the switch to manual payouts, the daily job, payout rows per account, failure notices. Test mode only until Peter turns it on for a community | In test mode, a payment with an Operating line and a Reserve line produces two payouts of the right amounts | ☐ |
+| 6.3 | Sonnet | 6.1 | **Guided sweep** for communities without routed payouts: "Move $640 from Operating to Reserve savings" with the payments behind the number, Mark as Moved, and the bank feed confirming the pair | The owed figure returns to zero when the pair is matched | ☐ |
+| 6.4 | Sonnet | 6.2 or 6.3 | Owner view: each fund card says where its money is kept and when it last arrived | Shown on the demo | ☐ |
+| 6.5 | Opus | all | Review; the books check gains "payouts per account = what its funds collected" | Clean | ☐ |
+
+### Phase 7 — Payment plans (Q7)
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| 7.0 | Opus | Phase 4 | Spec `docs/spec-payment-plans.md`; schema script (dry run) for `payment_plans` | Committed; **stop for Peter to apply** | ☐ |
+| 7.1 | Sonnet | 7.0 | Pure plan module; owner asks from an overdue bill; the board approves through money approvals; installments replace the due dates; late fees pause while the plan is kept and resume on a missed installment | Tests for kept, missed and paid-off plans | ☐ |
+| 7.2 | Sonnet | 7.1 | Owner and board screens; autopay can carry the plan | Walked in the browser | ☐ |
+| 7.3 | Opus | all | Review | Clean | ☐ |
+
+### Phase 8 — Close
+
+| Id | Model | Package | Done when | Status |
+|---|---|---|---|---|
+| 8.1 | Sonnet | Test-community seed (1.11) and demo seed cover a split dues schedule, an assessment, autopay, a pay link, a pending ACH, a returned payment and a routed or swept reserve amount | Seed dry run shown; run on Peter's word | ☐ |
+| 8.2 | Haiku | Docs: mark stale lines in plan-payhoa-parity §1 and plan-funds-and-ar's header, update billing-cron.md, reminders.md and connect-activation-runbook paths, add the release note | Docs agree with the code | ☐ |
+| 8.3 | Opus | Full suite, typecheck, lint, audits, `check:phone`, `check:books` on both demo communities; role walk of every money screen | All green; this file's status set to closed with a Shipped section | ☐ |
+
+---
+
+## 6. Order and what can run together
+
+    Phase 0 ──► Phase 1 ──► Phase 2 ──► Phase 3 ──► Phase 5
+                   │                                  ▲
+                   └──────► Phase 4 ──────────────────┤
+                               └──► Phase 6 ──► Phase 7 ──► Phase 8
+
+Packages run **one writer at a time** in the main checkout. Phases 2 and 4
+touch different screens but share the quote, the record sheet and the nav
+registry, so they are run in sequence, Phase 2 first: owners paying is the
+product.
+
+Read-only packages (S0, R1, R2, the spec packages) may run beside a writer.
+
+### Waiting on the site update (Peter, 2026-12-11)
+
+A separate plan is updating the site to follow the new home page. The owner's
+pay sheet lives in `app/components/Home/` and the home plans define new sheet
+and tile primitives, so the screens in this plan are built once, on top of that
+work, not before it.
+
+- **Run now:** Phase 0 and Phase 1. Phase 1 is server and shared code, plus
+  light edits to three existing screens (1.3 the pay sheet's return link and
+  success state, 1.6 the late-fee settings form, 1.7 the Money hub numbers).
+  Keep those edits small: fix behaviour, do not restyle.
+- **Then stop.** The conductor ends its run after package 1.9 and reports.
+- **Held:** Phase 2 through Phase 8. When the site update is committed, the
+  Phase 2 spec (2.0) starts by reading what it changed and builds on its
+  primitives.
+- **If the site update is running at the same time**, this plan's conductor
+  works in its own worktree on branch `payments-easy`, merges `main` into it
+  before every package, and merges back into `main` after 1.9 on Peter's word.
+  If the main checkout is quiet, it commits to local `main` as §7 says.
+
+---
+
+## 7. How to run this plan: conductor and nested sessions
+
+The parent session is the **conductor**. It writes no feature code. It starts
+one nested session per package, checks what comes back, and updates the status
+columns here.
+
+### Models
+
+| Model | Used for |
+|---|---|
+| **Haiku** | Surveys, official-doc lookups, doc edits, type regeneration |
+| **Sonnet** | Default for every build package |
+| **Opus** | The conductor; specs; money-path logic (quote, webhook, routing, books check, pay token); each phase's review |
+| **Fable** | Only after Opus has failed the same package twice. The conductor says so in the status column and tells Peter before starting it |
+
+### Rules
+
+1. **Run to the end.** Start the next package as soon as the last one checks
+   out. Do not ask between packages. Handle stalls and restarts yourself.
+2. **Stop only for:** the §4 answers (once, in Phase 0), a schema or Directus
+   permission apply (packages 1.2, 4.1, 7.0 and any other the specs add),
+   turning on anything in Stripe live mode, a design call a spec raises with no
+   recommendation, and a Fable escalation. While stopped on one, keep running
+   every package that does not depend on it.
+3. **Spec first, per phase**, written from the code as it is. The spec's build
+   order replaces the phase's table once committed.
+4. **One package, one fresh session.** Never fork the conductor's conversation
+   into a worker. The brief names the package id, the spec section, the files
+   in scope, the checks to run and the done-when line. Do not paste spec text.
+5. **Workers report in ten lines or fewer:** what changed, the commands run
+   and their results, anything left undone.
+6. **Verify, do not trust.** For each package: `git diff --stat`, the
+   package's tests, and the files the done-when line names. For anything with a
+   screen, the worker walks it in the browser preview and says what it saw.
+7. **Checks sized to the change.** Per package: its own tests and lint on the
+   touched files, plus `pnpm audit:all` (the pre-commit hook runs it). The full
+   suite and typecheck run once, in each phase's review package.
+8. **Commit to local `main`, never push.** One commit per package. The working
+   tree has unrelated untracked files (`docs/home-mockups-*.html`,
+   `docs/plan-home-*.md`): never stage, move or delete them.
+9. **Schema scripts** are idempotent, shown as a dry run, and applied only on
+   Peter's word for that script. New collections carry `organization`, have no
+   Directus policy, and join `core/shared/export/collections.ts` in the same
+   package. Hand-write the types; `pnpm generate:types` must match after the
+   apply. Reads that name a new field are gated until it exists.
+10. **Stripe is test mode throughout.** No live-mode call, no change to a real
+    connected account's payout schedule. From package 1.11 on, every browser
+    walk in this plan is done as the seeded test users on the test community,
+    with real test payments, not by reading the screen.
+11. **Every org is test data.** No migration or backfill plan is needed.
+
+### Standing constraints for every worker brief
+
+- Never edit `app/components/ui`; wrap shadcn in a project component.
+- Follow `docs/ux-standards.md`; never raise an audit baseline.
+- Creates through the app token are authored as the token's user; set the real
+  author in a second write.
+- Directus reads serialize: cut the read count (`readItemsBatch`), do not just
+  parallelize.
+- Role check, then `requireModule`, then `requireNoAccountingLead` on every
+  money write; refuse mirrored charges.
+- A new MAJOR.MINOR needs an entry in `core/shared/app/release-notes.ts`.
+- Never read `node_modules/`, `.nuxt/`, `.output/`, `dist/`,
+  `.claude/worktrees/` or lockfiles.
+- The `directus-hoaconnect` MCP server may not be running. Schema work goes
+  through the repo's scripts, not through it.
+
+---
+
+## 8. How we know it is right (accuracy)
+
+- **The quote is the only source of an amount.** The pay sheet, the pay link,
+  autopay and the record sheet all price through `quote.ts`.
+- **The books check** (1.8) runs in each phase's review, in CI against
+  fixtures, and on the board's Reports page. It grows a rule with each phase:
+  fees (1), ledger (2), pay links (3), bulk and refunds (4), opening balances
+  (5), payouts per account (6), plans (7).
+- **Replay tests** for every webhook event added, in the style of
+  `tests/server/stripe-webhook-replay.test.ts`.
+- **Three numbers must agree** on any day for any household: the owner's
+  ledger, the statement PDF and the aging report.
+
+## 9. How we know it is easy
+
+Each review package times these on the demo community at 375px and records the
+tap count in the Shipped section. Targets:
+
+| Task | Target |
+|---|---|
+| Owner pays everything due, signed in, saved bank | 2 taps |
+| Owner pays from a letter, no account | Scan, 1 tap, bank or card details, 1 tap |
+| Owner turns on autopay after paying | 2 taps |
+| Treasurer sets up split dues for the whole community | One sheet, 5 steps, preview before save |
+| Treasurer records a cheque seen at the bank | 2 taps |
+| Treasurer answers "who has not paid this month?" | 0 taps: it is the first screen |
+
+---
+
+## 10. Decided
+
+(The conductor records Peter's §4 answers here, dated.)
+
+1. **The owner pays the fee by default; each community can switch to absorbing
+   it** (Peter, 2026-12-11). The switch is in Setup › Payments. With the owner
+   paying, the association receives 100% of the dues. Bank payment carries a
+   small flat fee and card a percentage, so owners are steered to bank. A free
+   way to pay (a mailed cheque) always remains. Still open, under Q2: the
+   amounts and the platform's share, with the bank share flat or capped.
+   Package R1 checks card-network and state surcharge rules before 1.2 builds
+   it; where a card type may not be surcharged, the community absorbs that fee.
+
+2. **Fees and the platform's share** (Peter, 2026-12-11). Bank (ACH): the owner
+   pays **$3.00 flat**. Credit card: the owner pays **3%** where card rules and
+   the community's state allow it. Debit and prepaid cards, and states that ban
+   surcharges (R1, §12), carry no owner fee; the association covers Stripe's
+   cost. The platform keeps what is left of the owner's fee after Stripe's cost
+   and never less than zero; when Stripe's cost is more than the fee (a bank
+   payment over $375, at most $2), the association covers the gap. **Today's 2%
+   application fee is removed.** Every number (bank fee, card percent, the
+   banned-state list) is a setting, changeable without code. Per-payment fees
+   will not fund the platform; platform revenue (for example a per-home
+   subscription) is a separate decision outside this plan.
+
+3. **Fund routing: Option A** (Peter, 2026-12-11), per R2: manual payouts with
+   `destination`, the platform adds the accounts by API, our own ledger decides
+   each amount. Fallback where an account is not added: "Operating owes Reserve
+   $X", "I moved it", bank feed confirms. One real Express test account is
+   onboarded in the browser before 6.2.
+
+4. **Pay without signing in: yes** (Peter, 2026-12-11). Shows unit, amount due
+   and lines only; expires after 60 days; can be turned off per community.
+
+5. **Autopay scope** (Peter, 2026-12-11): "dues only" (default) or
+   "everything, including assessments", optional monthly ceiling; runs on the
+   due date, never early; one retry three days after a failure. **Notice per
+   Reg E 1005.10(d) (R1): written notice at least 10 days before a run whose
+   amount differs from the last one**, plus a reminder three days before every
+   run. Sign-up is a written authorization the owner keeps a copy of.
+
+6. **Returned-payment fee** (Peter, 2026-12-11): off by default; a flat amount
+   per community, posted to Operating, waivable like any charge.
+
+7. **Payment plans** (Peter, 2026-12-11): Phase 7, last, as §4 Q7 describes.
+
+8. **In-app refunds: yes** (Peter, 2026-12-11): admin only, through money
+   approvals, full or by line.
+
+9. **Test mode per community, with test users who can pay** (Peter,
+   2026-12-11). The test organization runs Stripe in test mode whatever the
+   rest of the platform does, so the whole system can be demonstrated and
+   tried: a signed-in test owner pays by test card and test bank, turns on
+   autopay and uses a pay link; a test treasurer and a test manager work the
+   other side. Built in packages 1.10 and 1.11. The open public demo, which
+   anonymous visitors can enter, keeps refusing payments for now (my
+   recommendation, not yet confirmed by Peter): opening it invites abuse of the
+   test account even though no money moves.
+
+10. **Owner payments are direct charges on the community's Stripe account**
+   (Peter, 2026-12-12, spec-payments-owner D-1). Every owner payment, not only
+   autopay, is charged on the connected account, with one Stripe customer per
+   member there, so saved methods and autopay share one card or bank. The fee
+   comes back as the application fee. The community's account pays Stripe's
+   fees and carries disputes. Phase 1's quote and books-check rules for
+   destination charges are revised in 2.2a (Opus). spec-payments-owner D-2 to
+   D-17 are adopted as recommended.
+
+11. **Open: restricted funds in one payment** (§13 H). Recommendation: keep
+    one bill and one Pay; Phase 6's routed payouts put each fund's money in its
+    own account. If the law for a community's state requires that reserve or
+    assessment money never passes through the same balance as operating money,
+    a per-community switch makes the one Pay tap two payments, one per account.
+    Package 6.0 checks the rule for Florida from the statute before 6.1 starts.
+    Not yet answered by Peter.
+
+12. **Interest on late amounts: an option per community** (Peter, 2026-12-12),
+    off by default. Built in 4.9. From Peter's research on Fla. Stat.
+    § 718.116(3) (the 4.0 spec confirms each point from the statute's text
+    before a preset is built):
+    - Condominium associations charge interest from the due date until paid,
+      at the declaration's rate, or 18% a year if it gives none.
+    - Interest is simple: on unpaid assessment amounts, not on earlier
+      interest or late fees, unless the declaration says otherwise.
+    - The administrative late fee needs the declaration or bylaws to allow it
+      and is capped at the greater of $25 or 5% of each late installment.
+    - **A payment must be applied to interest first, then late fees, then
+      collection costs and attorney's fees, then the assessment**, whatever the
+      owner writes on the check.
+
+    What this changes: the app's default order today puts assessments before
+    fees, the reverse of that rule, so a Florida condominium needs the new
+    order in 4.9 before it collects late money through the app. Homeowners'
+    associations fall under a different chapter (720); the spec checks it
+    separately.
+
+## 11. Kickoff prompt for the conductor
+
+Open a new session in this repo, set its model to Opus, then paste (this runs
+Phase 0 and Phase 1 only; a second prompt below resumes after the site update):
+
+```text
+Run docs/plan-payments-easy.md as conductor. Read §3, §5, §6 and §7 first and follow the conductor rules exactly. Check git status first: if another session has work in the main checkout, use the payments-easy worktree as §6 says. Start Phase 0 now: S0 and R1 on Haiku and R2 on Sonnet, each in its own fresh nested session, and put the open §4 questions to me in one message (Q1 and Q9 are already decided in §10). When I have answered, record the answers in §10 and run Phase 1 to the end in fresh nested sessions on the model each package names, one writer at a time. Stop after package 1.9 and report: Phase 2 onward waits for the site update. Do not use Fable unless the escalation rule is met, and tell me first. Commit locally, never push, keep Stripe in test mode, and stop only for what §7 rule 2 lists.
+```
+
+After the site update is committed, resume with:
+
+```text
+Resume docs/plan-payments-easy.md as conductor from Phase 2. The site update is committed: remove the hold note at the top and in §6, have package 2.0 read what the site update changed before writing its spec, then run Phase 2 through Phase 8 to the end under the §7 rules.
+```
+
+## 12. Research findings
+
+### R1 — Fee and notice rules (2026-12-11)
+
+Scope: HOA Connect fee design from `docs/plan-payments-easy.md`. Card fee = processing fee passed to the owner (default) or absorbed by the community. ACH = flat fee. Cheque = always free. Research only; no repo files touched.
+
+Legend: **[confirmed]** = read in an official text I fetched. **[snippet]** = official page seen only as a search snippet (page blocked to my fetcher). **[secondary]** = vendor, law-firm or news source. **UNCONFIRMED** = not stated in any official source I could read.
+
+---
+
+## 1. Card surcharge vs convenience fee
+
+**Visa (credit only, cap, notice, disclosure)**
+- Visa permits surcharges on **credit cards only**. Debit and prepaid are excluded. [confirmed, Visa Canada FAQ] https://www.visa.ca/content/dam/VCOM/regional/na/canada/Support/Documents/surcharging-faq-businesses-en.pdf
+- US cap is **3%** (lowered from 4% effective 2023-04-15), and a surcharge may not exceed the merchant's discount rate. [secondary, law firm alert] https://www.afslaw.com/perspectives/alerts/visa-reduces-its-merchant-surcharge-cap-3-effective-april-15-2023-merchants . Stripe's official docs also state 3% for US credit cards. [confirmed, Stripe] https://docs.stripe.com/payments/cards/surcharge
+- Notice: merchant must give advance notice (30 days cited) to its acquirer, and possibly to Visa. The Visa form is at https://usa.review.visa.com/Forms2-0/merchant-surcharge-notification-form.html . Whether Visa itself still needs notice is **UNCONFIRMED**; sources disagree.
+- Disclosure: the surcharge amount must be shown at point of entry and at point of transaction, and on the receipt. [confirmed, Visa Canada FAQ; US Table 5-5 is UNCONFIRMED, I could not extract the US rules PDF]
+- Refunds: the surcharge must be refunded in full on a full refund and pro-rated on a partial refund. [confirmed, Visa Canada FAQ and Stripe docs]
+- Visa's Canadian FAQ says a merchant that surcharges Visa credit cannot also apply a service fee to Visa credit transactions. [confirmed, Visa Canada FAQ] US equivalent **UNCONFIRMED**.
+
+**Mastercard**
+- Mastercard permits surcharging of **credit cards only**; debit and prepaid are prohibited. [snippet, Mastercard US page] https://www.mastercard.com/us/en/business/support/merchant-surcharge-rules.html . The Canadian FAQ says the same. [confirmed, Visa Canada FAQ does not cover this; Mastercard CA PDF blocked]
+- Cap: **4%** US ceiling, and never above the merchant's acceptance cost. [snippet] Same URL. Advance notice of at least 30 days to Mastercard and the acquirer. [snippet]
+- Mastercard surcharge FAQ: a surcharge on Mastercard credit may be required to match other brands. **UNCONFIRMED** (FAQ PDF blocked).
+
+**Surcharge vs convenience fee (the key distinction)**
+- A **surcharge** is tied to the payment method (credit card), can be percentage-based, and is capped. [confirmed, Stripe convenience-fee page] https://stripe.com/resources/more/convenience-fees
+- A **convenience fee** is tied to a bona fide *alternative payment channel* (e.g., online when the standard channel is in person or by mail), must be a **flat amount, not a percentage**, must appear as a separate line, and the customer must be able to cancel and use the standard channel. [confirmed, Stripe] Same URL.
+- Stripe: no genuine standard channel means no convenience fee. [confirmed, Stripe] Same URL.
+- Canada: Visa says convenience fees are **not permitted** in Canada. [confirmed, Visa Canada FAQ]. US convenience-fee rules in Visa and Mastercard rulebooks: **UNCONFIRMED**. I could not read them.
+- **Applies to HOA dues?** Not determinable from sources. The "bona fide alternative channel" test depends on the community offering a cheque at no fee, which the decision already provides. So a flat fee on online ACH is the most defensible form. A percentage card fee is a surcharge and must follow surcharge rules. An interpretation that a flat card fee counts as a convenience fee is **UNCONFIRMED** and should not be relied on.
+
+## 2. US states that ban or limit credit card surcharges
+
+Source for the list: NCSL compilation, which cites statutes. https://www.ncsl.org/financial-services/credit-or-debit-card-surcharges-statutes [confirmed as to what NCSL says; the statutes themselves were checked only where noted]. The NCSL page is undated; its state count is not reconciled with vendor lists.
+
+| State | Cite (per NCSL) | What it does | Debit? |
+|---|---|---|---|
+| California | Cal. Civ. Code §1748.1 | Bans credit card surcharge; treble damages for willful violation. Federal court declared unconstitutional in *Italian Colors* (2015), appeal pending per NCSL | Credit only (per NCSL text) |
+| Colorado | Colo. Rev. Stat. §5-2-212 | Bans surcharge on credit or charge card | Credit/charge only |
+| Connecticut | Conn. Gen. Stat. §42-133ff | Bans surcharge on **any method of payment**, including "electronic means" | **Yes, and ACH-type payments too** (per NCSL text) |
+| Florida | Fla. Stat. §501.0117 | Bans surcharge; exempts a tuition/student convenience fee | Credit only |
+| Kansas | Kan. Stat. Ann. §16a-2-403 | Bans surcharge on credit or debit card | **Yes** |
+| Maine | 9-A M.R.S. §8-509 [confirmed, fetched] https://legislature.maine.gov/statutes/9-A/title9-Asec8-509.html | Bans surcharge on credit or debit card; governmental entities exempt if cost-based | **Yes** |
+| Massachusetts | Mass. Gen. Laws ch. 140D §28A | Bans surcharge | Credit only (per NCSL) |
+| Minnesota | Minn. Stat. §325G.051 [confirmed, fetched] https://www.revisor.mn.gov/statutes/cite/325G.051 | **Limit, not ban**: surcharge allowed up to **5%** of price, with oral and posted notice; $500 civil penalty and refund | Credit or charge card (per statute text) |
+| New York | N.Y. Gen. Bus. Law §518 | Bans surcharge on credit or debit card; challenged (see *Expressions Hair Design v. Schneiderman*, US S. Ct. 2016 argument) | **Yes** (per NCSL) |
+| Oklahoma | Okla. Stat. tit. 14A §2-211 | Bans surcharge on credit or debit card (money-transmitter exception in some subsections) | **Yes** |
+| Texas | Tex. Bus. & Com. Code §604A.001 et seq. | Bans surcharge on **debit or stored-value card** (government entities exempt) | **Yes, debit/stored value only** |
+| Puerto Rico | P.R. Laws Ann. tit. 10 §11 | Bans surcharge | Per NCSL |
+
+- **Limits / disputed:** Florida and Texas statutes are reported unenforceable in some courts. [secondary]. New York's statute has been litigated. Status of each challenge is **UNCONFIRMED**.
+- **Georgia** (Ga. Code §13-1-15): allows a nonrefundable convenience fee on "electronic means" payments, including electronic checks, at actual cost or average cost, but only with a free check/cash option and only for listed loan and contract types. HOA dues are **not** in the listed scope. [confirmed in NCSL excerpt; scope section (e) read]
+- **Not checked:** the other ~35 states. Per NCSL, they have no statute. **UNCONFIRMED** until checked against each state's current code.
+- **Whether HOA dues count as a "sale" or "sales transaction"** under these statutes is **UNCONFIRMED**. Several (CT, ME, KS, OK, NY) say "seller in a sales transaction".
+- Vendor counts (3 bans, 11 states, 22 states) disagree. Use the table, not a vendor count. [secondary]
+
+## 3. Fee on ACH / bank payment: network or state limit
+
+- **Network (Nacha):** no cap on fees charged to the owner for an ACH payment found in any source I could read. Nacha's rule text is behind a paywall. The Nacha page I could reach does not contain the rule text. [confirmed as to absence in the pages I read: https://www.nacha.org/rules ] Nacha fee rules: **UNCONFIRMED**.
+- **Card network:** Visa and Mastercard surcharge rules apply to card transactions only, so a flat ACH fee is outside them. [derived from section 1]
+- **Reg E:** no fee cap. Reg E governs disclosure and authorization, not fee amount. [confirmed: https://www.consumerfinance.gov/eregulations/1005-10/2013-06861 ]
+- **State:** CT's ban covers electronic means (see table). Georgia's convenience-fee statute allows it but is out of scope for HOA dues (see section 2). Other states: **UNCONFIRMED**.
+- Net: a flat ACH fee has **no identified network cap**, but is blocked in CT, and state-by-state checking is still needed.
+
+## 4. NACHA and Reg E notice for varying-amount autopay
+
+**Reg E (consumer accounts, ACH debits) — confirmed**
+- 12 CFR 1005.10(b): preauthorized EFTs from a consumer account must be authorized by a writing signed or similarly authenticated by the consumer, and the person obtaining it must give the consumer a copy. [confirmed: https://www.consumerfinance.gov/eregulations/1005-10/2013-06861 ]
+- 12 CFR 1005.10(d)(1): when a preauthorized EFT **varies in amount** from the previous transfer under the same authorization, or from the preauthorized amount, the payee or institution must send written notice of the amount and date **at least 10 days before** the scheduled transfer. [confirmed, same URL]
+- 12 CFR 1005.10(d)(2): the consumer may be offered the option of notice only when a transfer falls outside a specified range or differs by more than an agreed amount. The consumer must be told of the right to notice of all varying transfers. The range must be one the consumer could reasonably anticipate and must be disclosed at authorization. [confirmed, same URL and Interp. 10(d)(2)]
+- Interpretation 10(d)(1): a preexisting authorization does not violate the regulation if the payee failed to give varying-amount notice. [confirmed: https://www.consumerfinance.gov/rules-policy/regulations/1005/Interp-10 ]
+
+**Nacha — UNCONFIRMED**
+- Secondary sources (First Horizon guide, SHAZAM newsletter) say the originator must send notice of a changed amount **10 calendar days** before the debit when the amount changes or falls outside the agreed range, and **7 calendar days** for a schedule-date change. [secondary] https://www.firsthorizon.com/-/media/Files/UnderstandingACH.pdf
+- Nacha's rule text was not readable. Treat 10 days as the working figure (it matches Reg E), but confirm the Nacha OR section and any 7-day schedule rule before implementation.
+
+**Card autopay**
+- Reg E does not govern credit card autopay. Notice rules for varying card recurring charges under Visa/Mastercard rules: **UNCONFIRMED**.
+
+## 5. What this means for 1.2 and 1.5
+
+**For 1.2 (card fee / pay sheet)**
+1. **Do not surcharge debit, prepaid, or stored-value cards.** Surcharge only credit cards (Visa and Mastercard credit; per official rules, Visa Canada FAQ and Mastercard snippet).
+2. **Credit-card % fee is a surcharge, not a convenience fee.** It must not exceed 3% (Visa) or 4% (Mastercard) US caps and never the merchant's acceptance cost. Stripe's `surcharge` feature is limited to credit cards in the US with a 3% max. [confirmed, Stripe]
+3. **Before the fee can be charged:** notify the acquirer (and Visa, if still required; UNCONFIRMED) at least 30 days ahead. Store the notice date. Block the fee for the community until it is sent.
+4. **Pay sheet must show, before payment:** the exact surcharge dollar amount and total, that the surcharge is charged by the community, and that it applies to credit cards only. Show a cancel or choose-another-method option. [confirmed, Stripe docs and Visa Canada FAQ]
+5. **Receipt:** show the surcharge as a separate line. [confirmed]
+6. **Refunds and disputes:** refund the surcharge in full on a full refund and pro-rata on a partial refund. [confirmed]
+7. **State block list:** do not surcharge at all in CT, ME, MA, FL (except tuition), KS, OK, NY, TX (debit only), CA, CO, PR. Confirm each state's current code and whether HOA dues count as a "sale". Minnesota allows up to 5% with posted and oral notice. Treat all of this as UNCONFIRMED until checked.
+8. **Flat ACH fee:** not covered by card network rules. Design it as a flat convenience fee on an alternative channel with a free cheque option. Check CT and any other states before launch.
+
+**For 1.5 (autopay notice)**
+1. For ACH autopay with a **varying amount**, send written notice of the amount and date **at least 10 days before** each debit. [confirmed, 12 CFR 1005.10(d)(1)] Nacha's 10-day figure matches but is UNCONFIRMED.
+2. **Authorization text** must be a writing signed or similarly authenticated by the owner, and the owner must receive a copy. [confirmed, 12 CFR 1005.10(b)]
+3. If the owner opts for "notice only outside a range", the authorization must state the range, and it must be one the owner could reasonably anticipate. [confirmed, 1005.10(d)(2) and Interp.]
+4. Any fee that varies with the amount (e.g., percent card fee) on autopay: treat as a surcharge with the same 30-day notice, and the notice must go out before the first charge. UNCONFIRMED for card autopay.
+5. Reg E does not reach card autopay. Card autopay notice rules are UNCONFIRMED and need separate research.
+
+---
+
+## Gaps and next steps
+- Visa US Core/Product rules text (Table 5-5, 30-day notice, US convenience-fee rules) not extracted; the PDF uses glyph-ID encoding. Fetch via a PDF tool or get the Visa rules from the acquirer.
+- Mastercard US surcharge rules and FAQ: blocked (403). Fetch from a browser or get from the acquirer.
+- State statutes: only CT (secondary), CA, FL, KS, MA, OK, NY, TX, PR cited via NCSL. Check each state's official code before launch.
+- Nacha rule text (variable amount, schedule change): paywalled; not read.
+- Reg E 10-day rule is confirmed. The Nacha equivalent is unconfirmed.
+
+### R2 — Stripe routing proofs (2026-12-11, test mode)
+
+Key used: `STRIPE_SECRET_KEY_TEST` (checked `sk_test_` before every run; `/balance` returned `livemode:false`). No live call made. Test objects: one Express account (`acct_1Ulb15…`) and one Custom account (`acct_1Ulb1b…`), both **deleted** afterwards; the platform payment-method-domain `example.com` could not be deleted and was set `enabled:false`.
+
+**Caveat on method.** An Express account cannot be finished by API: `tos_acceptance` is refused ("cannot accept the ToS on behalf of accounts where requirement_collection=stripe, which includes Standard and Express"), so it stays `charges_enabled:false` without the hosted onboarding. Money-movement proofs below therefore ran on a **Custom** account with the same payout settings; the Express account was used for the external-account calls only. Charge and payout behaviour belongs to the account's balance, not to its dashboard type, but a real Express test account should be onboarded once in the browser before Phase 6 builds on it.
+
+**1. Payout to a chosen external account — YES (mechanics); second account via API — YES; via Express dashboard — UNCONFIRMED**
+- `POST /v1/accounts` (`settings[payouts][schedule][interval]=manual`) → schedule `manual`.
+- `POST /v1/accounts/{id}/external_accounts` ×3 more, all USD → accepted; list shows 4 USD bank accounts, one `default_for_currency:true`. Same on the Express account (3 USD accounts, API accepted).
+- `POST /v1/payouts` with `Stripe-Account`, `destination=ba_…`, `amount=3000` → `paid`, `destination` = the chosen account (not the default). A second payout to a second account (`000123456789`) → `pending`. Stripe's test account `000111111116` deliberately fails the payout (`failed`, `payout_failure` balance txn) — useful for the failed-payout path in 6.0.
+- On the Express account, `POST /payouts` with `destination` of a non-default account got past validation and failed only for "insufficient funds" (no balance).
+- Who adds: platform API works for Express (above); docs: ["Manage payout accounts for connected accounts"](https://docs.stripe.com/connect/payouts-bank-accounts) say to use the create-bank-account endpoint to add rather than replace, and the new one is default only if `default_for_currency=true`. Whether the Express dashboard lets the owner add a second **same-currency** account: docs found only cover non-primary currencies, so **unconfirmed**. Plan on the platform adding accounts by API (bank details via Stripe.js bank-account token), not on the owner doing it in the dashboard.
+- Gotcha: `GET /balance_transactions?payout=po_…` is **refused for manual payouts** ("can only be filtered on automatic transfers"). So "what is inside a payout" must come from our own ledger and the metadata we set (`metadata[fund]` on the payout), not from Stripe's payout reconciliation.
+
+**2. Direct and destination charges both feed the balance and pay out — YES**
+- Direct: `POST /payment_intents` with `Stripe-Account`, `application_fee_amount` → succeeded; balance txn `charge`, fee 275 (processing) + app fee.
+- Destination + `on_behalf_of`: `transfer_data[destination]`, `on_behalf_of` → succeeded; connected balance gets a `payment` txn (`py_…`).
+- Destination, no `on_behalf_of`: succeeded, same balance txn type.
+- All three were paid out from the same balance with `destination=` (3000 and 2000 payouts above).
+- App today: **destination charge without `on_behalf_of`**, plus `application_fee_amount` (default 2%) — `core/server/api/stripe/paymentintent.post.ts:204-206` (falls back to a platform charge if the org has no active connected account). `on_behalf_of` is not used. `core/server/api/stripe/connect/setup-intent.post.ts:70` uses `stripeAccount` (direct, for saving methods).
+
+**3. Per-charge availability — YES, with one extra hop for destination charges**
+- Direct charge: balance txn on the connected account has `source=ch_…`; `GET /charges/{id}?expand[]=balance_transaction` gives `status` (`pending`/`available`) and `available_on` (a card `pm_card_visa` charge: `pending`, `available_on` 2026-12-15 for a 2026-12-11 charge; `pm_card_bypassPending` is `available` at once).
+- Destination charge: the connected balance txn source is `py_…`. Chain: `py_` → `source_transfer` (`tr_…`) → `tr.source_transaction` = platform `ch_…` → `payment_intent`. `tr.transfer_group` = `group_<pi_id>`; `ch.metadata` carries our `fund`. The `py_` and the platform charge are different balance transactions; `available_on` for the money the owner association can pay out is the `py_` one on the connected account.
+- So "collected and now available per fund" = sum `net` of connected-account balance txns with `status=available`, grouped by the fund we stored in metadata/allocations, minus refunds, fees and earlier payouts. Pending/available is queryable per txn, so a holdback window is simple. Also: put `metadata[fund]` on the PaymentIntent *and* on `transfer_data`-side charges; our own allocations remain the source of truth.
+
+**4. Financial Connections balance check before ACH — PARTLY (API available; price not confirmed from an official page)**
+- Test-mode calls that succeeded on a connected account (`Stripe-Account`): `POST /setup_intents` with `payment_method_options[us_bank_account][financial_connections][permissions][]=payment_method&…=balances` → accepted; `POST /financial_connections/sessions` with `account_holder[type]=customer` and `permissions=[balances,payment_method]` → created.
+- Real flow: collect via Stripe.js Financial Connections / Payment Element with the `balances` permission, then `POST /v1/financial_connections/accounts/{id}/refresh` with `features[]=balance`, read `balance` (async; `next_refresh_available_at`), compare with the amount before confirming the PaymentIntent. Docs: [Access balances](https://docs.stripe.com/financial-connections/balances), [Refresh](https://docs.stripe.com/api/financial_connections/accounts/refresh).
+- Cost: Stripe's [Connect cost passthrough page](https://docs.stripe.com/connect/cost-passthrough) lists a "Connections balance refresh" fee but I could not get a US dollar figure from an official page (one Swiss page shows CHF 0.10 per successful balance call; the US verification fee shown is $1.50 per instant verification). **Treat the per-refresh price as unconfirmed; read it from stripe.com/pricing before Phase 6/2.x decides.** Not run end to end: it needs the hosted bank-login UI.
+
+**5. Apple Pay / Google Pay domain registration — YES**
+- `POST /v1/payment_method_domains` with `domain_name=…` and `Stripe-Account: acct_…` → created; `apple_pay.status=active`, `google_pay.status=active` (test mode does not need the verification file). Same call without the header registers on the platform.
+- Docs ([Register domains](https://docs.stripe.com/payments/payment-methods/pmd-registration), [Account capabilities](https://docs.stripe.com/connect/account-capabilities)): **direct charges** → register on each connected account (API with `Stripe-Account`, not the Dashboard); **destination charges / separate charges and transfers** → register on the platform account; the domain must be registered for whichever account runs the charge. Works for both. Direct and `on_behalf_of` charges also need the wallet capability on the connected account. Our app (destination charges, no `on_behalf_of`) needs only the **platform** registration of each domain it serves wallets on (the main domain and each community subdomain/custom domain, each separately).
+
+**Verdict on Option A: YES, feasible in test mode** — manual payouts with `destination` to a chosen bank account worked on an account with four USD external accounts, fed by direct and destination charges. Build it with the platform adding accounts by API and our own ledger deciding the per-account amounts (Stripe cannot itemise a manual payout); confirm the Express-dashboard path for adding a second account and onboard one real Express test account before 6.2.
+
+---
+
+## 13. Reviewed: the QuickBooks Bridge plan (2026-12-12)
+
+Source: `~/Projects/HOA Connect/# Plan: QuickBooks Bridge, Explicit Paym.md`.
+It was written without sight of this codebase: it names collections that do not
+exist (`payment_attempts`, `occupancies`, `close_snapshots`) and says there is
+no `pnpm typecheck`. Its ideas are judged here on their merits.
+
+### What the conductor does with this section
+
+The Phase 2 and Phase 4 specs were written before these packages existed.
+Before any build package starts:
+
+1. **4.0b (Opus):** amend `docs/spec-payments-desk.md` for 4.7 to 4.10, and
+   fold every field they need into `scripts/add-desk-fields.ts` so Phase 4
+   still has **one** schema apply: the unit on `payment_transactions` and on
+   manual charges; a payment with no household (unidentified); the interest
+   rate and switch; the `interest` and `collection_cost` charge types; the new
+   apply order as an `allocation_order` choice; fund class names for the pack;
+   the `bookkeeper` grant.
+2. **2.0b (Opus):** amend `docs/spec-payments-owner.md` for 2.7, and so that
+   the pay sheet's "what this covers" text follows the community's apply order.
+3. 3.5 joins the Phase 3 spec when 3.0 is written.
+
+### Adopted
+
+| | Idea | Where it went |
+|---|---|---|
+| A | A CSV posting pack for the outside bookkeeper, one row per allocation, fees apart, payouts returning to zero. Works for QuickBooks Online and Desktop with no Intuit approval | 4.10 |
+| B | Payout clearing returns to $0.00 | 4.8, as a books-check rule |
+| C | Unidentified deposits stay unmatched with no allocation | 4.8 |
+| D | Unit-first accounts that survive a sale; history frozen, never rewritten | 4.7 |
+| E | Late fee as "greater of flat or percent"; preview before posting | 4.9; interest is Decided 12 |
+| F | Balance shown as posted, since, and pending; AI answers from the same source | 2.7 |
+| G | Stripe event-id dedupe and an `event.account` check | 3.5 |
+| H | No commingling of restricted funds | Open decision 11; Phase 6 is the answer |
+| — | A firm role with export rights and no money rights | 4.10's `bookkeeper` grant |
+
+### Already built
+
+- Gross credit with the fee apart (Phase 1, `convenience_fee`).
+- ACH on its way shown apart from settled, and never charged a late fee or
+  reminded while it clears (1.4, 1.9).
+- One charge origin per community: the QuickBooks lead lock.
+- Rails in one model (`method`: online, check, ach, cash, money order, wire).
+- Late fees off by default, settings per community, waivers as their own
+  approved records.
+- No Stripe Billing for dues; bank shown first; no percentage platform fee
+  (Decided 2).
+- Raw-body signature check and a test/live mode check on the webhook.
+
+### Not adopted, and why
+
+- **QuickBooks as the only ledger for every community.** Self-managed boards
+  have no bookkeeper; for them the app's own rows are the record. Where
+  QuickBooks leads, the mirror already defers to it.
+- **Never apply a payment oldest-first.** Owners pay round amounts. The quote
+  shows exactly what a payment will cover before it is made, staff can edit
+  every line, and the order is a community setting. Refusing to apply would
+  leave money unposted.
+- **Block paying two funds in one checkout by default.** It contradicts one
+  bill, one Pay. See open decision 11.
+- **No Intuit connection until firms have closed months from the CSV.** The
+  read-only mirror is already built; the pack (4.10) now comes first for any
+  community without it, which is the same order the document wants.
+- **Month close with frozen snapshots.** Worth having later so a published
+  statement never changes, but it is a period-lock feature of its own and not
+  needed for the pack. Not in this plan.
+- Its collection names and its nine-collection data contract: the existing
+  collections already carry these facts.
+
