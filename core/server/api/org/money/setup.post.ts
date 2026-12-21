@@ -34,7 +34,7 @@ export default defineEventHandler(async (event) => {
   if (setupOf(ctx.org).chosen) {
     throw createError({ statusCode: 409, message: "This community already has a setup. Use Change to move to another.", data: { reason: "setup_chosen" } });
   }
-  const setup = setupFromAnswers(answers);
+  const setup = setupFromAnswers(answers as Parameters<typeof setupFromAnswers>[0]);
   const preset = presetFor(setup, answers.paysToday);
   // A preset that turns online payment off is refused while autopay runs, as PATCH ways-to-pay refuses it.
   if (paymentOptionsOf(ctx.org).methods.online && !preset.methods.online) {

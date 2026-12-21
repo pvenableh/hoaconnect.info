@@ -4,6 +4,7 @@
   drawn as books, bills and money before anything is written.
 -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import { METHOD_NAMES, PAY_METHODS, SETUP_NAMES, presetFor, setupFromAnswers, type PayMethodKey, type SetupAnswers } from "#core/shared/payments/options";
 

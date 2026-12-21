@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
     String(raw?.decision ?? "") as HoldDecision,
     { outbox: outbox.map((r) => ({ kind: r.kind, sourceId: String(r.source_id), dedupeKey: String(r.dedupe_key), status: r.status })) as any }
   );
-  if (!result.ok) {
+  if (result.ok === false) {
     refuseSetup(409, result.error, result.error === "already_settled" ? "That is already settled." : "That choice is not offered for this one.");
   }
   const done = result as Extract<typeof result, { ok: true }>;

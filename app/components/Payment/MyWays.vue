@@ -4,6 +4,7 @@
   it shows an owner's ways to their representative, who sends no notice.
 -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import type { PayGroup, WaysToPay } from "#core/shared/payments/ways";
 import { noticeWords } from "#core/shared/payments/notices";

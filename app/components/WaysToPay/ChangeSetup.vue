@@ -4,6 +4,7 @@
   after the start date.
 -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import { SETUP_NAMES, type PaymentSetup } from "#core/shared/payments/options";
 import { dollars } from "#core/shared/payments/ways";

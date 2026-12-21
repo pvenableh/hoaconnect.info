@@ -1,5 +1,6 @@
 <!-- CSV out and in (docs/spec-payment-options.md §6.6). Preview first, then import. -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import type { PaymentSetup } from "#core/shared/payments/options";
 import { dollars } from "#core/shared/payments/ways";

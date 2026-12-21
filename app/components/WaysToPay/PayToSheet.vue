@@ -4,6 +4,7 @@
   Zelle code. Admin only.
 -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import type { PayToView, WaysSettings } from "./ways-settings";
 

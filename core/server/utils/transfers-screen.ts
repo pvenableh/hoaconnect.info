@@ -43,7 +43,7 @@ function wrongAccounts(state: SweepState): Line[] {
   return wrongAccountLines({
     operatingFundId: state.operatingFundId,
     accounts: state.accounts,
-    allocations: input.allocations.filter((a) => moneyInBank(a, input.deposits)),
+    allocations: input.allocations.filter((a) => moneyInBank(a, input.deposits)) as unknown as Parameters<typeof wrongAccountLines>[0]["allocations"],
     expenses: input.expenses,
     transfers: input.transfers as BetweenTransferRow[],
     funds: input.funds,

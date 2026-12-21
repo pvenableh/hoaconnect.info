@@ -152,7 +152,7 @@ export default defineEventHandler(async (event) => {
     const transferId = String(transfer.id);
     // Approved, it would be done now: Florida's rules and a repayment's cap first (fund-rules.ts). The rows stay free.
     if (transfer.status === "approved") {
-      const stop = await transferDoneRefusal(orgId, transfer);
+      const stop = await transferDoneRefusal(orgId, transfer as Parameters<typeof transferDoneRefusal>[1]);
       if (stop) refuse(409, stop.reason, stop.message);
     }
     await guardBank(link(transferId));

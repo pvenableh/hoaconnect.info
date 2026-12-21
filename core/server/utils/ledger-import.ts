@@ -35,7 +35,7 @@ export async function readImport(orgId: string, kind: LedgerKind, text: string) 
     units: ((read.units ?? []) as any[]).map((u) => ({ id: String(u.id), number: String(u.unit_number ?? "") })),
     today: new Date().toISOString().slice(0, 10),
   });
-  if (!parsed.ok) throw createError({ statusCode: 422, message: parsed.error });
+  if (parsed.ok === false) throw createError({ statusCode: 422, message: parsed.error });
   const billed = new Map(householdRows((read.links ?? []) as any[]).map((h) => [h.unitId, h]));
   return { setup, rows: parsed.rows, problems: parsed.problems, billed };
 }

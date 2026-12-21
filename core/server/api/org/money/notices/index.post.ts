@@ -40,8 +40,8 @@ export default defineEventHandler(async (event) => {
   };
   if (read.existing?.[0]) return first(read.existing[0]);
 
-  const check = validateNotice(input, { today: new Date().toISOString().slice(0, 10), owedCents: Number.MAX_SAFE_INTEGER });
-  if (!check.ok) throw createError({ statusCode: 400, message: check.error });
+  const check = validateNotice(input as Parameters<typeof validateNotice>[0], { today: new Date().toISOString().slice(0, 10), owedCents: Number.MAX_SAFE_INTEGER });
+  if (check.ok === false) throw createError({ statusCode: 400, message: check.error });
   if (input.payToId && !(read.payTo ?? []).some((a: any) => String(a.id) === input.payToId)) {
     throw createError({ statusCode: 400, message: "That account isn't one this community uses." });
   }

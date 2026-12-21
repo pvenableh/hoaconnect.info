@@ -1,5 +1,6 @@
 <!-- Use This Setup for Another Community (docs/spec-payment-options.md §7). -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 
 const props = defineProps<{ orgId: string }>();

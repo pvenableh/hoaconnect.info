@@ -148,7 +148,7 @@ export async function seedSetupCommunities(ctx: SeedCtx, opts: SetupSeedOptions)
     let orgId: string = existing.get(c.slug)?.id;
     if (!orgId) {
       const law = pickerToFields({ state: "FL", kind: c.kind });
-      if (!law.ok) throw new Error(`Florida ${c.kind}: ${law.reason}`);
+      if (law.ok === false) throw new Error(`Florida ${c.kind}: ${law.reason}`);
       created++;
       orgId = (await write(`community ${c.name} in payments test mode`, "POST", "/items/hoa_organizations", {
         name: c.name,

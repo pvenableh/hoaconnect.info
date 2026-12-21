@@ -5,6 +5,7 @@
   route's `access`, not from the door.
 -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import { METHOD_NAMES, SETUP_NAMES, type PayMethodKey } from "#core/shared/payments/options";
 import { dollars } from "#core/shared/payments/ways";

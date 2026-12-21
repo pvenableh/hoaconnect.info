@@ -340,7 +340,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
       order,
       date: receivedOn,
     });
-    if (finished.mode !== "booked") return replayOf(directus, orgId, prior, memberId, amountCents);
+    if (finished.mode !== "booked") return (await replayOf(directus, orgId, prior, memberId, amountCents))!;
     transaction = { id: String(prior.id) };
   } else try {
     const intoDeposit = input.depositFor ? await input.depositFor() : depositId;
@@ -381,7 +381,7 @@ export async function recordOffline(event: H3Event, input: RecordOfflineInput) {
     // Not this key's: another person's payment took the row's key.
     if (!again[0] && input.dedupeKey && input.onTaken) input.onTaken();
     if (!again[0]) throw createError({ statusCode: 409, statusMessage: "That payment key was already used. Reopen the form and try again." });
-    return replayOf(directus, orgId, again[0], memberId, amountCents);
+    return (await replayOf(directus, orgId, again[0], memberId, amountCents))!;
   }
   const transactionId = transaction?.id ? String(transaction.id) : null;
 

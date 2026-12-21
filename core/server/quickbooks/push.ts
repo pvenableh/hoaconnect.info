@@ -739,7 +739,7 @@ export async function runPushPhase(ctx: PushCtx, deps: PushDeps): Promise<PushPh
     const outcome = await sendOne(ctx, intent, row, rowByKey, deps, timeoutMs, knownHolds);
     const at = deps.now();
     const back = (data: Row) => req(updateItemsBatch("quickbooks_outbox", [{ id: row.id, lease_until: null, ...data }]));
-    if (outcome.ok) {
+    if (outcome.ok === true) {
       result.sent++;
       continue;
     }
@@ -816,7 +816,7 @@ async function sendOne(
 
   let answer = await call(ref);
   // A stale SyncToken: read the invoice once and try once more.
-  if (!answer.ok && answer.failure === "refused" && answer.code === "stale_token" && ref) {
+  if (answer.ok === false && answer.failure === "refused" && answer.code === "stale_token" && ref) {
     const fresh = await deps.send((p) => p.readOne("Invoice", ref!.id), timeoutMs);
     if (fresh.ok && fresh.value) {
       ref = fresh.value;
@@ -826,7 +826,7 @@ async function sendOne(
       // updates and voids carry a token, and doing either twice changes nothing.
       answer = await call(ref, { requestId: requestIdOf(`${String(row.dedupe_key)}:token:${ref.syncToken}`) });
     }
-    if (!answer.ok && answer.failure === "refused" && answer.code === "stale_token") {
+    if (answer.ok === false && answer.failure === "refused" && answer.code === "stale_token") {
       await storeHolds(
         ctx.orgId,
         ctx.link.id,
@@ -836,7 +836,7 @@ async function sendOne(
       return { ok: false, failure: "stale" };
     }
   }
-  if (!answer.ok) {
+  if (answer.ok === false) {
     if (answer.failure === "refused") return { ok: false, failure: "refused", code: answer.code };
     // A read-only call cannot be lost; a write that timed out may have happened.
     return { ok: false, failure: answer.failure, ...(answer.waitMs ? { waitMs: answer.waitMs } : {}), ...("serverError" in answer && answer.serverError ? { serverError: true } : {}) } as SendOutcome;

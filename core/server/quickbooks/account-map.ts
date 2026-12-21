@@ -39,6 +39,6 @@ export async function readAccountMap(orgId: string, link: Record<string, any>): 
   const names = new Map<string, string>(
     [...company.accounts, ...company.departments, ...company.items, ...company.classes].map((o) => [String(o.id), o.name])
   );
-  const questions = accountQuestions({ mode: link.mode === "app_leads" ? "app_leads" : "quickbooks_leads", tracking: company.tracking, funds, map: rows, ...company });
+  const questions = accountQuestions({ mode: link.mode === "app_leads" ? "app_leads" : "quickbooks_leads", funds, map: rows, ...company });
   return { questions, names, rows, tracking: company.tracking };
 }

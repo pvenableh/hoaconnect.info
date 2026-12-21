@@ -133,8 +133,8 @@ export default defineEventHandler(async (event) => {
       throw createError({ statusCode: 409, message: "That bank move is already proposed. It is in the list below.", data: { reason: "already_proposed" } });
     }
   }
-  const vote = await voteFields(orgId, t, from.id, to.id);
-  const loan = await loanFields(orgId, t, from.id, to.id);
+  const vote = await voteFields(orgId, t as Parameters<typeof voteFields>[1], from.id, to.id);
+  const loan = await loanFields(orgId, t as Parameters<typeof loanFields>[1], from.id, to.id);
 
   const row = await createAs(
     "fund_transfers",

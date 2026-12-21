@@ -3,6 +3,7 @@
   how and when. A notice only tells the board; no balance changes.
 -->
 <script setup lang="ts">
+import { failureReason } from "#core/shared/failure-reason";
 import { toast } from "vue-sonner";
 import type { PayGroup } from "#core/shared/payments/ways";
 import { NOTICE_METHOD_LABELS, NOTICE_METHODS, type NoticeMethod } from "#core/shared/payments/notices";

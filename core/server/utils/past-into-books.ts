@@ -93,6 +93,7 @@ export async function readIntoBooks(
     members: read.members ?? [],
     // pastBooksGate refused a write while QuickBooks leads.
     lead: false,
+    chargeOwner: "app",
     read,
   };
   const start = org?.books_start_date ? String(org.books_start_date).slice(0, 10) : (opening?.startDate ?? null);

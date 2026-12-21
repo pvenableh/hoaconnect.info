@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
 
   // Everything that can be refused, before the first write.
   const rules = await readFundRules(orgId);
-  const noNotice = noticeRefusal(rules.law, body.notice, localIsoDate("America/New_York", new Date()));
+  const noNotice = noticeRefusal(rules.law, body.notice as Parameters<typeof noticeRefusal>[1], localIsoDate("America/New_York", new Date()));
   if (noNotice) throw refuse(422, noNotice);
   const assessment_notice = rules.on && body.notice ? { sent_on: body.notice.sent_on, how: body.notice.how, meeting_on: body.notice.meeting_on ?? null } : null;
   const target = body.fund;
