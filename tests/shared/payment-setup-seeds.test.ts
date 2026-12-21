@@ -5,6 +5,7 @@ import {
   seedSetupCommunities,
   setupOptions,
 } from "../../core/shared/test-community/setup-seeds";
+import { featureIsOn } from "../../core/shared/features/feature-state";
 import { methodProblems, PAYMENT_SETUPS, sanitizePaymentOptions } from "../../core/shared/payments/options";
 
 type Row = Record<string, any>;
@@ -63,6 +64,13 @@ describe("setup test communities", () => {
     expect(orgs.map((o) => o.payment_setup).sort()).toEqual([...PAYMENT_SETUPS].sort());
     expect(orgs.every((o) => o.payments_test_mode === true && !o.is_demo)).toBe(true);
     expect(new Set(orgs.map((o) => o.governing_law))).toEqual(new Set(["fl_718", "fl_720"]));
+  });
+
+  it("turns on every money module a walk needs", async () => {
+    await run();
+    for (const org of fake.table("hoa_organizations")) {
+      for (const key of ["payments", "funds", "bank_feed", "quickbooks"]) expect(featureIsOn(org, key), `${org.slug} ${key}`).toBe(true);
+    }
   });
 
   it("a second run writes nothing", async () => {

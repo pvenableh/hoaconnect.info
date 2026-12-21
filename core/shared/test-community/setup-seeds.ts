@@ -12,6 +12,7 @@
  * in payments test mode, and nothing here sends email. No Stripe account and no
  * QuickBooks link are made: the walks connect the sample company themselves.
  */
+import { FINANCE_LEVEL_KEY } from "../finance/levels";
 import { pickerToFields, type LawKind } from "../law/governing-law";
 import { presetFor, type PaymentOptions, type PaymentSetup } from "../payments/options";
 import { presetFor as grantPreset } from "../transition/grants";
@@ -163,6 +164,8 @@ export async function seedSetupCommunities(ctx: SeedCtx, opts: SetupSeedOptions)
         modules: {
           feed: true, announcements: true, meetings: true, polls: true, requests: true, moderation: true, documents: true, rules: true,
           directory: true, payments: true, expenses: true, email: true, board: true, responsibilities: true,
+          // The top finance level: Funds, Transfers, the bank feed and QuickBooks are off below it.
+          [FINANCE_LEVEL_KEY]: "track",
         },
         payment_setup: c.setup,
         payment_options: setupOptions(c.setup),
