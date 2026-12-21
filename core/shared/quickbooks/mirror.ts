@@ -28,6 +28,16 @@
  * rebooked when its source changed, a charge it pays changed, or a charge it
  * pays is now over-allocated; otherwise its rows stay, so a second run of the
  * same input plans nothing.
+ *
+ * Beside our rows (docs/spec-quickbooks-push.md §4.2): a charge or
+ * transaction row whose `origin` is `app` is HOA Connect's. The mirror never
+ * updates, voids or reallocates it, and skips QuickBooks' copy of it (the
+ * object HOA Connect wrote). A copied payment's invoice resolves to our charge
+ * by its `qbo_id` (the row's `invoiceKey`). Allocations of our payments on a
+ * copied charge (`MirrorState.appAllocations`) count when what it still owes
+ * is worked out; when an invoice is cut below what was paid through us, the
+ * extra stays on our payment and is listed in `appOverpaid` (a hold
+ * `changed_in_quickbooks`, Q.4).
  */
 import { allocatePayment, applyOrderCompare, DEFAULT_APPLY_ORDER, type ApplyOrder } from "../funds/allocate";
 import {
@@ -746,16 +756,23 @@ export function toDrafts(
 
 export type CancelCause = "voided" | "deleted" | "held" | "changed";
 
-/** A mirrored charge as stored. */
-export interface MirrorChargeRow extends ChargeDraft {
+/** Who made a row: the mirror (`quickbooks`), or HOA Connect (`app`). Null and absent read as the mirror's. */
+export type RowOrigin = "app" | "quickbooks" | null;
+
+/** A charge as stored: the mirror's, or ours (`origin: app`, keyed by the invoice we wrote). */
+export interface MirrorChargeRow extends Omit<ChargeDraft, "source"> {
+  /** `payment_requests.source`, as read from the row. */
+  source: ChargeDraft["source"] | string | null;
+  origin?: RowOrigin;
   canceled: boolean;
   canceledBy?: CancelCause | null;
 }
 
-/** A mirrored transaction as stored: the draft it was last written from (kept in its metadata). */
+/** A transaction as stored: the draft it was last written from (kept in its metadata). */
 export interface MirrorTxRow {
   draft: TxDraft;
   state: "live" | "voided" | "deleted" | "held";
+  origin?: RowOrigin;
 }
 
 /** One booking unit's current rows (empty once reversed). */
@@ -774,6 +791,8 @@ export interface MirrorState {
   charges: MirrorChargeRow[];
   transactions: MirrorTxRow[];
   units: MirrorUnitRow[];
+  /** What our payments (origin `app`) hold on these charges, by charge key. */
+  appAllocations?: Array<{ chargeKey: string; cents: number }>;
 }
 
 export interface Reallocation {
@@ -794,8 +813,10 @@ export interface MirrorPlan {
   };
   reallocations: Reallocation[];
   held: Array<{ key: string; reason: HoldReason }>;
-  /** Drafts not newer than what is stored. */
+  /** Drafts not newer than what is stored, and QuickBooks' copies of our rows. */
   skipped: string[];
+  /** Copied charges our payments hold more on than the invoice now asks. */
+  appOverpaid: Array<{ chargeKey: string; cents: number }>;
   counts: { created: number; updated: number; voided: number; held: number; unmapped: number };
 }
 
@@ -813,7 +834,7 @@ const REASON: Record<CancelCause, string> = {
 
 const entityOf = (key: string): string => key.split(":")[2] ?? "";
 
-const chargeDiffers = (a: ChargeDraft, b: ChargeDraft) =>
+const chargeDiffers = (a: Omit<ChargeDraft, "source">, b: ChargeDraft) =>
   a.amountCents !== b.amountCents ||
   a.fundId !== b.fundId ||
   a.memberId !== b.memberId ||
@@ -871,9 +892,14 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
     reallocations: [],
     held: [],
     skipped: [],
+    appOverpaid: [],
     counts: { created: 0, updated: 0, voided: 0, held: 0, unmapped: 0 },
   };
   const deleted = new Set(deletedKeys);
+  const ours = (r: { origin?: RowOrigin } | undefined) => r?.origin === "app";
+  const appPaid = new Map<string, number>();
+  for (const a of existing.appAllocations ?? []) appPaid.set(a.chargeKey, (appPaid.get(a.chargeKey) ?? 0) + a.cents);
+  const app = (key: string) => appPaid.get(key) ?? 0;
 
   // Latest draft per key.
   const latest = new Map<string, MirrorDraft>();
@@ -893,6 +919,7 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
   }
   const dirtyInvoices = new Set<string>();
   const cancel = (row: MirrorChargeRow, cause: CancelCause, updatedAt: string | null) => {
+    if (ours(row)) return;
     if (row.canceled && row.canceledBy === cause) return;
     if (row.canceled && cause !== "deleted") return;
     plan.voids.charges.push({ key: row.key, reason: REASON[cause], cause, updatedAt });
@@ -903,7 +930,7 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
   for (const d of drafts) {
     if (d.entity !== "Invoice") continue;
     const rows = byInvoice.get(d.key) ?? [];
-    if (rows.some((r) => r.canceledBy === "deleted")) {
+    if (rows.some((r) => r.canceledBy === "deleted" || ours(r))) {
       plan.skipped.push(d.key);
       continue;
     }
@@ -957,6 +984,7 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
   const dirtyTx = new Set<string>();
   const goneTx = (key: string, state: "voided" | "deleted" | "held", draft: TxDraft, reason: string) => {
     const row = txs.get(key);
+    if (ours(row)) return;
     if (row?.state === "live") {
       plan.voids.transactions.push({ key, reason, state, draft: state === "deleted" ? null : draft });
       dirtyTx.add(key);
@@ -966,7 +994,7 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
   for (const d of drafts) {
     if (d.entity === "Invoice") continue;
     const row = txs.get(d.key);
-    if (row?.state === "deleted" || (row && row.state !== "held" && !newer(d.updatedAt, row.draft.updatedAt))) {
+    if (ours(row) || row?.state === "deleted" || (row && row.state !== "held" && !newer(d.updatedAt, row.draft.updatedAt))) {
       plan.skipped.push(d.key);
       continue;
     }
@@ -1003,7 +1031,7 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
   }
 
   // ---- Units --------------------------------------------------------------
-  const live = [...txs.values()].filter((t) => t.state === "live").map((t) => t.draft);
+  const live = [...txs.values()].filter((t) => t.state === "live" && !ours(t)).map((t) => t.draft);
   const liveKeys = new Set(live.map((t) => t.key));
   interface Want {
     key: string;
@@ -1060,7 +1088,7 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
     let grew = false;
     for (const [key, sum] of held) {
       const c = activeCharge(key);
-      if (c && sum <= c.amountCents) continue;
+      if (c && sum + app(key) <= c.amountCents) continue;
       for (const u of units.values()) {
         if (isClean(u) && u.lines.some((l) => l.chargeKey === key)) {
           dirty.add(u.ownerKey);
@@ -1074,7 +1102,7 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
 
   // What clean units already hold.
   const remaining = new Map<string, number>();
-  for (const c of charges.values()) if (!c.canceled) remaining.set(c.key, c.amountCents);
+  for (const c of charges.values()) if (!c.canceled) remaining.set(c.key, Math.max(0, c.amountCents - app(c.key)));
   const creditHeld = new Map<string, number>();
   for (const u of units.values()) {
     if (!isClean(u)) continue;
@@ -1145,6 +1173,13 @@ export function planUpserts(existing: MirrorState, incoming: MirrorDraft[], dele
     });
   }
 
+  for (const [key, paid] of [...appPaid].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    const c = charges.get(key);
+    if (!c || ours(c) || paid <= 0) continue;
+    const over = paid - (c.canceled ? 0 : c.amountCents);
+    if (over > 0) plan.appOverpaid.push({ chargeKey: key, cents: over });
+  }
+
   plan.counts.created = plan.creates.charges.length + plan.creates.transactions.length;
   plan.counts.updated = plan.updates.charges.length + plan.updates.transactions.length;
   plan.counts.voided = plan.voids.charges.length + plan.voids.transactions.length;
@@ -1190,5 +1225,10 @@ export function applyPlan(state: MirrorState, plan: MirrorPlan): MirrorState {
       lines: r.book ? strip(r.book.lines) : [],
     });
   }
-  return { charges: [...charges.values()], transactions: [...txs.values()], units: [...units.values()] };
+  return {
+    charges: [...charges.values()],
+    transactions: [...txs.values()],
+    units: [...units.values()],
+    ...(state.appAllocations ? { appAllocations: state.appAllocations } : {}),
+  };
 }

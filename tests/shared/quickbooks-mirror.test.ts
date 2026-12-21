@@ -25,6 +25,7 @@ import {
   type QboInvoice,
   type QboLine,
   type QboPayment,
+  type TxDraft,
 } from "#core/shared/quickbooks/mirror";
 
 const REALM = "9130354537";
@@ -546,4 +547,66 @@ describe("property: a changing QuickBooks company", () => {
       for (const p of plans) for (const x of p.reallocations) for (const l of x.reverse?.lines ?? []) expect(l.dedupeKey.startsWith(`${qboBookingRef(x.unitKey, x.reverse!.seq)}:rev:`)).toBe(true);
     });
   }
+});
+
+describe("beside our rows (docs/spec-quickbooks-push.md §4.2)", () => {
+  /** Our charge, written to QuickBooks as invoice `qboId`: keyed like a copied one, origin app. */
+  const ourCharge = (qboId: string, amount: number) => {
+    const [draft] = charges(invoice(qboId, [sale(amount, "1")]));
+    return { ...draft!, source: "schedule", origin: "app" as const, canceled: false, canceledBy: null };
+  };
+
+  it("our rows are never updated or voided, and QuickBooks' copy of them is skipped", () => {
+    const mine = ourCharge("900", 200);
+    const payDraft = toDrafts({ payments: [payment("950", [], 200)] }, ctx).drafts[0]!;
+    const state: MirrorState = { charges: [mine], transactions: [{ draft: payDraft as TxDraft, state: "live", origin: "app" }], units: [] };
+    const changed = run(state, {
+      invoices: [invoice("900", [sale(150, "1")], { MetaData: { LastUpdatedTime: stamp(9) } })],
+      payments: [payment("950", [], 180, { MetaData: { LastUpdatedTime: stamp(9) } })],
+    });
+    expect(planIsEmpty(changed.plan)).toBe(true);
+    expect(changed.plan.skipped.sort()).toEqual([mirrorKey(REALM, "Invoice", "900"), mirrorKey(REALM, "Payment", "950")].sort());
+    const gone = run(state, {}, [mirrorKey(REALM, "Invoice", "900"), mirrorKey(REALM, "Payment", "950")]);
+    expect(planIsEmpty(gone.plan)).toBe(true);
+    expect(gone.state.charges[0]!.canceled).toBe(false);
+    expect(gone.state.transactions[0]!.state).toBe("live");
+  });
+
+  it("our payment counts on a copied charge", () => {
+    const inv = invoice("150", [sale(100, "1"), sale(50, "2")]);
+    const a = run(EMPTY, { invoices: [inv] });
+    const opKey = mirrorKey(REALM, "Invoice", "150", OP);
+    const withOurs: MirrorState = { ...a.state, appAllocations: [{ chargeKey: opKey, cents: 6000 }] };
+    const b = run(withOurs, { payments: [payment("250", [["150", 90]], 90)] });
+    const lines = b.plan.reallocations[0]!.book!.lines.map((l) => [l.kind, l.fundId, l.cents]);
+    expect(lines).toEqual([
+      ["payment", OP, 4000],
+      ["payment", RES, 5000],
+    ]);
+    expect(b.plan.appOverpaid).toEqual([]);
+    // Without ours, the same payment would put more on Operating.
+    const c = run(a.state, { payments: [payment("250", [["150", 90]], 90)] });
+    expect(c.plan.reallocations[0]!.book!.lines.find((l) => l.fundId === OP)!.cents).toBeGreaterThan(4000);
+    expect(planIsEmpty(run(b.state, { payments: [payment("250", [["150", 90]], 90)] }).plan)).toBe(true);
+  });
+
+  it("an invoice cut below what was paid through us: the extra stays on our payment and is listed", () => {
+    const inv = invoice("150", [sale(100, "1")]);
+    const a = run(EMPTY, { invoices: [inv], payments: [payment("250", [["150", 30]], 30)] });
+    const key = mirrorKey(REALM, "Invoice", "150", OP);
+    const cut = run({ ...a.state, appAllocations: [{ chargeKey: key, cents: 9000 }] }, { invoices: [{ ...inv, Line: [sale(80, "1")], TotalAmt: 80, MetaData: { LastUpdatedTime: stamp(5) } }] });
+    expect(cut.plan.appOverpaid).toEqual([{ chargeKey: key, cents: 1000 }]);
+    // QuickBooks' own payment gives way: what is left of the invoice after ours is nothing, so it becomes credit.
+    expect(cut.plan.reallocations[0]!.book!.lines.map((l) => [l.kind, l.cents])).toEqual([["credit", 3000]]);
+  });
+
+  it("a copied payment on our invoice resolves to our charge by its qbo_id", () => {
+    const mine = ourCharge("900", 200);
+    const state: MirrorState = { charges: [mine], transactions: [], units: [] };
+    const r = run(state, { payments: [payment("260", [["900", 120]], 120)] });
+    expect(r.plan.held).toEqual([]);
+    expect(r.plan.creates.transactions).toHaveLength(1);
+    expect(r.plan.reallocations[0]!.book!.lines.map((l) => [l.kind, l.chargeKey, l.cents])).toEqual([["payment", mine.key, 12000]]);
+    expect(r.plan.updates.charges).toEqual([]);
+  });
 });

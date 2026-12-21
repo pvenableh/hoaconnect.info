@@ -1,0 +1,191 @@
+[
+  {
+    "name": "Customer",
+    "record": { "entity": "Customer", "displayName": "4B Reyes", "note": "HOA Connect hc:u-4b" },
+    "want": { "entity": "Customer", "body": { "DisplayName": "4B Reyes", "Notes": "HOA Connect hc:u-4b" } }
+  },
+  {
+    "name": "Invoice",
+    "record": {
+      "entity": "Invoice",
+      "customerId": "58",
+      "day": "2027-02-01",
+      "due": "2027-02-15",
+      "docNumber": "HC-8f3a0c12d4e5",
+      "lines": [{ "itemId": "1", "cents": 35000, "description": "February dues", "classId": "5001" }],
+      "classId": "5001",
+      "locationId": "3",
+      "note": "HOA Connect hc:8f3a0c12-d4e5-4f00-9a11-222233334444"
+    },
+    "want": {
+      "entity": "Invoice",
+      "body": {
+        "CustomerRef": { "value": "58" },
+        "TxnDate": "2027-02-01",
+        "DueDate": "2027-02-15",
+        "DocNumber": "HC-8f3a0c12d4e5",
+        "Line": [
+          {
+            "DetailType": "SalesItemLineDetail",
+            "Amount": 350,
+            "Description": "February dues",
+            "SalesItemLineDetail": { "ItemRef": { "value": "1" }, "Qty": 1, "UnitPrice": 350, "ClassRef": { "value": "5001" } }
+          }
+        ],
+        "ClassRef": { "value": "5001" },
+        "DepartmentRef": { "value": "3" },
+        "EmailStatus": "NotSet",
+        "PrivateNote": "HOA Connect hc:8f3a0c12-d4e5-4f00-9a11-222233334444"
+      }
+    }
+  },
+  {
+    "name": "Invoice update",
+    "record": {
+      "entity": "Invoice",
+      "customerId": "58",
+      "day": "2027-02-01",
+      "due": null,
+      "docNumber": "HC-8f3a0c12d4e5",
+      "lines": [{ "itemId": "1", "cents": 30050, "description": "February dues" }],
+      "note": "HOA Connect hc:8f3a0c12-d4e5-4f00-9a11-222233334444"
+    },
+    "opts": { "ref": { "id": "171", "syncToken": "2" } },
+    "want": {
+      "entity": "Invoice",
+      "body": {
+        "Id": "171",
+        "SyncToken": "2",
+        "sparse": false,
+        "CustomerRef": { "value": "58" },
+        "TxnDate": "2027-02-01",
+        "DocNumber": "HC-8f3a0c12d4e5",
+        "Line": [
+          {
+            "DetailType": "SalesItemLineDetail",
+            "Amount": 300.5,
+            "Description": "February dues",
+            "SalesItemLineDetail": { "ItemRef": { "value": "1" }, "Qty": 1, "UnitPrice": 300.5 }
+          }
+        ],
+        "EmailStatus": "NotSet",
+        "PrivateNote": "HOA Connect hc:8f3a0c12-d4e5-4f00-9a11-222233334444"
+      }
+    }
+  },
+  {
+    "name": "Invoice void",
+    "record": { "entity": "InvoiceVoid", "note": "HOA Connect hc:c-1" },
+    "opts": { "ref": { "id": "171", "syncToken": "3" } },
+    "want": { "entity": "Invoice", "operation": "void", "body": { "Id": "171", "SyncToken": "3" } }
+  },
+  {
+    "name": "Payment",
+    "record": {
+      "entity": "Payment",
+      "customerId": "58",
+      "day": "2027-02-10",
+      "cents": 50000,
+      "depositAccountId": "201",
+      "lines": [{ "invoiceId": "171", "cents": 35000 }, { "invoiceId": "172", "cents": 10000 }],
+      "reference": "1201",
+      "note": "HOA Connect hc:t-1. Unapplied, for January dues"
+    },
+    "want": {
+      "entity": "Payment",
+      "body": {
+        "CustomerRef": { "value": "58" },
+        "TxnDate": "2027-02-10",
+        "TotalAmt": 500,
+        "DepositToAccountRef": { "value": "201" },
+        "PaymentRefNum": "1201",
+        "Line": [
+          { "Amount": 350, "LinkedTxn": [{ "TxnId": "171", "TxnType": "Invoice" }] },
+          { "Amount": 100, "LinkedTxn": [{ "TxnId": "172", "TxnType": "Invoice" }] }
+        ],
+        "PrivateNote": "HOA Connect hc:t-1. Unapplied, for January dues"
+      }
+    }
+  },
+  {
+    "name": "Payment to Undeposited Funds",
+    "record": { "entity": "Payment", "customerId": "59", "day": "2027-02-11", "cents": 1999, "depositAccountId": null, "lines": [], "reference": null, "note": "HOA Connect hc:t-2" },
+    "want": {
+      "entity": "Payment",
+      "body": { "CustomerRef": { "value": "59" }, "TxnDate": "2027-02-11", "TotalAmt": 19.99, "Line": [], "PrivateNote": "HOA Connect hc:t-2" }
+    }
+  },
+  {
+    "name": "CreditMemo",
+    "record": { "entity": "CreditMemo", "customerId": "58", "day": "2027-02-12", "itemId": "9", "cents": 2500, "description": "Goodwill credit", "note": "HOA Connect hc:a-1" },
+    "want": {
+      "entity": "CreditMemo",
+      "body": {
+        "CustomerRef": { "value": "58" },
+        "TxnDate": "2027-02-12",
+        "Line": [
+          { "DetailType": "SalesItemLineDetail", "Amount": 25, "Description": "Goodwill credit", "SalesItemLineDetail": { "ItemRef": { "value": "9" }, "Qty": 1, "UnitPrice": 25 } }
+        ],
+        "EmailStatus": "NotSet",
+        "PrivateNote": "HOA Connect hc:a-1"
+      }
+    }
+  },
+  {
+    "name": "JournalEntry (money sent back)",
+    "record": {
+      "entity": "JournalEntry",
+      "day": "2027-02-20",
+      "lines": [
+        { "posting": "debit", "accountId": "120", "cents": 10000, "description": "Money sent back", "customerId": "58" },
+        { "posting": "credit", "accountId": "201", "cents": 10000, "description": "Money sent back", "classId": "5001", "locationId": "3" }
+      ],
+      "note": "HOA Connect hc:t-1. Money sent back (re_1)"
+    },
+    "want": {
+      "entity": "JournalEntry",
+      "body": {
+        "TxnDate": "2027-02-20",
+        "Line": [
+          {
+            "DetailType": "JournalEntryLineDetail",
+            "Amount": 100,
+            "Description": "Money sent back",
+            "JournalEntryLineDetail": { "PostingType": "Debit", "AccountRef": { "value": "120" }, "Entity": { "Type": "Customer", "EntityRef": { "value": "58" } } }
+          },
+          {
+            "DetailType": "JournalEntryLineDetail",
+            "Amount": 100,
+            "Description": "Money sent back",
+            "JournalEntryLineDetail": { "PostingType": "Credit", "AccountRef": { "value": "201" }, "ClassRef": { "value": "5001" }, "DepartmentRef": { "value": "3" } }
+          }
+        ],
+        "PrivateNote": "HOA Connect hc:t-1. Money sent back (re_1)"
+      }
+    }
+  },
+  {
+    "name": "Transfer",
+    "record": { "entity": "Transfer", "day": "2027-02-14", "fromAccountId": "201", "toAccountId": "35", "cents": 125000, "note": "HOA Connect hc:po-1. Stripe payout" },
+    "want": {
+      "entity": "Transfer",
+      "body": { "FromAccountRef": { "value": "201" }, "ToAccountRef": { "value": "35" }, "Amount": 1250, "TxnDate": "2027-02-14", "PrivateNote": "HOA Connect hc:po-1. Stripe payout" }
+    }
+  },
+  {
+    "name": "Transfer as a journal entry",
+    "record": { "entity": "Transfer", "day": "2027-02-14", "fromAccountId": "201", "toAccountId": "35", "cents": 125000, "note": "HOA Connect hc:po-1. Stripe payout" },
+    "opts": { "transferAs": "journal" },
+    "want": {
+      "entity": "JournalEntry",
+      "body": {
+        "TxnDate": "2027-02-14",
+        "Line": [
+          { "DetailType": "JournalEntryLineDetail", "Amount": 1250, "Description": "Transfer", "JournalEntryLineDetail": { "PostingType": "Debit", "AccountRef": { "value": "35" } } },
+          { "DetailType": "JournalEntryLineDetail", "Amount": 1250, "Description": "Transfer", "JournalEntryLineDetail": { "PostingType": "Credit", "AccountRef": { "value": "201" } } }
+        ],
+        "PrivateNote": "HOA Connect hc:po-1. Stripe payout"
+      }
+    }
+  }
+]
