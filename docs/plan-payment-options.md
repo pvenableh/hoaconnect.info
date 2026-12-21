@@ -1,6 +1,6 @@
 # Plan — Payment options, QuickBooks both ways, and guides
 
-Status: **night run done 2026-12-21; morning steps open**. Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
+Status: **morning steps done 2026-12-21; a few walks and the QuickBooks sandbox run (Q.0, Q.6) open**. Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
 
 Research behind this plan (read only the part a package names):
 - `docs/research/payments-options/market.md` — how HOA platforms, management firms and lockbox banks take payments. Its Georgia notes do not apply: the launch state is Florida.
@@ -190,7 +190,7 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ◐ |
+| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ☑ |
 | W.1 | Sonnet | W.0 | Pure options module, setup presets, routes; Florida defaults by community kind (§3.7): fixed payment order, late fee cap, simple interest, owner-paid card fee off | Spec tests pass, including a 718 and a 720 community | ☑ |
 | W.2 | Sonnet | W.1 | "Ways to pay" settings page with member preview; setup wizard (three questions) | Walk as admin and manager, light and dark, phone width | ☑ |
 | W.3 | Sonnet | W.1 | Member bill: Ways to pay section grouped by where each amount is sent, copy buttons, "I've sent it" notices | Walk as owner with one shared Zelle address and with one per fund; a notice shows "on its way" and changes no balance | ☑ |
@@ -213,7 +213,7 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
 | Q.0 | Sonnet | Peter's development keys | Sandbox check of what the research could not confirm: invoice pay link by API, idempotent writes, payment into a named deposit account, transfer, class and location on lines, CloudEvents webhook. Replace fixtures with real shapes. **Cannot start without the keys; nothing else waits on it except Q.6** | Each item marked works or does not in §9 | ☐ |
-| Q.1 | Sonnet | Q.S | Schema script (`scripts/add-quickbooks-push.ts`): origin and QuickBooks id on money rows, outbox, account and location mapping, link settings (who bills, who records). **Planned stop: Peter approves the apply in this session** | Applied; second run skips everything | ◐ |
+| Q.1 | Sonnet | Q.S | Schema script (`scripts/add-quickbooks-push.ts`): origin and QuickBooks id on money rows, outbox, account and location mapping, link settings (who bills, who records). **Planned stop: Peter approves the apply in this session** | Applied; second run skips everything | ☑ |
 | Q.2 | Opus | Q.S | Pure planning in `core/shared/quickbooks/push.ts`: charge to invoice, payment to payment, payout to transfer, skip-own-rows, possible-duplicate rule | Spec tests; a replay plans nothing | ☑ |
 | Q.3 | Sonnet | Q.2 | Adapter write methods (`AccountingPush`), idempotency key, webhook accepting both formats | Adapter tests with fetch stubbed | ☑ |
 | Q.4 | Opus | Q.1, Q.3 | Outbox worker with lease and retry; the lock becomes per record kind per §3.3 | Lock tests rewritten: each cell of the §3.3 table | ☑ |
@@ -233,8 +233,8 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| F.1 | Sonnet | all tracks | Seeds: one test community per setup | `pnpm` seed runs twice with no change | ☑ (script written, not run) |
-| F.2 | Opus | F.1 | Full suite, typecheck, `pnpm check:books`; walk every setup as admin, treasurer, manager, bookkeeper and owner; light, dark, phone | Green; findings fixed or listed | ◐ (suite and typecheck only; walks and `check:books` open) |
+| F.1 | Sonnet | all tracks | Seeds: one test community per setup | `pnpm` seed runs twice with no change | ☑ |
+| F.2 | Opus | F.1 | Full suite, typecheck, `pnpm check:books`; walk every setup as admin, treasurer, manager, bookkeeper and owner; light, dark, phone | Green; findings fixed or listed | ◐ (walked and seeded; open items under "Morning run" in §9) |
 | F.3 | Haiku | F.2 | Update `spec-quickbooks.md`, `stripe-setup.md` and this plan's status | Docs match what was built | ☑ |
 
 ## 5a. The unattended night run
@@ -478,6 +478,28 @@ Left open by the reviews:
 - W: two changes of setup applied at the same moment by two admins could each write the differences; one change replayed cannot.
 - T: two simultaneous close-outs, or two repayments of one loan recorded at once, can both pass their check; balances do not double.
 - T: no route test for the bank-pair or approval path to the done check.
+
+### Morning run, 2026-12-21
+
+| Step | Commit | Result |
+|---|---|---|
+| W.0 apply | `bef8663e` | Applied to admin.hoaconnect.info; second dry run skips everything; typecheck passes |
+| Q.1 apply | `030b8a76` | Applied; `PAYMENT_OPTIONS=1` and `QUICKBOOKS_PUSH=1` in the local `.env`; second `--apply` had nothing to fill |
+| Q11 | `3cc4eba5` `e7587b7b` | Zelle and ACH post to the bank account they landed in (§7 Q14) |
+| Seeds | — | `/payments-setup-a` to `-d`; third run created nothing |
+| `pnpm check:books` | — | 10 of 12 balance, A to D included; `/payments-test` (check 23, uploaded statement rows) and `transition-test` (checks 1 and 2) fail on data the seed did not write |
+| Walk | `e7b82ee0` `7e533089` `5d2e3a0e` `2131e5c6` `a4fbe398` `f64a7d18` `abb0294e` `e8721e15` | A to D as five roles and `/payments-test` as four; fix tests, eslint and typecheck pass. Full suite not re-run |
+| Q.0, Q.6 | — | Not run: no Intuit keys in `.env` |
+
+Still open:
+- Walk: record a suggested bank line (no test community has one); an owner bill with two Zelle addresses (B has no Reserve charge; its settings preview shows both).
+- Walk: `/payments-test` was opened only light on a computer and dark on a phone.
+- Peter: the Zelle QR code from Gmail, Apple Mail and the printed statement.
+- Peter: Vercel's `PAYMENT_OPTIONS` and `QUICKBOOKS_PUSH`.
+- Q.5's walk with a connected company waits for Q.0.
+- One payment covering two pay-to accounts posts to Operating; a refund can miss the original account if a fund's pay-to or mapping changes later (needs a new outbox field and an apply).
+- D keeps a $125.50 test balance from the CSV walk.
+- Directus returned 502 under parallel browser sweeps; run one walk sweep at a time.
 
 ### Morning list
 
