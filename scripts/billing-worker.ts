@@ -54,6 +54,7 @@
  *      NUXT_VAPID_SUBJECT, DEMO_ALLOW_EMAIL.
  */
 
+import { paymentOptionsOn } from "../core/server/utils/payment-options";
 import * as sdk from "@directus/sdk";
 import { createDirectus, rest, staticToken, readItems, createItem, createItems, createNotification, updateItem, updateUser, readUsers, deleteItem } from "@directus/sdk";
 import Stripe from "stripe";
@@ -1469,6 +1470,7 @@ async function main() {
       "stripe_connect_account_id", "connect_charges_enabled", "modules",
       "state",
       "payments_test_mode", "convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps",
+      ...(paymentOptionsOn() ? ["payment_setup"] : []),
     ],
   });
   if (!orgs.length) {
@@ -1477,7 +1479,8 @@ async function main() {
   }
 
   // A Records org keeps no dues, late fees or autopay (docs/spec-finance-levels.md §4).
-  const billable = orgsToBill(orgs);
+  // Another system bills (spec-payment-options §6.5): no charges, late fees, interest, reminders or autopay here.
+  const billable = orgsToBill(orgs).filter((o) => (o as { payment_setup?: string | null }).payment_setup !== "other_system");
   if (billable.length < orgs.length) console.log(`   skipping ${orgs.length - billable.length} org(s) with payments off (Records level or toggle)`);
 
   const totals: RunCounts = { charges: 0, chargesAmount: 0, lateFees: 0, lateFeesAmount: 0, interest: 0, interestAmount: 0, autopayAttempted: 0, autopaySucceeded: 0, autopayAmount: 0, reminders: 0 };

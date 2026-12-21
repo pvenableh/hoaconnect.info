@@ -341,6 +341,7 @@ const TYPE_FILTERS = [
 
       <!-- The community's own Stripe mode (spec-payments-exact §7): a test community says so on every money screen. -->
       <PaymentTestModeBand :org-id="selectedOrgId" />
+      <WaysToPayOtherSystemBanner v-if="selectedOrgId" :org-id="selectedOrgId" />
 
       <!-- Package 5.4: what is left before owners pay, while a required step is open. -->
       <HomePaymentsLaunch v-if="selectedOrgId" :org-id="selectedOrgId" compact />

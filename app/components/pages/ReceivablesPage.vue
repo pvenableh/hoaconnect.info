@@ -76,6 +76,7 @@ const startClose = (d: DepositRow) => {
       <AppTabLine v-model="tab" :items="TABS" label="Receivables views" />
 
       <template v-if="selectedOrgId">
+        <WaysToPayOtherSystemBanner :org-id="selectedOrgId" />
         <template v-if="tab === 'who-owes'">
           <PaymentTestModeBand :org-id="selectedOrgId" />
           <PaymentCollectionsDesk :org-id="selectedOrgId" :version="version" :charge-links="false" @changed="changed" @needs-name="showNeedsName" />

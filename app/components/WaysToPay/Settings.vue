@@ -41,6 +41,16 @@ const METHODS: Array<{ key: PayMethodKey; sentence: string; fee: string; editabl
 const sheet = ref(false);
 const account = ref<PayToView | null>(null);
 const wizard = ref(false);
+const changing = ref(false);
+const dropNext = () =>
+  saving.run(async () => {
+    try {
+      await $fetch("/api/org/money/setup/next", { method: "DELETE", query: { orgId: selectedOrgId.value } });
+      await refresh();
+    } catch (e: any) {
+      toast.error(failureReason(e, "Couldn't cancel that"));
+    }
+  });
 const external = ref(false);
 const extForm = ref({ label: "", url: "", instructions: "" });
 
@@ -105,6 +115,11 @@ const feeChoices = computed(() => {
         <section class="ios-card p-4 flex flex-wrap items-center justify-between gap-2" data-testid="ways-setup">
           <template v-if="settings.chosen">
             <p class="font-medium">{{ SETUP_NAMES[settings.setup] }}</p>
+            <AppButton v-if="settings.access.admin" type="button" size="sm" variant="outline" @click="changing = true">Change</AppButton>
+            <p v-if="settings.next" class="type-meta w-full">
+              Changes to {{ SETUP_NAMES[settings.next.to] }} on {{ settings.next.start }}.
+              <ActionButton v-if="settings.access.admin" link @click="dropNext">Cancel the change</ActionButton>
+            </p>
           </template>
           <template v-else>
             <p class="font-medium">Three questions set this up</p>
@@ -172,10 +187,13 @@ const feeChoices = computed(() => {
           </AppButton>
         </section>
 
+        <WaysToPayFiles v-if="settings.access.admin" :key="settings.setup" :org-id="selectedOrgId ?? ''" :setup="settings.setup" />
+
         <WaysToPayMemberPreview :settings="settings" :instructions="instructions" />
 
         <WaysToPayToSheet v-model:open="sheet" :org-id="selectedOrgId ?? ''" :settings="settings" :account="account" @saved="refresh()" />
         <WaysToPaySetupWizard v-model:open="wizard" :org-id="selectedOrgId ?? ''" @saved="refresh()" />
+        <WaysToPayChangeSetup v-model:open="changing" :org-id="selectedOrgId ?? ''" :current="settings.setup" :next="settings.next" @saved="refresh()" />
         <AppBottomSheet v-model:open="external" title="Payment Site" size="md">
           <form class="space-y-3" @submit.prevent="patch({ external: { ...extForm, url: extForm.url || null, instructions: extForm.instructions || null } }, 'Couldn\'t save the payment site')">
             <div class="space-y-1.5"><Label for="extLabel">Name</Label><AppInput id="extLabel" v-model="extForm.label" maxlength="60" /></div>
