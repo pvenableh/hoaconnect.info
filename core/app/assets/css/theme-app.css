@@ -400,7 +400,7 @@ html.theme-app .field-underline[aria-invalid="true"] {
 html.theme-app select {
 	border: 0;
 	border-radius: 999px;
-	background: color-mix(in srgb, var(--theme-bg-elevated) 55%, transparent);
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) 55%, transparent);
 	box-shadow: var(--glass-rim-shadow),
 		inset 0 1px 3px -1px hsl(var(--glass-shadow-h) var(--glass-shadow-s) var(--glass-shadow-l) / 0.1);
 	padding-inline: 0.75rem;
@@ -425,8 +425,23 @@ html.theme-app select[class*="ps-"],
 html.theme-app select[class*="pe-"] {
 	padding-inline: revert-layer;
 }
+/* The chevron is ours. The browser's sits hard against the edge whatever the
+   padding, so in a pill it ran into the curve. One grey that reads on both
+   grounds, since an image can't take a token. The three :not()s outrank the
+   padding escape above; a list box has no chevron, and ui/native-select
+   draws its own. */
+html.theme-app select:not([multiple]):not([size]):not([data-slot="native-select"]) {
+	-webkit-appearance: none;
+	appearance: none;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='slategray' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 0.75rem center;
+	background-size: 1rem;
+	padding-inline-end: 2.25rem;
+	text-overflow: ellipsis;
+}
 html.theme-app.dark select {
-	background: color-mix(in srgb, var(--theme-bg-elevated) 45%, transparent);
+	background-color: color-mix(in srgb, var(--theme-bg-elevated) 45%, transparent);
 }
 html.theme-app select:focus,
 html.theme-app select:focus-visible {
@@ -442,7 +457,7 @@ html.theme-app select[aria-invalid="true"] {
 	/* `.dark` named too, as for the fields above. */
 	html.theme-app select,
 	html.theme-app.dark select {
-		background: var(--theme-bg-elevated);
+		background-color: var(--theme-bg-elevated);
 	}
 }
 
