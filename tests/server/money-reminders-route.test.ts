@@ -34,7 +34,7 @@ vi.mock("#core/server/utils/billing-access", () => ({
   },
 }));
 vi.mock("#core/server/utils/quickbooks", () => ({
-  requireNoAccountingLead: async () => {
+  requireOurs: async () => {
     if (h.quickbooks) throw Object.assign(new Error("quickbooks_leads"), { statusCode: 409 });
   },
 }));

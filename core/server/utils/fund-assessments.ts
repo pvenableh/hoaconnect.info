@@ -7,7 +7,8 @@
 import { z } from "zod";
 import { planAssessment } from "#core/shared/funds/assessment";
 import type { BillableLink } from "#core/shared/billing/engine";
-import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners } from "#core/server/utils/quickbooks";
+import type { Owner } from "#core/shared/quickbooks/owners";
 
 const id = z.string().uuid("That isn't a valid id.");
 
@@ -85,9 +86,9 @@ export async function readAssessmentRows(orgId: string, extra: Record<string, an
 }
 
 /** readAssessmentRows with the QuickBooks lead read inside the same batch (the publish route's lock). */
-export async function readAssessmentRowsWithLead(orgId: string, extra: Record<string, any> = {}): Promise<{ rows: Record<string, any[]>; lead: boolean }> {
-  const { read, lead } = await readBatchWithLead(readItemsBatch as any, assessmentSpecs(orgId, extra), orgId);
-  return { rows: read, lead };
+export async function readAssessmentRowsWithLead(orgId: string, extra: Record<string, any> = {}): Promise<{ rows: Record<string, any[]>; lead: boolean; chargeOwner: Owner }> {
+  const { read, lead, owners } = await readBatchWithOwners(readItemsBatch as any, assessmentSpecs(orgId, extra), orgId);
+  return { rows: read, lead, chargeOwner: owners.charge };
 }
 
 /**

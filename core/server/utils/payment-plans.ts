@@ -38,7 +38,7 @@ import { formatMoney } from "#core/shared/ledger/entries";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
 import { interestToDate, previewInterest } from "#core/server/utils/interest-to-date";
 import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 import { isDemoOrg } from "#core/server/utils/demo";
 import { approvalByClientKey, chargeHousehold, hoaAdminIdsOf, loadCurrentSeats, notifyApprovers, openApproval, OPEN_STATES, supersede, loadApprovals } from "#core/server/utils/money-approvals";
 
@@ -103,7 +103,7 @@ export async function requirePlanAsker(event: H3Event, orgId: string, unitId: st
 
 /** Rule 6's writes, after the caller's role and Payments: QuickBooks, then the demo. */
 export async function refusePlanWrite(orgId: string): Promise<void> {
-  await requireNoAccountingLead(orgId);
+  await requireOurs(orgId, "charge");
   if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payment plans are read only in the demo." });
 }
 

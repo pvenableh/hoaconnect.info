@@ -20,7 +20,7 @@ import { HOA_ADMIN_OFFICE, noLongerAsked, OFFICE_LABELS } from "#core/shared/mon
 import { withdrawItemNotifications } from "#core/server/utils/notify";
 import { buildMoneyDecisionEntry, expensePhrase, movePhrase, transferPhrase, waiverPhrase } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
-import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { refuseMirroredCharge, requireOurs } from "#core/server/utils/quickbooks";
 import { openingSubjectOf } from "#core/server/utils/opening";
 import { askedSubjectOf } from "#core/server/utils/approval-execute";
 import { loadPlans, planActionOf, planAskedSubjectOf } from "#core/server/utils/payment-plans";
@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
   // Settling a waiver or a move writes the charge: refused while QuickBooks leads
   // (spec-quickbooks.md §4, Q6), and on a QuickBooks copy at any time. The
   // approval stays open, nothing is written.
-  if (onCharge) await requireNoAccountingLead(orgId);
+  if (onCharge) await requireOurs(orgId, "charge");
   const charge = onCharge && approval.charge ? await loadCharge(orgId, approval.charge, ["source"]).catch(() => null) : null;
   refuseMirroredCharge(charge);
   if (onCharge && (!charge || !isWaivableCharge(charge.status))) {
@@ -82,7 +82,7 @@ export default defineEventHandler(async (event) => {
   // closes with nothing to decide.
   const opening = approval.kind === "opening" ? await openingSubjectOf(orgId, approval.opening_adjustment, approval.lines) : null;
   if (approval.kind === "opening") {
-    await requireNoAccountingLead(orgId);
+    await requireOurs(orgId, "charge");
     if (!opening || opening.status !== "proposed") {
       await supersede(approval, new Date().toISOString());
       throw createError({ statusCode: 409, message: "This adjustment was withdrawn, so there is nothing left to decide." });
@@ -95,7 +95,8 @@ export default defineEventHandler(async (event) => {
   let asked: { phrase: string; amount: number; memberId: string | null } | Awaited<ReturnType<typeof askedSubjectOf>> =
     approval.kind === "credit" || approval.kind === "refund" ? await askedSubjectOf(orgId, approval) : null;
   if (approval.kind === "credit" || approval.kind === "refund") {
-    await requireNoAccountingLead(orgId);
+    // A refund goes back through Stripe: an online payment's (spec-quickbooks-push.md §6).
+    await requireOurs(orgId, approval.kind === "credit" ? "credit" : "online_payment");
     if (!asked) {
       await supersede(approval, new Date().toISOString());
       throw createError({ statusCode: 409, message: "What this approval was about is gone, so there is nothing left to decide." });
@@ -105,7 +106,7 @@ export default defineEventHandler(async (event) => {
   // A payment plan (7.1b): deciding bills or closes charges, so it is refused
   // while QuickBooks leads and in the demo; a plan no longer waiting closes it.
   if (approval.kind === "plan") {
-    await requireNoAccountingLead(orgId);
+    await requireOurs(orgId, "charge");
     if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Payment plans are read only in the demo." });
     const [plan] = approval.payment_plan ? await loadPlans(orgId, { id: { _eq: approval.payment_plan } }) : [];
     if (plan?.status !== (planActionOf(approval.lines) === "end" ? "active" : "asked")) {

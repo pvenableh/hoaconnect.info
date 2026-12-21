@@ -6,7 +6,7 @@
 import { paymentOptionsOn } from "#core/server/utils/payment-options";
 import { featureIsOn } from "#core/shared/features/feature-state";
 import { lateFeeFundFor, linePaused } from "#core/shared/billing/schedule-fund";
-import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners } from "#core/server/utils/quickbooks";
 import { PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
@@ -47,7 +47,7 @@ const YEAR_MS = 365 * 86_400_000;
 
 /** `who` also reads the member's name, for the authorization record. */
 export async function readAutopay(orgId: string, memberId: string, opts: { who?: boolean } = {}) {
-  const { read, lead } = await readBatchWithLead(
+  const { read, lead, owners } = await readBatchWithOwners(
     readItemsBatch,
     {
       org: {
@@ -102,6 +102,8 @@ export async function readAutopay(orgId: string, memberId: string, opts: { who?:
   const who = (read.who ?? [])[0] as { first_name?: string | null; last_name?: string | null; email?: string | null } | undefined;
   return {
     lead,
+    /** Who owns charges (spec-quickbooks-push.md §6): autopay runs only where it is the app. Flag off: the lead. */
+    chargeOwner: owners.charge,
     memberName: [who?.first_name, who?.last_name].filter(Boolean).join(" ").trim() || who?.email || null,
     org,
     methods: (read.methods ?? []) as AutopayReadMethod[],
@@ -123,7 +125,7 @@ export type AutopayRead = Awaited<ReturnType<typeof readAutopay>>;
  * online payments, never the demo or while QuickBooks leads.
  */
 export function autopayEligible(r: AutopayRead, now: Date = new Date()): boolean {
-  if (r.lead || r.org.is_demo || !r.org.stripe_connect_account_id || !r.org.connect_charges_enabled) return false;
+  if (r.lead || r.chargeOwner !== "app" || r.org.is_demo || !r.org.stripe_connect_account_id || !r.org.connect_charges_enabled) return false;
   if (r.schedules.length) return true;
   const since = new Date(now.getTime() - YEAR_MS).toISOString().slice(0, 10);
   return r.charges.some((c) => c.status !== "canceled" && String(c.due_date ?? c.date_created ?? "").slice(0, 10) >= since);

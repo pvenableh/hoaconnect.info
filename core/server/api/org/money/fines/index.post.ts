@@ -20,7 +20,7 @@ import { fineAccessFrom } from "#core/server/utils/fine-access";
 import { createAs } from "#core/server/utils/create-as";
 import { notifyChargesPosted } from "#core/server/utils/payment-notify";
 import { ledgerActorFor } from "#core/server/utils/member-names";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 
 const body = z
   .object({
@@ -44,7 +44,7 @@ export default defineEventHandler(async (event) => {
   const b = parsed.data;
   const { orgId, requestId } = b;
 
-  const { read, lead } = await readBatchWithLead(
+  const { read, owners: recordOwners } = await readBatchWithOwners(
     readItemsBatch,
     {
       members: orgMembersSpec(orgId),
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
   const access = await fineAccessFrom(event, read.members, seatsOfMembers(read.members, orgId));
   if (!access.canAdd) throw createError({ statusCode: 403, message: "Only an admin, the Treasurer or a manager with violations and billing can add a fine." });
   await requireModule(event, orgId, "payments");
-  if (lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(recordOwners.charge, "charge");
 
   const request = (read.request as any[])?.[0];
   if (!request || request.type !== "violation") throw createError({ statusCode: 404, message: "No such violation in this community." });

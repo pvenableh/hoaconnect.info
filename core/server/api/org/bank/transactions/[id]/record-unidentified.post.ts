@@ -12,7 +12,7 @@
  */
 import { requireModule } from "#core/server/utils/addons";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { recordUnidentified, unidentifiedReadSpecs } from "#core/server/utils/record-unidentified";
 import { closeAndMatch, depositIdFor, depositMaker, refuseRow, refuseRowRecorded, refuseUnrecordableRow, rowDepositSpecs, rowPaymentKey } from "#core/server/utils/bank-row-deposit";
 import { isClientKey, offlineIntentId } from "#core/shared/receivables/record";
@@ -38,8 +38,8 @@ export default defineEventHandler(async (event) => {
     ...rowDepositSpecs(orgId, depositId),
     row: { collection: "bank_transactions", fields: [...TRANSACTION_FIELDS, "unit", "vendor"], filter: { organization: { _eq: orgId }, id: { _eq: rowId } }, limit: 1 },
   };
-  const { read, lead } = await readBatchWithLead((s) => guardBank(() => readItemsBatch(s)) as Promise<Record<string, any[]>>, specs, orgId);
-  if (lead) refuseWhileQuickbooksLeads();
+  const { read, owners } = await readBatchWithOwners((s) => guardBank(() => readItemsBatch(s)) as Promise<Record<string, any[]>>, specs, orgId);
+  refuseNotOurs(owners.offline_payment, "offline_payment");
 
   const row = read.row?.[0];
   const account = row ? (read.accounts ?? []).find((a: any) => a.id === bankRefId(row.account)) : null;

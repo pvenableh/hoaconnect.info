@@ -16,7 +16,7 @@
 import { readItems, updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { buildCollectionRulesChangedEntry } from "#core/shared/ledger/entries";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 import { APPLY_ORDERS, asApplyOrder, type ApplyOrder } from "#core/shared/funds/allocate";
 import { COLLECTION_RULE_SETTINGS, interestChangeWords, MAX_INTEREST_RATE, nextRateHistory, PRESET_NAMES, withPreset, type CollectionPreset } from "#core/shared/billing/collection-rules";
 import { rateHistoryOf } from "#core/shared/billing/interest";
@@ -102,7 +102,7 @@ export default defineEventHandler(async (event) => {
 
   await requireAdminAccess(event, orgId);
   await requireModule(event, orgId, "payments");
-  await requireNoAccountingLead(orgId);
+  await requireOurs(orgId, "charge");
 
   const sent: Partial<Record<Field, unknown>> = { ...withPreset(preset ?? null, own) };
   if (preset !== undefined) sent.collection_rules_preset = preset;

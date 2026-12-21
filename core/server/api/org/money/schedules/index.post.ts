@@ -15,7 +15,7 @@ import { z } from "zod";
 import { scheduleRows, type GroupInput } from "#core/shared/billing/schedule-group";
 import { createManyAs } from "#core/server/utils/create-as";
 import { checkGroup, duesSpecs, groupSchema, refuseBeforeBooks, refuseInstallmentsBeforeField } from "#core/server/utils/dues-setup";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { fundsOnFor } from "#core/server/utils/funds";
 
 const id = z.string().uuid("That isn't a valid id.");
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw refuse(400, parsed.error.issues[0]?.message ?? "Check the form.");
   const { orgId, clientKey } = parsed.data;
   const group = parsed.data.group as GroupInput;
-  const { read, lead } = await readBatchWithLead(
+  const { read, owners } = await readBatchWithOwners(
     readItemsBatch,
     {
       members: orgMembersSpec(orgId),
@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
   );
   const who = await requireMoneyBillFrom(event, read.members, seatsOfMembers(read.members, orgId));
   await requireModule(event, orgId, "payments");
-  if (lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(owners.charge, "charge");
 
   const prior = (read.prior ?? []) as any[];
   if (prior.length) return { replayed: true, schedules: numericMoney(prior, ["amount"]) };

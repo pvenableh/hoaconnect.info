@@ -10,7 +10,7 @@
  * QuickBooks → approved and not yet carried out (409).
  */
 import { z } from "zod";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 import { executeApproval } from "#core/server/utils/approval-execute";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!admin.isAdmin) throw createError({ statusCode: 403, message: "Only an administrator can retry this." });
   const approval = await loadApproval(orgId, String(getRouterParam(event, "id") || ""));
   await requireApprovalModule(event, orgId, approval.kind);
-  await requireNoAccountingLead(orgId);
+  await requireOurs(orgId, approval.kind === "credit" ? "credit" : approval.kind === "refund" ? "online_payment" : "charge");
   if (approval.kind !== "refund" && approval.kind !== "credit") throw createError({ statusCode: 409, message: "Only a credit or a refund is retried here.", data: { reason: "kind" } });
   if (approval.state !== "approved") throw createError({ statusCode: 409, message: "Only an approved one can be retried.", data: { reason: "not_approved" } });
   if (approval.executed_at) return { done: true, already: true, execution: approval.execution };

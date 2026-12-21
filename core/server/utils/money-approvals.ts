@@ -45,7 +45,7 @@ import { planChargeKey, planLines, settleInstallments } from "#core/shared/billi
 import { dueMoves, planScheduleLines, soldOn } from "#core/shared/billing/payment-plan-run";
 import { asApplyOrder } from "#core/shared/funds/allocate";
 import { createAs } from "./create-as";
-import { accountingLead } from "./quickbooks";
+import { accountingLead, ownersFor, quickbooksPushOn } from "./quickbooks";
 import type { ReadSpec } from "./directus-graphql";
 import { expenseCommunity } from "#core/shared/expenses/expense-writes";
 import { ledgerActorFor } from "./member-names";
@@ -1232,7 +1232,8 @@ async function settlePlan(input: {
     return { state: "superseded", ledger: null };
   }
   // QuickBooks leads: nothing is written, the approval waits.
-  if (view.state === "approved" && (await accountingLead(orgId))) return { state: approval.state, ledger: null };
+  // Flag on (spec-quickbooks-push.md §6): whoever does not own charges (C, D) waits too.
+  if (view.state === "approved" && (quickbooksPushOn() ? (await ownersFor(orgId)).owners.charge !== "app" : await accountingLead(orgId))) return { state: approval.state, ledger: null };
 
   const today = P.planToday();
   const read = (await readItemsBatch({

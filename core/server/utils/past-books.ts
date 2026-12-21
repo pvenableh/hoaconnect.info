@@ -27,7 +27,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { orgHatsFrom } from "#core/server/utils/money-access";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { ORG_GATE_KEY, orgGateSpecs, rememberOrgGate, requireAnyModule } from "#core/server/utils/addons";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
 import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
 import { createAs } from "#core/server/utils/create-as";
@@ -103,7 +103,7 @@ export async function pastBooksGate(
       }
     : {};
   const specs = { members: orgMembersSpec(orgId), ...orgGateSpecs(orgId), ...helperSpecs, ...(opts.specs ?? {}) };
-  const { read, lead } = await readBatchWithLead((s) => guardBank(() => readItemsBatch(s)) as Promise<Record<string, any[]>>, specs, orgId);
+  const { read, owners } = await readBatchWithOwners((s) => guardBank(() => readItemsBatch(s)) as Promise<Record<string, any[]>>, specs, orgId);
   const org = rememberOrgGate(event, orgId, read as Record<string, any[]>);
   const members = (read.members ?? []) as any[];
   const hats = await orgHatsFrom(event, members, seatsOfMembers(members, orgId));
@@ -121,7 +121,7 @@ export async function pastBooksGate(
   if (!admitted) throw createError({ statusCode: 403, statusMessage: `${doing} is for ${NEED_TEXT[need]}.` });
   await requireAnyModule(event, orgId, ["payments", "funds"]);
   if (opts.write) {
-    if (lead) refuseWhileQuickbooksLeads();
+    refuseNotOurs(owners.charge, "charge");
     if (org?.is_demo) refusePast(403, "demo_read_only", "The demo community's books are read only.");
   }
   const helper = grant && level ? { id: String(grant.id), level, expiresAt: (grant.expires_at ?? null) as string | null, memberId: bankRefId(grant.member) } : null;

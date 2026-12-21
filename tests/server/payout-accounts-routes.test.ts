@@ -132,7 +132,7 @@ beforeEach(() => {
   vi.stubGlobal("checkAdminAccess", async () => ({ isAdmin: who === "admin" }));
   vi.stubGlobal("getBoardSeatActor", async () => (who === "treasurer" ? ("board_treasurer" as const) : null));
   vi.stubGlobal("requireAnyModule", async () => undefined);
-  vi.stubGlobal("requireNoAccountingLead", async () => undefined);
+  vi.stubGlobal("requireOurs", async () => undefined);
   vi.stubGlobal("isDemoOrg", async () => demo);
   vi.stubGlobal("isStripeLiveMode", () => false);
   vi.stubGlobal("getStripeFor", async () => {

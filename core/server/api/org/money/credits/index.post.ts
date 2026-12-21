@@ -10,7 +10,7 @@
  * Payments → QuickBooks. A replay of `clientKey` answers the first.
  */
 import { z } from "zod";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 import { askedSubjectOf, creditAskOf } from "#core/server/utils/approval-execute";
 
 const body = z
@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
   const b = parsed.data;
   const who = await requireChargeAsk(event, b.orgId);
   await requireModule(event, b.orgId, "payments");
-  await requireNoAccountingLead(b.orgId);
+  await requireOurs(b.orgId, "credit");
 
   const amountCents = Math.round(b.amount * 100);
   if (amountCents <= 0) throw createError({ statusCode: 422, message: "The amount must be more than zero." });

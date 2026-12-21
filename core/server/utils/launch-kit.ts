@@ -31,7 +31,8 @@ import { orgMailingAddress, recipientCompliance } from "#core/shared/email/unsub
 import { FOOTER_SENTINEL } from "./email-send-render";
 import { renderLaunchEmail } from "./launch-email";
 import { liveFieldsOf } from "./directus-graphql";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "./quickbooks";
+import type { Owner } from "#core/shared/quickbooks/owners";
 import { requireMoneyBillFrom, requireMoneyReadFrom } from "./money-access";
 import { orgMembersSpec, seatsOfMembers } from "./money-approvals";
 import { appOrigin, issuePayLinks, payLinksEnabled, type IssuedPayLink } from "./pay-links";
@@ -118,11 +119,13 @@ export interface LaunchContext {
   currentKitIds: string[];
   payLinks: any[];
   lead: boolean;
+  /** Who owns charges (spec-quickbooks-push.md §6). */
+  chargeOwner: Owner;
   plan: LaunchPlan;
 }
 
 export async function readLaunch(orgId: string, now: Date = new Date()): Promise<LaunchContext> {
-  const { read, lead } = await readBatchWithLead(readItemsBatch, launchSpecs(orgId, now), orgId);
+  const { read, lead, owners } = await readBatchWithOwners(readItemsBatch, launchSpecs(orgId, now), orgId);
   const org = ((read.org ?? [])[0] ?? {}) as Record<string, any>;
   if (!org.id) throw createError({ statusCode: 404, message: "Community not found." });
   const timeZone = orgTimeZone(org);
@@ -144,7 +147,7 @@ export async function readLaunch(orgId: string, now: Date = new Date()): Promise
     modules: org.modules,
   });
   const kits = (read.kits ?? []) as any[];
-  return { orgId, now, today, timeZone, org, members: read.members as any[], board: boardFromRows(read.board as any[], now), kit: kits[0] ?? null, currentKitIds: kits.map((k) => String(k.id)), payLinks: read.payLinks as any[], lead, plan };
+  return { orgId, now, today, timeZone, org, members: read.members as any[], board: boardFromRows(read.board as any[], now), kit: kits[0] ?? null, currentKitIds: kits.map((k) => String(k.id)), payLinks: read.payLinks as any[], lead, chargeOwner: owners.charge, plan };
 }
 
 export async function requireLaunchRead(event: H3Event, ctx: LaunchContext) {
@@ -157,7 +160,7 @@ export async function requireLaunchRead(event: H3Event, ctx: LaunchContext) {
 export async function requireLaunchWrite(event: H3Event, ctx: LaunchContext) {
   const who = await requireMoneyBillFrom(event, ctx.members, seatsOfMembers(ctx.members, ctx.orgId));
   await requireAnyModule(event, ctx.orgId, ["payments", "funds"]);
-  if (ctx.lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(ctx.chargeOwner, "charge");
   if (ctx.org.is_demo) throw createError({ statusCode: 403, message: "The demo community sends no letters." });
   return who;
 }

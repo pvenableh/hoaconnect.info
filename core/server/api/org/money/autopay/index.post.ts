@@ -17,7 +17,7 @@ import { paymentOptionsOn } from "#core/server/utils/payment-options";
 import { paymentOptionsOf } from "#core/shared/payments/options";
 import { autopayEligible, readAutopay } from "#core/server/utils/autopay-read";
 import { emailAuthorizationCopy, recordAuthorization } from "#core/server/utils/autopay-authorization";
-import { refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { refuseNotOurs } from "#core/server/utils/quickbooks";
 import { authorizationMethodLabel, autopayAuthorizationText } from "#core/shared/billing/autopay-authorization";
 
 const schema = z.object({
@@ -37,7 +37,7 @@ export default defineEventHandler(async (event) => {
   if (!memberId) throw createError({ statusCode: 403, message: "No member record for this community." });
 
   const r = await readAutopay(orgId, memberId, { who: true });
-  if (r.lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(r.chargeOwner, "charge");
   if (r.org.is_demo) throw createError({ statusCode: 403, message: "Autopay is disabled in the demo." });
   const account = r.org.stripe_connect_account_id;
   if (!account || !r.org.connect_charges_enabled) {

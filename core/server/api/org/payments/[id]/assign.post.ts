@@ -10,7 +10,7 @@
  * `billing`), then the payments module, then the QuickBooks lock.
  */
 import { requireModule } from "#core/server/utils/addons";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
 import { seatsOfMembers } from "#core/server/utils/money-approvals";
 import { assignPayment, assignReadSpecs } from "#core/server/utils/record-unidentified";
@@ -25,10 +25,10 @@ export default defineEventHandler(async (event) => {
   const memberId = String(body.memberId ?? "").trim();
 
   // One batch, nothing used until the gate passes.
-  const { read, lead } = await readBatchWithLead(readItemsBatch, assignReadSpecs(orgId, { transactionId, memberId, lines: body.lines }), orgId);
+  const { read, owners } = await readBatchWithOwners(readItemsBatch, assignReadSpecs(orgId, { transactionId, memberId, lines: body.lines }), orgId);
   await requireReceivablesRecordFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
   await requireModule(event, orgId, "payments");
-  if (lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(owners.offline_payment, "offline_payment");
 
   return assignPayment(event, { orgId, transactionId, user: session.user, read, body });
 });

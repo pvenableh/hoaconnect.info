@@ -20,7 +20,7 @@
  */
 import { readItems } from "@directus/sdk";
 import { z } from "zod";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 import { everOwned, memberUnitIds, type UnitLink } from "#core/shared/money/unit-money";
 import { notifyChargesPosted } from "#core/server/utils/payment-notify";
 
@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
   const who = await requireMoneyBill(event, orgId);
   await requireModule(event, orgId, "payments");
 
-  await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
+  await requireOurs(orgId, "charge"); // spec-quickbooks-push.md §6
 
   const members = ((await getTypedDirectus().request(
     readItems("hoa_members" as never, { filter: { id: { _eq: charge.member }, organization: { _eq: orgId } } as never, fields: ["id", "first_name", "last_name"] as never, limit: 1 })

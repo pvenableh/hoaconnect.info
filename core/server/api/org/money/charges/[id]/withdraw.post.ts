@@ -15,7 +15,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { refuseMirroredCharge, requireOurs } from "#core/server/utils/quickbooks";
 import { withdrawRefusal } from "#core/shared/money/charge-corrections";
 import { buildChargeWithdrawnEntry, formatMoney } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
   if (!admin.isAdmin) throw createError({ statusCode: 403, message: "Only an administrator can withdraw a charge." });
   await requireModule(event, orgId, "payments");
 
-  await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
+  await requireOurs(orgId, "charge"); // spec-quickbooks-push.md §6
   const charge = await loadCorrectableCharge(orgId, id);
   refuseMirroredCharge(charge); // a frozen QuickBooks copy stays read-only (Decided 10)
   const refusal = withdrawRefusal(await chargeFacts(orgId, charge), new Date());

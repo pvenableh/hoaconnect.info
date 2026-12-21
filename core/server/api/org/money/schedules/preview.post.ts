@@ -18,7 +18,7 @@ import { scheduleRows, type GroupInput } from "#core/shared/billing/schedule-gro
 import { linePaused } from "#core/shared/billing/schedule-fund";
 import { creditFromRows, type OpenChargeRow } from "#core/shared/billing/dues-credit";
 import { activeMembersOf, BILLING_TIMEZONE, checkGroup, duesSpecs, groupSchema, refuseBeforeBooks } from "#core/server/utils/dues-setup";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { fundsOnFor } from "#core/server/utils/funds";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 import { INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
@@ -41,7 +41,7 @@ export default defineEventHandler(async (event) => {
   const group = parsed.data.group as GroupInput;
   const org = { organization: { _eq: orgId } };
 
-  const { read, lead } = await readBatchWithLead(
+  const { read, owners } = await readBatchWithOwners(
     readItemsBatch,
     {
       members: { ...orgMembersSpec(orgId) },
@@ -66,7 +66,7 @@ export default defineEventHandler(async (event) => {
   );
   const who = await requireMoneyBillFrom(event, read.members, seatsOfMembers(read.members, orgId));
   await requireModule(event, orgId, "payments");
-  if (lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(owners.charge, "charge");
 
   const fundsOn = await fundsOnFor(event, orgId);
   // A change to existing dues may keep a fund line that funds-off has paused.

@@ -6,9 +6,9 @@
 import { readItems } from "@directus/sdk";
 import { OPEN_CHARGE_STATUSES, withBalances, type OpenCharge } from "#core/shared/money/member-balance";
 import { openCharges } from "#core/shared/money/summary";
-import { creditRowsFor } from "#core/shared/quickbooks/owner-view";
+import { creditRowsFor, type OwnerViewInput } from "#core/shared/quickbooks/owner-view";
 import type { AllocRow } from "#core/shared/funds/balances";
-import { accountingLead } from "./quickbooks";
+import { accountingLead, ownersFor, ownerViewAllocFields, ownerViewOf, quickbooksPushOn } from "./quickbooks";
 
 type Reader = { request: (op: any) => Promise<any> };
 
@@ -42,7 +42,7 @@ async function readCreditRows(directus: Reader, organizationId: string, memberId
     .request(
       (readItems as any)("payment_allocations", {
         filter: { organization: { _eq: organizationId }, member: { _in: memberIds }, payment_request: { _null: true } },
-        fields: ["member", "payment_request", "kind", "amount", "refund_ref"],
+        fields: ["member", "payment_request", "kind", "amount", "refund_ref", ...ownerViewAllocFields()],
         limit: -1,
       }),
     )
@@ -50,10 +50,15 @@ async function readCreditRows(directus: Reader, organizationId: string, memberId
   return (rows ?? []) as AllocRow[];
 }
 
-/** QuickBooks leads this community? A failed read is "no", as the other reads here. */
-async function leadOf(organizationId: string): Promise<boolean> {
+/**
+ * What the statement counts (spec-quickbooks-push.md §4.1): flag off, does
+ * QuickBooks lead (a boolean, as before); on, the `{ mode, link }` view. A
+ * failed read is "no link", as the other reads here.
+ */
+async function viewOf(organizationId: string): Promise<OwnerViewInput> {
   try {
-    return await accountingLead(organizationId);
+    if (!quickbooksPushOn()) return await accountingLead(organizationId);
+    return ownerViewOf(await ownersFor(organizationId));
   } catch {
     return false;
   }
@@ -67,10 +72,11 @@ export async function withOpenBalances<T extends { id?: string }>(
   opts: { pastDueOn?: string } = {},
 ): Promise<Array<T & { outstanding_balance: number; past_due_balance?: number; past_due_since?: string | null }>> {
   const ids = members.map((m) => String(m.id));
-  const [charges, credit, leads] = await Promise.all([
+  const [charges, credit, view] = await Promise.all([
     readOpenCharges(directus, organizationId, ids),
     readCreditRows(directus, organizationId, ids),
-    leadOf(organizationId),
+    viewOf(organizationId),
   ]);
-  return withBalances(members, openCharges(charges as any[], { leads }) as OpenCharge[], creditRowsFor(leads, credit), opts);
+  const leads = typeof view === "boolean" ? view : view.mode === "quickbooks_leads";
+  return withBalances(members, openCharges(charges as any[], { leads }) as OpenCharge[], creditRowsFor(view, credit), opts);
 }

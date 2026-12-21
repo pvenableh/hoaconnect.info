@@ -54,7 +54,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, fromFundId, toFundId, amountCents } = parsed.data!;
   const viewer = await requireMoneyEnter(event, orgId);
   await requireAnyModule(event, orgId, ["payments", "funds"]);
-  await requireNoAccountingLead(orgId);
+  await requireOurs(orgId, "fund");
   if (await isDemoOrg(orgId)) refuse(403, "demo", "Money can't be moved in the demo.");
 
   const state = (await fundsOnFor(event, orgId)) ? await readSweepState(orgId) : null;

@@ -17,7 +17,7 @@
 import { updateItem } from "@directus/sdk";
 import { fundBalances, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { buildFundClosedEntry } from "#core/shared/ledger/entries";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 
 const OPEN_CHARGE = ["draft", "active", "partially_paid", "overdue"];
 const conflict = (message: string) => createError({ statusCode: 409, message });
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
     if ((read as any).books?.[0]?.books_start_date) {
       throw createError({ statusCode: 409, message: "Change an opening through an opening adjustment.", data: { reason: "books_open" } });
     }
-    await requireNoAccountingLead(orgId);
+    await requireOurs(orgId, "fund");
   }
 
   const now = new Date().toISOString();

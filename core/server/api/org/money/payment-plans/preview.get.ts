@@ -9,7 +9,7 @@
  * seat for a household → Payments → QuickBooks.
  */
 import { z } from "zod";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 import { previewPlan, requirePlanAsker } from "#core/server/utils/payment-plans";
 
 const query = z.object({
@@ -26,6 +26,6 @@ export default defineEventHandler(async (event) => {
   const q = parsed.data;
   const asker = await requirePlanAsker(event, q.orgId, q.unitId, q.memberId);
   await requireModule(event, q.orgId, "payments");
-  await requireNoAccountingLead(q.orgId);
+  await requireOurs(q.orgId, "charge");
   return previewPlan({ orgId: q.orgId, memberId: asker.memberId, unitId: q.unitId, count: q.count, firstDue: q.firstDue, asOwner: asker.asOwner });
 });

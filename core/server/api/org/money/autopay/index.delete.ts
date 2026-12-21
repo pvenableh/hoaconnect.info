@@ -9,7 +9,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { emailAutopayOff, endAuthorizations } from "#core/server/utils/autopay-authorization";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { quickbooksPushOn, readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 
 export default defineEventHandler(async (event) => {
   const orgId = String(getQuery(event).orgId || "");
@@ -32,7 +32,8 @@ export default defineEventHandler(async (event) => {
     },
     orgId,
   );
-  if (lead) refuseWhileQuickbooksLeads();
+  // A person may always stop autopay (spec-quickbooks-push.md §6); flag off, the lead lock as before.
+  if (lead && !quickbooksPushOn()) refuseWhileQuickbooksLeads();
 
   const directus = getTypedDirectus();
   const on = (read.methods ?? []) as Array<{ id: string }>;

@@ -9,7 +9,7 @@
  */
 import { readItems, updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 import { buildFeeSkippedEntry } from "#core/shared/ledger/entries";
 import { feeSkipsOf } from "#core/shared/billing/engine";
 
@@ -35,7 +35,7 @@ export default defineEventHandler(async (event) => {
 
   const { userId } = await requireMoneyBill(event, orgId);
   await requireModule(event, orgId, "payments");
-  await requireNoAccountingLead(orgId);
+  await requireOurs(orgId, "charge");
 
   const directus = getTypedDirectus();
   const [parent] = ((await directus.request(

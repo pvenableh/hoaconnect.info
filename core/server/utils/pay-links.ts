@@ -36,7 +36,7 @@ import {
 } from "#core/shared/billing/pay-link-issue";
 import { canResend, payLinkGate, type PayLinkRowFacts } from "#core/shared/billing/pay-link";
 import { modeOfOrg, type StripeMode } from "#core/shared/billing/stripe-mode";
-import { readBatchWithLead, schemaMissing } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, schemaMissing } from "#core/server/utils/quickbooks";
 import { readPayContext, type PayContext } from "#core/server/utils/pay-quote";
 import { linkUnits, memberUnitsSpec, unitLabel } from "#core/shared/billing/pay-link-units";
 
@@ -453,9 +453,12 @@ export async function issuePayLinks(
   if (!keys.length || !ids.length) return none;
 
   let read: Record<"org" | "members" | "links", any[]>;
+  // Follows who owns online payments (spec-quickbooks-push.md §6): flag off, the lead as before;
+  // on, setup C issues links for its copied charges.
   let lead: boolean;
   try {
-    ({ read, lead } = await readBatchWithLead(
+    let owners: Awaited<ReturnType<typeof readBatchWithOwners>>["owners"];
+    ({ read, owners } = await readBatchWithOwners(
       readItemsBatch,
       {
         org: {
@@ -474,6 +477,7 @@ export async function issuePayLinks(
       },
       orgId,
     ));
+    lead = owners.online_payment !== "app";
   } catch (e) {
     if (schemaMissing(e)) return none;
     throw e;

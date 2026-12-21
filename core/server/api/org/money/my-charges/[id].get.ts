@@ -36,7 +36,7 @@
  */
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { creditRowsFor, payableOnline } from "#core/shared/quickbooks/owner-view";
-import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { ownerViewChargeFields, ownerViewOf, quickbooksPushOn, readBatchWithOwners } from "#core/server/utils/quickbooks";
 import {
   approvalView,
   chargeDetailFilter,
@@ -68,7 +68,7 @@ const TRANSACTION_FIELDS = ["id", "amount", "status", "date_created", "stripe_pa
 /** The receivables fields, only once the instance has them. */
 const allocationFields = () => [
   "kind", "amount", "payment_request", "refund_ref",
-  ...[...TRANSACTION_FIELDS, ...(receivablesFieldsOn() ? ["method", "reference", "received_on"] : [])].map((f) => `transaction.${f}`),
+  ...[...TRANSACTION_FIELDS, ...(receivablesFieldsOn() ? ["method", "reference", "received_on"] : []), ...(quickbooksPushOn() ? ["origin"] : [])].map((f) => `transaction.${f}`),
 ];
 
 export default defineEventHandler(async (event) => {
@@ -85,7 +85,7 @@ export default defineEventHandler(async (event) => {
     charges: {
       collection: "payment_requests",
       filter: chargeDetailFilter(orgId, String(userId), id),
-      fields: CHARGE_FIELDS,
+      fields: [...CHARGE_FIELDS, ...ownerViewChargeFields()],
       sort: ["date_created"],
       limit: 50,
     },
@@ -107,7 +107,7 @@ export default defineEventHandler(async (event) => {
   // A plan payment billed in parts (7.3 walk): its other parts, so the page gives the whole payment.
   const planLine = charge.source === "plan" && charge.source_id ? String(charge.source_id) : null;
 
-  const { read, lead } = await readBatchWithLead(readItemsBatch, {
+  const { read, lead, link } = await readBatchWithOwners(readItemsBatch, {
     allocations: {
       collection: "payment_allocations",
       filter: { organization: { _eq: orgId }, member: { _eq: memberId } },
@@ -164,13 +164,15 @@ export default defineEventHandler(async (event) => {
   // the page's Pay button names no amount while credit is held, because the
   // pay sheet nets the part of it this charge will take.
   let creditCents = 0;
-  for (const a of creditRowsFor(lead, (allocations ?? []) as Array<{ payment_request?: unknown; amount?: unknown; refund_ref?: unknown }>)) {
+  // §4.1 of spec-quickbooks-push.md: flag off, `view` is `lead` as before.
+  const view = ownerViewOf({ lead, link });
+  for (const a of creditRowsFor(view, (allocations ?? []) as Array<{ payment_request?: unknown; amount?: unknown; refund_ref?: unknown }>)) {
     if (a.payment_request == null) creditCents += Math.round((Number(a.amount) || 0) * 100);
   }
 
   return {
     ...(waysRead ? { ways: waysRead.ways, notices: waysRead.notices, online: paymentOptionsOf(waysRead.org).methods.online } : {}),
-    charge: { ...withFund(charge), installment: planInstallmentOf(charge, ((read as { planParts?: unknown[] }).planParts ?? []) as any[]), payable: payableOnline(lead, charge), on_its_way: chargesOnTheirWay((pending ?? []) as any[]).has(String(charge.id)) },
+    charge: { ...withFund(charge), installment: planInstallmentOf(charge, ((read as { planParts?: unknown[] }).planParts ?? []) as any[]), payable: payableOnline(view, charge), on_its_way: chargesOnTheirWay((pending ?? []) as any[]).has(String(charge.id)) },
     credit: Math.min(Math.max(0, creditCents) / 100, owner ? Number(charge.amount_remaining ?? charge.amount) || 0 : Infinity),
     ...(owner ? { for_owner: owner } : {}),
     quickbooks_leads: lead,

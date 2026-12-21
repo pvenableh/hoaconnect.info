@@ -10,7 +10,8 @@
 import { featureIsOn } from "#core/shared/features/feature-state";
 import { createHash } from "node:crypto";
 import { unappliedCredit } from "#core/shared/funds/balances";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { quickbooksPushOn, readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
+import { payableOnline } from "#core/shared/quickbooks/owner-view";
 import { ownerOfManagedCharge } from "#core/server/utils/managed-billing";
 import { cents } from "#core/shared/money/charge-corrections";
 import { feeSettingsOf, type FeeSettings } from "#core/shared/billing/fee-settings";
@@ -141,7 +142,8 @@ export async function readPayContext(
   const today = opts.today ?? new Date().toISOString().slice(0, 10);
   const extraKeys = Object.keys(opts.extra ?? {});
   for (const k of extraKeys) if (OWN_KEYS.has(k)) throw new Error(`readPayContext: extra spec "${k}" clashes with the quote's own`);
-  const { read, lead } = await readBatchWithLead(
+  const pushOn = quickbooksPushOn();
+  const { read, owners, link } = await readBatchWithOwners(
     readItemsBatch,
     {
       ...(opts.extra ?? {}),
@@ -149,7 +151,7 @@ export async function readPayContext(
       charges: {
         collection: "payment_requests",
         filter: { _and: [{ organization: { _eq: orgId } }, { member: { _eq: memberId } }, { status: { _in: OPEN_STATUSES } }] },
-        fields: ["id", "title", "status", "source", "amount", "amount_paid", "due_date", "request_type", "date_created", "fund", "source_id", "unit", "period_start", "member", "metadata"],
+        fields: ["id", "title", "status", "source", "amount", "amount_paid", "due_date", "request_type", "date_created", "fund", "source_id", "unit", "period_start", "member", "metadata", ...(pushOn ? ["qbo_id"] : [])],
         limit: 500,
       },
       allocations: {
@@ -179,7 +181,13 @@ export async function readPayContext(
     },
     orgId,
   );
-  if (lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(owners.online_payment, "online_payment");
+  // Setup C (spec-quickbooks-push.md §4.1, §6): only charges copied from
+  // QuickBooks are paid online; the app's own from before connecting are not.
+  const view = pushOn && link?.status !== "frozen" && link?.status !== "confirming" && link?.mode === "quickbooks_leads"
+    ? { mode: "quickbooks_leads" as const, link: { push_from: link.push_from ?? null }, onlineOn: true }
+    : null;
+  const openRows = ((read.charges ?? []) as any[]).filter((c) => !view || payableOnline(view, c));
 
   const org = ((read.org ?? [])[0] ?? {}) as Record<string, unknown>;
   // The one place online payment closes (spec-payment-options §5): intent, pay link, pay ahead and wallets.
@@ -187,7 +195,7 @@ export async function readPayContext(
     const message = "Online payment is off for this community. See Ways to pay on your bill.";
     throw createError({ statusCode: 409, statusMessage: message, message, data: { reason: "online_off" } });
   }
-  const charges: QuoteCharge[] = ((read.charges ?? []) as any[]).map((c) => ({
+  const charges: QuoteCharge[] = openRows.map((c) => ({
     id: String(c.id),
     fundId: idOf(c.fund),
     remainingCents: Math.max(0, cents(c.amount) - cents(c.amount_paid)),
@@ -201,7 +209,7 @@ export async function readPayContext(
   return {
     charges,
     // Which home each open charge is billed on (§17.2): the payment takes it.
-    chargeUnits: Object.fromEntries(((read.charges ?? []) as any[]).map((c) => [String(c.id), idOf(c.unit)])),
+    chargeUnits: Object.fromEntries(openRows.map((c) => [String(c.id), idOf(c.unit)])),
     heldCreditCents: unappliedCredit((read.allocations ?? []) as any[]).get(memberId) ?? 0,
     order: asApplyOrder(org.allocation_order),
     fee: feeSettingsOf(org),

@@ -5,7 +5,11 @@ import { composeReminder } from "#core/shared/reminders/messages";
 import { groupReminders, type Reminder } from "#core/shared/reminders/rules";
 
 const h = vi.hoisted(() => ({ issued: [] as string[][], fail: false }));
-vi.mock("#core/server/utils/quickbooks", () => ({ readBatchWithLead: async () => ({ read: {}, lead: false }), schemaMissing: () => false }));
+vi.mock("#core/server/utils/quickbooks", () => ({
+  readBatchWithLead: async () => ({ read: {}, lead: false }),
+  readBatchWithOwners: async () => ({ read: {}, lead: false, link: null, setup: null, owners: { charge: "app", credit: "app", online_payment: "app", offline_payment: "app", fund: "app" } }),
+  schemaMissing: () => false,
+}));
 vi.mock("#core/server/utils/pay-quote", () => ({ readPayContext: async () => null }));
 
 beforeEach(() => {

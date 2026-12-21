@@ -10,7 +10,7 @@
 import { updateItem, updateItems } from "@directus/sdk";
 import { z } from "zod";
 import { splitOf } from "#core/shared/billing/split";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 
 const id = z.string().uuid("That isn't a valid id.");
@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
     throw refuse(400, "Nothing to change.");
   }
 
-  const { read, lead } = await readBatchWithLead(
+  const { read, owners } = await readBatchWithOwners(
     readItemsBatch,
     {
       members: orgMembersSpec(orgId),
@@ -55,7 +55,7 @@ export default defineEventHandler(async (event) => {
   );
   await requireMoneyBillFrom(event, read.members, seatsOfMembers(read.members, orgId));
   await requireModule(event, orgId, "payments");
-  if (lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(owners.charge, "charge");
 
   const rows = read.schedules as any[];
   const row = rows.find((s) => String(s.id) === scheduleId);

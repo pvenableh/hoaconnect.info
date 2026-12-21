@@ -1247,9 +1247,22 @@ async function sendReminders(
  * test as core/server/utils/quickbooks.ts `accountingLead`, which needs Nuxt.
  */
 async function quickbooksLeads(orgId: string): Promise<boolean> {
+  // With QuickBooks writing on (docs/spec-quickbooks-push.md §6), a link still
+  // `confirming` does not bill, and a community in setup D (another system
+  // keeps its bills; read only while PAYMENT_OPTIONS=1) bills nothing here
+  // either: the app does not own its charges. Off: exactly as before.
+  const pushOn = process.env.QUICKBOOKS_PUSH === "1";
+  if (pushOn && process.env.PAYMENT_OPTIONS === "1") {
+    try {
+      const [org] = await items("hoa_organizations", { filter: { id: { _eq: orgId } }, fields: ["id", "payment_setup"], limit: 1 });
+      if (org?.payment_setup === "other_system") return true;
+    } catch (e: any) {
+      if (!(e?.errors?.[0]?.extensions?.code === "FORBIDDEN" || e?.response?.status === 403)) throw e;
+    }
+  }
   try {
     const rows = await items("quickbooks_links", {
-      filter: { organization: { _eq: orgId }, mode: { _eq: "quickbooks_leads" }, status: { _neq: "frozen" } },
+      filter: { organization: { _eq: orgId }, mode: { _eq: "quickbooks_leads" }, status: pushOn ? { _nin: ["frozen", "confirming"] } : { _neq: "frozen" } },
       fields: ["id"],
       limit: 1,
     });

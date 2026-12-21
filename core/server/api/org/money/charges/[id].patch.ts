@@ -17,7 +17,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { refuseMirroredCharge, requireOurs } from "#core/server/utils/quickbooks";
 import {
   amountRefusal,
   dueDateRefusal,
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
   if (!admin.isAdmin) throw createError({ statusCode: 403, message: "Only an administrator can correct a charge." });
   await requireModule(event, orgId, "payments");
 
-  await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
+  await requireOurs(orgId, "charge"); // spec-quickbooks-push.md §6
   const charge = await loadCorrectableCharge(orgId, id);
   refuseMirroredCharge(charge); // a frozen QuickBooks copy stays read-only (Decided 10)
   if (!isOpenChargeStatus(charge.status)) {

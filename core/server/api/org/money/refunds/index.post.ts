@@ -16,7 +16,7 @@
  */
 import type { RefundLineAsk } from "#core/shared/billing/refund-lines";
 import { z } from "zod";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { refuseMirroredPayment, requireOurs } from "#core/server/utils/quickbooks";
 import { askedSubjectOf, REFUND_TX_FIELDS, refundAskOf } from "#core/server/utils/approval-execute";
 import { planLineRefund } from "#core/shared/billing/refund-lines";
 
@@ -39,7 +39,8 @@ export default defineEventHandler(async (event) => {
   const admin = await checkAdminAccess(event, b.orgId);
   if (!admin.isAdmin) throw createError({ statusCode: 403, message: "Only an administrator can ask for a refund." });
   await requireModule(event, b.orgId, "payments");
-  await requireNoAccountingLead(b.orgId);
+  // Refunds go back through Stripe: an online payment (spec-quickbooks-push.md §6).
+  await requireOurs(b.orgId, "online_payment");
   // A refund reaches Stripe: never from the demo (spec-payments-desk §1 rule 2; 4.6).
   if (await isDemoOrg(b.orgId)) throw createError({ statusCode: 403, message: "Refunds are disabled in the demo." });
   const userId = String(session.user?.id ?? "");
@@ -58,6 +59,7 @@ export default defineEventHandler(async (event) => {
   const prior = (read.refunds ?? []).find((a: any) => refundAskOf(a.lines)?.clientKey === b.clientKey);
   if (prior) return { replayed: true, approval: { id: String(prior.id), state: prior.state } };
   const tx = read.tx?.[0];
+  refuseMirroredPayment(tx, null);
   if (!tx) throw createError({ statusCode: 404, message: "No such payment in this community." });
   // One refund at a time: a waiting one, or an approved one Stripe has not taken yet.
   const waiting = (read.refunds ?? []).find((a: any) => isOpen(a.state) || (a.state === "approved" && !a.executed_at));

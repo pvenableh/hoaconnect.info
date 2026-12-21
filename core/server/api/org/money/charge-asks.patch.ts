@@ -10,7 +10,7 @@ import { buildCollectionRulesChangedEntry } from "#core/shared/ledger/entries";
 import { MANAGER_CHARGE_ASKS_KEY, managersMayAskCharges } from "#core/shared/money/charge-asks";
 import { loadFeatureOrg } from "#core/server/utils/features";
 import { inOrgModulesQueue } from "#core/server/utils/org-modules-queue";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 
 const body = z
   .object({
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
 
   await requireAdminOrBoardSeat(event, orgId);
   await requireModule(event, orgId, "payments");
-  await requireNoAccountingLead(orgId);
+  await requireOurs(orgId, "charge");
 
   const { modules, changed } = await inOrgModulesQueue(orgId, async () => {
     const org = await loadFeatureOrg(orgId);

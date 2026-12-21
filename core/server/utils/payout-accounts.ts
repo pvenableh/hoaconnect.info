@@ -42,7 +42,7 @@ export async function guardPayoutAccounts(event: H3Event, orgId: string, opts: {
   }
   await requireAnyModule(event, orgId, ["payments", "funds"]);
   if (opts.write) {
-    await requireNoAccountingLead(orgId);
+    await requireOurs(orgId, "fund");
     if (await isDemoOrg(orgId)) throw createError({ statusCode: 403, message: "Bank accounts can't be changed in the demo." });
   }
   return caller;

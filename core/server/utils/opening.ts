@@ -17,7 +17,8 @@ import type { H3Event } from "h3";
 import { capabilitiesFor } from "#core/shared/permissions";
 import { adjustedSince, adjustmentOf, openingOf, openingPhraseOf, underReview, type AdjustmentRecord, type OpeningFund, type OpeningRecord } from "#core/shared/money/opening";
 import { batchAmount, batchPhrase, openingBatchOf } from "#core/shared/money/paid-ahead";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "./quickbooks";
+import type { Owner } from "#core/shared/quickbooks/owners";
 import { keepsRecords, orgHatsFrom, requireMoneyBillFrom, requireRecordsKeepFrom } from "./money-access";
 import { orgMembersSpec, seatsOfMembers } from "./money-approvals";
 import { storeRecordUpload } from "./private-uploads";
@@ -57,11 +58,13 @@ export interface OpeningContext {
   funds: OpeningFund[];
   members: any[];
   lead: boolean;
+  /** Who owns charges (spec-quickbooks-push.md §6). */
+  chargeOwner: Owner;
   read: Record<string, any[]>;
 }
 
 export async function readOpening(orgId: string, extra: Record<string, any> = {}): Promise<OpeningContext> {
-  const { read, lead } = await readBatchWithLead(readItemsBatch, openingSpecs(orgId, extra), orgId);
+  const { read, lead, owners } = await readBatchWithOwners(readItemsBatch, openingSpecs(orgId, extra), orgId);
   const org = (read.org?.[0] ?? null) as OpeningContext["org"];
   const openingRow = (read.opening?.[0] ?? null) as Record<string, any> | null;
   return {
@@ -73,6 +76,7 @@ export async function readOpening(orgId: string, extra: Record<string, any> = {}
     funds: (read.funds ?? []) as OpeningFund[],
     members: read.members ?? [],
     lead,
+    chargeOwner: owners.charge,
     read,
   };
 }
@@ -108,7 +112,7 @@ export async function requireOpeningWrite(event: H3Event, ctx: OpeningContext, o
   const require = opts.worksheet ? requireRecordsKeepFrom : requireMoneyBillFrom;
   const who = await require(event, ctx.members, seatsOfMembers(ctx.members, ctx.orgId));
   await requireAnyModule(event, ctx.orgId, ["payments", "funds"]);
-  if (ctx.lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(ctx.chargeOwner, "charge");
   if (ctx.org?.is_demo) throw createError({ statusCode: 403, message: "The demo community's books are read only." });
   return { ...who, canWrite: true };
 }

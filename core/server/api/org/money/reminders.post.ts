@@ -19,7 +19,7 @@ import { REMIND_MAX_IDS, remindDuesNow } from "#core/server/utils/remind-now";
 import { reminderSchema, sendReminder } from "#core/server/utils/reminders";
 import { payLinkHrefs } from "#core/server/utils/pay-links";
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
-import { requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { requireOurs } from "#core/server/utils/quickbooks";
 import type { RemindSkipReason } from "#core/shared/reminders/remind-now";
 
 export default defineEventHandler(async (event) => {
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
   const read = await readItemsBatch({ members: orgMembersSpec(orgId) });
   await requireReceivablesRecordFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
   await requireModule(event, orgId, "payments");
-  await requireNoAccountingLead(orgId);
+  await requireOurs(orgId, "charge");
 
   const raw: unknown = body.memberIds;
   if (!Array.isArray(raw) || !raw.length || raw.some((x) => typeof x !== "string" || !x.trim())) {

@@ -7,7 +7,7 @@
  */
 import { updateItemsBatch } from "@directus/sdk";
 import { z } from "zod";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { assertUnchanged, noteSave } from "#core/server/utils/assert-unchanged";
 
 const id = z.string().uuid("That isn't a valid id.");
@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw refuse(400, parsed.error.issues[0]?.message ?? "Check the form.");
   const { orgId, rates } = parsed.data;
 
-  const { read, lead } = await readBatchWithLead(
+  const { read, owners } = await readBatchWithOwners(
     readItemsBatch,
     {
       members: orgMembersSpec(orgId),
@@ -48,7 +48,7 @@ export default defineEventHandler(async (event) => {
   );
   await requireMoneyBillFrom(event, read.members, seatsOfMembers(read.members, orgId));
   await requireModule(event, orgId, "payments");
-  if (lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(owners.charge, "charge");
 
   const mine = new Set((read.units as any[]).map((u) => String(u.id)));
   if (rates.some((r) => !mine.has(r.unitId))) throw refuse(400, "One of those homes isn't in this community.");

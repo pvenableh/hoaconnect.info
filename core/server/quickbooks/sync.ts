@@ -81,6 +81,20 @@ import { FUND_FIELDS, ensureFunds } from "#core/server/utils/funds";
 import { asApplyOrder, chargeSettlement, mirrorAllocationRows, receivablesFieldsOn } from "#core/server/utils/allocations";
 import { SYSTEM_ACTOR } from "#core/server/utils/money-approvals";
 import { recordQuickbooksEntry } from "#core/server/quickbooks/oauth";
+import { quickbooksPushOn } from "#core/server/utils/quickbooks";
+import { classifyAll, incomingOf, type ClassifyCtx, type Incoming, type IncomingEntity } from "#core/shared/quickbooks/holds";
+import {
+  PUSH_LINK_FIELDS,
+  classifyCtxOf,
+  connectionSender,
+  pushWriting,
+  readPushState,
+  runPushPhase,
+  storeHolds,
+  type HoldDraft,
+  type PushCtx,
+  type PushPhaseResult,
+} from "#core/server/quickbooks/push";
 
 // ── Limits ──────────────────────────────────────────────────────────────────
 
@@ -116,6 +130,9 @@ export const SYNC_LINK_FIELDS = [
   "backfill_cursor", "cdc_since", "dirty_since", "lease_until", "lease_owner", "last_run_at", "connected_at", "date_created",
 ] as const;
 
+/** The link fields a pass reads: with QUICKBOOKS_PUSH=1, the push fields too (spec-quickbooks-push.md §2.4). */
+export const syncLinkFields = (): string[] => [...SYNC_LINK_FIELDS, ...(quickbooksPushOn() ? PUSH_LINK_FIELDS : [])];
+
 export interface SyncLinkRow {
   id: string;
   organization: unknown;
@@ -134,6 +151,10 @@ export interface SyncLinkRow {
   last_run_at?: string | null;
   connected_at?: string | null;
   date_created?: string | null;
+  offline_recorder?: string | null;
+  push_from?: string | null;
+  push_state?: string | null;
+  tracking?: unknown;
 }
 
 export interface SyncPassOptions {
@@ -158,6 +179,8 @@ export interface SyncRunResult {
   readonly error: string | null;
   /** The backfill or reconcile has pages left. */
   readonly more: boolean;
+  /** The writing phase, when it ran (spec-quickbooks-push.md §5). */
+  readonly push?: PushPhaseResult | null;
 }
 
 /** A stored backfill cursor: cursor.ts's, plus what the pass needs to finish it. */
@@ -279,7 +302,7 @@ const FUND_MAP_FIELDS = ["id", "qbo_kind", "qbo_id", "qbo_name", "fund", "reques
 
 async function readContext(linkId: string): Promise<PassCtx | null> {
   const first = await readItemsBatch({
-    link: { collection: "quickbooks_links", filter: { id: { _eq: linkId } }, fields: [...SYNC_LINK_FIELDS], limit: 1 },
+    link: { collection: "quickbooks_links", filter: { id: { _eq: linkId } }, fields: syncLinkFields(), limit: 1 },
     customers: { collection: "quickbooks_customer_map", filter: { link: { _eq: linkId } }, fields: CUSTOMER_MAP_FIELDS, limit: -1 },
     funds: { collection: "quickbooks_fund_map", filter: { link: { _eq: linkId } }, fields: FUND_MAP_FIELDS, limit: -1 },
   } as Record<string, ReadSpec>);
@@ -337,11 +360,14 @@ function mirrorCtxOf(ctx: PassCtx) {
 
 // ── The stored mirror ───────────────────────────────────────────────────────
 
-const CHARGE_FIELDS = [
+const BASE_CHARGE_FIELDS = [
   "id", "status", "amount", "amount_paid", "amount_remaining", "due_date", "date_created", "request_type", "fund", "paid_at",
   "member", "unit", "title", "description", "qbo_id", "metadata",
 ];
-const TX_FIELDS = ["id", "stripe_payment_intent_id", "qbo_id", "status", "amount", "member", "metadata"];
+const BASE_TX_FIELDS = ["id", "stripe_payment_intent_id", "qbo_id", "status", "amount", "member", "metadata"];
+/** With QUICKBOOKS_PUSH=1 the copy reads who made a row (spec-quickbooks-push.md §4.2); off, nothing new is named. */
+const chargeFields = () => (quickbooksPushOn() ? [...BASE_CHARGE_FIELDS, "source", "origin"] : BASE_CHARGE_FIELDS);
+const txFields = () => (quickbooksPushOn() ? [...BASE_TX_FIELDS, "origin"] : BASE_TX_FIELDS);
 const ALLOC_FIELDS = ["id", "transaction", "payment_request", "fund", "member", "kind", "amount", "refund_ref", "date"];
 
 interface Loaded {
@@ -389,7 +415,10 @@ function chargeOf(ctx: PassCtx, row: Row): MirrorChargeRow {
     amountCents: cents(row.amount),
     dueDate: row.due_date ? String(row.due_date).slice(0, 10) : null,
     txnDate: m.txnDate ?? null,
-    source: "quickbooks",
+    // With the push flag on, read from the row: a charge of ours keyed by the invoice we wrote is never changed by the copy.
+    ...(quickbooksPushOn()
+      ? { source: row.source ?? "quickbooks", origin: row.origin ?? (row.source == null || row.source === "quickbooks" ? "quickbooks" : "app") }
+      : { source: "quickbooks" as const }),
     sourceId: qboId,
     updatedAt: m.updatedAt ?? null,
     syncToken: m.syncToken ?? null,
@@ -405,7 +434,7 @@ function chargeOf(ctx: PassCtx, row: Row): MirrorChargeRow {
  * holding allocations on a loaded charge, the payments applying a loaded
  * credit memo. Each round is one batched read.
  */
-async function loadState(ctx: PassCtx, invoiceIds: Iterable<string>, txKeys: Iterable<string>): Promise<Loaded> {
+async function loadState(ctx: PassCtx, invoiceIds: Iterable<string>, txKeys: Iterable<string>, withApp = false): Promise<Loaded> {
   const { orgId, realm } = ctx;
   const wantInv = new Set(invoiceIds);
   const wantTx = new Set(txKeys);
@@ -455,16 +484,16 @@ async function loadState(ctx: PassCtx, invoiceIds: Iterable<string>, txKeys: Ite
     const allocC = [...chargeKeyById.keys()].filter((id) => !allocsFor.charges.has(id));
     const allocT = [...txKeyById.keys()].filter((id) => !allocsFor.txs.has(id));
     chunks(inv, ID_CHUNK).forEach((part, i) => {
-      specs[`inv${i}`] = { collection: "payment_requests", filter: { _and: [{ organization: { _eq: orgId } }, { qbo_realm: { _eq: realm } }, { qbo_id: { _in: part } }] }, fields: CHARGE_FIELDS, limit: -1 };
+      specs[`inv${i}`] = { collection: "payment_requests", filter: { _and: [{ organization: { _eq: orgId } }, { qbo_realm: { _eq: realm } }, { qbo_id: { _in: part } }] }, fields: chargeFields(), limit: -1 };
     });
     chunks(cIds, ID_CHUNK).forEach((part, i) => {
-      specs[`cid${i}`] = { collection: "payment_requests", filter: { _and: [{ organization: { _eq: orgId } }, { id: { _in: part } }] }, fields: CHARGE_FIELDS, limit: -1 };
+      specs[`cid${i}`] = { collection: "payment_requests", filter: { _and: [{ organization: { _eq: orgId } }, { id: { _in: part } }] }, fields: chargeFields(), limit: -1 };
     });
     chunks(tx.map((k) => intentOf(realm, k)), ID_CHUNK).forEach((part, i) => {
-      specs[`tx${i}`] = { collection: "payment_transactions", filter: { _and: [{ organization: { _eq: orgId } }, { stripe_payment_intent_id: { _in: part } }] }, fields: TX_FIELDS, limit: -1 };
+      specs[`tx${i}`] = { collection: "payment_transactions", filter: { _and: [{ organization: { _eq: orgId } }, { stripe_payment_intent_id: { _in: part } }] }, fields: txFields(), limit: -1 };
     });
     chunks(tIds, ID_CHUNK).forEach((part, i) => {
-      specs[`tid${i}`] = { collection: "payment_transactions", filter: { _and: [{ organization: { _eq: orgId } }, { id: { _in: part } }] }, fields: TX_FIELDS, limit: -1 };
+      specs[`tid${i}`] = { collection: "payment_transactions", filter: { _and: [{ organization: { _eq: orgId } }, { id: { _in: part } }] }, fields: txFields(), limit: -1 };
     });
     chunks(allocC, ID_CHUNK).forEach((part, i) => {
       specs[`ac${i}`] = { collection: "payment_allocations", filter: { _and: [{ organization: { _eq: orgId } }, { payment_request: { _in: part } }] }, fields: ALLOC_FIELDS, limit: -1 };
@@ -507,7 +536,18 @@ async function loadState(ctx: PassCtx, invoiceIds: Iterable<string>, txKeys: Ite
     if (m.draft && m.state) transactions.push({ draft: m.draft as TxDraft, state: m.state });
   }
   const allocs = [...allocById.values()];
-  return { state: { charges: stateCharges, transactions, units: unitsOf(ctx, allocs, txKeyById, chargeKeyById, txs) }, charges, chargeKeyById, txs, txKeyById, allocs };
+  const state: MirrorState = { charges: stateCharges, transactions, units: unitsOf(ctx, allocs, txKeyById, chargeKeyById, txs) };
+  // While HOA Connect writes (spec-quickbooks-push.md §4.2): what our own payments hold on copied charges counts.
+  if (withApp) {
+    const app = new Map<string, number>();
+    for (const a of allocs) {
+      const chargeKey = chargeKeyById.get(idOf(a.payment_request) ?? "");
+      if (!chargeKey || txKeyById.has(idOf(a.transaction) ?? "") || UNIT_REF.test(String(a.refund_ref ?? ""))) continue;
+      app.set(chargeKey, (app.get(chargeKey) ?? 0) + cents(a.amount));
+    }
+    state.appAllocations = [...app].filter(([, c]) => c !== 0).map(([chargeKey, c]) => ({ chargeKey, cents: c }));
+  }
+  return { state, charges, chargeKeyById, txs, txKeyById, allocs };
 }
 
 /** Booking units from the rows: the lines each unit holds now (bookings less reversals), its last number and date. */
@@ -619,7 +659,7 @@ async function applyPlan(ctx: PassCtx, plan: MirrorPlan, loaded: Loaded, nowIso:
           qbo_id: c.invoiceId,
           ...(dedupe ? { dedupe_key: c.key } : {}),
         })),
-        { fields: CHARGE_FIELDS }
+        { fields: chargeFields() }
       )
     )) ?? []) as Row[];
     for (const r of made) {
@@ -748,6 +788,157 @@ interface Pass {
   counts: SyncCounts;
   copied: { invoices: number; payments: number };
   nowIso: string;
+  /** HOA Connect writes for this link (push.ts `pushWriting`): the copy sorts what it reads. */
+  writing?: boolean;
+  /** Read once, at the first object the copy sorts. */
+  sorting?: Sorting | null;
+}
+
+// ── Sorting what the copy reads, while HOA Connect writes (spec-quickbooks-push.md §3.6) ──
+
+interface Sorting {
+  cls: ClassifyCtx & { voidedByUs: Set<string> };
+  outbox: Row[];
+  holds: Row[];
+  knownHolds: Set<string>;
+}
+
+/** The push's view of the link, from the pass's context. */
+function pushCtxOf(ctx: PassCtx, status?: string | null): PushCtx {
+  const l = ctx.link;
+  return {
+    orgId: ctx.orgId,
+    link: {
+      id: l.id, realm_id: l.realm_id, environment: l.environment, mode: l.mode, status: status ?? l.status,
+      offline_recorder: l.offline_recorder, push_from: l.push_from, push_state: l.push_state, tracking: l.tracking,
+    },
+    operatingFundId: ctx.operatingFundId,
+    fundNames: ctx.fundNames,
+  };
+}
+
+async function sortingOf(p: Pass): Promise<Sorting> {
+  if (p.sorting) return p.sorting;
+  const read = await readPushState(pushCtxOf(p.ctx));
+  p.sorting = { cls: classifyCtxOf(read), outbox: read.outbox, holds: read.holds, knownHolds: new Set(read.holds.map((h) => String(h.hold_key))) };
+  return p.sorting;
+}
+
+const ADOPT_KINDS: Record<IncomingEntity, string> = { Payment: "payment", Invoice: "invoice", CreditMemo: "credit" };
+
+/**
+ * A record of ours the copy met by its marker or id: an outbox row whose
+ * answer was lost (`unknown`, or `sending` past its lease) takes the id.
+ */
+async function adoptWritten(p: Pass, s: Sorting, entity: IncomingEntity, sourceId: string, raw: { Id: string; SyncToken?: unknown }): Promise<void> {
+  const row = [...s.outbox]
+    .reverse()
+    .find((r) => String(r.source_id) === sourceId && r.kind === ADOPT_KINDS[entity] && (r.status === "unknown" || r.status === "sending") && !String(r.dedupe_key).startsWith("wait:"));
+  if (!row) return;
+  const at = p.nowIso;
+  await req(
+    updateItemsBatch("quickbooks_outbox", [
+      { id: row.id, status: "sent", reason: null, lease_until: null, next_try: null, sent_at: at, qbo_entity: entity, qbo_id: String(raw.Id), sync_token: String(raw.SyncToken ?? "0") },
+    ])
+  );
+  Object.assign(row, { status: "sent", qbo_entity: entity, qbo_id: String(raw.Id), sync_token: String(raw.SyncToken ?? "0") });
+  const stamp = { qbo_realm: p.ctx.realm, qbo_id: String(raw.Id), origin: "app" };
+  if (entity === "Payment") await req(updateItemsBatch("payment_transactions", [{ id: sourceId, ...stamp }]));
+  if (entity === "Invoice") await req(updateItemsBatch("payment_requests", [{ id: sourceId, ...stamp }]));
+}
+
+type MirrorInput = { invoices?: QboInvoice[]; creditMemos?: QboCreditMemo[]; payments?: QboPayment[] };
+
+/**
+ * holds.ts on every object read: ours are skipped (and adopted when their
+ * answer was lost), held ones become `quickbooks_holds` rows and are not
+ * copied, ignored ones are dropped; the rest is copied as before.
+ */
+async function sortIncoming(p: Pass, batch: MirrorInput, deleted: readonly string[]): Promise<{ batch: MirrorInput; deleted: string[] }> {
+  type Obj = { inc: Incoming; raw?: any; list?: keyof MirrorInput; key?: string };
+  const objs: Obj[] = [];
+  for (const o of batch.invoices ?? []) objs.push({ inc: incomingOf("Invoice", o), raw: o, list: "invoices" });
+  for (const o of batch.creditMemos ?? []) objs.push({ inc: incomingOf("CreditMemo", o), raw: o, list: "creditMemos" });
+  for (const o of batch.payments ?? []) objs.push({ inc: incomingOf("Payment", o), raw: o, list: "payments" });
+  const keepDeleted: string[] = [];
+  for (const k of deleted) {
+    const [, , entity, id] = k.split(":");
+    if (entity === "Invoice" || entity === "CreditMemo" || entity === "Payment") {
+      objs.push({ inc: { entity, id: id!, customerId: null, cents: 0, day: null, note: null, voided: false, deleted: true, intuitPayment: false }, key: k });
+    } else keepDeleted.push(k);
+  }
+  if (!objs.length) return { batch, deleted: [...deleted] };
+  const s = await sortingOf(p);
+  // An invoice we voided ourselves is ours, not "deleted in QuickBooks".
+  const mine = objs.filter((o) => o.inc.entity === "Invoice" && s.cls.voidedByUs.has(o.inc.id));
+  const rest = objs.filter((o) => !mine.includes(o));
+  const verdicts = classifyAll(rest.map((o) => o.inc), s.cls);
+  const out: MirrorInput = { invoices: [], creditMemos: [], payments: [] };
+  const drafts: HoldDraft[] = [];
+  for (let i = 0; i < rest.length; i++) {
+    const o = rest[i]!;
+    const c = verdicts[i]!;
+    if (c.verdict === "copy") {
+      if (o.list) (out[o.list] as any[]).push(o.raw);
+      else keepDeleted.push(o.key!);
+      continue;
+    }
+    if (c.verdict === "ours") {
+      if (c.sourceId && o.raw) await adoptWritten(p, s, o.inc.entity, c.sourceId, o.raw);
+      if (c.close) {
+        const h = s.holds.find((x) => String(x.hold_key) === c.holdKey && x.status === "open");
+        if (h) {
+          await req(updateItemsBatch("quickbooks_holds", [{ id: h.id, status: "settled", settled_at: p.nowIso }]));
+          h.status = "settled";
+        }
+      }
+      continue;
+    }
+    if (c.verdict === "ignored") continue;
+    const onPayment = o.inc.entity === "Payment" && (c.verdict === "changed_in_quickbooks" || c.verdict === "deleted_in_quickbooks");
+    const onInvoice = o.inc.entity === "Invoice" && (c.verdict === "changed_in_quickbooks" || c.verdict === "deleted_in_quickbooks");
+    drafts.push({
+      hold_key: c.holdKey,
+      reason: c.verdict,
+      qbo_entity: o.inc.entity,
+      qbo_id: o.inc.id,
+      qbo_customer_id: o.inc.customerId,
+      label: `${o.inc.entity === "Payment" ? "Payment" : o.inc.entity === "Invoice" ? "Invoice" : "Credit memo"} ${o.raw?.DocNumber ?? o.raw?.PaymentRefNum ?? o.inc.id}`,
+      amount: o.inc.deleted ? null : fromCents(o.inc.cents),
+      day: o.inc.day,
+      transaction: c.verdict === "possible_duplicate" ? (c.transactionId ?? null) : onPayment ? (c.sourceId ?? null) : null,
+      charge: onInvoice ? (c.sourceId ?? null) : null,
+    });
+  }
+  if (drafts.length) {
+    await storeHolds(p.ctx.orgId, p.ctx.link.id, drafts, s.knownHolds);
+    for (const d of drafts) {
+      if (!s.cls.holds.some((h) => h.qboId === d.qbo_id && h.qboEntity === d.qbo_entity)) {
+        s.cls.holds.push({ reason: d.reason, status: "open", qboEntity: d.qbo_entity, qboId: d.qbo_id, transactionId: d.transaction ?? null, chargeId: d.charge ?? null });
+      }
+    }
+  }
+  return { batch: out, deleted: keepDeleted };
+}
+
+/** A copied invoice cut below what our payments put on it: the extra stays on our payment, a hold says so (§4.2). */
+async function holdOverpaid(p: Pass, plan: MirrorPlan, loaded: Loaded): Promise<void> {
+  const s = await sortingOf(p);
+  const drafts: HoldDraft[] = [];
+  for (const o of plan.appOverpaid) {
+    const row = loaded.charges.get(o.chargeKey);
+    if (!row?.qbo_id) continue;
+    drafts.push({
+      hold_key: `${p.ctx.realm}:Invoice:${row.qbo_id}`,
+      reason: "changed_in_quickbooks",
+      qbo_entity: "Invoice",
+      qbo_id: String(row.qbo_id),
+      label: String(row.title ?? `Invoice ${row.qbo_id}`),
+      amount: fromCents(o.cents),
+      charge: String(row.id),
+    });
+  }
+  if (drafts.length) await storeHolds(p.ctx.orgId, p.ctx.link.id, drafts, s.knownHolds);
 }
 
 const addressOf = (c: QboCustomer): string | null => {
@@ -803,11 +994,10 @@ async function upsertFundMap(p: Pass, kind: "class" | "item", items: readonly (Q
 }
 
 /** Mirror invoices, credit memos and payments (and the objects QuickBooks deleted) in one plan. */
-async function mirrorBatch(
-  p: Pass,
-  batch: { invoices?: QboInvoice[]; creditMemos?: QboCreditMemo[]; payments?: QboPayment[] },
-  deleted: readonly string[] = []
-): Promise<void> {
+async function mirrorBatch(p: Pass, input: MirrorInput, deletedIn: readonly string[] = []): Promise<void> {
+  let batch = input;
+  let deleted = deletedIn;
+  if (p.writing) ({ batch, deleted } = await sortIncoming(p, input, deletedIn));
   const { drafts, deletedKeys } = toDrafts(batch, mirrorCtxOf(p.ctx));
   const gone = [...new Set([...deletedKeys, ...deleted])];
   if (!drafts.length && !gone.length) return;
@@ -826,12 +1016,13 @@ async function mirrorBatch(
     if (entity === "Invoice") invoiceIds.add(id!);
     else if (txEntityOf(k)) txKeys.add(k);
   }
-  const loaded = await loadState(p.ctx, invoiceIds, txKeys);
+  const loaded = await loadState(p.ctx, invoiceIds, txKeys, !!p.writing);
   const plan = planUpserts(loaded.state, drafts, gone, { operatingFundId: p.ctx.operatingFundId, order: p.ctx.order });
   for (const k of Object.keys(p.counts) as Array<keyof SyncCounts>) p.counts[k] += plan.counts[k];
   p.copied.invoices += new Set(plan.creates.charges.map((c) => c.invoiceId)).size;
   p.copied.payments += plan.creates.transactions.filter((t) => t.entity === "Payment").length;
   await applyPlan(p.ctx, plan, loaded, p.nowIso);
+  if (p.writing && plan.appOverpaid.length) await holdOverpaid(p, plan, loaded);
 }
 
 /** Reconcile: the stored objects of this entity QuickBooks no longer lists between the last page and this one. */
@@ -916,6 +1107,7 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
   let orgId = idOf(link.organization);
   const linkPatch: Row = {};
   let skipped = false;
+  let pushResult: PushPhaseResult | null = null;
 
   try {
     const ctx = await readContext(link.id);
@@ -927,7 +1119,9 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
     if (!ctx.connection) throw new NoConnection();
     const connection = ctx.connection;
     pass.ctx = ctx;
+    pass.writing = pushWriting(pushCtxOf(ctx).link);
     const fresh = ctx.link;
+    let backfillFinished = false;
 
     /** An adapter call inside withConnection; RateLimited and the budget become a Stop. */
     const call = async <T>(fn: (a: AccountingAdapter) => Promise<T>): Promise<T> => {
@@ -1010,6 +1204,7 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
         const done: Row = saved ? { backfill_cursor: saved } : { backfill_cursor: null, cdc_since: cursor.since ?? startedAt, status: "live" };
         if (linkPatch.company_name) done.company_name = linkPatch.company_name;
         if (!(await writeHeld(link.id, owner, done))) throw new Stop("partial", LEASE_LOST_TEXT);
+        if (!saved) backfillFinished = true;
         if (!saved && !cursor.reconcile) await recordBackfillDone(ctx, copied, now().toISOString());
         cursor = saved;
       }
@@ -1059,6 +1254,28 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
     }
     // Reaching here, every page is written (a stop throws): the link is live.
     if (fresh.status === "failing") linkPatch.status = "live";
+
+    // Writing (spec-quickbooks-push.md §5): after a copy that finished without
+    // error, under the same lease. A failure here never fails the copy.
+    const liveNow = fresh.status === "live" || fresh.status === "failing" || (backfillFinished && fresh.status === "backfilling");
+    if (pass.writing && liveNow) {
+      try {
+        const held = await writeHeld(link.id, owner, { lease_until: new Date(now().getTime() + Math.max(0, deadline - clock()) + LEASE_MARGIN_MS).toISOString() });
+        if (held) {
+          pushResult = await runPushPhase(pushCtxOf(ctx, "live"), {
+            send: connectionSender(connection, { now, keys: opts.keys }),
+            now,
+            clock,
+            deadline,
+            copyStartedAt: startedAt,
+            callTimeoutMs: CONNECTION_SYNC_TIMEOUT_MS,
+          });
+          if (pushResult.linkFailing) linkPatch.status = "failing";
+        }
+      } catch (e) {
+        console.error(`[quickbooks-push] ${link.id}: ${(e as Error)?.message ?? e}`);
+      }
+    }
   } catch (e) {
     if (e instanceof Stop) {
       outcome = e.outcome;
@@ -1109,7 +1326,7 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
       await writeHeld(link.id, owner, { lease_until: null, lease_owner: null }).catch(() => false);
     }
   }
-  return result("ran", { outcome, calls, pages, counts: pass.counts, error, more });
+  return result("ran", { outcome, calls, pages, counts: pass.counts, error, more, ...(pushResult ? { push: pushResult } : {}) });
 }
 
 /** "Copied 1,240 invoices and 1,198 payments from QuickBooks; 3 customers wait on matching." */
@@ -1183,7 +1400,7 @@ export async function syncDue(opts: { dry?: boolean; now?: () => Date; clock?: (
     rows = ((await req(
       readItems("quickbooks_links", {
         filter: { status: { _in: ["live", "backfilling"] } },
-        fields: [...SYNC_LINK_FIELDS.filter((f) => f !== "organization"), "organization.id", "organization.modules", "organization.feature_locks"],
+        fields: [...syncLinkFields().filter((f) => f !== "organization"), "organization.id", "organization.modules", "organization.feature_locks"],
         limit: -1,
       })
     )) ?? []) as CronLink[];

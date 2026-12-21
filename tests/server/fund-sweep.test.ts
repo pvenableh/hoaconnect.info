@@ -147,7 +147,7 @@ beforeAll(async () => {
   vi.stubGlobal("requireAnyModule", (await import("#core/server/utils/addons")).requireAnyModule);
   vi.stubGlobal("fundsOnFor", async () => true);
   vi.stubGlobal("isDemoOrg", async () => demo);
-  vi.stubGlobal("requireNoAccountingLead", async () => {
+  vi.stubGlobal("requireOurs", async () => {
     if (quickbooks) throw Object.assign(new Error("QuickBooks leads"), { statusCode: 409 });
   });
   for (const [k, path] of Object.entries(ROUTES)) h[k] = (await import(/* @vite-ignore */ path)).default;

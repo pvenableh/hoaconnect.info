@@ -600,12 +600,23 @@ export async function loadDuesCharges(
   // QuickBooks invoices and reminds while it leads, and a charge the app made
   // before connecting carries no new notice. Before the schema the collection
   // answers 403, which means no link.
+  // With QuickBooks writing on (spec-quickbooks-push.md §6) the reminders follow
+  // who owns charges: a `confirming` link does not lead, and setup D (read only
+  // while PAYMENT_OPTIONS=1) reminds nothing here. Off: exactly as before.
+  const pushOn = process.env.QUICKBOOKS_PUSH === "1";
+  const otherSystem =
+    pushOn && process.env.PAYMENT_OPTIONS === "1"
+      ? read<any>("hoa_organizations", { filter: { id: { _eq: org.id } }, fields: ["id", "payment_setup"], limit: 1 }).then(
+          (rows) => rows[0]?.payment_setup === "other_system",
+          () => false
+        )
+      : Promise.resolve(false);
   const leads = read<any>("quickbooks_links", {
-    filter: { organization: { _eq: org.id }, mode: { _eq: "quickbooks_leads" }, status: { _neq: "frozen" } },
+    filter: { organization: { _eq: org.id }, mode: { _eq: "quickbooks_leads" }, status: pushOn ? { _nin: ["frozen", "confirming"] } : { _neq: "frozen" } },
     fields: ["id"],
     limit: 1,
   }).then(
-    (links) => links.length > 0,
+    async (links) => links.length > 0 || (await otherSystem),
     (e) => {
       const err = e as { errors?: Array<{ extensions?: { code?: string } }>; response?: { status?: number } } | null;
       if (err?.errors?.[0]?.extensions?.code === "FORBIDDEN" || err?.response?.status === 403) return false;

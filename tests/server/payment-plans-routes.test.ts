@@ -26,6 +26,9 @@ vi.mock("#core/server/utils/quickbooks", async (original) => ({
   requireNoAccountingLead: async () => {
     if (lead.quickbooks) throw Object.assign(new Error("QuickBooks leads"), { statusCode: 409 });
   },
+  requireOurs: async () => {
+    if (lead.quickbooks) throw Object.assign(new Error("QuickBooks leads"), { statusCode: 409 });
+  },
 }));
 
 const U = { pat: uuid(301), sam: uuid(302) };

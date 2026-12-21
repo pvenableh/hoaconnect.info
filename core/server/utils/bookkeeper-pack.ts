@@ -8,7 +8,8 @@ import type { H3Event } from "h3";
 import { storedDebitsOf } from "#core/shared/funds/route-read";
 import { buildPack, packMonthOf, type Pack, type PackRows } from "#core/shared/money/bookkeeper-pack";
 import { orgMembersSpec } from "./money-approvals";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "./quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "./quickbooks";
+import type { Owner } from "#core/shared/quickbooks/owners";
 import { requirePackReader, type PackReader } from "./bookkeeper-access";
 import { readPastReports } from "./past-report";
 import { comparedCsv, linesCsv } from "./past-report-files";
@@ -73,6 +74,8 @@ export interface PackRead {
   month: string;
   read: Record<string, any[]>;
   lead: boolean;
+  /** Who owns charges (spec-quickbooks-push.md §6). */
+  chargeOwner: Owner;
 }
 
 /** The query's orgId and month (401 first, then 400) and the batch. */
@@ -83,9 +86,9 @@ export async function readPack(event: H3Event): Promise<PackRead> {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const month = packMonthOf(q.month);
   if (!month) throw createError({ statusCode: 400, message: "Pick a month (YYYY-MM)." });
-  const { read, lead } = await readBatchWithLead(readItemsBatch, packSpecs(orgId), orgId);
+  const { read, lead, owners } = await readBatchWithOwners(readItemsBatch, packSpecs(orgId), orgId);
   rememberOrgGate(event, orgId, read);
-  return { orgId, month, read: read as Record<string, any[]>, lead };
+  return { orgId, month, read: read as Record<string, any[]>, lead, chargeOwner: owners.charge };
 }
 
 /** Role first (the reader), then the caller's module check, then QuickBooks (D-52: 409 while it leads). */
@@ -94,7 +97,7 @@ export async function packReaderOf(event: H3Event, r: PackRead): Promise<PackRea
 }
 
 export function packOf(r: PackRead): Pack {
-  if (r.lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(r.chargeOwner, "charge");
   return buildPack(packRowsFrom(r.read), r.month);
 }
 

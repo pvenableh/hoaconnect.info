@@ -66,7 +66,7 @@ import {
 import { receivablesAccessFrom } from "#core/server/utils/billing-access";
 import { returnInterestTakenBack, takeBackInterest } from "#core/server/utils/interest-back";
 import { asApplyOrder } from "#core/shared/funds/allocate";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { paymentKindOf, readBatchWithOwners, refuseMirroredPayment, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import type { AllocLine, AllocPick } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
@@ -157,12 +157,15 @@ export default defineEventHandler(async (event) => {
       limit: -1,
     };
   }
-  const { read, lead } = await readBatchWithLead(readItemsBatch, specs, orgId);
+  const { read, owners, link } = await readBatchWithOwners(readItemsBatch, specs, orgId);
 
   const access = await receivablesAccessFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
   if (!access.canReverse) throw createError({ statusCode: 403, message: "Only an admin can reverse a payment" });
   await requireModule(event, orgId, "payments");
-  if (lead) refuseWhileQuickbooksLeads(); // spec-quickbooks.md Q6
+  // By the payment (spec-quickbooks-push.md §6); a copy of a QuickBooks payment never.
+  const payKind = paymentKindOf(read.tx?.[0]);
+  refuseNotOurs(owners[payKind], payKind);
+  refuseMirroredPayment(read.tx?.[0], link);
 
   const tx = read.tx?.[0];
   if (!transactionId || !tx) throw createError({ statusCode: 404, statusMessage: "No such payment in this community." });

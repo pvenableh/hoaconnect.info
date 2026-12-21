@@ -16,7 +16,7 @@ import { linkedOn } from "#core/shared/money/unit-money";
 import { activeMembersOf, BILLING_TIMEZONE, duesSpecs, refuseBeforeBooks } from "#core/server/utils/dues-setup";
 import { createManyAs } from "#core/server/utils/create-as";
 import { notifyChargesPosted } from "#core/server/utils/payment-notify";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 
 const body = z
   .object({
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, runKey, charge, preview } = parsed.data;
   const org = { organization: { _eq: orgId } };
 
-  const { read, lead } = await readBatchWithLead(
+  const { read, owners: recordOwners } = await readBatchWithOwners(
     readItemsBatch,
     {
       members: orgMembersSpec(orgId),
@@ -57,7 +57,7 @@ export default defineEventHandler(async (event) => {
   );
   const who = await requireMoneyBillFrom(event, read.members, seatsOfMembers(read.members, orgId));
   await requireModule(event, orgId, "payments");
-  if (lead) refuseWhileQuickbooksLeads();
+  refuseNotOurs(recordOwners.charge, "charge");
 
   const amountCents = Math.round(charge.amount * 100);
   if (amountCents <= 0) throw createError({ statusCode: 422, message: "Use an amount over zero." });

@@ -23,7 +23,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
-import { refuseMirroredCharge, requireNoAccountingLead } from "#core/server/utils/quickbooks";
+import { refuseMirroredCharge, requireOurs } from "#core/server/utils/quickbooks";
 import { cents, fromCents, isOpenChargeStatus, waiveRefusal } from "#core/shared/money/charge-corrections";
 
 const body = z.object({
@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
 
   const viewer = await requireMoveWaiveAsk(event, orgId);
   await requireModule(event, orgId, "payments");
-  await requireNoAccountingLead(orgId); // QuickBooks leads: spec-quickbooks.md Q6, 409 quickbooks_leads
+  await requireOurs(orgId, "charge"); // spec-quickbooks-push.md §6
   const charge = await loadCorrectableCharge(orgId, id);
   refuseMirroredCharge(charge); // a frozen QuickBooks copy stays read-only (Decided 10)
   const facts = await chargeFacts(orgId, charge);

@@ -39,7 +39,7 @@
  */
 import { unappliedCredit } from "#core/shared/funds/balances";
 import { countsInBalance, creditRowsFor, payableOnline } from "#core/shared/quickbooks/owner-view";
-import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { ownerViewAllocFields, ownerViewChargeFields, ownerViewOf, readBatchWithOwners } from "#core/server/utils/quickbooks";
 import { chargeFundName } from "#core/shared/billing/charge-detail";
 import { asApplyOrder, creditCoverage } from "#core/shared/funds/allocate";
 import { toAllocCharge } from "#core/server/utils/allocations";
@@ -81,11 +81,11 @@ export default defineEventHandler(async (event) => {
   const { memberId } = (await requireMembership(event, orgId)) as { memberId?: string | null };
   await requireModule(event, orgId, "payments");
 
-  const { read, lead, link } = await readBatchWithLead(readItemsBatch, {
+  const { read, lead, link } = await readBatchWithOwners(readItemsBatch, {
     charges: {
       collection: "payment_requests",
       filter: { _and: [{ organization: { _eq: orgId } }, { member: { user: { _eq: String(userId) } } }, { status: { _neq: "draft" } }] },
-      fields: CHARGE_FIELDS,
+      fields: [...CHARGE_FIELDS, ...ownerViewChargeFields()],
       sort: ["-date_created"],
       limit: 500,
     },
@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
     allocations: {
       collection: "payment_allocations",
       filter: { organization: { _eq: orgId }, member: memberId ? { _eq: memberId } : { user: { _eq: String(userId) } } },
-      fields: ["member", "payment_request", "amount", "refund_ref", "kind", "date", "fund"],
+      fields: ["member", "payment_request", "amount", "refund_ref", "kind", "date", "fund", ...ownerViewAllocFields()],
       limit: -1,
     },
     org: {
@@ -133,7 +133,9 @@ export default defineEventHandler(async (event) => {
   const op = ((operating ?? []) as Array<{ id?: string; name?: string | null }>)[0];
   const orgRow = ((org ?? []) as Array<{ allocation_order?: string | null; is_demo?: boolean | null; payment_plan_rules?: unknown; payment_grace_period_days?: number | null }>)[0];
   const order = asApplyOrder(orgRow?.allocation_order);
-  const creditOf = (member: string, rows: any[]) => (unappliedCredit(creditRowsFor(lead, rows)).get(member) ?? 0) / 100;
+  // §4.1 of spec-quickbooks-push.md: flag off, `statement` is `lead` as before.
+  const statement = ownerViewOf({ lead, link });
+  const creditOf = (member: string, rows: any[]) => (unappliedCredit(creditRowsFor(statement, rows)).get(member) ?? 0) / 100;
   // How much of each of one member's open charges their held credit will pay.
   const coversOf = (held: number, rows: any[]) =>
     held > 0 && !lead ? creditCoverage(Math.round(held * 100), rows.filter((c) => OPEN.has(String(c.status))).map(toAllocCharge), order) : new Map<string, number>();
@@ -162,8 +164,8 @@ export default defineEventHandler(async (event) => {
       fund: fund?.id ?? op?.id ?? null,
       fundName: chargeFundName(c, op) ?? "Operating",
       credit_covers: (covers.get(String(c.id)) ?? 0) / 100,
-      payable: payableOnline(lead, c),
-      counted: countsInBalance(lead, c),
+      payable: payableOnline(statement, c),
+      counted: countsInBalance(statement, c),
       on_its_way: onTheirWay.has(String(c.id)),
       // An installment says which; a charge an asked plan covers is held, still payable.
       ...(c.source === "plan" && planLineOf(metadata) ? { plan_line: { n: planLineOf(metadata)!.n, of: planLineOf(metadata)!.of } } : {}),
