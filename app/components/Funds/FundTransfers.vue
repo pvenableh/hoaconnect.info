@@ -4,7 +4,9 @@
   (POST /api/org/funds/transfers), records an approved one done with its date
   and bank reference, and withdraws a proposal nobody has decided. The same
   approval rule as spending decides it on the Approvals page; nothing here
-  decides. The page is admin-only, so every action here is open to the viewer.
+  decides. `canMove` false (a reader without money:enter) hides the actions.
+  With `loansOn`, a new-money transfer may be recorded as a loan with a
+  repayment date (docs/plan-payment-options.md §3.4).
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -27,7 +29,7 @@ interface Transfer {
   approval: { id: string; state: string | null; needed: number | null } | null;
 }
 
-const props = defineProps<{ orgId: string; funds: FundOption[] }>();
+const props = withDefaults(defineProps<{ orgId: string; funds: FundOption[]; canMove?: boolean; loansOn?: boolean }>(), { canMove: true, loansOn: false });
 const emit = defineEmits<{ changed: [] }>();
 // Before the first await, as defineExpose must be; startPropose is hoisted.
 defineExpose({ startPropose });
@@ -61,24 +63,41 @@ const STATUS: Record<string, { text: string; class: string }> = {
 const proposeOpen = ref(false);
 const proposing = useSaving();
 const proposeError = ref("");
-const draft = ref({ from: "", to: "", amount: null as number | null, reason: "", kind: "fund_move" as TransferKind });
+const draft = ref({ from: "", to: "", amount: null as number | null, reason: "", kind: "fund_move" as TransferKind, isLoan: false, repayBy: "", repays: "" });
 
-function startPropose(prefill?: { from: string; to: string; amount: number } | null) {
+interface Prefill {
+  from: string;
+  to: string;
+  amount: number;
+  kind?: TransferKind;
+  reason?: string;
+  /** The loan this one pays back. */
+  repays?: string;
+}
+
+function startPropose(prefill?: Prefill | null) {
   const operating = openFunds.value.find((f) => f.kind === "operating");
   const other = openFunds.value.find((f) => f.kind !== "operating");
   draft.value = {
     from: prefill?.from ?? operating?.id ?? "",
     to: prefill?.to ?? other?.id ?? "",
     amount: prefill?.amount ?? null,
-    reason: "",
-    kind: "fund_move",
+    reason: prefill?.reason ?? "",
+    kind: prefill?.kind ?? "fund_move",
+    isLoan: false,
+    repayBy: "",
+    repays: prefill?.repays ?? "",
   };
   proposeError.value = "";
   proposeOpen.value = true;
 }
 
+const offersLoan = computed(() => props.loansOn && draft.value.kind === "fund_move" && !draft.value.repays);
+const lending = computed(() => offersLoan.value && draft.value.isLoan);
 const canPropose = computed(
-  () => !!draft.value.from && !!draft.value.to && draft.value.from !== draft.value.to && Number(draft.value.amount) > 0 && !!draft.value.reason.trim()
+  () =>
+    !!draft.value.from && !!draft.value.to && draft.value.from !== draft.value.to && Number(draft.value.amount) > 0 && !!draft.value.reason.trim() &&
+    (!lending.value || !!draft.value.repayBy)
 );
 
 async function propose() {
@@ -90,7 +109,11 @@ async function propose() {
         method: "POST",
         body: {
           orgId: props.orgId,
-          transfer: { from_fund: draft.value.from, to_fund: draft.value.to, amount: Number(draft.value.amount), reason: draft.value.reason.trim(), kind: draft.value.kind },
+          transfer: {
+            from_fund: draft.value.from, to_fund: draft.value.to, amount: Number(draft.value.amount), reason: draft.value.reason.trim(), kind: draft.value.kind,
+            ...(lending.value ? { is_loan: true, repay_by: draft.value.repayBy } : {}),
+            ...(draft.value.repays ? { repays: draft.value.repays } : {}),
+          },
         },
       });
       toast.success("Transfer proposed. The board can approve it now.");
@@ -169,7 +192,7 @@ async function voidTransfer(t: Transfer) {
           <NuxtLink :to="buildOrgPath('/approvals')" class="underline">Approvals page</NuxtLink>.
         </p>
       </div>
-      <AppButton size="sm" :disabled="openFunds.length < 2" data-testid="propose-transfer" @click="startPropose()">
+      <AppButton v-if="canMove" size="sm" :disabled="openFunds.length < 2" data-testid="propose-transfer" @click="startPropose()">
         <Icon name="lucide:arrow-left-right" class="w-4 h-4 mr-1.5" /> Propose a transfer
       </AppButton>
     </header>
@@ -195,7 +218,7 @@ async function voidTransfer(t: Transfer) {
             {{ STATUS[t.status]?.text ?? t.status }}
           </span>
         </div>
-        <div v-if="t.status === 'approved' || t.status === 'proposed'" class="flex justify-end gap-2">
+        <div v-if="canMove && (t.status === 'approved' || t.status === 'proposed')" class="flex justify-end gap-2">
           <AppButton v-if="t.status === 'proposed'" size="sm" variant="outline" :saving="withdrawing.is(t.id)" saving-label="Withdrawing…" @click="voidTransfer(t)">Withdraw</AppButton>
           <AppButton v-else size="sm" :data-record-done="t.id" @click="startDone(t)">Record as moved</AppButton>
         </div>
@@ -229,6 +252,16 @@ async function voidTransfer(t: Transfer) {
         <div class="space-y-1.5">
           <Label for="tr-reason">Why</Label>
           <AppInput id="tr-reason" v-model="draft.reason" maxlength="1000" placeholder="e.g. Annual reserve contribution" />
+        </div>
+        <div v-if="offersLoan" class="space-y-3" data-testid="transfer-loan">
+          <label class="flex items-start gap-2 text-sm t-text">
+            <input v-model="draft.isLoan" type="checkbox" class="mt-1" />
+            <span>This is a loan. {{ nameOf(draft.to) }} will pay it back.</span>
+          </label>
+          <div v-if="draft.isLoan" class="space-y-1.5">
+            <Label for="tr-repay">Repay by</Label>
+            <DateInput id="tr-repay" v-model="draft.repayBy" />
+          </div>
         </div>
         <p v-if="draft.from && draft.from === draft.to" class="text-sm text-warning">Pick two different funds.</p>
         <LawReserveTransferNote :org-id="orgId" :from-kind="kindOf(draft.from)" :to-kind="kindOf(draft.to)" />

@@ -342,6 +342,11 @@ Taken overnight, Track Q (2026-12-20), each the spec's recommendation or the sma
 - **Q13.** A manager holding only the Connect QuickBooks grant also sees QuickBooks in the menu, or they could not reach the sign-in. The grant switch shows with the flag off and does nothing then.
 - **Plan corrections.** The lock was 41 call sites behind two helpers; W.5's import is now under it as an offline payment.
 
+Taken overnight, Track T (N5, 2026-12-20; Peter may override):
+- **T1.** Transfers is its own Money page (`/admin/transfers`; `/manage/transfers` for a manager with Projects). That manager may now read the transfer list, which the funds spec had kept to admins and the board. No payer is named on the page.
+- **T2.** A line counts only money that has reached the bank, as the guided sweep does. Proposing it is a bank move: no fund balance changes. The sweep card on Setup › Funds stays.
+- **T3.** A loan is a fund move with a repayment date; a repayment is a fund move the other way, never more than is left.
+
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
 - **P2.** Intuit developer account and the security questionnaire: when.
@@ -422,3 +427,9 @@ Morning walks, Track Q (component and route tests only so far):
 3. Settle one possible duplicate each way; retry a refused write; add an unmatched home to QuickBooks.
 4. Link one company to a second community (refused, naming the first); connect as a manager holding only Connect QuickBooks.
 5. Then Q.0 and Q.6 with Intuit keys.
+
+Morning walks, Track T (component and route tests only):
+1. As treasurer: a line under Money in the Wrong Account, Propose Transfer, the list shows it covered.
+2. As a second board seat: approve on Approvals; record it moved, or match the two bank rows; the line goes.
+3. As a manager with Projects: `/manage/transfers` in the menu; light, dark, phone.
+4. With `PAYMENT_OPTIONS=1`: lend from one fund to another, then repay part and all of it.

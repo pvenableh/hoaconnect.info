@@ -10,11 +10,20 @@
  * proposes cannot decide it. The approvers are told. Nothing reaches the
  * Ledger until it is recorded done (done.post.ts); each decision does
  * (money_decision). The author is set in a second write (create-as.ts).
+ *
+ * A loan between funds (`is_loan`, `repay_by`) and a repayment (`repays`, the
+ * loan's id) are fund moves (docs/plan-payment-options.md §3.4). Their fields
+ * exist only with PAYMENT_OPTIONS=1; without it they are refused (503) and
+ * never named in a write.
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { TRANSFER_KINDS } from "#core/shared/funds/bank-move";
 import { transferSubject } from "#core/server/utils/money-approvals";
+import { fundLoans } from "#core/shared/funds/between-funds";
+import { localIsoDate } from "#core/shared/org-timezone";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
+import { readLoanRows } from "#core/server/utils/transfers-screen";
 
 const body = z
   .object({
@@ -31,10 +40,44 @@ const body = z
           .refine((n) => Math.round(n * 100) / 100 === n, "Use dollars and cents."),
         reason: z.string().trim().min(1, "Say why the money moves.").max(1000, "Keep the reason to 1000 characters."),
         kind: z.enum(TRANSFER_KINDS, { message: "Say what the money is." }).default("fund_move"),
+        is_loan: z.boolean().optional(),
+        repay_by: z.string().date("Use a date like 2027-06-30.").optional(),
+        repays: z.string().min(1).optional(),
       })
       .strict(),
   })
   .strict();
+
+const refuse = (message: string) => createError({ statusCode: 400, message });
+
+/** The loan or repayment fields to write; `{}` for a plain transfer. */
+async function loanFields(
+  orgId: string,
+  t: { is_loan?: boolean; repay_by?: string; repays?: string; kind: string; amount: number },
+  fromId: string,
+  toId: string
+): Promise<{ is_loan?: boolean; repay_by?: string; repays?: string }> {
+  if (!t.is_loan && !t.repay_by && !t.repays) return {};
+  if (!paymentOptionsOn()) {
+    throw createError({ statusCode: 503, statusMessage: "payment_options_not_ready", message: "Loans between funds are not set up yet." });
+  }
+  if (t.kind !== "fund_move") throw refuse("A loan or a repayment moves money between funds.");
+  if (t.is_loan && t.repays) throw refuse("A repayment is not a loan of its own.");
+  const today = localIsoDate("America/New_York", new Date());
+  if (t.is_loan) {
+    if (!t.repay_by) throw refuse("Say when the loan is to be repaid.");
+    if (t.repay_by < today) throw refuse("Pick a repayment date that has not passed.");
+    return { is_loan: true, repay_by: t.repay_by };
+  }
+  if (!t.repays) throw refuse("A repayment date goes with a loan.");
+  const loan = fundLoans(await readLoanRows(orgId), today).loans.find((l) => l.id === t.repays);
+  if (!loan || loan.borrower !== fromId || loan.lender !== toId) throw refuse("That loan isn't owed between these two funds.");
+  const left = loan.outstandingCents - loan.pendingCents;
+  if (Math.round(t.amount * 100) > left) {
+    throw refuse(left > 0 ? `Only $${(left / 100).toFixed(2)} of that loan is left to repay.` : "That loan has nothing left to repay.");
+  }
+  return { repays: t.repays };
+}
 
 export default defineEventHandler(async (event) => {
   await requireUserSession(event);
@@ -48,10 +91,11 @@ export default defineEventHandler(async (event) => {
   const funds = await ensureFunds(orgId);
   const from = await resolveFund(orgId, t.from_fund, funds);
   const to = await resolveFund(orgId, t.to_fund, funds);
+  const loan = await loanFields(orgId, t, from.id, to.id);
 
   const row = await createAs(
     "fund_transfers",
-    { organization: orgId, from_fund: from.id, to_fund: to.id, amount: t.amount, reason: t.reason, kind: t.kind, status: "proposed", proposed_by: viewer.userId },
+    { organization: orgId, from_fund: from.id, to_fund: to.id, amount: t.amount, reason: t.reason, kind: t.kind, status: "proposed", proposed_by: viewer.userId, ...loan },
     viewer.userId,
     { query: { fields: ["id", "from_fund", "to_fund", "amount", "reason", "status", "kind", "proposed_by", "date_created"] } }
   );

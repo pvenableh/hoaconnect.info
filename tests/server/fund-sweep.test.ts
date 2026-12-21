@@ -109,6 +109,9 @@ const ROUTES = {
   unpair: "#core/server/api/org/bank/matches/transfer.delete",
   void: "#core/server/api/org/funds/transfers/[id]/void.post",
   decide: "#core/server/api/org/money/approvals/[id]/decide.post",
+  between: "#core/server/api/org/funds/between.get",
+  propose: "#core/server/api/org/funds/transfers/index.post",
+  done: "#core/server/api/org/funds/transfers/[id]/done.post",
 };
 
 const as = (who: Who) => (state.who = who);
@@ -340,5 +343,78 @@ describe("who", () => {
     expect(await status(moved(64000))).toBe(409);
     expect(transfers()).toHaveLength(0);
     expect(state.db.money_approvals).toHaveLength(0);
+  });
+});
+
+/** The Transfers screen (docs/plan-payment-options.md §3.4, T.2): the same read as the sweep, both directions, and loans. */
+describe("the Transfers screen", () => {
+  const between = () => h.between!(ev({ query: { orgId: ORG } }));
+  const propose = (over: Record<string, unknown>) =>
+    h.propose!(ev({ body: { orgId: ORG, transfer: { from_fund: F.op, to_fund: F.res, amount: 640, reason: "Move it", kind: "bank_move", ...over } } }));
+  const doneIt = (id: string) => h.done!(ev({ params: { id }, body: { orgId: ORG } }));
+  afterEach(() => {
+    delete process.env.PAYMENT_OPTIONS;
+  });
+
+  it("shows paid-out money only, marks it covered once proposed, and drops the line when done", async () => {
+    const first = await between();
+    expect(first.lines).toEqual([
+      expect.objectContaining({ from: F.op, to: F.res, amountCents: 64000, uncoveredCents: 64000, fromAccount: "Operating checking ••4321", toAccount: "Reserve savings ••6789" }),
+    ]);
+    expect(JSON.stringify(first)).not.toContain("Ann Lee");
+
+    const p = await propose({});
+    expect((await between()).lines[0]).toMatchObject({ coveredCents: 64000, uncoveredCents: 0 });
+
+    await approve(p.approval.id);
+    await doneIt(p.transfer.id);
+    expect((await between()).lines).toEqual([]);
+  });
+
+  it("shows the other direction too: a reserve account holding Operating's money", async () => {
+    state.db.payment_allocations = [
+      online("p5", F.op, "75.00", null, { transaction: { id: "p5", method: "zelle", payout: null, deposit: { id: "d1", status: "closed" } } }),
+    ];
+    state.db.payment_deposits = [{ id: "d1", organization: ORG, bank_account: "sav", status: "closed" }];
+    state.db.payment_transactions = [];
+    expect((await between()).lines).toEqual([expect.objectContaining({ from: F.res, to: F.op, amountCents: 7500 })]);
+  });
+
+  it("a manager with Projects reads it and may move; an owner and a signed-out caller may not", async () => {
+    as(WHO.mo);
+    expect(await between()).toMatchObject({ canMove: true });
+    as(WHO.bob);
+    expect(await status(between())).toBe(403);
+    as(WHO.nobody);
+    expect(await status(between())).toBe(401);
+  });
+
+  it("loans and repayments are refused until the fields exist", async () => {
+    expect(await status(propose({ kind: "fund_move", is_loan: true, repay_by: "2027-06-30" }))).toBe(503);
+    expect(transfers()).toHaveLength(0);
+    expect(await between()).toMatchObject({ loansOn: false, loans: [] });
+  });
+
+  it("a loan is listed until repaid, and a repayment past what is owed is refused", async () => {
+    process.env.PAYMENT_OPTIONS = "1";
+    const loan = { from_fund: F.res, to_fund: F.op, amount: 500, kind: "fund_move", is_loan: true };
+    expect(await status(propose(loan))).toBe(400);
+    expect(await status(propose({ ...loan, repay_by: "2026-01-01" }))).toBe(400);
+    const p = await propose({ ...loan, repay_by: "2027-06-30" });
+    await approve(p.approval.id);
+    await doneIt(p.transfer.id);
+    expect((await between()).loans).toEqual([
+      expect.objectContaining({ id: p.transfer.id, lenderName: "Reserve", borrowerName: "Operating", outstandingCents: 50000, repayBy: "2027-06-30", overdue: false }),
+    ]);
+
+    const back = { from_fund: F.op, to_fund: F.res, kind: "fund_move", repays: p.transfer.id };
+    expect(await status(propose({ ...back, amount: 501 }))).toBe(400);
+    expect(await status(propose({ ...back, amount: 500, from_fund: F.res, to_fund: F.op }))).toBe(400);
+    const r = await propose({ ...back, amount: 500 });
+    expect((await between()).loans[0]).toMatchObject({ pendingCents: 50000 });
+    expect(await status(propose({ ...back, amount: 1 }))).toBe(400);
+    await approve(r.approval.id);
+    await doneIt(r.transfer.id);
+    expect((await between()).loans[0]).toMatchObject({ outstandingCents: 0 });
   });
 });

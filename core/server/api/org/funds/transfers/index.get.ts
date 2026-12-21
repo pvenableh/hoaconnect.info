@@ -1,11 +1,14 @@
 /**
  * GET /api/org/funds/transfers?orgId= — the community's fund transfers, newest
  * first, with each one's funds named and its approval's state
- * (docs/spec-funds.md §4). money:read (an admin or a board seat). One Directus
+ * (docs/spec-funds.md §4). money:read or money:enter (an admin, a board seat, a
+ * manager with Projects, who records the move at the bank). One Directus
  * request: the transfers and the funds' names ride in one batch.
  */
 export default defineEventHandler(async (event) => {
-  const orgId = await requireMoneyRead(event, String(getQuery(event).orgId ?? ""));
+  await requireUserSession(event);
+  const asked = String(getQuery(event).orgId ?? "");
+  const orgId = asked && (await canEnterMoney(event, asked)) ? asked : await requireMoneyRead(event, asked);
   await requireAnyModule(event, orgId, ["payments", "expenses", "funds"]);
   const org = { organization: { _eq: orgId } };
   const read = (await readItemsBatch({

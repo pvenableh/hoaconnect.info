@@ -115,7 +115,7 @@ beforeEach(() => {
 });
 
 describe("gates", () => {
-  it("401 signed out; 403 for an owner on every route; the manager with Projects may enter but not read", async () => {
+  it("401 signed out; 403 for an owner on every route; the manager with Projects enters and reads the list", async () => {
     as(WHO.nobody);
     expect(await status(propose())).toBe(401);
     expect(await status(h.list!(ev({ query: { orgId: ORG } })))).toBe(401);
@@ -126,7 +126,7 @@ describe("gates", () => {
     expect(await status(voided(uuid(1)))).toBe(403);
     as(WHO.max);
     expect(await status(propose())).toBe(200);
-    expect(await status(h.list!(ev({ query: { orgId: ORG } })))).toBe(403);
+    expect(await status(h.list!(ev({ query: { orgId: ORG } })))).toBe(200);
   });
 
   it("an admin and a board seat propose; another community's admin does not", async () => {

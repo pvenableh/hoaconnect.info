@@ -828,6 +828,22 @@
     "module": "spaces"
    }
   ],
+  "transfers-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "funds"
+   }
+  ],
+  "transfers-mgr": [
+   {
+    "area": "projects"
+   },
+   {
+    "module": "funds"
+   }
+  ],
   "ways-to-pay-mgr": [
    {
     "area": "billing"
@@ -3031,6 +3047,23 @@
    "module": "payments",
    "admits": [
     "admin"
+   ]
+  },
+  "/admin/transfers": {
+   "module": "funds",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/manage/transfers": {
+   "module": "funds",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:projects"
    ]
   },
   "/admin/ways-to-pay": {
