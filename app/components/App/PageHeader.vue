@@ -25,7 +25,8 @@ import type { Fact, HeaderMoreItem, SplitItem, TabLineItem } from "./header-type
  * Calm shell: one filled primary action (`primary`: one item = a button, several
  * = a split button), everything else behind one ⋯ menu (`more`) at every width,
  * a facts sentence (`facts`) and a tab line (`tabs`) under the title. `actions`
- * stays for pages not yet moved and is counted by the pill-budget audit. In the
+ * stays for pages not yet moved and is counted by the pill-budget audit. `#lead`
+ * is one small mark before the title (a status dot, AppStatusPicker). In the
  * outlet, `primary`/`more` teleport into the actions target and `facts`/`tabs`
  * into the meta target (the registration record itself is unchanged).
  *
@@ -131,6 +132,9 @@ watchEffect(() => {
   </DefineMeta>
 
   <template v-if="inOutlet">
+    <Teleport v-if="mounted && $slots.lead" to="#app-header-lead">
+      <slot name="lead" />
+    </Teleport>
     <Teleport v-if="mounted && hasActions()" to="#app-header-actions">
       <ReuseActions />
     </Teleport>
@@ -150,7 +154,10 @@ watchEffect(() => {
     <div class="page-header__row">
       <div class="page-header__text">
         <p v-if="shownEyebrow" class="type-micro page-header__eyebrow">{{ shownEyebrow }}</p>
-        <h1 class="type-display">{{ title }}</h1>
+        <div class="page-header__headline">
+          <slot name="lead" />
+          <h1 class="type-display">{{ title }}</h1>
+        </div>
         <p v-if="description" class="type-body page-header__description">
           {{ description }}
         </p>
@@ -188,6 +195,11 @@ watchEffect(() => {
 }
 .page-header__text {
   min-width: 0;
+}
+.page-header__headline {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 .page-header__eyebrow {
   margin-bottom: 0.25rem;
@@ -280,7 +292,7 @@ watchEffect(() => {
   .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) > .page-header__text > * {
     grid-column: 1 / -1;
   }
-  .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) > .page-header__text > h1 {
+  .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) > .page-header__text > .page-header__headline {
     grid-column: 1;
     grid-row: 2;
   }

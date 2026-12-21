@@ -51,3 +51,10 @@ export interface RecordVerb {
   busy?: boolean;
   testid?: string;
 }
+
+/** One choice in AppStatusPicker: the word, and the colour of its dot. */
+export interface StatusOption {
+  value: string;
+  label: string;
+  tone: "neutral" | "good" | "warn" | "bad" | "info" | "violet";
+}

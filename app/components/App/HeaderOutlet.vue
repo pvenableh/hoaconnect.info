@@ -129,6 +129,8 @@ const phaseClass = computed(() => `is-${phase.value}`);
         </p>
         <!-- The assistant's mark sits on the title's line, so it never takes a place among the page's own actions. -->
         <div class="page-title__headline">
+        <!-- A page's #lead slot (its status dot) teleports in here. -->
+        <div id="app-header-lead" class="page-title__lead" />
         <h1 class="type-display" :class="phaseClass" data-page-title-heading>
           <!-- allow-raw-button: the page title itself, in the heading's own type -->
           <button
@@ -234,6 +236,11 @@ const phaseClass = computed(() => `is-${phase.value}`);
   margin-top: 0.25rem;
   max-width: 60ch;
 }
+.page-title__lead {
+  display: flex;
+  flex: none;
+}
+.page-title__lead:empty,
 .page-title__meta:empty,
 .page-title__actions:empty {
   display: none;
@@ -335,8 +342,8 @@ const phaseClass = computed(() => `is-${phase.value}`);
     width: auto;
   }
   /* The assistant's mark ends the line, beside the ⋯: a pair of circles. */
-  .page-title__headline {
-    justify-content: space-between;
+  .page-title__headline > h1 {
+    margin-right: auto;
   }
 }
 

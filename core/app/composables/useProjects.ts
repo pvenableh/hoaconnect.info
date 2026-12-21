@@ -55,12 +55,15 @@ export interface ProjectVendor {
   hoa_vendors_id?: { id: string; name?: string; category?: string | null } | string | null;
 }
 
-export const PROJECT_STATUS_META: Record<string, { label: string; tone: string }> = {
-  planning: { label: "Planning", tone: "sky" },
-  active: { label: "Active", tone: "emerald" },
-  on_hold: { label: "On Hold", tone: "amber" },
-  completed: { label: "Completed", tone: "violet" },
-  archived: { label: "Archived", tone: "stone" },
+export const PROJECT_STATUS_META: Record<
+  string,
+  { label: string; tone: string; /** Its dot, in AppStatusPicker. */ dot: "info" | "good" | "warn" | "violet" | "neutral" }
+> = {
+  planning: { label: "Planning", tone: "sky", dot: "info" },
+  active: { label: "Active", tone: "emerald", dot: "good" },
+  on_hold: { label: "On Hold", tone: "amber", dot: "warn" },
+  completed: { label: "Completed", tone: "violet", dot: "violet" },
+  archived: { label: "Archived", tone: "stone", dot: "neutral" },
 };
 
 export const BOARD_COLUMNS: { key: ProjectStatus; label: string }[] = [

@@ -226,24 +226,18 @@
   --_chip: 38px; /* useRailMagnify is told the same number (App/Rail.vue) */
   --_cell: max(var(--target-min, 44px), var(--_chip) + 4px);
 }
-/* The pane contrasts with the page in both modes. In light it is the dark glass a
-   pill already wears over a dark photo (.lg--over-dark), filled further so the
-   page never greys it; in dark it is a lighter slate with a lit edge. A pill that
-   useGlassTone has turned light over a photo keeps that material. */
-html:not(.dark) .app-rail--lens {
-  --_wash: 22%; /* the light page lifts the pane, so the circles need more */
-  --chrome-float: #151d25;
-  --theme-text-primary: #e9eff5;
-  --border: rgb(255 255 255 / 0.22);
-  --lg-fill: 88%;
-  --lg-brightness: 0.92;
-  --lg-spec: 0.55;
-  --lg-shade: 0 0 0 / 0.5;
-  --lg-glint: 0.16;
-  --lg-body-top: inset 0 10px 14px -12px rgb(255 255 255 / 0.28);
-  --lg-body-foot: inset 0 -10px 16px -12px rgb(255 255 255 / 0.12);
-  --lg-body-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(0 0 0 / 0.25);
-  --lg-lift: 0 2px 5px rgb(15 21 29 / 0.16), 0 14px 32px -6px rgb(15 21 29 / 0.4);
+/* The pane contrasts with the page in both modes: in light a grey glass with dark
+   glyphs on paler circles, blurred enough that the page only tints it; in dark a
+   lighter slate with a lit edge. A pill that useGlassTone has turned over for a
+   photo keeps that material. */
+html:not(.dark) .app-rail--lens:not(.lg--over-dark) {
+  --chrome-float: #c9d1db;
+  --_chip-ground: #f3f5f8;
+  --_wash: 0%;
+  --border: rgb(15 21 29 / 0.18);
+  --lg-fill: 66%;
+  --lg-blur: 20px;
+  --lg-lift: 0 0 0 1px rgb(15 21 29 / 0.07), 0 2px 5px rgb(15 21 29 / 0.1), 0 14px 32px -6px rgb(15 21 29 / 0.3);
 }
 .dark .app-rail--lens:not(.lg--over-light) {
   --chrome-float: #2f3c49;
@@ -273,10 +267,10 @@ html:not(.dark) .app-rail--lens {
      the pill, and see-through it showed the pill's edge and lost its glyph. */
   width: var(--_chip);
   height: var(--_chip);
-  background: color-mix(in srgb, var(--theme-text-primary) var(--_wash), var(--chrome-float));
+  background: color-mix(in srgb, var(--theme-text-primary) var(--_wash), var(--_chip-ground, var(--chrome-float)));
 }
 .app-rail--lens .app-rail__item:not(.app-rail__item--on):hover .app-rail__chip {
-  background: color-mix(in srgb, var(--theme-text-primary) calc(var(--_wash) + 9%), var(--chrome-float));
+  background: color-mix(in srgb, var(--theme-text-primary) calc(var(--_wash) + 9%), var(--_chip-ground, var(--chrome-float)));
 }
 .app-rail--lens .app-rail__item--on {
   color: var(--chrome-float);

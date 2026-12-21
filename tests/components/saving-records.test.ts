@@ -257,15 +257,16 @@ describe("one delete, however often it is confirmed", () => {
 
 describe("a change that was refused", () => {
   it("project: the status goes back to what is on file", async () => {
-    // The status sits in the page header's facts line.
-    const AppPageHeader = defineComponent({ setup: (_, { slots }) => () => h("header", slots.meta?.()) });
-    const { w } = await open("pages/[slug]/admin/projects/[id]", {}, { AppPageHeader });
-    const box = w.get("select");
+    // The status is the dot before the page's title.
+    const AppPageHeader = defineComponent({ setup: (_, { slots }) => () => h("header", slots.lead?.()) });
+    const AppStatusPicker = defineComponent({ props: ["modelValue", "options", "saving"], emits: ["update:modelValue"], setup: () => () => h("i") });
+    const { w } = await open("pages/[slug]/admin/projects/[id]", {}, { AppPageHeader, AppStatusPicker });
+    const dot = w.getComponent(AppStatusPicker);
     api.setStatus.mockRejectedValueOnce(new Error("down"));
-    await box.setValue("completed");
+    dot.vm.$emit("update:modelValue", "completed");
     await flushPromises();
     expect(api.setStatus).toHaveBeenCalledWith("x1", "completed");
-    expect((box.element as HTMLSelectElement).value).toBe("planning");
+    expect(dot.props("modelValue")).toBe("planning");
   });
 
   it("task: the priority and the tick go back, and not over a later change", async () => {

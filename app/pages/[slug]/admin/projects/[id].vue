@@ -126,20 +126,28 @@ const overBudget = computed(() => {
   return b > 0 && rolledSpend.value > b;
 });
 
-const STATUS_OPTS = ["planning", "active", "on_hold", "completed", "archived"];
+const STATUS_OPTS = ["planning", "active", "on_hold", "completed", "archived"].map((value) => ({
+  value,
+  label: PROJECT_STATUS_META[value]!.label,
+  tone: PROJECT_STATUS_META[value]!.dot,
+}));
 
 const saving = useSaving();
-async function changeStatus(el: HTMLSelectElement) {
-  const before = project.value?.status as string;
-  await saving.run("status", async () => {
-    try {
-      await setStatus(projectId.value, el.value as any);
-      await refresh();
-    } catch {
-      // setStatus said why; the box goes back to what is on file.
-      el.value = before;
-    }
-  });
+/** The dot shows the new status while it saves, and what is on file if it can't. */
+const shownStatus = computed(() => saving.choice("status", (project.value?.status as string) || "planning"));
+async function changeStatus(value: string) {
+  await saving.run(
+    "status",
+    async () => {
+      try {
+        await setStatus(projectId.value, value as any);
+        await refresh();
+      } catch {
+        // setStatus said why.
+      }
+    },
+    { choice: value }
+  );
 }
 
 /**
@@ -206,19 +214,22 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             { label: 'Delete', icon: 'lucide:trash-2', danger: true, onSelect: onDelete },
           ]"
         >
+          <!-- Its status: a dot before the name, pressed to change it. -->
+          <template #lead>
+            <AppStatusPicker
+              :model-value="shownStatus"
+              :options="STATUS_OPTS"
+              noun="project"
+              :saving="saving.is('status')"
+              data-testid="project-status"
+              @update:model-value="changeStatus"
+            />
+          </template>
           <!-- What the project is, on one line under its name: no card of its own. -->
           <template #meta>
-            <div :ref="saving.root" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm t-text-muted" data-testid="project-facts">
-              <select
-                :value="project.status"
-                aria-label="Status"
-                class="t-input rounded-md px-3 py-1.5 text-sm font-medium"
-                @change="changeStatus($event.target as HTMLSelectElement)"
-              >
-                <option v-for="s in STATUS_OPTS" :key="s" :value="s" class="capitalize">
-                  {{ PROJECT_STATUS_META[s]?.label }}
-                </option>
-              </select>
+            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm t-text-muted" data-testid="project-facts">
+              <!-- No tooltip under a finger, so a phone says the word. -->
+              <span class="sm:hidden" data-testid="project-status-word">{{ PROJECT_STATUS_META[shownStatus]?.label }}</span>
               <span v-if="project.due_date" class="inline-flex items-center gap-1">
                 <Icon name="lucide:calendar" class="w-3.5 h-3.5" aria-hidden="true" />
                 Due {{ formatCalendarDay(project.due_date) }}
