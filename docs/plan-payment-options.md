@@ -365,6 +365,7 @@ Taken overnight, review (N6, 2026-12-21; Peter may override):
 - **R1.** With `PAYMENT_OPTIONS` off, Florida's payment order and late-fee cap and the desk's payer suggestions are off too (spec §2.7: pages show today's screen).
 - **R2.** A change to a pay-to account sends its whole fund list; a fund left out goes back to the default account.
 - **R3.** A bank move with the same funds and amount as one still proposed or approved is refused, with the flag on or off.
+- **R4.** An approved transfer that Florida's reserve rules or a loan's cap refuse can be withdrawn by anyone who may record it done; its approval keeps its decision. Any other approved transfer still cannot.
 
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
@@ -473,6 +474,8 @@ Morning walks, Track G (component and route tests only, `PAYMENT_OPTIONS=1`):
 
 Reviews (N6), 2026-12-21: W.R, Q.R and the same review of G and T, one `fix(...)` commit per track. 528 tests in the touched files and eslint pass; no typecheck (F.2), no browser walk.
 
+Second pass (N6, Opus), same day, over the money paths and the first pass's own fixes. Fixed in Q: Zelle was posted to Undeposited Funds, not the bank (Q4); an invoice update that was superseded or planned before its invoice was never sent and could stop the queue; a lost update or void was held as a change made in QuickBooks; a lost invoice sent again could keep the old amount; a charge moved away and back before sending got no invoice; Retry could send a row twice; a credit taken back before it was written was still written. Fixed in T: a transfer recorded done twice at once wrote two Ledger lines; R4. W and G: nothing further to fix.
+
 Left open by the reviews:
 - W: with the flag off, a bank row saying "Zelle" records as `zelle`, not `ach` (W11).
 - W: with the flag off, the Ways to pay menu entries and `ways_to_pay` merge field show (both empty); statement downloads call `my-ways` and ignore the 503.
@@ -485,6 +488,9 @@ Left open by the reviews:
 - Q: links made after the Q.1 apply but before `QUICKBOOKS_PUSH=1` get no `active_key`; re-run `add:quickbooks-push --apply` after the flag is on.
 - Q: a QuickBooks note containing `hc:...` is taken as ours.
 - G: `/communities` with none selected shows no guides; every board seat counts as treasurer (`money:approve` does not exist).
-- T: an approved transfer the Florida rules now refuse cannot be voided.
-- T: two simultaneous "done" calls (older than T), repayments or close-outs can both pass their check; balances do not double.
+- Q: a credit (or an interest memo) taken back after it was written is not reversed in QuickBooks; it needs an account.
+- Q: a payout that fails after it was paid leaves its transfer in QuickBooks.
+- Q: a second change or deletion in QuickBooks of a record whose hold was settled raises no new hold.
+- W: two changes of setup applied at the same moment by two admins could each write the differences; one change replayed cannot.
+- T: two simultaneous close-outs, or two repayments of one loan recorded at once, can both pass their check; balances do not double.
 - T: no route test for the bank-pair or approval path to the done check.
