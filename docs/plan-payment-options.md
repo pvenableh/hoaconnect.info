@@ -190,7 +190,7 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ☑ |
+| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ☐ |
 | W.1 | Sonnet | W.0 | Pure options module, setup presets, routes; Florida defaults by community kind (§3.7): fixed payment order, late fee cap, simple interest, owner-paid card fee off | Spec tests pass, including a 718 and a 720 community | ☑ |
 | W.2 | Sonnet | W.1 | "Ways to pay" settings page with member preview; setup wizard (three questions) | Walk as admin and manager, light and dark, phone width | ☑ |
 | W.3 | Sonnet | W.1 | Member bill: Ways to pay section grouped by where each amount is sent, copy buttons, "I've sent it" notices | Walk as owner with one shared Zelle address and with one per fund; a notice shows "on its way" and changes no balance | ☑ |
@@ -384,7 +384,7 @@ Survey (0.1), 2026-12-20, by a Haiku subagent; the two lines marked (N1) were ad
 | W.S | `b9cd5a8d` | docs only | `spec-payment-options.md`; calls W1–W9; new behaviour behind `PAYMENT_OPTIONS=1` |
 | Q.S | `b158c601` | docs only | `spec-quickbooks-push.md`; calls Q1–Q9; behind `QUICKBOOKS_PUSH=1`; lock has 41 sites |
 | G.S | `6822754c` | docs only | `spec-guides.md`; calls G1–G4. Track T fields go in the W.0 script |
-| W.0 | `643bba0b` | 202 tests, audits | Script run dry only; nothing applied |
+| W.0 | `643bba0b` | 202 tests, audits | Script run dry only; nothing applied, so §5 stays unticked until Peter approves the apply |
 | W.1 | `93b7e38b` | 203 tests | |
 | W.2 | `7f83a82f` | 569 tests | |
 | W.3 | `762674ae` | 1133 tests, audits | |
