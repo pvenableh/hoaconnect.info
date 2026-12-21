@@ -1,6 +1,6 @@
 /**
  * POST /api/org/funds/transfers/[id]/void — { orgId } (docs/spec-funds.md §4):
- * withdraw a proposal nobody has decided. money:enter. Only a `proposed`
+ * withdraw a proposal nobody has decided. canMoveFunds. Only a `proposed`
  * transfer with no decisions voids, at once, and its approval closes as
  * superseded; once anyone has decided, or it is rejected or done, it is 409.
  * An approved one is 409 too, unless it can never be recorded done: Florida's
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId } = parsed.data;
-  await requireMoneyEnter(event, orgId);
+  await requireFundMove(event, orgId);
   await requireModule(event, orgId, "funds");
   const transfer = await loadTransfer(orgId, String(getRouterParam(event, "id") || ""));
   const refused = transfer.status === "approved" && !!(await transferDoneRefusal(orgId, transfer));

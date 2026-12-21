@@ -115,7 +115,7 @@ beforeEach(() => {
 });
 
 describe("gates", () => {
-  it("401 signed out; 403 for an owner on every route; the manager with Projects enters and reads the list", async () => {
+  it("401 signed out; 403 for an owner on every route; a manager needs the billing grant, Projects alone is refused", async () => {
     as(WHO.nobody);
     expect(await status(propose())).toBe(401);
     expect(await status(h.list!(ev({ query: { orgId: ORG } })))).toBe(401);
@@ -125,6 +125,11 @@ describe("gates", () => {
     expect(await status(done(uuid(1)))).toBe(403);
     expect(await status(voided(uuid(1)))).toBe(403);
     as(WHO.max);
+    expect(await status(propose())).toBe(403);
+    expect(await status(h.list!(ev({ query: { orgId: ORG } })))).toBe(403);
+    expect(await status(done(uuid(1)))).toBe(403);
+    expect(await status(voided(uuid(1)))).toBe(403);
+    as({ ...WHO.max, grants: { billing: true } } as Who);
     expect(await status(propose())).toBe(200);
     expect(await status(h.list!(ev({ query: { orgId: ORG } })))).toBe(200);
   });

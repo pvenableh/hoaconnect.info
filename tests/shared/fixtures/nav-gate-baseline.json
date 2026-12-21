@@ -838,7 +838,7 @@
   ],
   "transfers-mgr": [
    {
-    "area": "projects"
+    "area": "billing"
    },
    {
     "module": "funds"
@@ -3063,7 +3063,7 @@
    "admits": [
     "admin",
     "fullService",
-    "manager:projects"
+    "manager:billing"
    ]
   },
   "/admin/ways-to-pay": {

@@ -501,7 +501,7 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   });
 
   it("Receivables: a Money pill for board and admin, a manager's slot only with the billing grant, Collect and up", () => {
-    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", ...COMMUNITY_READ, "receivables", "quickbooks-mgr", "ways-to-pay-mgr", "tasks", "inbox"]);
+    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", ...COMMUNITY_READ, "receivables", "quickbooks-mgr", "ways-to-pay-mgr", "transfers-mgr", "tasks", "inbox"]);
     expect(dock(PERSONAS["manager:documents"])).not.toContain("receivables");
     for (const who of ["admin", "treasurer", "director"] as const) {
       expect(routeAllowed("/admin/receivables", PERSONAS[who]!), who).toBe(true);
@@ -610,7 +610,7 @@ describe("helpers and committees (docs/spec-delegation.md)", () => {
   });
 
   it("a manager's dock is unchanged but for Tasks", () => {
-    expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr", ...COMMUNITY_READ, "transfers-mgr", "tasks", "inbox"]);
+    expect(dock(PERSONAS["manager:projects"])).toEqual(["queue", "projects-mgr", ...COMMUNITY_READ, "tasks", "inbox"]);
     expect(dock(PERSONAS.fullService)).not.toContain("projects");
   });
 });

@@ -4,7 +4,7 @@
   (POST /api/org/funds/transfers), records an approved one done with its date
   and bank reference, and withdraws a proposal nobody has decided. The same
   approval rule as spending decides it on the Approvals page; nothing here
-  decides. `canMove` false (a reader without money:enter) hides the actions.
+  decides. `canMove` false (a reader who cannot move funds) hides the actions.
   With `loansOn`, a new-money transfer may be recorded as a loan with a
   repayment date (docs/plan-payment-options.md §3.4).
 -->

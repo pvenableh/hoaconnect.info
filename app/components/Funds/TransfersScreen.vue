@@ -1,6 +1,6 @@
 <!--
   FundsTransfersScreen — Money › Transfers (docs/plan-payment-options.md §3.4),
-  for the treasurer, a manager with Projects and the board: money sitting in
+  for the treasurer, a manager with the billing grant and the board: money sitting in
   another fund's account (one line each, one button), loans between funds, and
   the transfers themselves. Keep it a list, a sheet and an approval; no
   reconciliation workspace. HOA Connect never moves bank money.

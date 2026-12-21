@@ -380,8 +380,10 @@ describe("the Transfers screen", () => {
     expect((await between()).lines).toEqual([expect.objectContaining({ from: F.res, to: F.op, amountCents: 7500 })]);
   });
 
-  it("a manager with Projects reads it and may move; an owner and a signed-out caller may not", async () => {
+  it("a manager with the billing grant reads it and may move; Projects alone, an owner and a signed-out caller may not", async () => {
     as(WHO.mo);
+    expect(await status(between())).toBe(403);
+    as({ ...WHO.mo, grants: { billing: true } } as typeof WHO.mo);
     expect(await between()).toMatchObject({ canMove: true });
     as(WHO.bob);
     expect(await status(between())).toBe(403);

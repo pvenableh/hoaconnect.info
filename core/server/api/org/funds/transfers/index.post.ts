@@ -2,7 +2,7 @@
  * POST /api/org/funds/transfers — { orgId, transfer: { from_fund, to_fund,
  * amount, reason, kind? } } (docs/spec-funds.md §4, Q8): propose moving money
  * between two funds, or, as `kind: bank_move`, a fund's own money to its bank
- * (no balance changes). `fund_move` when not said. money:enter (an admin, a board seat, a manager with Projects).
+ * (no balance changes). `fund_move` when not said. canMoveFunds (an admin, a board seat, a manager with the billing grant).
  *
  * The funds must be different, both this community's and both open (400 each;
  * a foreign fund answers as a missing one). The transfer starts `proposed`
@@ -113,7 +113,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId, transfer: t } = parsed.data;
-  const viewer = await requireMoneyEnter(event, orgId);
+  const viewer = await requireFundMove(event, orgId);
   await requireModule(event, orgId, "funds");
 
   if (t.from_fund === t.to_fund) throw createError({ statusCode: 400, message: "Pick two different funds." });

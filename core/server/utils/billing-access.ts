@@ -7,8 +7,9 @@
  *   reverse = admin only
  *
  * `billing` is off for every manager until an admin grants it, no preset
- * carries it, and it is not a helper area. It opens the receivables routes
- * only: expenses, funds, transfers and approvals stay as they were.
+ * carries it, and it is not a helper area. It opens the receivables routes and
+ * fund transfers (the Transfers page: read, propose, record done, void);
+ * expenses, funds and approvals stay as they were.
  */
 import type { H3Event } from "h3";
 import { capabilitiesFor } from "#core/shared/permissions";
@@ -51,4 +52,29 @@ export async function requireReceivablesRecordFrom(event: H3Event, members: read
   const access = await receivablesAccessFrom(event, members, seats);
   if (!access.canRecord) throw createError({ statusCode: 403, message: "Board, admin or billing access required to record payments" });
   return access;
+}
+
+const MOVE_ONLY = "Only the board, an admin or a manager with Invoices and payments can work with transfers.";
+
+/**
+ * Fund transfers (the Transfers page): admin ∪ a board seat (money:enter) ∪ a
+ * manager with `billing`. The projects grant's money:enter is for expenses and
+ * does not open transfers.
+ */
+export async function canMoveFunds(event: H3Event, orgId: string): Promise<boolean> {
+  if (!orgId) return false;
+  const [admin, seat] = await Promise.all([checkAdminAccess(event, orgId), getBoardSeatActor(event, orgId)]);
+  if (admin.isAdmin) return true;
+  if (seat && capabilitiesFor([seat]).includes("money:enter")) return true;
+  return (await getManagerGrants(event, orgId))?.billing === true;
+}
+
+/** 401 without a session, 400 without `orgId`, 403 unless canMoveFunds. Returns who is asking. */
+export async function requireFundMove(event: H3Event, orgId: string): Promise<{ userId: string; isAdmin: boolean }> {
+  const session = await requireUserSession(event);
+  const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
+  if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  if (!(await canMoveFunds(event, orgId))) throw createError({ statusCode: 403, message: MOVE_ONLY });
+  const admin = await checkAdminAccess(event, orgId);
+  return { userId, isAdmin: !!admin.isAdmin };
 }

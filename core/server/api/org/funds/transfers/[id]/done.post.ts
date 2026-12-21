@@ -3,7 +3,7 @@
  * (docs/spec-funds.md §4): the approved transfer happened at the bank. The
  * transfer becomes `done` with its date (today when none) and bank reference,
  * and from then it counts in both funds' balances (a bank move settles what one
- * holds for the other instead). money:enter.
+ * holds for the other instead). canMoveFunds.
  *
  * Only an approved transfer: proposed, rejected, void or already done is 409,
  * and so is one whose fund has been closed since. Writes `fund_transfer_done`
@@ -31,7 +31,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId } = parsed.data;
-  const viewer = await requireMoneyEnter(event, orgId);
+  const viewer = await requireFundMove(event, orgId);
   await requireModule(event, orgId, "funds");
   const transfer = await loadTransfer(orgId, String(getRouterParam(event, "id") || ""));
   if (transfer.status !== "approved") {
