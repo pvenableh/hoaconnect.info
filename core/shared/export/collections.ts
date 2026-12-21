@@ -483,6 +483,11 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("quickbooks_customer_map", "QuickBooks customer matching", BOTH),
   direct("quickbooks_fund_map", "QuickBooks fund mapping", BOTH),
   direct("quickbooks_sync_runs", "QuickBooks sync log", FULL_ONLY),
+  // Writing to QuickBooks (docs/spec-quickbooks-push.md §2): what was written,
+  // what waits on a person and where things post.
+  direct("quickbooks_outbox", "Written to QuickBooks", BOTH),
+  direct("quickbooks_holds", "QuickBooks items to settle", BOTH),
+  direct("quickbooks_account_map", "QuickBooks account mapping", BOTH),
   // Funds (docs/spec-funds.md). A successor manager needs the funds, where each
   // payment went and the transfers; allocations name households as the
   // transactions they split already do.

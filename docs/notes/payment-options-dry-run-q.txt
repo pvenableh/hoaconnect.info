@@ -1,0 +1,100 @@
+🚀 add-quickbooks-push (dry run — pass --apply to write)
+📡 Connecting to: https://admin.hoaconnect.info
+
+📤 quickbooks_outbox
+   🔎 would create collection quickbooks_outbox
+   🔎 would create field quickbooks_outbox.organization (uuid)
+   🔎 would relate quickbooks_outbox.organization → hoa_organizations (CASCADE)
+   🔎 would create field quickbooks_outbox.link (uuid)
+   🔎 would relate quickbooks_outbox.link → quickbooks_links (CASCADE)
+   🔎 would create field quickbooks_outbox.kind (string)
+   🔎 would create field quickbooks_outbox.source_collection (string)
+   🔎 would create field quickbooks_outbox.source_id (uuid)
+   🔎 would create field quickbooks_outbox.dedupe_key (string)
+   🔎 would create field quickbooks_outbox.request_id (string)
+   🔎 would create field quickbooks_outbox.payload_hash (string)
+   🔎 would create field quickbooks_outbox.amount (decimal)
+   🔎 would create field quickbooks_outbox.day (date)
+   🔎 would create field quickbooks_outbox.label (string)
+   🔎 would create field quickbooks_outbox.status (string)
+   🔎 would create field quickbooks_outbox.reason (string)
+   🔎 would create field quickbooks_outbox.attempts (integer)
+   🔎 would create field quickbooks_outbox.next_try (timestamp)
+   🔎 would create field quickbooks_outbox.lease_until (timestamp)
+   🔎 would create field quickbooks_outbox.qbo_entity (string)
+   🔎 would create field quickbooks_outbox.qbo_id (string)
+   🔎 would create field quickbooks_outbox.sync_token (string)
+   🔎 would create field quickbooks_outbox.sent_at (timestamp)
+   🔎 would create field quickbooks_outbox.date_created (timestamp)
+   🔎 would create field quickbooks_outbox.date_updated (timestamp)
+
+✋ quickbooks_holds
+   🔎 would create collection quickbooks_holds
+   🔎 would create field quickbooks_holds.organization (uuid)
+   🔎 would relate quickbooks_holds.organization → hoa_organizations (CASCADE)
+   🔎 would create field quickbooks_holds.link (uuid)
+   🔎 would relate quickbooks_holds.link → quickbooks_links (CASCADE)
+   🔎 would create field quickbooks_holds.hold_key (string)
+   🔎 would create field quickbooks_holds.reason (string)
+   🔎 would create field quickbooks_holds.qbo_entity (string)
+   🔎 would create field quickbooks_holds.qbo_id (string)
+   🔎 would create field quickbooks_holds.qbo_customer_id (string)
+   🔎 would create field quickbooks_holds.label (string)
+   🔎 would create field quickbooks_holds.amount (decimal)
+   🔎 would create field quickbooks_holds.day (date)
+   🔎 would create field quickbooks_holds.transaction (uuid)
+   🔎 would relate quickbooks_holds.transaction → payment_transactions (SET NULL)
+   🔎 would create field quickbooks_holds.charge (uuid)
+   🔎 would relate quickbooks_holds.charge → payment_requests (SET NULL)
+   🔎 would create field quickbooks_holds.status (string)
+   🔎 would create field quickbooks_holds.decision (string)
+   🔎 would create field quickbooks_holds.settled_by (uuid)
+   🔎 would relate quickbooks_holds.settled_by → directus_users (SET NULL)
+   🔎 would create field quickbooks_holds.settled_at (timestamp)
+   🔎 would create field quickbooks_holds.date_created (timestamp)
+
+🧭 quickbooks_account_map
+   🔎 would create collection quickbooks_account_map
+   🔎 would create field quickbooks_account_map.organization (uuid)
+   🔎 would relate quickbooks_account_map.organization → hoa_organizations (CASCADE)
+   🔎 would create field quickbooks_account_map.link (uuid)
+   🔎 would relate quickbooks_account_map.link → quickbooks_links (CASCADE)
+   🔎 would create field quickbooks_account_map.map_key (string)
+   🔎 would create field quickbooks_account_map.role (string)
+   🔎 would create field quickbooks_account_map.fund (uuid)
+   🔎 would relate quickbooks_account_map.fund → finance_funds (SET NULL)
+   🔎 would create field quickbooks_account_map.request_type (string)
+   🔎 would create field quickbooks_account_map.qbo_id (string)
+   🔎 would create field quickbooks_account_map.qbo_name (string)
+   🔎 would create field quickbooks_account_map.date_created (timestamp)
+   🔎 would create field quickbooks_account_map.date_updated (timestamp)
+
+📁 payment_requests
+   🔎 would create field payment_requests.origin (string)
+
+📁 payment_transactions
+   🔎 would create field payment_transactions.origin (string)
+
+📁 fund_transfers
+   🔎 would create field fund_transfers.origin (string)
+   🔎 would create field fund_transfers.qbo_realm (string)
+   🔎 would create field fund_transfers.qbo_id (string)
+
+📁 stripe_payouts
+   🔎 would create field stripe_payouts.qbo_realm (string)
+   🔎 would create field stripe_payouts.qbo_id (string)
+
+🔗 quickbooks_links
+   🔎 would add choice(s) confirming to quickbooks_links.status
+   🔎 would create field quickbooks_links.offline_recorder (string)
+   🔎 would create field quickbooks_links.push_from (date)
+   🔎 would create field quickbooks_links.push_state (string)
+   🔎 would create field quickbooks_links.active_key (string)
+   🔎 would create field quickbooks_links.tracking (json)
+
+🔑 quickbooks_links.active_key
+   ⏭️  nothing to fill
+
+🔐 Permissions: none. No policy reads or writes the new collections.
+
+✅ Dry run complete. Nothing was written.

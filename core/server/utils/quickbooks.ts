@@ -26,6 +26,11 @@ export function resetAccountingLeadCache(): void {
   missingUntil = 0;
 }
 
+/** Writing to QuickBooks (docs/spec-quickbooks-push.md §2): off until the schema is applied and `QUICKBOOKS_PUSH=1`. Off, nothing new is named in a read. */
+export function quickbooksPushOn(): boolean {
+  return process.env.QUICKBOOKS_PUSH === "1";
+}
+
 const LEAD_KEY = "__quickbooks_lead";
 
 export function leadFilter(orgId: string) {

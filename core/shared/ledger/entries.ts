@@ -2875,7 +2875,14 @@ export function buildPayoutMatchedEntry(input: {
 // No entry per mirrored row: only the link's life (connect, the first copy,
 // disconnect, a change of company). Matching and fund mapping write none (§2).
 
-type QuickbooksEvent = "quickbooks_connected" | "quickbooks_backfill_done" | "quickbooks_disconnected" | "quickbooks_company_changed";
+type QuickbooksEvent =
+  | "quickbooks_connected"
+  | "quickbooks_backfill_done"
+  | "quickbooks_disconnected"
+  | "quickbooks_company_changed"
+  | "quickbooks_writing_started"
+  | "quickbooks_owner_changed"
+  | "quickbooks_hold_settled";
 
 function quickbooksBase(type: QuickbooksEvent, organizationId: string, actor: LedgerActor, occurredAt: string) {
   return {
@@ -2952,6 +2959,54 @@ export function buildQuickbooksBackfillDoneEntry(input: {
     ...quickbooksBase("quickbooks_backfill_done", input.organizationId, input.actor, input.occurredAt),
     summary: `Copied ${n(invoices)} invoice${s(invoices)} and ${n(payments)} payment${s(payments)} from QuickBooks; ${n(waiting)} customer${s(waiting)} wait${waiting === 1 ? "s" : ""} on matching.`,
     payload: { invoices, payments, waiting, company: input.company },
+  };
+}
+
+/** "Writing to QuickBooks started by Pat Park, from Dec 1, 2026." */
+export function buildQuickbooksWritingStartedEntry(input: {
+  readonly organizationId: string;
+  readonly from: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...quickbooksBase("quickbooks_writing_started", input.organizationId, input.actor, input.occurredAt),
+    summary: `Writing to QuickBooks started by ${input.actor.name}, from ${formatDay(input.from)}.`,
+    payload: { from: input.from },
+  };
+}
+
+/** "QuickBooks payments are now recorded by the bookkeeper, by Pat Park." One entry per thing that changed. */
+export function buildQuickbooksOwnerChangedEntry(input: {
+  readonly organizationId: string;
+  readonly what: "bills" | "payments";
+  readonly to: "app" | "quickbooks";
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const who = input.what === "bills"
+    ? input.to === "app" ? "Bills are now sent by HOA Connect" : "Bills are now sent from QuickBooks"
+    : input.to === "app" ? "QuickBooks payments are now recorded in HOA Connect" : "QuickBooks payments are now recorded by the bookkeeper";
+  return {
+    ...quickbooksBase("quickbooks_owner_changed", input.organizationId, input.actor, input.occurredAt),
+    summary: `${who}, by ${input.actor.name}.`,
+    payload: { what: input.what, to: input.to },
+  };
+}
+
+/** "A possible duplicate payment in QuickBooks was settled by Pat Park." Never names a household. */
+export function buildQuickbooksHoldSettledEntry(input: {
+  readonly organizationId: string;
+  readonly reason: string;
+  readonly decision: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const what = input.reason === "possible_duplicate" ? "A possible duplicate payment in QuickBooks" : "A QuickBooks item";
+  return {
+    ...quickbooksBase("quickbooks_hold_settled", input.organizationId, input.actor, input.occurredAt),
+    summary: `${what} was settled by ${input.actor.name}.`,
+    payload: { reason: input.reason, decision: input.decision },
   };
 }
 
