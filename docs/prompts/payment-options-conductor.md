@@ -80,3 +80,23 @@ and the two dry-run files it names. Peter is here.
    line.
 Fill §5 and §9, set the Status line, commit, and report in a few lines.
 ```
+
+## QuickBooks sandbox run, once the Intuit keys are in `.env`
+
+Model: **Sonnet 5.5**. Needs the morning steps done (schema applied) and the development keys from `docs/spec-quickbooks.md`, "What the operator supplies".
+
+`Read docs/prompts/payment-options-conductor.md and carry out its third code block: packages Q.0 and Q.6 of docs/plan-payment-options.md against the Intuit sandbox, on main, committing locally and never pushing.`
+
+```
+You are the conductor of the QuickBooks sandbox run of docs/plan-payment-options.md. Read that
+file. Peter is here and has put the Intuit development keys in .env; never print them.
+
+1. Q.0 in a fresh Sonnet session: check each item its row lists against the sandbox company,
+   mark each "works" or "does not" in §9, replace fixtures with real shapes (people invented).
+   If an item does not work, the session says what in the push spec must change and stops there.
+2. If Q.0 changed the spec, one fresh Opus session makes those changes and their tests.
+3. Q.6 in a fresh Sonnet session: a test community linked to the sandbox company round-trips a
+   charge, an online test payment, a Zelle payment and a transfer. Peter signs in at Intuit's
+   screen himself when the connect step opens it. No email is sent.
+Fill §5 and §9, commit, and report in a few lines, ending with what production keys still need.
+```
