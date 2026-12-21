@@ -22,6 +22,8 @@ import { COLLECTION_RULE_SETTINGS, interestChangeWords, MAX_INTEREST_RATE, nextR
 import { rateHistoryOf } from "#core/shared/billing/interest";
 import { dayInZone } from "#core/shared/billing/dues-plan";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
+import { lateFeeRefusal, orderRefusal, paymentRulesOf } from "#core/shared/payments/florida";
 import { lateFeeHistoryOf, lateFeeSettingsOfRow, nextLateFeeHistory } from "#core/shared/billing/late-fee-history";
 
 const money = z.number({ message: "Use a number." }).finite().min(0, "Use zero or more.").max(100_000);
@@ -110,7 +112,7 @@ export default defineEventHandler(async (event) => {
 
   const directus = getTypedDirectus();
   const [org] = ((await directus.request(
-    readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } } as never, fields: ["name", "date_created", ...FIELDS, "interest_rate_history", "late_fee_history"] as never, limit: 1 })
+    readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } } as never, fields: ["name", "date_created", ...FIELDS, "interest_rate_history", "late_fee_history", ...liveFieldsOf("hoa_organizations", ["governing_law"])] as never, limit: 1 })
   )) ?? []) as any[];
   if (!org) throw createError({ statusCode: 404, message: "Community not found." });
 
@@ -121,6 +123,20 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 422, message: "Enter a rate a year to charge interest.", data: { reason: "rate_missing" } });
   }
   const changed = Object.keys(patch) as Field[];
+  // Florida fixes the order and caps the late fee: judged on the values the row would end with.
+  const law = paymentRulesOf(org);
+  const orderWords = changed.includes("allocation_order") ? orderRefusal(law, after.allocation_order as string | null) : null;
+  if (orderWords) throw createError({ statusCode: 422, message: orderWords, data: { reason: "law_fixes_order" } });
+  const feeWords = changed.some((f) => LATE_FEE_ONLY.has(f))
+    ? lateFeeRefusal(law, {
+        enabled: after.late_fee_enabled === true,
+        kind: (after.late_fee_kind as string | null) ?? null,
+        amount: after.late_fee_amount == null ? null : Number(after.late_fee_amount),
+        percent: after.late_fee_percent == null ? null : Number(after.late_fee_percent),
+        repeat: (after.late_fee_repeat as string | null) ?? null,
+      })
+    : null;
+  if (feeWords) throw createError({ statusCode: 422, message: feeWords, data: { reason: "law_caps_late_fee" } });
   if (!changed.length) return { ...before, interest_rate_history: rateHistoryOf(org.interest_rate_history) };
 
   const state = (v: Record<Field, unknown>) => ({ enabled: v.interest_enabled === true, rate: v.interest_rate == null ? null : Number(v.interest_rate) });

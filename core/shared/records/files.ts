@@ -42,6 +42,8 @@ export const RECORD_FILE_MARKS = {
   launch: "record-launch",
   /** A phone line's spoken prompt in the custom voice (docs/spec-phone-line.md §13.3). */
   phonePrompt: "record-phone-prompt",
+  /** The Zelle code image a community's bank issued (docs/spec-payment-options.md §2.1). */
+  zelleQr: "record-zelle-qr",
 } as const;
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
@@ -67,6 +69,7 @@ export const RECORD_FOLDER_KEYS: Record<
   import: "records/imports",
   launch: "records/launch",
   phonePrompt: "records/phone",
+  zelleQr: "records/launch",
   project: "records/projects",
 };
 

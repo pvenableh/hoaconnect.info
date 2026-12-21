@@ -4,7 +4,8 @@
  * Not money, so no accounting-lead guard and no module gate. One call writes
  * the law and the fields the community would otherwise be asked for twice:
  * `governing_law`, `governing_law_detail`, `state`, `regime` and, when empty or
- * written by the picker before, `governing_statute`. A change writes one audit
+ * written by the picker before, `governing_statute`; Chapter 718 and 720 also set
+ * `allocation_order` to interest first. A change writes one audit
  * line; choosing what is already set writes nothing.
  *
  * { orgId, suggestionSeen: law } instead records that the late fees card has
@@ -103,6 +104,8 @@ export default defineEventHandler(async (event) => {
     state: fields.state,
     regime: fields.regime,
     governing_law: fields.governing_law,
+    // Florida fixes the order a payment is applied in (docs/spec-payment-options.md §5).
+    ...(fields.governing_law === "fl_718" || fields.governing_law === "fl_720" ? { allocation_order: "interest_first" } : {}),
     governing_law_detail: {
       ...(typeof turnedOver === "boolean" ? { turned_over: turnedOver } : {}),
       ...(shown.length ? { preset_suggested: shown } : {}),

@@ -561,7 +561,7 @@ export function unitsOf(
 // ── Writing a plan ──────────────────────────────────────────────────────────
 
 const METHOD_WORDS: Record<string, string> = {
-  check: "Check", ach: "ACH", cash: "Cash", money_order: "Money order", wire: "Wire", other: "Payment", credit_memo: "Credit memo",
+  check: "Check", zelle: "Zelle", ach: "ACH", cash: "Cash", money_order: "Money order", wire: "Wire", other: "Payment", credit_memo: "Credit memo",
 };
 
 function txRowOf(ctx: PassCtx, d: TxDraft, state: MirrorTxRow["state"]): Row {

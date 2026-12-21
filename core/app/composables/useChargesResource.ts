@@ -166,7 +166,7 @@ export function remainingOf(r: Pick<ChargeRow, "amount" | "amount_paid" | "amoun
 export interface MarkPaidInput {
   /** Dollars; default all the charge still owes. More than it owes is the member's credit. */
   amount?: number;
-  method?: "check" | "ach" | "cash" | "money_order" | "wire" | "other";
+  method?: "check" | "zelle" | "ach" | "cash" | "money_order" | "wire" | "other";
   reference?: string | null;
   /** YYYY-MM-DD; default today. */
   receivedOn?: string;

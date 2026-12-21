@@ -5,8 +5,12 @@
  * data change.
  */
 
-/** Who pays the fee: the owner on top of dues, or the association (`hoa_organizations.convenience_fee_payer`). */
-export type FeePayer = "owner" | "community";
+/**
+ * Who pays the fee: the owner on top of dues, the association, or the owner on
+ * card only (the association then pays the bank fee)
+ * (`hoa_organizations.convenience_fee_payer`).
+ */
+export type FeePayer = "owner" | "community" | "owner_card";
 
 export interface FeeSettings {
   payer: FeePayer;
@@ -64,7 +68,7 @@ export function feeSettingsOf(org: {
   convenience_fee_bank_over_cents?: unknown;
 } | null | undefined): FeeSettings {
   return {
-    payer: org?.convenience_fee_payer === "community" ? "community" : "owner",
+    payer: org?.convenience_fee_payer === "community" || org?.convenience_fee_payer === "owner_card" ? org.convenience_fee_payer : "owner",
     bankFlatCents: wholeOr(org?.convenience_fee_bank_cents, DEFAULT_BANK_FLAT_CENTS),
     cardPercentBps: wholeOr(org?.convenience_fee_card_bps, DEFAULT_CARD_PERCENT_BPS),
     bankOverCostCents: wholeOr(org?.convenience_fee_bank_over_cents, DEFAULT_BANK_OVER_COST_CENTS),

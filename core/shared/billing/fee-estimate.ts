@@ -190,7 +190,7 @@ function debitCard(t: MixTransaction, fee: FeeSettings): boolean {
   const md = (t.metadata && typeof t.metadata === "object" ? t.metadata : {}) as Record<string, unknown>;
   if (md.card_funding === "debit" || md.card_funding === "prepaid" || md.fee_on_debit === "1") return true;
   // Where owners pay a card fee, a card payment that carried none was debit or prepaid.
-  return fee.payer === "owner" && fee.cardPercentBps > 0 && md.quote_version != null && toCents(t.convenience_fee) === 0;
+  return fee.payer !== "community" && fee.cardPercentBps > 0 && md.quote_version != null && toCents(t.convenience_fee) === 0;
 }
 
 /** How owners paid over `rows` (twelve months of them), or the assumed mix. */

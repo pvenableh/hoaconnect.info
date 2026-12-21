@@ -250,6 +250,7 @@ const paymentDay = (t: PackTransaction) => dayOf(t.received_on) || dayOf(t.date_
 
 const METHOD_WORDS: Record<string, string> = {
   check: "check",
+  zelle: "zelle",
   ach: "ach",
   cash: "cash",
   money_order: "money order",

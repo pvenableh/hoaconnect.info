@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from "vitest";
 import { ORG, PERSONAS, ev, seed, stubGlobals, type Db, type Who } from "./__fixtures__/responsibilities-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
+vi.mock("#core/server/utils/directus-graphql", async (original) => ({ ...(await original<object>()), liveFieldsOf: (_c: string, f: string[]) => [...f] }));
 
 const state: { who: Who; db: Db } = { who: PERSONAS.admin, db: {} };
 let fake: ReturnType<typeof stubGlobals>;
@@ -43,6 +44,14 @@ beforeEach(() => {
 });
 
 describe("PATCH /api/org/money/collection-rules", () => {
+  it.each(["fl_718", "fl_720"])("holds a %s community to Florida's order and late-fee ceiling", async (law) => {
+    state.db.hoa_organizations![0]!.governing_law = law;
+    await expect(call({ allocation_order: "fees_last" })).rejects.toMatchObject({ statusCode: 422, data: { reason: "law_fixes_order" } });
+    await expect(call({ late_fee_enabled: true, late_fee_amount: 40 })).rejects.toMatchObject({ statusCode: 422, data: { reason: "law_caps_late_fee" } });
+    expect(writes()).toHaveLength(0);
+    await expect(call({ allocation_order: "interest_first", late_fee_enabled: true, late_fee_kind: "greater_of", late_fee_percent: 5 })).resolves.toMatchObject({ late_fee_enabled: true });
+  });
+
   it("is for admins: a board Treasurer and a resident get 403", async () => {
     for (const who of [PERSONAS.board, PERSONAS.owner]) {
       state.who = who;

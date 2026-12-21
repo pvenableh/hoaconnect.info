@@ -10,15 +10,16 @@
  */
 import { cents } from "../money/charge-corrections";
 
-export type OfflineMethod = "check" | "ach" | "cash" | "money_order" | "wire" | "other";
+export type OfflineMethod = "check" | "zelle" | "ach" | "cash" | "money_order" | "wire" | "other";
 export type PaymentMethod = "online" | OfflineMethod;
 
-export const OFFLINE_METHODS: readonly OfflineMethod[] = ["check", "ach", "cash", "money_order", "wire", "other"];
+export const OFFLINE_METHODS: readonly OfflineMethod[] = ["check", "zelle", "ach", "cash", "money_order", "wire", "other"];
 
 /** How each method reads on a screen, a receipt and in a ledger sentence. */
 export const METHOD_LABELS: Readonly<Record<PaymentMethod, string>> = {
   online: "Online payment",
   check: "Check",
+  zelle: "Zelle",
   ach: "Bank transfer (ACH)",
   cash: "Cash",
   money_order: "Money order",

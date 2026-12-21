@@ -192,9 +192,13 @@ export function directChargeApplicationFeeCents(q: Pick<Quote, "feeCents" | "str
   return Math.max(0, q.feeCents - q.stripeCostEstimateCents);
 }
 
+/** The association pays this way's fee: it pays them all, or the bank fee under card-only. */
+const associationPays = (fee: FeeSettings, method: PayMethod): boolean =>
+  fee.payer === "community" || (fee.payer === "owner_card" && method === "us_bank_account");
+
 /** Rule 5 at any amount: this way to pay costs the owner no fee (the community pays, the state bans it, or no fee is set). */
 export function feeWaived(fee: FeeSettings, communityState: string | null | undefined, method: PayMethod): boolean {
-  if (fee.payer === "community" || stateDisallowsFee(communityState, method)) return true;
+  if (associationPays(fee, method) || stateDisallowsFee(communityState, method)) return true;
   return method === "us_bank_account" ? whole(fee.bankFlatCents) === 0 : whole(fee.cardPercentBps) === 0;
 }
 
@@ -252,7 +256,7 @@ export function quote(input: QuoteInput): Quote {
   const funding: CardFunding = input.cardFunding ?? "unknown";
   let feeCents = 0;
   let feeReason: FeeReason;
-  if (input.fee.payer === "community") feeReason = "community_pays";
+  if (associationPays(input.fee, input.method)) feeReason = "community_pays";
   else if (stateDisallowsFee(input.communityState, input.method, funding)) feeReason = "state_disallows";
   else if (input.method === "card" && (funding === "debit" || funding === "prepaid")) feeReason = "card_not_surchargeable";
   else {

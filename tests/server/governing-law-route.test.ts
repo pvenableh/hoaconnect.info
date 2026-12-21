@@ -56,6 +56,7 @@ describe("PATCH /api/org/settings/governing-law", () => {
     expect(writes()[0]!.data).toEqual({
       state: "FL",
       regime: "condominium",
+      allocation_order: "interest_first",
       governing_law: "fl_718",
       governing_statute: "Fla. Stat. ch. 718",
       governing_law_detail: { set_at: expect.any(String), set_by: state.who.userId },
