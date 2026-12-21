@@ -9,7 +9,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { QBO_API_BASES, RateLimited, quickbooksAdapter } from "#core/server/connections/quickbooks";
+import { OutcomeUnknown, PushRefused, QBO_API_BASES, RateLimited, quickbooksAdapter } from "#core/server/connections/quickbooks";
+import { demoAccountingAdapter } from "#core/server/connections/demo";
 import { ProviderFailure, failureReasonOf } from "#core/server/connections/call";
 import { QBO_REVOKE_URL, QBO_TOKEN_URL, quickbooksConfigOf, revokeToken } from "#core/server/quickbooks/oauth";
 
@@ -247,9 +248,100 @@ describe("reads", () => {
     expect(url.searchParams.get("changedSince")).toBe("2026-12-01T00:00:00.000Z");
   });
 
-  it("has no write method", () => {
-    const a = make(30 * 60_000) as any;
-    expect(a.push).toBeUndefined();
-    expect(Object.keys(a).sort()).toEqual(["category", "changedSince", "companyInfo", "provider", "query", "test"]);
+});
+
+describe("writing", () => {
+  const invoice = { entity: "Invoice", customerId: "58", day: "2026-12-01", due: "2026-12-15", docNumber: "HC-0123456789ab", lines: [{ itemId: "5", cents: 35000, description: "Dues" }], note: "HOA Connect hc:x" } as const;
+  const writer = (fetchImpl: typeof fetch = fakeFetch) => make(30 * 60_000, { fetch: fetchImpl, timeoutMs: 20 }).push!;
+  const answering = (status: number, body: unknown) => (async (url: string | URL, init?: RequestInit) => {
+    state.calls.push({ url: String(url), auth: null, body: init?.body ? String(init.body) : null });
+    return json(body, status);
+  }) as unknown as typeof fetch;
+  const fault = (code: string, message = "No") => ({ Fault: { Error: [{ code, Message: message, Detail: "<b>detail</b>" }] } });
+
+  it("posts the record with its requestid and answers id and SyncToken", async () => {
+    const made = await writer(answering(200, fixture("write-invoice"))).write(invoice, { requestId: "req-1" });
+    expect(made).toEqual({ id: "145", syncToken: "0" });
+    const url = new URL(state.calls[0]!.url);
+    expect(url.pathname.endsWith("/invoice")).toBe(true);
+    expect(url.searchParams.get("requestid")).toBe("req-1");
+    const body = JSON.parse(state.calls[0]!.body!);
+    expect(body).toMatchObject({ CustomerRef: { value: "58" }, DocNumber: "HC-0123456789ab", EmailStatus: "NotSet" });
+  });
+
+  it("an update sends the id and token; a void adds operation=void", async () => {
+    const p = writer(answering(200, fixture("write-invoice")));
+    await p.update(invoice, { id: "145", syncToken: "0" }, { requestId: "req-2" });
+    await p.voidInvoice({ id: "145", syncToken: "1" }, { requestId: "req-3" });
+    expect(JSON.parse(state.calls[0]!.body!)).toMatchObject({ Id: "145", SyncToken: "0", sparse: false });
+    expect(new URL(state.calls[1]!.url).searchParams.get("operation")).toBe("void");
+    expect(JSON.parse(state.calls[1]!.body!)).toEqual({ Id: "145", SyncToken: "1" });
+  });
+
+  it("a 401 refreshes once and repeats with the same requestid", async () => {
+    state.apiStatuses = [401];
+    const f = (async (url: string | URL, init?: RequestInit) => {
+      if (String(url) === QBO_TOKEN_URL || state.apiStatuses.length) return fakeFetch(url, init);
+      state.calls.push({ url: String(url), auth: null, body: null });
+      return json(fixture("write-invoice"));
+    }) as typeof fetch;
+    await writer(f).write(invoice, { requestId: "req-4" });
+    const ids = state.calls.filter((c) => c.url.includes("/invoice?")).map((c) => new URL(c.url).searchParams.get("requestid"));
+    expect(ids).toEqual(["req-4", "req-4"]);
+    expect(saved).toHaveLength(1);
+  });
+
+  it("a write that times out, drops, or answers nothing readable is OutcomeUnknown", async () => {
+    state.hang = true;
+    await expect(writer().write(invoice, { requestId: "r" })).rejects.toBeInstanceOf(OutcomeUnknown);
+    const dropped = (async () => { throw new TypeError("socket hang up"); }) as unknown as typeof fetch;
+    await expect(writer(dropped).write(invoice, { requestId: "r" })).rejects.toBeInstanceOf(OutcomeUnknown);
+    await expect(writer(answering(200, {})).write(invoice, { requestId: "r" })).rejects.toBeInstanceOf(OutcomeUnknown);
+  });
+
+  it("refusals carry a code and plain words; 6210 is closed_period, 5010 stale_token", async () => {
+    const refusal = async (code: string) => writer(answering(400, fault(code, "Books are closed"))).write(invoice, { requestId: "r" }).then(() => null, (e) => e);
+    const closed = await refusal("6210");
+    expect(closed).toBeInstanceOf(PushRefused);
+    expect(closed.code).toBe("closed_period");
+    expect(closed.message).toBe("Books are closed: detail");
+    expect((await refusal("5010")).code).toBe("stale_token");
+    expect((await refusal("2020")).code).toBe("2020");
+  });
+
+  it("429 is RateLimited, 5xx is provider_down", async () => {
+    expect(await reason(writer(answering(429, {})).write(invoice, { requestId: "r" }))).toBe("rate_limited");
+    expect(await reason(writer(answering(503, {})).write(invoice, { requestId: "r" }))).toBe("provider_down");
+  });
+
+  it("readOne and invoiceLink answer null for a record that is not there", async () => {
+    const gone = writer(answering(400, fault("610")));
+    expect(await gone.readOne("Invoice", "9")).toBeNull();
+    expect(await gone.invoiceLink("9")).toBeNull();
+    expect(await writer(answering(200, fixture("write-invoice"))).readOne("Invoice", "145")).toEqual({ id: "145", syncToken: "0" });
+  });
+
+  it("invoiceLink asks for the link and takes only https", async () => {
+    const p = writer(answering(200, { Invoice: { Id: "145", InvoiceLink: "https://connect.intuit.com/t/x" } }));
+    expect(await p.invoiceLink("145")).toBe("https://connect.intuit.com/t/x");
+    expect(new URL(state.calls[0]!.url).searchParams.get("include")).toBe("invoiceLink");
+    expect(await writer(answering(200, { Invoice: { Id: "1", InvoiceLink: "javascript:x" } })).invoiceLink("1")).toBeNull();
+  });
+
+  it("reads accounts, departments and what the company tracks", async () => {
+    expect(await writer(answering(200, { QueryResponse: { Account: [{ Id: "35", Name: "Checking", AccountType: "Bank" }] } })).accounts()).toEqual([{ id: "35", name: "Checking", type: "Bank", active: true }]);
+    expect(await writer(answering(200, { QueryResponse: {} })).departments()).toEqual([]);
+    expect(await writer(answering(200, { Preferences: { AccountingInfoPrefs: { ClassTrackingPerTxnLine: true, TrackDepartments: false } } })).preferences()).toEqual({ classes: true, locations: false });
+  });
+});
+
+describe("the sample company", () => {
+  it("answers the same record for the same requestId, and reads back what it was given", async () => {
+    const push = demoAccountingAdapter().push!;
+    const record = { entity: "Customer", displayName: "4B Reyes", note: "n" } as const;
+    const a = await push.write(record, { requestId: "same" });
+    expect(await push.write(record, { requestId: "same" })).toEqual(a);
+    expect((await push.write(record, { requestId: "other" })).id).not.toBe(a.id);
+    expect((await push.accounts()).map((x) => x.type)).toEqual(expect.arrayContaining(["Bank", "Other Current Asset", "Expense", "Accounts Receivable"]));
   });
 });

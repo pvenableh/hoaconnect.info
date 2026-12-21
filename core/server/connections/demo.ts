@@ -21,6 +21,8 @@ import { DEMO_QBO_COMPANY_NAME, DEMO_QBO_REALM, DEMO_QBO_ROWS } from "#core/shar
 import type {
   AccessControlAdapter,
   AccountingAdapter,
+  AccountingPush,
+  AccountingRef,
   AccountingEntity,
   AccessDoor,
   AccessEvent,
@@ -444,15 +446,80 @@ export function demoBankAdapter(now: () => Date = () => new Date()): BankFeedAda
 
 const QBO_DATE_FILTER = /TxnDate\s*>=\s*'(\d{4}-\d{2}-\d{2})'/;
 
+/** The sample company's accounts: a bank, the clearing account, fees and what owners owe. */
+const DEMO_QBO_ACCOUNTS = [
+  { id: "35", name: "Operating Checking", type: "Bank", active: true },
+  { id: "36", name: "Reserve Savings", type: "Bank", active: true },
+  { id: "90", name: "Stripe Clearing", type: "Other Current Asset", active: true },
+  { id: "91", name: "Payment Processing Fees", type: "Expense", active: true },
+  { id: "84", name: "Accounts Receivable", type: "Accounts Receivable", active: true },
+] as const;
+
+/** What the sample company was given, for the life of the process. */
+const demoWritten = new Map<string, { entity: string; syncToken: number }>();
+const demoRequests = new Map<string, AccountingRef>();
+let demoNextId = 9000;
+
+/** The same `requestId` answers the same record, as Intuit's `requestid` does. */
+function demoOnce(requestId: string, make: () => AccountingRef): AccountingRef {
+  let done = demoRequests.get(requestId);
+  if (!done) demoRequests.set(requestId, (done = make()));
+  return { ...done };
+}
+
+const demoRefOf = (id: string): AccountingRef => ({ id, syncToken: String(demoWritten.get(id)?.syncToken ?? 0) });
+
+const demoBump = (id: string): AccountingRef => {
+  const row = demoWritten.get(id);
+  if (row) row.syncToken += 1;
+  return demoRefOf(id);
+};
+
+const demoAccountingPush: AccountingPush = {
+  async write(record, { requestId }) {
+    return demoOnce(requestId, () => {
+      const id = String(++demoNextId);
+      demoWritten.set(id, { entity: record.entity, syncToken: 0 });
+      return demoRefOf(id);
+    });
+  },
+  async update(_record, ref, { requestId }) {
+    return demoOnce(requestId, () => demoBump(ref.id));
+  },
+  async voidInvoice(ref, { requestId }) {
+    demoOnce(requestId, () => demoBump(ref.id));
+  },
+  async readOne(entity, id) {
+    const sample = (DEMO_QBO_ROWS[entity] as ReadonlyArray<{ Id: string; SyncToken?: string }>).find((r) => r.Id === id);
+    if (sample) return { id, syncToken: sample.SyncToken ?? "0" };
+    return demoWritten.get(id)?.entity === entity ? demoRefOf(id) : null;
+  },
+  // The sample company has no QuickBooks Payments, so there is no link to give.
+  async invoiceLink() {
+    return null;
+  },
+  async accounts() {
+    return DEMO_QBO_ACCOUNTS.map((a) => ({ ...a }));
+  },
+  async departments() {
+    return [];
+  },
+  async preferences() {
+    return { classes: true, locations: false };
+  },
+};
+
 /**
  * The sample QuickBooks company (core/shared/demo/quickbooks-sample.ts), no
  * network. `query` pages it by position like Intuit's query language and
  * honours the one `where` the backfill sends (`TxnDate >= 'date'`); the
  * `Active` clause is ignored (every sample row is returned). `changedSince`
- * returns nothing: the sample never changes. Read-only, so no `push`.
+ * returns nothing: the sample never changes. `push` keeps what it is given in
+ * memory and never changes the rows the copy reads.
  */
 export function demoAccountingAdapter(): AccountingAdapter {
   return {
+    push: demoAccountingPush,
     provider: "demo",
     category: "accounting",
     async test() {

@@ -11,6 +11,7 @@
  */
 import type { PlaidAccount, PlaidTransaction } from "../bank/plaid-map";
 import type { QboCreditMemo, QboCustomer, QboInvoice, QboPayment } from "../quickbooks/mirror";
+import type { QboWrite } from "../quickbooks/push";
 import type { ConnectionCategory, ConnectionProvider } from "./records";
 
 // ── Shared ──────────────────────────────────────────────────────────────────
@@ -235,13 +236,28 @@ export interface AccountingPage<T> {
 /** A change-data-capture answer: the changed object, or just its id when it was deleted. */
 export type AccountingChange<T> = T | { readonly id: string; readonly deleted: true };
 
+/** A written record: what an update or a void needs. */
+export interface AccountingRef {
+  readonly id: string;
+  readonly syncToken: string;
+}
+
 /**
- * Writing to QuickBooks. Designed now, built with `app_leads` (spec Q1):
- * nothing in v1 implements it, so the adapter has no write method.
+ * Writing to QuickBooks (docs/spec-quickbooks-push.md §5.1). `requestId` makes a
+ * repeat of the same write safe. A write whose answer never came throws
+ * `OutcomeUnknown`; a refused one throws `PushRefused`.
  */
 export interface AccountingPush {
-  createInvoice(input: Record<string, unknown>): Promise<{ id: string }>;
-  receivePayment(input: Record<string, unknown>): Promise<{ id: string }>;
+  write(record: QboWrite, opts: { requestId: string }): Promise<AccountingRef>;
+  update(record: QboWrite, ref: AccountingRef, opts: { requestId: string }): Promise<AccountingRef>;
+  voidInvoice(ref: AccountingRef, opts: { requestId: string }): Promise<void>;
+  /** Null when QuickBooks has no such record. */
+  readOne(entity: "Invoice" | "Payment", id: string): Promise<AccountingRef | null>;
+  /** The online pay link of an invoice, or null when QuickBooks gives none. */
+  invoiceLink(id: string): Promise<string | null>;
+  accounts(): Promise<Array<{ id: string; name: string; type: string; active: boolean }>>;
+  departments(): Promise<Array<{ id: string; name: string }>>;
+  preferences(): Promise<{ classes: boolean; locations: boolean }>;
 }
 
 export interface AccountingAdapter extends AdapterBase {
@@ -253,7 +269,7 @@ export interface AccountingAdapter extends AdapterBase {
   ): Promise<AccountingPage<AccountingRows[E]>>;
   /** What changed since `since` (ISO). Entities with nothing are empty arrays. */
   changedSince(entities: readonly AccountingEntity[], since: string): Promise<{ [E in AccountingEntity]?: Array<AccountingChange<AccountingRows[E]>> }>;
-  /** Present once pushing is built (`app_leads`). */
+  /** Present on an adapter that can write. */
   readonly push?: AccountingPush;
 }
 

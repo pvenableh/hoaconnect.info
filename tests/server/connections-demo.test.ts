@@ -219,10 +219,10 @@ describe("the drawn images", () => {
 describe("the demo accounting adapter (the sample QuickBooks company)", () => {
   const fixture = (name: string) => JSON.parse(readFileSync(resolve(__dirname, "../fixtures/quickbooks", `${name}.json`), "utf8"));
 
-  it("is read-only: no push, and it always tests ok", async () => {
+  it("can write to the sample company, and it always tests ok", async () => {
     const a = demoAccountingAdapter();
     expect(a).toMatchObject({ provider: "demo", category: "accounting" });
-    expect(a.push).toBeUndefined();
+    expect(a.push).toBeDefined();
     expect(await a.test()).toEqual({ ok: true });
   });
 
