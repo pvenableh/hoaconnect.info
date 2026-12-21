@@ -33,6 +33,8 @@ import type { DataTableSort } from "~/components/App/DataTable.vue";
 
 type DeskResponse = Desk & {
   quickbooksLeads: boolean;
+  /** Who makes the bills; absent on an older answer. */
+  billedBy?: "app" | "quickbooks" | "other_system";
   /** Money nobody has named yet (spec-payments-desk §18.1). */
   needsName?: { count: number; amount: number } | null;
   access: { canRecord: boolean; canRemind: boolean; canStatements: boolean; canBill: boolean; canCredit?: boolean };
@@ -83,6 +85,16 @@ onMounted(load);
 const day = (d?: string | null) => (d ? formatCalendarDay(d, { month: "short", day: "numeric" }) : "");
 const money = (c: number) => dollars(c / 100);
 const monthName = computed(() => (desk.value ? formatCalendarDay(`${desk.value.month.key}-01`, { month: "long" }) : ""));
+
+/** With nothing billed: what to do about it depends on who sends the bills. */
+const noBills = computed(
+  () =>
+    ({
+      app: "Set up dues to bill every home each month.",
+      quickbooks: "Your bookkeeper sends the bills from QuickBooks. They show here once QuickBooks is connected.",
+      other_system: "Your other system sends the bills. What each home owes is kept there.",
+    })[desk.value?.billedBy ?? "app"],
+);
 
 // ── Facts ──────────────────────────────────────────────────────────────────
 const sentence = computed(() => {
@@ -403,7 +415,7 @@ useShortcuts([
         v-if="!households.length && !desk.paid.billed"
         icon="lucide:receipt"
         title="No bills this month"
-        description="Set up dues to bill every home each month."
+        :description="noBills"
       >
         <AppButton v-if="access.canBill" variant="outline" data-testid="desk-set-up-dues" @click="emit('set-up-dues')">Set Up Dues</AppButton>
       </AppEmptyState>

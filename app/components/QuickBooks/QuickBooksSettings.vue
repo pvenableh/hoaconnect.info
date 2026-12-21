@@ -58,6 +58,14 @@ const community = computed(() => (currentOrg.value as any)?.organization?.name ?
 const confirming = computed(() => link.value?.status === "confirming");
 const showPush = computed(() => !!push.value && live.value && !confirming.value);
 
+const notLiveText = computed(() => {
+  if (link.value) return `${link.value.companyName ?? "The company"} was disconnected. Everything copied from it is kept, read-only.`;
+  // With writing on, who sends the bills is chosen after connecting: "copies" would be wrong where we bill.
+  return push.value
+    ? "Connect your QuickBooks Online company, so its books and HOA Connect show the same invoices and payments. You choose which customer is which unit."
+    : "Connect your QuickBooks Online company and HOA Connect copies its invoices and payments. You choose which customer is which unit.";
+});
+
 // ── Notices from the return trip: ?connected=1 and ?error=<reason> ───────────
 const notice = ref<{ kind: "ok" | "error"; text: string } | null>(null);
 onMounted(() => {
@@ -213,12 +221,13 @@ async function disconnect() {
             <AppEmptyState
               icon="lucide:book-open-check"
               :title="link ? 'QuickBooks is disconnected' : 'QuickBooks is not connected'"
-              :description="link ? `${link.companyName ?? 'The company'} was disconnected. Everything copied from it is kept, read-only.` : 'Connect your QuickBooks Online company and HOA Connect copies its invoices and payments. You choose which customer is which unit.'"
+              :description="notLiveText"
               size="sm"
             />
             <p v-if="push && access?.canConnect" class="text-sm t-text-muted text-center" data-testid="qbo-shared-file">
               This works when {{ community }} has its own QuickBooks company. If your bookkeeper keeps several associations in one company,
-              <NuxtLink :to="buildOrgPath('/admin/settings/ways-to-pay')" class="underline">use Another system for now</NuxtLink>.
+              <NuxtLink v-if="props.backTo !== '/manage'" :to="buildOrgPath('/admin/settings/ways-to-pay')" class="underline">use Another system for now</NuxtLink>
+              <template v-else>ask an admin to choose Another system for now</template>.
             </p>
             <div v-if="access?.canConnect" class="flex flex-wrap items-center justify-center gap-2">
               <AppButton :saving="saving.is('quickbooks')" saving-label="Connecting…" :disabled="saving.active.value" data-testid="qbo-connect" @click="connect('quickbooks')">

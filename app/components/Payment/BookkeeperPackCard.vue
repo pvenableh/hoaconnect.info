@@ -29,7 +29,7 @@ interface Summary {
 }
 
 const props = defineProps<{ orgId: string }>();
-const emit = defineEmits<{ unavailable: [reason: "quickbooks" | "off"] }>();
+const emit = defineEmits<{ unavailable: [reason: "quickbooks" | "other_system" | "off"] }>();
 const { buildOrgPath } = useOrgNavigation();
 const phone = usePhoneLayout();
 
@@ -63,7 +63,7 @@ watch(error, (e: any) => {
   const code = e?.statusCode ?? e?.status;
   if (code === 403 || code === 404 || code === 409) {
     hidden.value = true;
-    emit("unavailable", code === 409 ? "quickbooks" : "off");
+    emit("unavailable", code !== 409 ? "off" : e?.data?.data?.reason === "other_system_leads" ? "other_system" : "quickbooks");
   }
 });
 // An answer without totals is not the pack's: treat it as unavailable rather than render half a card.

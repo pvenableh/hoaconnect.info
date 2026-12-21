@@ -21,7 +21,7 @@ const metaOf = (a: PayToView) => [a.zelle_address, a.check_payee, active.value.l
         <AppGroupedRow v-else icon="lucide:mail" :title="a.name ?? 'Account'" :meta="metaOf(a)" />
       </li>
     </AppGroupedList>
-    <p v-else class="type-meta px-4">No account yet. Add where members send Zelle payments and checks.</p>
+    <p v-else class="type-meta px-4">{{ settings.setup === "other_system" ? "Your other system takes the payments, so nothing is needed here." : "No account yet. Add where members send Zelle payments and checks." }}</p>
     <template v-if="settings.access.admin">
       <AppButton type="button" variant="outline" size="sm" data-testid="pay-to-add" @click="emit('edit', null)">
         {{ active.length ? "Add Another Account" : "Add an Account" }}

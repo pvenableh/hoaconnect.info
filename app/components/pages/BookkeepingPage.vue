@@ -9,7 +9,13 @@ import BookkeeperPackCard from "~/components/Payment/BookkeeperPackCard.vue";
 
 const { buildOrgPath } = useOrgNavigation();
 const { selectedOrgId } = await useSelectedOrg();
-const off = ref<"quickbooks" | "off" | null>(null);
+type Off = "quickbooks" | "other_system" | "off";
+const off = ref<Off | null>(null);
+const OFF_WORDS: Record<Off, { title: string; description: string }> = {
+  quickbooks: { title: "QuickBooks keeps these books", description: "While the community runs its books in QuickBooks, read them there. Financial reports are below." },
+  other_system: { title: "Another system keeps these books", description: "Bills and payments are kept in the community's other system, so there is no pack here. Financial reports are below." },
+  off: { title: "The pack is not available", description: "Ask the community’s admin to check your access." },
+};
 </script>
 
 <template>
@@ -26,8 +32,8 @@ const off = ref<"quickbooks" | "off" | null>(null);
       <div v-else-if="off" class="ios-card">
         <AppEmptyState
           icon="lucide:file-spreadsheet"
-          :title="off === 'quickbooks' ? 'QuickBooks keeps these books' : 'The pack is not available'"
-          :description="off === 'quickbooks' ? 'While the community runs its books in QuickBooks, read them there. Financial reports are below.' : 'Ask the community’s admin to check your access.'"
+          :title="OFF_WORDS[off].title"
+          :description="OFF_WORDS[off].description"
           size="sm"
         />
       </div>

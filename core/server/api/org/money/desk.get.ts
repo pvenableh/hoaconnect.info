@@ -22,7 +22,7 @@ import { lateFeeSettingsOf } from "#core/shared/billing/late-fee-defaults";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 import { heldHomes, isHeldCharge } from "#core/shared/money/paid-ahead";
 import { requireReceivablesReadFrom } from "#core/server/utils/billing-access";
-import { readBatchWithLead } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners } from "#core/server/utils/quickbooks";
 import { needsNameOf, unidentifiedSpec } from "#core/server/utils/unidentified-read";
 import { managersMayAskCharges } from "#core/shared/money/charge-asks";
 import { deskAsks } from "#core/server/utils/desk-asks";
@@ -45,7 +45,7 @@ export default defineEventHandler(async (event) => {
   };
   const org = { organization: { _eq: orgId } };
 
-  const { read, lead } = await readBatchWithLead(
+  const { read, lead, owners, setup } = await readBatchWithOwners(
     readItemsBatch,
     {
       members: orgMembersSpec(orgId),
@@ -139,6 +139,11 @@ export default defineEventHandler(async (event) => {
     managersMayAskCharges(community?.modules);
   const asks = managerAsks ? await deskAsks(orgId, desk.households.flatMap((h) => h.chargeIds)) : null;
 
+  // Who makes the bills: the desk only offers to set up dues where it is us.
+  const elsewhere = owners.charge === "other_system";
+  const billedBy = elsewhere ? "other_system" : lead || setup === "quickbooks_bookkeeper_bills" ? "quickbooks" : "app";
+  const ours = !lead && !elsewhere;
+
   return {
     ...desk,
     asks,
@@ -146,15 +151,16 @@ export default defineEventHandler(async (event) => {
       .map(planRowOf)
       .map((p) => planViewOf(p, (read.planCharges ?? []) as any[], { today, graceDays: lateFeeSettingsOf((community ?? {}) as any).graceDays, onTheirWay: chargesOnTheirWay((read.pending ?? []) as any[]) })),
     quickbooksLeads: lead,
+    billedBy,
     needsName: needsNameOf(read.unnamed),
     access: {
-      // While QuickBooks leads, money is recorded and reminded there.
-      canRecord: access.canRecord && !lead,
-      canRemind: access.canRecord && !lead,
+      // While QuickBooks or another system leads, money is recorded and reminded there.
+      canRecord: access.canRecord && ours,
+      canRemind: access.canRecord && ours,
       canStatements: access.canRecord,
-      canBill: (hats.isAdmin || capabilitiesFor(hats.offices).includes("money:bill")) && !lead,
+      canBill: (hats.isAdmin || capabilitiesFor(hats.offices).includes("money:bill")) && billedBy === "app",
       // Credits are asked by an admin or a board seat (D-28), never a billing manager.
-      canCredit: (hats.isAdmin || capabilitiesFor(hats.offices).includes("money:enter")) && !lead,
+      canCredit: (hats.isAdmin || capabilitiesFor(hats.offices).includes("money:enter")) && ours,
     },
   };
 });

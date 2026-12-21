@@ -59,6 +59,12 @@ describe("PayToList", () => {
     expect(w.find('[data-testid="pay-to-add"]').exists()).toBe(false);
     expect(w.text()).toContain("Only an admin");
   });
+
+  it("with no account, asks for one unless another system takes the payments", () => {
+    const text = (over: Record<string, any>) => mount(PayToList, { props: { settings: settings({ payTo: [], ...over }) }, global }).text();
+    expect(text({})).toContain("Add where members send");
+    expect(text({ setup: "other_system" })).toContain("nothing is needed here");
+  });
 });
 
 describe("the member preview", () => {

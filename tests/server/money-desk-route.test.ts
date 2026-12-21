@@ -13,6 +13,7 @@ let batches: any[];
 let grants: Record<string, boolean> | null;
 let modules: Record<string, unknown>;
 let waiting: any[];
+let setup: string | null;
 
 beforeEach(async () => {
   role = "admin";
@@ -22,6 +23,8 @@ beforeEach(async () => {
   grants = null;
   modules = {};
   waiting = [];
+  setup = null;
+  vi.unstubAllEnvs();
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-12T18:00:00Z"));
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -64,6 +67,7 @@ beforeEach(async () => {
         },
       ],
       __quickbooks_lead: lead ? [{ id: "q" }] : [],
+      ...(specs.__quickbooks_setup ? { __quickbooks_setup: [{ id: ORG, payment_setup: setup }] } : {}),
       org: [{ id: ORG, timezone: "America/New_York", payments_test_mode: false, payment_grace_period_days: 10, books_start_date: null, modules }],
       funds: [{ id: "f-op", name: "Operating", kind: "operating" }],
       allocations: [],
@@ -120,6 +124,21 @@ describe("GET /api/org/money/desk", () => {
     expect((await call()).access).toMatchObject({ canRecord: true, canBill: false });
     lead = true;
     expect((await call()).access).toEqual({ canRecord: false, canRemind: false, canStatements: true, canBill: false, canCredit: false });
+  });
+
+  it("says who sends the bills, and offers nothing another system keeps", async () => {
+    vi.stubEnv("PAYMENT_OPTIONS", "1");
+    vi.stubEnv("QUICKBOOKS_PUSH", "1");
+    for (const [s, billedBy, canBill, canRecord] of [
+      ["hoa_connect", "app", true, true],
+      ["quickbooks_app_bills", "app", true, true],
+      ["quickbooks_bookkeeper_bills", "quickbooks", false, true],
+      ["other_system", "other_system", false, false],
+    ] as const) {
+      setup = s;
+      const res = await call();
+      expect([res.billedBy, res.access.canBill, res.access.canRecord, res.access.canRemind], s).toEqual([billedBy, canBill, canRecord, canRecord]);
+    }
   });
 });
 
