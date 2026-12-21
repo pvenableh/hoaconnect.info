@@ -151,10 +151,14 @@ const doneOpen = computed({ get: () => !!doneFor.value, set: (v) => { if (!v) do
 const doneForm = ref({ date: "", reference: "" });
 const recording = useSaving();
 const doneError = ref("");
+/** It can never be recorded (Florida's reserve rules, a loan already repaid): offer to withdraw it. */
+const doneRefused = ref(false);
+const NEVER_DONE = new Set(["vote_required", "vote_date", "sirs_reserve", "repays_too_much"]);
 
 function startDone(t: Transfer) {
   doneForm.value = { date: new Date().toISOString().slice(0, 10), reference: "" };
   doneError.value = "";
+  doneRefused.value = false;
   doneFor.value = t;
 }
 
@@ -174,6 +178,7 @@ async function recordDone() {
       emit("changed");
     } catch (e) {
       doneError.value = errorOf(e);
+      doneRefused.value = NEVER_DONE.has(String((e as { data?: { data?: { reason?: unknown } } })?.data?.data?.reason ?? ""));
     }
   });
 }
@@ -183,7 +188,7 @@ const withdrawing = useSaving({ rows: true });
 async function voidTransfer(t: Transfer) {
   const ok = await confirm({
     title: "Withdraw this transfer?",
-    body: `${money(t.amount)} from ${t.from_name ?? "a fund"} to ${t.to_name ?? "a fund"} will no longer wait for approval.`,
+    body: `${money(t.amount)} from ${t.from_name ?? "a fund"} to ${t.to_name ?? "a fund"} ${t.status === "approved" ? "will not be made" : "will no longer wait for approval"}.`,
     confirmLabel: "Withdraw",
     destructive: true,
   });
@@ -192,6 +197,7 @@ async function voidTransfer(t: Transfer) {
     try {
       await $fetch(`/api/org/funds/transfers/${t.id}/void`, { method: "POST", body: { orgId: props.orgId } });
       toast.success("Transfer withdrawn");
+      doneFor.value = null;
       await refresh();
       emit("changed");
     } catch (e) {
@@ -322,6 +328,7 @@ async function voidTransfer(t: Transfer) {
         <p v-if="doneError" role="alert" class="text-sm text-destructive">{{ doneError }}</p>
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" class="rounded-md" @click="doneFor = null">Cancel</AppButton>
+          <AppButton v-if="doneRefused && doneFor" type="button" variant="outline" data-testid="withdraw-refused" :saving="withdrawing.is(doneFor.id)" saving-label="Withdrawing…" @click="voidTransfer(doneFor)">Withdraw transfer</AppButton>
           <AppButton type="submit" class="rounded-md" :saving="recording.is()">Record</AppButton>
         </div>
       </form>

@@ -61,8 +61,8 @@ describe("PATCH /api/org/money/unit-rates", () => {
   it("writes each home's amount in one batch, clearing with null", async () => {
     await expect(save([{ unitId: U.a, dues_rate: null }, { unitId: U.b, dues_rate: 412.5 }])).resolves.toEqual({ updated: 2, date_updated: null });
     expect([rate(U.a), rate(U.b)]).toEqual([null, 412.5]);
-    // One batch for the homes, then the note of who saved (hoa_presence).
-    expect(writes().map((c) => [c.op, c.collection])).toEqual([["updateItemsBatch", "hoa_units"], ["updateItems", "hoa_presence"]]);
+    // One batch for the homes, then the note of who saved (hoa_presence: updated, or made when there is none).
+    expect(writes().map((c) => [c.op, c.collection])).toEqual([["updateItemsBatch", "hoa_units"], ["updateItems", "hoa_presence"], ["createItems", "hoa_presence"]]);
   });
 
   it("refuses a resident, another community's home, a negative and part cents", async () => {

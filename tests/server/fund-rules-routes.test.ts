@@ -49,6 +49,7 @@ const ROUTES = {
   closeOut: "#core/server/api/org/funds/close-out.post",
   rules: "#core/server/api/org/funds/rules.get",
   done: "#core/server/api/org/funds/transfers/[id]/done.post",
+  void: "#core/server/api/org/funds/transfers/[id]/void.post",
 };
 const status = (p: Promise<any>) => p.then(() => 200, (e) => e.statusCode ?? 500);
 const propose = (over: Record<string, unknown> = {}) =>
@@ -57,6 +58,7 @@ const patch = (id: string, fund: Record<string, unknown>) => h.patch!(ev({ param
 const closeOut = () => h.closeOut!(ev({ body: { orgId: ORG, fundId: F.sa, kind: "credit", decided_on: "2026-12-01" } }));
 const vote = { held_on: "2026-12-01", result: "31 of 40 in favor" };
 const done = (id: string) => h.done!(ev({ params: { id }, body: { orgId: ORG } }));
+const voided = (id: string) => h.void!(ev({ params: { id }, body: { orgId: ORG } }));
 const transfer = (id: string, extra: Record<string, unknown>) => ({
   id, organization: ORG, amount: "10.00", reason: "Cover", status: "approved", kind: "fund_move", proposed_by: PERSONAS.board.userId, date_created: "2026-11-01T00:00:00Z", ...extra,
 });
@@ -141,6 +143,28 @@ describe("before money counts (review of track T)", () => {
     await expect(done(id)).rejects.toMatchObject({ statusCode: 409, data: { reason: "sirs_reserve" } });
   });
 
+  it("an approved transfer the rules refuse can be withdrawn, and its approval keeps its decision; one they allow cannot", async () => {
+    const [id, fine, approval] = [uuid(807), uuid(808), uuid(809)];
+    state.db.money_approvals = [{ id: approval, organization: ORG, kind: "transfer", transfer: id, state: "approved", round: 1, requested_by: PERSONAS.board.userId }];
+    state.db.fund_transfers = [
+      transfer(id, { from_fund: F.sirs, to_fund: F.op, vote, approval }),
+      transfer(fine, { from_fund: F.res, to_fund: F.op, vote }),
+    ];
+    expect(await voided(id)).toEqual({ voided: true });
+    expect(state.db.fund_transfers![0]!.status).toBe("void");
+    expect(state.db.money_approvals![0]!.state).toBe("approved");
+    expect(await status(done(id))).toBe(409);
+    expect(await status(voided(id))).toBe(409);
+    expect(await status(voided(fine))).toBe(409);
+    expect(state.db.fund_transfers![1]!.status).toBe("approved");
+  });
+
+  it("recorded done twice at once counts once", async () => {
+    const id = uuid(810);
+    state.db.fund_transfers = [transfer(id, { from_fund: F.op, to_fund: F.res })];
+    expect((await Promise.all([status(done(id)), status(done(id))])).sort()).toEqual([200, 409]);
+  });
+
   it("two repayments proposed at once never repay past the loan when recorded done", async () => {
     const loan = uuid(803);
     const [a, b] = [uuid(804), uuid(805)];
@@ -173,5 +197,6 @@ it("with the flag off nothing changes: no vote asked, and the new fields are ref
   // An approved reserve transfer with no vote is recorded done as today.
   const id = uuid(806);
   state.db.fund_transfers = [transfer(id, { from_fund: F.res, to_fund: F.op })];
+  expect(await status(voided(id))).toBe(409);
   expect(await status(done(id))).toBe(200);
 });

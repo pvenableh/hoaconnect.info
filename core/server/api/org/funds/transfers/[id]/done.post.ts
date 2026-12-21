@@ -12,7 +12,7 @@
  * With PAYMENT_OPTIONS=1, one Florida's reserve rules now refuse (no vote, SIRS
  * money) or a repayment past what is left of its loan is 409 (fund-rules.ts).
  */
-import { updateItem } from "@directus/sdk";
+import { updateItems } from "@directus/sdk";
 import { z } from "zod";
 import { buildFundTransferDoneEntry } from "#core/shared/ledger/entries";
 import { transferSubject } from "#core/server/utils/money-approvals";
@@ -53,9 +53,16 @@ export default defineEventHandler(async (event) => {
   const now = new Date().toISOString();
   const date = parsed.data.date || now.slice(0, 10);
   const reference = parsed.data.reference || null;
-  await getTypedDirectus().request(
-    updateItem("fund_transfers" as never, transfer.id as never, { status: "done", date, reference, done_by: viewer.userId } as never)
-  );
+  // Only while it is still approved: a double click or a withdrawal meanwhile records nothing twice.
+  const changed = (await getTypedDirectus().request(
+    updateItems(
+      "fund_transfers" as never,
+      { filter: { organization: { _eq: orgId }, id: { _eq: transfer.id }, status: { _eq: "approved" } }, limit: 1 } as never,
+      { status: "done", date, reference, done_by: viewer.userId } as never,
+      { fields: ["id"] } as never
+    )
+  )) as unknown[] | null;
+  if (Array.isArray(changed) && !changed.length) throw createError({ statusCode: 409, message: "This transfer has changed. Load the page again." });
 
   const approvalId = transfer.approval ? String(transfer.approval?.id ?? transfer.approval) : null;
   const decisions = approvalId ? (await loadDecisions([approvalId])).get(approvalId) ?? [] : [];

@@ -303,6 +303,12 @@ export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) 
         return r;
       }
       case "updateItems":
+        // By query: the rows it matches (none is no error), as Directus does.
+        if (!Array.isArray(op.ids)) {
+          const hit = rows.filter((r) => matches(db, op.collection, r, op.ids.filter));
+          assertUnique(op.collection, rows, hit.map((r) => ({ id: r.id, data: op.data })));
+          return hit.map((r) => Object.assign(r, op.data));
+        }
         assertUnique(op.collection, rows, op.ids.map((id: any) => ({ id, data: op.data })));
         return op.ids.map((id: any) => {
           const r = rows.find((x) => x.id === id);
