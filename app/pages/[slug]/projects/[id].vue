@@ -17,6 +17,7 @@ import { isProjectOverdue } from "#core/shared/home/team-queue";
 import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { projectStatusLabel, projectStatusText, projectTone, timelineWindow } from "#core/shared/projects/resident-view";
+import { projectSteps, viewerDay, type Step } from "#core/shared/projects/steps";
 import { routeAllowed } from "#core/shared/nav/registry";
 
 definePageMeta({ layout: "auth" });
@@ -55,17 +56,23 @@ const { data: events } = await useAsyncData(
 // A due date is a calendar day, shown as written (core/shared/calendar-day.ts).
 const fmt = (s: string | null | undefined) => (s ? formatCalendarDay(s) : null);
 // Overdue by the same rule as the team's Home row ("1 overdue project").
-const today = new Date().toISOString().slice(0, 10);
+const today = viewerDay();
 
 const showAll = ref(false);
-const timeline = computed(() => timelineWindow(events.value ?? []));
-const shownEvents = computed(() => (showAll.value ? events.value ?? [] : timeline.value.shown));
+// The steps as the staff timeline reads them, so "late" and "in progress" mean the same to everyone.
+const steps = computed(() => projectSteps(events.value ?? [], today).map((s) => ({ ...s, status: s.event.status })));
+const timeline = computed(() => timelineWindow(steps.value));
+const shownSteps = computed(() => (showAll.value ? steps.value : timeline.value.shown));
+const stepTone = (s: Step) => (s.state === "done" ? "status-dot--ok" : s.state === "late" ? "status-dot--bad" : undefined);
 
-/** One meta line per step: "Phase · Mar 1 → Mar 14 · Milestone · Pending approval". */
-function eventMeta(ev: ProjectEventRow): string {
-  const parts: string[] = [EVENT_TYPE_META[(ev.type as string) || "phase"]?.label ?? "Phase"];
-  const start = fmt(ev.event_date);
-  if (start) parts.push(fmt(ev.end_date) && ev.end_date !== ev.event_date ? `${start} → ${fmt(ev.end_date)}` : start);
+/** One meta line per step, where it stands first: "In progress · Dec 17 – 28", "Next · Meeting · Dec 29 · Pending approval". */
+function stepMeta(s: Step<ProjectEventRow>): string {
+  const ev = s.event;
+  const parts: string[] = s.stateLabel ? [s.stateLabel] : [];
+  const type = (ev.type as string) || "phase";
+  // Most steps are phases, which says nothing to a resident.
+  if (type !== "phase" && EVENT_TYPE_META[type]) parts.push(EVENT_TYPE_META[type]!.label);
+  if (s.dates) parts.push(s.dates);
   if (ev.is_milestone && ev.type !== "milestone") parts.push("Milestone");
   if (ev.approval === "approved") parts.push("Approved");
   else if (ev.approval === "needs_approval") parts.push("Pending approval");
@@ -109,31 +116,31 @@ function eventMeta(ev: ProjectEventRow): string {
         </AppGroupedList>
 
         <!-- Milestone timeline (read-only) -->
-        <section v-if="events.length" class="space-y-2" aria-labelledby="project-timeline" data-testid="project-timeline">
+        <section v-if="steps.length" class="space-y-2" aria-labelledby="project-timeline" data-testid="project-timeline">
           <h2 id="project-timeline" class="type-meta px-4">Timeline</h2>
           <AppGroupedList as="ol">
             <li
-              v-for="ev in shownEvents"
-              :key="ev.id"
+              v-for="s in shownSteps"
+              :key="s.id"
               class="flex items-center gap-3 px-4 py-3"
               data-record-row
               data-testid="project-event"
             >
               <span
                 class="status-dot"
-                :class="ev.status === 'completed' ? 'status-dot--ok' : undefined"
+                :class="stepTone(s)"
                 role="img"
-                :aria-label="ev.status === 'completed' ? 'Done' : 'Not done yet'"
+                :aria-label="s.stateLabel || 'Not started'"
               />
               <span class="min-w-0 flex-1">
-                <span class="type-card block">{{ ev.title }}</span>
-                <span class="type-meta block">{{ eventMeta(ev) }}</span>
+                <span class="type-card block">{{ s.title }}</span>
+                <span class="type-meta block">{{ stepMeta(s) }}</span>
               </span>
             </li>
           </AppGroupedList>
           <div v-if="timeline.hidden" class="px-1">
             <AppButton variant="ghost" size="sm" data-testid="project-timeline-toggle" @click="showAll = !showAll">
-              {{ showAll ? "Show less" : `Show all ${events.length} steps` }}
+              {{ showAll ? "Show less" : `Show all ${steps.length} steps` }}
             </AppButton>
           </div>
         </section>

@@ -144,14 +144,22 @@ describe("projects/[id]", () => {
   });
 
   it("shows the fields as grouped rows and three timeline steps, Show all for the rest", async () => {
+    vi.useFakeTimers({ now: new Date("2026-03-20T12:00:00"), toFake: ["Date"] });
     const w = await mountPage(ProjectRecord);
+    vi.useRealTimers();
     expect(w.get("header").attributes("data-title")).toBe("Roof");
     expect(w.get("header").attributes("data-back")).toBe("/demo/projects");
     expect(w.get("[data-label=Status]").text()).toContain("Active");
     expect(w.get("[data-testid=project-target]").text()).toContain("Overdue");
     expect(w.get("[data-testid=project-from-idea] a").text()).toBe("Fix the roof");
     expect(w.findAll("[data-testid=project-event]").map((e) => e.find(".type-card").text())).toEqual(["Step 1", "Step 2", "Step 3"]);
-    expect(w.findAll("[data-testid=project-event]")[1]!.text()).toContain("Phase · Mar 1, 2026 · Pending approval");
+    // Each step says where it stands: done, late, and the one coming up.
+    expect(w.findAll("[data-testid=project-event]").map((e) => e.find(".type-meta").text())).toEqual([
+      "Done · Feb 1",
+      "19 days late · Mar 1 · Pending approval",
+      "Next · Apr 1",
+    ]);
+    expect(w.findAll("[data-testid=project-event] .status-dot").map((e) => e.attributes("aria-label"))).toEqual(["Done", "19 days late", "Next"]);
     await w.get("[data-testid=project-timeline-toggle]").trigger("click");
     expect(w.findAll("[data-testid=project-event]")).toHaveLength(5);
     expect(w.get("[data-testid=project-timeline-toggle]").text()).toBe("Show less");

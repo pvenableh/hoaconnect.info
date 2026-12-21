@@ -2,6 +2,9 @@
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import { isProjectOverdue } from "#core/shared/home/team-queue";
+import { projectTone } from "#core/shared/projects/resident-view";
+import { viewerDay } from "#core/shared/projects/steps";
 import { listOpensOnTimeline } from "#core/shared/projects/timeline";
 
 // nav-gate: admins, and a manager with the Projects area (the server's
@@ -28,18 +31,13 @@ const showNew = ref(false);
 // Phones (docs/plan-ux-rollout.md W11.2): projects as grouped rows; the board
 // (drag between columns) and the timeline stay at the desk.
 const phone = usePhoneLayout();
-const PHONE_TONE: Record<string, "ok" | "warn" | "bad" | "neutral"> = {
-  active: "ok",
-  on_hold: "warn",
-  planning: "neutral",
-  completed: "neutral",
-  archived: "neutral",
-};
+const today = viewerDay();
 const statusWord = (p: ProjectRow) => PROJECT_STATUS_META[(p.status as string) || "planning"]?.label ?? "Planning";
 const rowMeta = (p: ProjectRow) =>
   [
     statusWord(p),
     p.due_date ? `Due ${formatCalendarDay(p.due_date, { month: "short", day: "numeric" })}` : null,
+    isProjectOverdue(p, today) ? "Overdue" : null,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -174,7 +172,7 @@ useHead({ bodyAttrs: { class: "" } });
               :to="buildOrgPath(`/admin/projects/${p.id}`)"
               :title="p.title || 'Project'"
               :meta="rowMeta(p)"
-              :status="PHONE_TONE[(p.status as string) || 'planning'] ?? 'neutral'"
+              :status="projectTone(p, today)"
               :status-label="statusWord(p)"
               data-testid="project-row"
             />

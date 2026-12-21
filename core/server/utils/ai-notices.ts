@@ -34,6 +34,7 @@
  * sent, at any autonomy tier, even if a future caller auto-approves everything.
  */
 
+import { formatCalendarDay } from "#core/shared/calendar-day";
 import { vendorEndsOn } from "#core/shared/vendors/contract-end";
 import { readItems } from "@directus/sdk";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
@@ -321,7 +322,7 @@ export function requestNoticesOf(request: any, requestId: string, now: Date): AI
           type: "warning",
           icon: "lucide:clock-alert",
           title: `Open ${daysOpen} days: ${label}`,
-          description: `This request has been open since ${String(request.date_created).slice(0, 10)} without being resolved. Either it is genuinely still in progress, in which case a task would say so, or it has been forgotten.`,
+          description: `This request has been open since ${formatCalendarDay(String(request.date_created).slice(0, 10))} without being resolved. Either it is genuinely still in progress, in which case a task would say so, or it has been forgotten.`,
           actionLabel: "Open request",
           actionRoute: `/requests/${requestId}`,
           entityType: "request",
@@ -348,7 +349,7 @@ export function requestNoticesOf(request: any, requestId: string, now: Date): AI
           type: "warning",
           icon: "lucide:calendar-x",
           title: `${overdueBy} ${plural(overdueBy, "day")} past due: ${label}`,
-          description: `This request was due ${String(request.due_date).slice(0, 10)} and is still ${request.status}. Move the date or move the work.`,
+          description: `This request was due ${formatCalendarDay(String(request.due_date).slice(0, 10))} and is still ${String(request.status).replace(/_/g, " ")}. Move the date or move the work.`,
           actionLabel: "Open request",
           actionRoute: `/requests/${requestId}`,
           entityType: "request",
@@ -512,7 +513,7 @@ export function projectNoticesOf(project: any, projectId: string, now: Date): AI
           type: "warning",
           icon: "lucide:calendar-x",
           title: `${overdueBy} ${plural(overdueBy, "day")} past due: ${label}`,
-          description: `The completion date was ${String(project.due_date).slice(0, 10)} and the project is still ${project.status}.`,
+          description: `The completion date was ${formatCalendarDay(String(project.due_date).slice(0, 10))} and the project is still ${String(project.status).replace(/_/g, " ")}.`,
           actionLabel: "Open project",
           actionRoute: `/projects/${projectId}`,
           entityType: "project",
@@ -711,7 +712,7 @@ export function meetingNoticesOf(meeting: any, meetingId: string, now: Date): AI
         type: "warning",
         icon: "lucide:file-text",
         title: `No minutes ${since} days on: ${label}`,
-        description: `This meeting was held on ${String(meeting.meeting_date).slice(0, 10)} and still has no minutes recorded. In most states minutes are the association's evidence that a decision was properly made.`,
+        description: `This meeting was held on ${formatCalendarDay(String(meeting.meeting_date).slice(0, 10))} and still has no minutes recorded. In most states minutes are the association's evidence that a decision was properly made.`,
         actionLabel: "Open meetings",
         actionRoute: "/admin/meetings",
         entityType: "meeting",

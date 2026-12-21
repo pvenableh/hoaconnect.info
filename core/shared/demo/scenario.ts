@@ -11,6 +11,7 @@
  * Logins (all on the demo community): the existing demo admin, plus
  * demo-tenant / demo-owner / demo-board / demo-team / demo-manager @hoaconnect.info.
  */
+import { computeEndDate, isWeekend } from "../projects/schedule";
 import { getStateMeta } from "../../app/config/requestWorkflows";
 import { demoLedgerEntries, demoLedgerKey } from "./ledger";
 
@@ -92,6 +93,52 @@ export function scenarioDates(now: Date) {
   const day = (days: number) => ymd(new Date(now.getTime() + days * DAY));
   const monthStart = (back: number) => new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1));
   return { at, day, monthStart };
+}
+
+/** One step of a demo project: days from today and working days long. */
+interface DemoStep { title: string; status: "completed" | "active" | "scheduled"; start: number; days: number; type?: "phase" | "meeting" | "inspection" | "milestone"; approval?: "needs_approval" }
+
+/** Each demo project's steps: one with a late step, one ahead, one done, one waiting on the board. */
+const DEMO_PROJECT_STEPS: Record<string, DemoStep[]> = {
+  "Hallway repaint": [
+    { title: "Pick the colours", status: "completed", start: -40, days: 5 },
+    { title: "Patch and prime", status: "completed", start: -28, days: 6 },
+    { title: "Paint level 2", status: "active", start: -16, days: 5 },
+    { title: "Paint level 3", status: "active", start: -4, days: 8 },
+    { title: "Final walk-through", status: "scheduled", start: 12, days: 1, type: "milestone" },
+  ],
+  "Lobby refresh": [
+    { title: "Collect three bids", status: "scheduled", start: 14, days: 8 },
+    { title: "Board picks a bid", status: "scheduled", start: 30, days: 1, type: "meeting", approval: "needs_approval" },
+    { title: "Order the furniture", status: "scheduled", start: 33, days: 15 },
+    { title: "Install lighting and the mailroom shelf", status: "scheduled", start: 60, days: 6 },
+    { title: "Lobby reopens", status: "scheduled", start: 74, days: 1, type: "milestone" },
+  ],
+  "Roof inspection": [
+    { title: "Inspect the roof", status: "completed", start: -60, days: 2, type: "inspection" },
+    { title: "Repair the flashing", status: "completed", start: -50, days: 4 },
+    { title: "File the report", status: "completed", start: -32, days: 1, type: "milestone" },
+  ],
+  "Elevator modernization": [
+    { title: "Get two quotes", status: "completed", start: -20, days: 10 },
+    { title: "Board votes on the controller", status: "scheduled", start: 8, days: 1, type: "meeting", approval: "needs_approval" },
+    { title: "Order the parts", status: "scheduled", start: 15, days: 20 },
+    { title: "Replace the controller", status: "scheduled", start: 60, days: 25 },
+    { title: "City inspection", status: "scheduled", start: 112, days: 1, type: "inspection" },
+  ],
+};
+
+/** A demo project's step rows, in order, dated from today and never starting on a weekend. Pure, so it is unit-tested. */
+export function demoProjectSteps(project: string, now: Date) {
+  return (DEMO_PROJECT_STEPS[project] ?? []).map((s, i) => {
+    const d = new Date(now.getTime() + s.start * DAY);
+    while (isWeekend(d)) d.setUTCDate(d.getUTCDate() + 1);
+    const event_date = ymd(d);
+    return {
+      title: s.title, status: s.status, type: s.type ?? "phase", sort: i + 1, event_date, duration_days: s.days,
+      end_date: computeEndDate(event_date, s.days), is_milestone: s.type === "milestone", approval: s.approval ?? "none_needed",
+    };
+  });
 }
 
 /**
@@ -395,6 +442,19 @@ export async function seedScenario(c: ScenarioCtx, t: { orgId: string; adminUser
   const elevator = await ensure("hoa_projects", "Elevator modernization", { status: "on_hold", start_date: day(-20), due_date: day(120), description: "Waiting on the board's vote on the controller replacement before ordering parts." });
   if (elevator !== "DRY") {
     await ensure("hoa_tasks", "Get a second elevator quote", { status: "new", priority: "high", category: "project", project: elevator, due_date: day(9), assigned_to: [{ directus_users_id: ids.manager.user }] }, { project: { _eq: elevator } });
+  }
+  // Each project's steps, one after another, so the timelines and the step chart have a schedule to draw.
+  // They go with their project in the purge (the relation cascades).
+  for (const title of Object.keys(DEMO_PROJECT_STEPS)) {
+    const project = await findOne("hoa_projects", { organization: { _eq: t.orgId }, title: { _eq: title } }, "id,member_visible");
+    if (!project) continue;
+    // Residents follow these too (a project is admin-only until someone shows it).
+    if (!project.member_visible) await mut(`hoa_projects: show ${title} to residents`, "PATCH", `/items/hoa_projects/${project.id}`, { member_visible: true });
+    let before: string | null = null;
+    for (const step of demoProjectSteps(title, now)) {
+      const id = await ensure("hoa_project_events", step.title, { ...step, project: project.id, depends_on: before }, { project: { _eq: project.id } });
+      before = id === "DRY" ? null : id;
+    }
   }
   await ann("Elevator maintenance Monday", "The north elevator is out 9am–noon Monday for service. The south elevator runs as usual.", 1);
   await ann("Reserve study results are in", "The reserve fund is 68% funded. The full study is in Documents; the board will discuss it at the December meeting.", 8);
