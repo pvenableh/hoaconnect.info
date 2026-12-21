@@ -58,6 +58,19 @@ describe("outbox", () => {
     expect(state.db.quickbooks_outbox[0]).toMatchObject({ status: "waiting", reason: null });
     expect(await reason(call("retry", { orgId: ORG }, {}, { id: "w" }))).toBe("not_retryable");
   });
+
+  it("a row the writer took meanwhile is not sent again", async () => {
+    const l = await connected();
+    const taken = row(l, { id: "a", status: "waiting" });
+    state.db.quickbooks_outbox.push(taken);
+    const answers = Promise.all([reason(call("retry", { orgId: ORG }, {}, { id: "a" })), (async () => {
+      // The writer claims it between the route's read and its write.
+      while (!state.requests.includes("read:quickbooks_outbox")) await Promise.resolve();
+      Object.assign(taken, { status: "sending" });
+    })()]);
+    expect((await answers)[0]).toBe("not_retryable");
+    expect(taken.status).toBe("sending");
+  });
 });
 
 describe("holds", () => {

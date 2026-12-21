@@ -114,6 +114,12 @@ function request(op: any): any {
       state.writes.push(`update:${c}`);
       return { ...row };
     }
+    case "updateMany": {
+      const hit = Array.isArray(op.ids) ? table.filter((r) => op.ids.includes(r.id)) : readSpec(db, { collection: c, filter: op.ids.filter, fields: ["id"], limit: -1 }).map((h: Row) => table.find((r) => r.id === h.id)!);
+      for (const r of hit) Object.assign(r, op.data);
+      if (hit.length) state.writes.push(`update:${c}`);
+      return hit.map((r) => ({ id: r.id }));
+    }
     case "updateBatch":
       for (const { id, ...data } of op.items) Object.assign(table.find((r) => r.id === id)!, data);
       state.writes.push(`updateBatch:${c}`);

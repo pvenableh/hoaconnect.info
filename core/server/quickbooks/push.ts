@@ -714,13 +714,18 @@ export async function runPushPhase(ctx: PushCtx, deps: PushDeps): Promise<PushPh
       result.stopped = "budget";
       break;
     }
-    // Claim: status and attempts unchanged since read.
+    // Its invoice has no id yet (a lost answer): it waits its turn, and nothing else waits for it.
+    if ((intent.kind === "invoice_update" || intent.kind === "invoice_void") && !rowByKey.get(String(intent.target))?.qbo_id) continue;
+    // Claim: status and attempts unchanged since read. A first send stores what it is about to say,
+    // so a lost answer is known by what was sent; a row sent again keeps that.
+    const resend = row.status === "unknown" || row.status === "sending";
+    const said: Row = resend ? {} : { payload_hash: intent.hash, amount: fromCents(intent.cents), day: intent.day || null };
     const attempts = Number(row.attempts ?? 0);
     const claimed = (await req(
       updateItems(
         "quickbooks_outbox",
         { filter: { _and: [{ id: { _eq: row.id } }, { status: { _eq: row.status } }, row.attempts == null ? { attempts: { _null: true } } : { attempts: { _eq: attempts } }] }, limit: -1 },
-        { status: "sending", attempts: attempts + 1, lease_until: new Date(deps.now().getTime() + SEND_LEASE_MS).toISOString(), next_try: deps.now().toISOString() },
+        { ...said, status: "sending", attempts: attempts + 1, lease_until: new Date(deps.now().getTime() + SEND_LEASE_MS).toISOString(), next_try: deps.now().toISOString() },
         { fields: ["id"] }
       )
     )) as Row[] | null;
@@ -728,6 +733,7 @@ export async function runPushPhase(ctx: PushCtx, deps: PushDeps): Promise<PushPh
       result.raced++;
       continue;
     }
+    Object.assign(row, said);
     sends++;
     const timeoutMs = Math.min(deps.callTimeoutMs ?? 30_000, left - 500);
     const outcome = await sendOne(ctx, intent, row, rowByKey, deps, timeoutMs, knownHolds);
@@ -836,7 +842,16 @@ async function sendOne(
     return { ok: false, failure: answer.failure, ...(answer.waitMs ? { waitMs: answer.waitMs } : {}), ...("serverError" in answer && answer.serverError ? { serverError: true } : {}) } as SendOutcome;
   }
 
-  const made = answer.value ?? ref;
+  let made = answer.value ?? ref;
+  // An invoice sent again after a lost answer, and the charge changed meanwhile: QuickBooks may answer
+  // with the invoice it made the first time. An update right after says what is true now.
+  let said = { hash: intent.hash, amount: fromCents(intent.cents) as unknown, day: (intent.day || null) as unknown };
+  if (intent.kind === "invoice" && made && row.payload_hash && row.payload_hash !== intent.hash) {
+    const written = made;
+    const updated = await deps.send((p) => p.update(intent.record, written, { requestId: requestIdOf(`${String(row.dedupe_key)}:again:${intent.hash}`) }), timeoutMs);
+    if (updated.ok && updated.value) made = updated.value;
+    else said = { hash: String(row.payload_hash), amount: row.amount ?? null, day: row.day ?? null }; // The next pass plans the update.
+  }
   const at = deps.now().toISOString();
   const entity = ENTITY_OF[intent.kind];
   await req(
@@ -851,9 +866,9 @@ async function sendOne(
         qbo_entity: entity,
         qbo_id: made?.id ?? null,
         sync_token: made?.syncToken ?? null,
-        payload_hash: intent.hash,
-        amount: fromCents(intent.cents),
-        day: intent.day || null,
+        payload_hash: said.hash,
+        amount: said.amount,
+        day: said.day,
         label: intent.label.slice(0, 160),
       },
     ])

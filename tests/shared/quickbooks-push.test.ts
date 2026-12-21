@@ -184,6 +184,65 @@ describe("§3.2 charges, setup B", () => {
     }
   });
 
+  it("changed before the invoice was sent: no update, the invoice is sent as it is now", () => {
+    let s = step(base({ charges: [charge("c1")] }), false).state;
+    s = { ...s, charges: [charge("c1", { cents: 30000 })] };
+    expectLaw(s);
+    // As the phase does: planned again without the row about to be sent.
+    const again = planPush({ ...s, outbox: [] });
+    expect(again.intents.map((i) => [i.dedupeKey, i.cents])).toEqual([["inv:c1:58", 30000]]);
+    // Refused by QuickBooks: still no update of an invoice that does not exist.
+    expectLaw({ ...s, outbox: s.outbox.map((r) => ({ ...r, status: "needs_person" as const })) });
+  });
+
+  it("a lost invoice is settled before an update is written over it", () => {
+    const s = step(base({ charges: [charge("c1")] }), false).state;
+    const lost = { ...s, charges: [charge("c1", { cents: 30000 })], outbox: s.outbox.map((r) => ({ ...r, status: "unknown" as const })) };
+    expect(planPush(lost).intents).toEqual([]);
+    const adopted = { ...lost, outbox: sendAll(lost.outbox.map((r) => ({ ...r, status: "waiting" as const }))) };
+    expect(keys(planPush(adopted))).toEqual([expect.stringMatching(/^invu:c1:/)]);
+  });
+
+  it("an update not sent yet is dropped when the charge changes again; the newest is planned the same without its row", () => {
+    let s = step(base({ charges: [charge("c1")] })).state;
+    s = step({ ...s, charges: [charge("c1", { cents: 30000 })] }, false).state;
+    const first = s.outbox.at(-1)!.dedupeKey;
+    s = { ...s, charges: [charge("c1", { cents: 25000 })] };
+    const p = planPush(s);
+    expect(p.notNeeded).toEqual([first]);
+    expect(p.intents.map((i) => [i.kind, i.cents])).toEqual([["invoice_update", 25000]]);
+    s = step(s, false).state;
+    expectLaw(s);
+    // Back to the first change: a fresh key, planned the same without the row about to be sent.
+    s = step({ ...s, charges: [charge("c1", { cents: 30000 })] }, false).state;
+    const due = s.outbox.find((r) => r.kind === "invoice_update" && r.status === "waiting")!;
+    expect(due.dedupeKey).toBe(`${first}:2`);
+    expect(keys(planPush({ ...s, outbox: s.outbox.filter((r) => r !== due) }))).toEqual([due.dedupeKey]);
+    // Back to what QuickBooks has: nothing to send.
+    s = step({ ...s, charges: [charge("c1")] }, false).state;
+    expect(s.outbox.filter((r) => r.status === "waiting")).toEqual([]);
+    expectLaw(s);
+  });
+
+  it("an update whose answer was lost stays the latest until a later one is written", () => {
+    let s = step(base({ charges: [charge("c1")] })).state;
+    s = step({ ...s, charges: [charge("c1", { cents: 30000 })] }, false).state;
+    s = { ...s, outbox: s.outbox.map((r) => (r.kind === "invoice_update" ? { ...r, status: "unknown" as const } : r)), charges: [charge("c1")] };
+    // QuickBooks may hold 300.00: back to 350.00 is an update.
+    expect(planPush(s).intents.map((i) => [i.kind, i.cents])).toEqual([["invoice_update", 35000]]);
+    s = step(s).state;
+    expect(planPush(s).notNeeded).toHaveLength(1);
+    expectLaw(step(s).state);
+  });
+
+  it("moved away and back before anything was sent: the first household still gets its invoice", () => {
+    let s = step(base({ charges: [charge("c1")] }), false).state;
+    s = step({ ...s, charges: [charge("c1", { unitId: "u2", memberId: "m2" })] }, false).state;
+    s = step({ ...s, charges: [charge("c1")] }, false).state;
+    expect(s.outbox.filter((r) => r.status === "waiting").map((r) => r.dedupeKey)).toEqual(["inv:c1:58:2"]);
+    expectLaw(s);
+  });
+
   it("canceled, withdrawn or waived in full with nothing paid: a void", () => {
     let s = step(base({ charges: [charge("c1")] })).state;
     s = { ...s, charges: [charge("c1", { status: "canceled" })] };
@@ -283,9 +342,9 @@ describe("§3.2 payments", () => {
 
   it("Zelle, ACH, wire: to the bank of the fund it landed in, else Operating's", () => {
     const s = base({
-      transactions: [tx("t1", { method: "ach", livemode: null, landedFundId: RES }), tx("t2", { method: "wire", livemode: null }), tx("t3", { method: "other", livemode: null })],
+      transactions: [tx("t1", { method: "ach", livemode: null, landedFundId: RES }), tx("t2", { method: "wire", livemode: null }), tx("t3", { method: "other", livemode: null }), tx("t4", { method: "zelle", livemode: null, landedFundId: RES })],
     });
-    expect(only<QboPaymentWrite>(planPush(s), "payment").map((r) => r.depositAccountId)).toEqual(["BK-RES", "BK-OP", "BK-OP"]);
+    expect(only<QboPaymentWrite>(planPush(s), "payment").map((r) => r.depositAccountId)).toEqual(["BK-RES", "BK-OP", "BK-OP", "BK-RES"]);
   });
 
   it("check, cash, money order: to Undeposited Funds (QuickBooks' own when not chosen)", () => {
@@ -411,6 +470,16 @@ describe("§3.2 payments", () => {
     expect(keys(p)).toEqual([`cr:${a.id}`]);
     expect(p.intents[0]!.record).toMatchObject({ entity: "CreditMemo", customerId: "58", itemId: "CI", cents: 2500, description: "Goodwill", note: `HOA Connect hc:${a.id}` });
     law(s);
+  });
+
+  it("credit taken back in full before it was written: nothing to write; used on a charge, it still is", () => {
+    const given = alloc("cr", null, 2500);
+    const s = base({ transactions: [tx("cr", { method: "credit_memo", intentId: "credit_ap1", cents: 2500 })], allocations: [given] });
+    const back = { ...step(s, false).state, allocations: [given, alloc("cr", null, -2500)] };
+    expect(planPush(back)).toMatchObject({ intents: [], notNeeded: [`cr:${given.id}`] });
+    expect(planPush({ ...back, outbox: [] }).intents).toEqual([]);
+    const used = { ...s, allocations: [given, alloc("cr", null, -2500), alloc("cr", "c9", 2500)] };
+    expect(keys(planPush(used))).toEqual([`cr:${given.id}`]);
   });
 });
 

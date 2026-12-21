@@ -157,13 +157,19 @@ function install() {
         },
         async update(_r: any, ref: any, { requestId }: { requestId: string }) {
           updates.push({ requestId, syncToken: String(ref.syncToken) });
+          if (behave[0] === "unknown") {
+            behave.shift();
+            throw new OutcomeUnknown();
+          }
           if (behave[0] === "stale") {
             behave.shift();
             throw new PushRefused("stale_token", "Stale object");
           }
           return { id: ref.id, syncToken: String(Number(ref.syncToken) + 1) };
         },
-        voidInvoice: async () => undefined,
+        voidInvoice: async () => {
+          if (behave.shift() === "unknown") throw new OutcomeUnknown();
+        },
         readOne: async (_e: string, id: string) => ({ id, syncToken: "5" }),
         invoiceLink: async () => null,
         accounts: async () => [],
@@ -299,6 +305,78 @@ describe("the phase after the copy", () => {
     await runSyncPass({ id: LINK }, opts());
     expect(writes.map((w) => w.requestId)).toEqual([lost.request_id, lost.request_id]);
     expect(outbox("inv:ch-1:cu-1")).toMatchObject({ status: "sent", attempts: 2 });
+  });
+
+  describe("an invoice that changes", () => {
+    const invoice = (over: Row) => ({ Id: "901", SyncToken: "3", TotalAmt: 300, TxnDate: "2026-12-01", CustomerRef: { value: "cu-1" }, PrivateNote: "HOA Connect hc:ch-1", Line: [], ...over });
+    beforeEach(() => {
+      Object.assign(db.payment_requests![0]!, { status: "active", amount_paid: 0 });
+      db.payment_transactions = [];
+      db.payment_allocations = [];
+    });
+
+    it("a lost update the copy meets is adopted, not held as changed in QuickBooks", async () => {
+      await runSyncPass({ id: LINK }, opts());
+      later();
+      db.payment_requests![0]!.amount = 250;
+      behave = ["unknown"];
+      await runSyncPass({ id: LINK }, opts());
+      const row = db.quickbooks_outbox!.find((r) => r.kind === "invoice_update")!;
+      expect(row).toMatchObject({ status: "unknown", amount: 250 });
+      later();
+      cdc = { Invoice: [invoice({ TotalAmt: 250 })] };
+      await runSyncPass({ id: LINK }, opts());
+      expect(row).toMatchObject({ status: "sent", qbo_id: "901", sync_token: "3" });
+      expect(outbox("inv:ch-1:cu-1")!.sync_token).toBe("3");
+      expect(db.quickbooks_holds).toHaveLength(0);
+      expect(updates).toHaveLength(1);
+      // Someone else's change is still held.
+      later();
+      cdc = { Invoice: [invoice({ TotalAmt: 111, SyncToken: "4" })] };
+      await runSyncPass({ id: LINK }, opts());
+      expect(db.quickbooks_holds).toEqual([expect.objectContaining({ reason: "changed_in_quickbooks" })]);
+    });
+
+    it("a lost void the copy meets is adopted, not held as deleted in QuickBooks", async () => {
+      await runSyncPass({ id: LINK }, opts());
+      later();
+      db.payment_requests![0]!.status = "canceled";
+      behave = ["unknown"];
+      await runSyncPass({ id: LINK }, opts());
+      expect(outbox("invv:ch-1:cu-1")!.status).toBe("unknown");
+      later();
+      cdc = { Invoice: [invoice({ TotalAmt: 0, PrivateNote: "Voided HOA Connect hc:ch-1" })] };
+      await runSyncPass({ id: LINK }, opts());
+      expect(outbox("invv:ch-1:cu-1")).toMatchObject({ status: "sent", qbo_id: "901" });
+      expect(db.quickbooks_holds).toHaveLength(0);
+    });
+
+    it("a lost invoice sent again after the charge changed is updated at once: QuickBooks may answer with the first one", async () => {
+      behave = ["unknown"];
+      await runSyncPass({ id: LINK }, opts());
+      later();
+      db.payment_requests![0]!.amount = 250;
+      const r = await runSyncPass({ id: LINK }, opts());
+      expect(r.push).toMatchObject({ sent: 1, stopped: null });
+      expect(writes.map((w) => w.requestId)).toEqual([writes[0]!.requestId, writes[0]!.requestId]);
+      expect(updates).toHaveLength(1);
+      expect(outbox("inv:ch-1:cu-1")).toMatchObject({ status: "sent", amount: 250, sync_token: "1" });
+      later();
+      expect((await runSyncPass({ id: LINK }, opts())).push).toMatchObject({ planned: 0, sent: 0 });
+    });
+
+    it("canceled while the invoice's answer is lost: the void waits, and nothing else stops for it", async () => {
+      behave = ["unknown"];
+      await runSyncPass({ id: LINK }, opts());
+      later();
+      db.payment_requests![0]!.status = "canceled";
+      const other = { ...db.payment_requests![0]!, id: "ch-2", status: "active", amount: 40, amount_paid: 0 };
+      db.payment_requests!.push(other);
+      const r = await runSyncPass({ id: LINK }, opts());
+      expect(r.push).toMatchObject({ stopped: null });
+      expect(outbox("inv:ch-2:cu-1")!.status).toBe("sent");
+      expect(outbox("invv:ch-1:cu-1")!.status).toBe("waiting");
+    });
   });
 
   it("two workers, one send", async () => {

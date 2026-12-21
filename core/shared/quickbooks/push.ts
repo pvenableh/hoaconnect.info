@@ -432,7 +432,7 @@ export const voidKeyOf = (invoiceKey: string): string => `invv:${invoiceKey.slic
 export const paymentKeyOf = (transactionId: string, restore = 0): string => `pay:${transactionId}${restore ? `:r${restore}` : ""}`;
 
 const ONLINE = (m: string | null | undefined) => !m || m === "online";
-const TO_BANK = new Set(["ach", "wire", "other"]);
+const TO_BANK = new Set(["zelle", "ach", "wire", "other"]);
 const PAID_STATUSES = new Set(["succeeded", "refunded"]);
 const PAYOUT_KNOWN = new Set(["payment", "refund", "return", "dispute", "application_fee"]);
 const PAYOUT_BACK = new Set(["refund", "return", "dispute"]);
@@ -649,10 +649,10 @@ export function planPush(state: PushState): PushPlan {
     const customer = customerFor(c.unitId, c.memberId);
     const nDel = restores(c.id, "deleted_in_quickbooks", "chargeId");
     const nChg = restores(c.id, "changed_in_quickbooks", "chargeId");
-    // The invoice for this household; a fresh key when that one was voided (moved away and back).
+    // The invoice for this household; a fresh key when that one was voided or never sent (moved away and back).
     const baseKey = customer ? invoiceKeyOf(c.id, customer, nDel) : null;
     let candKey = baseKey;
-    for (let n = 2; candKey && exists(voidKeyOf(candKey)); n++) candKey = `${baseKey}:${n}`;
+    for (let n = 2; candKey && (exists(voidKeyOf(candKey)) || byKey.get(candKey)?.status === "not_needed"); n++) candKey = `${baseKey}:${n}`;
     // Waiver credit memos already written for it (an invoice is never cut below what QuickBooks applied).
     const memos = rows.filter((r) => r.kind === "credit" && r.sourceId === c.id && r.dedupeKey.startsWith("crw:") && r.status !== "not_needed");
     const memoCents = memos.reduce((s, r) => s + (r.cents ?? 0), 0);
@@ -672,6 +672,19 @@ export function planPush(state: PushState): PushPlan {
     );
     // A person settles a change or deletion made in QuickBooks first.
     if (openHold(c.id, "chargeId", ["changed_in_quickbooks", "deleted_in_quickbooks"])) continue;
+
+    // Updates of the invoice as it is now, in the order made. One not sent yet is dropped when it no longer says what we would write.
+    const at = wantKey ? rowIndex.get(wantKey) ?? -1 : -1;
+    const updates = rows.filter((r, i) => i > at && r.kind === "invoice_update" && !isWaitRow(r) && r.sourceId === c.id && r.status !== "not_needed");
+    const dropUpdates = (hash: string | null) => {
+      const lastSent = updates.reduce((last, r, i) => (r.status === "sent" ? i : last), -1);
+      return updates.filter((r, i) => {
+        // A lost answer stays the latest (QuickBooks may have it) until a later update is written over it.
+        const stale = UNSENT.has(r.status) ? r.payloadHash !== hash : r.status === "unknown" && i < lastSent;
+        if (stale) notNeeded.add(r.dedupeKey);
+        return !stale;
+      });
+    };
 
     // Invoices no longer wanted: canceled with nothing paid, or moved to another household.
     const live = rows.filter((r) => r.kind === "invoice" && !isWaitRow(r) && r.sourceId === c.id && r.status !== "not_needed" && !exists(voidKeyOf(r.dedupeKey)));
@@ -695,6 +708,7 @@ export function planPush(state: PushState): PushPlan {
       });
     }
     if (!wantKey) {
+      dropUpdates(null);
       if (!canceled && !customer) wait("invoice", src, "customer_missing", { subject: c.unitName ?? undefined });
       continue;
     }
@@ -718,16 +732,18 @@ export function planPush(state: PushState): PushPlan {
     };
     const base = { source: src, label: label(chargeLabel(c)), cents, day: day10(c.day), record };
     if (!exists(wantKey)) emit({ kind: "invoice", dedupeKey: wantKey, ...base });
-    else {
+    // Not sent yet: it is sent as it is now, so nothing to update.
+    else if (wantRow && UNSENT.has(wantRow.status) && !wantRow.qboId) dropUpdates(null);
+    // A lost answer: settled (adopted or sent again) before anything is written over it.
+    else if (wantRow && (wantRow.status === "sent" || wantRow.qboId)) {
       // Written: an update when what we would write now differs from the latest.
-      const at = rowIndex.get(wantKey) ?? -1;
-      const updates = rows.filter((r, i) => i > at && r.kind === "invoice_update" && r.sourceId === c.id);
-      const latest = updates.at(-1)?.payloadHash ?? byKey.get(wantKey)?.payloadHash;
       const hash = hashOf(record);
+      const latest = dropUpdates(hash).at(-1)?.payloadHash ?? wantRow.payloadHash;
       const h12 = hash.slice(0, 12);
       if (latest !== hash) {
         let key = `invu:${c.id}:${h12}`;
-        if (exists(key)) key = `${key}:${updates.length + 1}`;
+        // The first free suffix: the same one when the phase plans again without the row it is about to send.
+        for (let n = 2; exists(key); n++) key = `invu:${c.id}:${h12}:${n}`;
         emit({ kind: "invoice_update", dedupeKey: key, target: wantKey, ...base });
       } else if (nChg > 0) {
         emit({ kind: "invoice_update", dedupeKey: `invu:${c.id}:${h12}:r${nChg}`, target: wantKey, ...base });
@@ -896,9 +912,16 @@ export function planPush(state: PushState): PushPlan {
     for (const t of [...state.transactions].sort((a, b) => cmp(a.id, b.id))) {
       if (t.method !== "credit_memo" || !PAID_STATUSES.has(String(t.status)) || day10(t.day) < from) continue;
       if (originOf({ origin: t.origin, stripe_payment_intent_id: t.intentId, day: t.day }, link) !== "app") continue;
+      // Taken back in full before it was written: nothing to write.
+      const takenBack = (allocsOf.get(t.id) ?? []).reduce((sum, a) => sum + a.cents, 0) <= 0;
       for (const a of [...(allocsOf.get(t.id) ?? [])].sort((x, y) => cmp(x.id, y.id))) {
         if (a.kind !== "credit" || a.cents <= 0) continue;
         const key = `cr:${a.id}`;
+        const row = byKey.get(key);
+        if (takenBack && (!row || (UNSENT.has(row.status) && !row.qboId))) {
+          if (row) notNeeded.add(key);
+          continue;
+        }
         if (exists(key)) continue;
         const src: PushSource = { collection: "payment_allocations", id: a.id };
         const customer = customerFor(t.unitId, t.memberId);

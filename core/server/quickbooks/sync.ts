@@ -848,6 +848,42 @@ async function adoptWritten(p: Pass, s: Sorting, entity: IncomingEntity, sourceI
   if (entity === "Invoice") await req(updateItemsBatch("payment_requests", [{ id: sourceId, ...stamp }]));
 }
 
+/** Stamp a lost row as sent, with what the copy read. */
+async function adoptRow(p: Pass, row: Row, raw: { Id: string; SyncToken?: unknown }): Promise<void> {
+  const data = { status: "sent", reason: null, lease_until: null, next_try: null, sent_at: p.nowIso, qbo_entity: "Invoice", qbo_id: String(raw.Id), sync_token: raw.SyncToken == null ? null : String(raw.SyncToken) };
+  await req(updateItemsBatch("quickbooks_outbox", [{ id: row.id, ...data }]));
+  Object.assign(row, data);
+}
+
+const lost = (r: Row) => r.status === "unknown" || r.status === "sending";
+
+/** A void of ours whose answer was lost, for this invoice: adopted, so it is not read as deleted in QuickBooks. */
+async function adoptVoid(p: Pass, s: Sorting, id: string, raw?: { SyncToken?: unknown }): Promise<boolean> {
+  const invoices = new Set(s.outbox.filter((r) => r.kind === "invoice" && String(r.qbo_id) === id).map((r) => String(r.dedupe_key)));
+  const row = s.outbox.find((r) => r.kind === "invoice_void" && lost(r) && invoices.has(`inv:${String(r.dedupe_key).slice(5)}`));
+  if (!row) return false;
+  await adoptRow(p, row, { Id: id, SyncToken: raw?.SyncToken });
+  s.cls.voidedByUs.add(id);
+  return true;
+}
+
+/** An update of ours whose answer was lost, when the invoice now says what it said: adopted, not "changed in QuickBooks". */
+async function adoptUpdate(p: Pass, s: Sorting, inc: Incoming, sourceId: string, raw: { Id: string; SyncToken?: unknown }): Promise<boolean> {
+  if (s.holds.some((h) => h.status === "open" && h.qbo_entity === "Invoice" && String(h.qbo_id) === inc.id)) return false;
+  const row = [...s.outbox]
+    .reverse()
+    .find((r) => r.kind === "invoice_update" && String(r.source_id) === sourceId && lost(r) && Math.round(Number(r.amount) * 100) === inc.cents && (!r.day || !inc.day || String(r.day).slice(0, 10) === inc.day));
+  if (!row) return false;
+  await adoptRow(p, row, raw);
+  const invoice = s.outbox.find((r) => r.kind === "invoice" && String(r.qbo_id) === inc.id);
+  if (invoice && raw.SyncToken != null) {
+    await req(updateItemsBatch("quickbooks_outbox", [{ id: invoice.id, sync_token: String(raw.SyncToken) }]));
+    invoice.sync_token = String(raw.SyncToken);
+  }
+  for (const w of s.cls.written) if (w.qboEntity === "Invoice" && w.qboId === inc.id) Object.assign(w, { cents: inc.cents, day: inc.day ?? w.day });
+  return true;
+}
+
 type MirrorInput = { invoices?: QboInvoice[]; creditMemos?: QboCreditMemo[]; payments?: QboPayment[] };
 
 /**
@@ -870,7 +906,8 @@ async function sortIncoming(p: Pass, batch: MirrorInput, deleted: readonly strin
   }
   if (!objs.length) return { batch, deleted: [...deleted] };
   const s = await sortingOf(p);
-  // An invoice we voided ourselves is ours, not "deleted in QuickBooks".
+  // An invoice we voided ourselves is ours, not "deleted in QuickBooks", the answer lost or not.
+  for (const o of objs) if (o.inc.entity === "Invoice" && (o.inc.deleted || o.inc.voided) && !s.cls.voidedByUs.has(o.inc.id)) await adoptVoid(p, s, o.inc.id, o.raw);
   const mine = objs.filter((o) => o.inc.entity === "Invoice" && s.cls.voidedByUs.has(o.inc.id));
   const rest = objs.filter((o) => !mine.includes(o));
   const verdicts = classifyAll(rest.map((o) => o.inc), s.cls);
@@ -896,6 +933,7 @@ async function sortIncoming(p: Pass, batch: MirrorInput, deleted: readonly strin
       continue;
     }
     if (c.verdict === "ignored") continue;
+    if (c.verdict === "changed_in_quickbooks" && o.inc.entity === "Invoice" && c.sourceId && o.raw && (await adoptUpdate(p, s, o.inc, c.sourceId, o.raw))) continue;
     const onPayment = o.inc.entity === "Payment" && (c.verdict === "changed_in_quickbooks" || c.verdict === "deleted_in_quickbooks");
     const onInvoice = o.inc.entity === "Invoice" && (c.verdict === "changed_in_quickbooks" || c.verdict === "deleted_in_quickbooks");
     drafts.push({

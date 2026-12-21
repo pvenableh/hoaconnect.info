@@ -1,5 +1,5 @@
 /** POST /api/org/quickbooks/outbox/[id]/retry — { orgId }: send a refused or delayed write again (spec-quickbooks-push §8). */
-import { readItems, updateItem } from "@directus/sdk";
+import { readItems, updateItems } from "@directus/sdk";
 import { pushGate, refuseSetup } from "#core/server/quickbooks/setup";
 
 export default defineEventHandler(async (event) => {
@@ -15,6 +15,10 @@ export default defineEventHandler(async (event) => {
   if (row!.dedupe_key.startsWith("wait:") || (row!.status !== "needs_person" && row!.status !== "waiting")) {
     refuseSetup(409, "not_retryable", "This one can't be sent again from here.");
   }
-  await getTypedDirectus().request(updateItem("quickbooks_outbox" as any, row!.id, { status: "waiting", reason: null, next_try: null } as any, { fields: ["id"] } as any));
+  // Only while it still waits: a row the writer has just taken must not be sent twice.
+  const changed = (await getTypedDirectus().request(
+    updateItems("quickbooks_outbox" as any, { filter: { id: { _eq: row!.id }, status: { _eq: row!.status } }, limit: 1 } as any, { status: "waiting", reason: null, next_try: null } as any, { fields: ["id"] } as any)
+  )) as Array<{ id: string }> | null;
+  if (Array.isArray(changed) && !changed.length) refuseSetup(409, "not_retryable", "This one is being sent now.");
   return { retried: row!.id };
 });
