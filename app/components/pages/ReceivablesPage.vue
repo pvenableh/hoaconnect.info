@@ -17,8 +17,10 @@ const { isAdminOfCurrentDomain, canWorkArea } = useCurrentDomainAccess();
 const { can } = useCapabilities();
 const orgName = computed(() => (currentOrg.value?.organization as { name?: string } | undefined)?.name ?? null);
 
-const canReverse = computed(() => isAdminOfCurrentDomain.value);
-const canRecord = computed(() => isAdminOfCurrentDomain.value || can("money:enter") || canWorkArea("billing"));
+/** Another system bills (its banner says so): nothing is recorded here. */
+const elsewhere = ref(false);
+const canReverse = computed(() => isAdminOfCurrentDomain.value && !elsewhere.value);
+const canRecord = computed(() => !elsewhere.value && (isAdminOfCurrentDomain.value || can("money:enter") || canWorkArea("billing")));
 
 // A manager has no Payments page, so their Receivables leads with the desk.
 const route = useRoute();
@@ -77,7 +79,7 @@ const startClose = (d: DepositRow) => {
       <AppTabLine v-model="tab" :items="TABS" label="Receivables views" />
 
       <template v-if="selectedOrgId">
-        <WaysToPayOtherSystemBanner :org-id="selectedOrgId" />
+        <WaysToPayOtherSystemBanner :org-id="selectedOrgId" @other="elsewhere = $event" />
         <template v-if="tab === 'who-owes'">
           <PaymentTestModeBand :org-id="selectedOrgId" />
           <PaymentCollectionsDesk :org-id="selectedOrgId" :version="version" :charge-links="false" @changed="changed" @needs-name="showNeedsName" />

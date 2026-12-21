@@ -113,7 +113,7 @@ const running = computed(() => {
             <p v-if="deposit" class="text-sm t-text-muted tabular-nums">
               {{ deposit.count }} {{ deposit.count === 1 ? "payment" : "payments" }} · {{ centsMoney(total) }}<template v-if="deposit.reference"> · Slip {{ deposit.reference }}</template>
             </p>
-            <p v-else class="text-sm t-text-muted">Open one to group the checks you take to the bank together.</p>
+            <p v-else-if="canRecord" class="text-sm t-text-muted">Open one to group the checks you take to the bank together.</p>
           </div>
           <div v-if="canRecord" class="flex gap-2">
             <AppButton v-if="deposit" variant="outline" size="sm" class="rounded-md" :disabled="!deposit.count" data-testid="close-deposit" @click="emit('close', deposit)">

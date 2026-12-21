@@ -22,10 +22,13 @@ definePageMeta({
   middleware: ["nav-gate", "subscription"],
   layout: "auth",
 });
-const { isAdminOfCurrentDomain: canWrite } = useCurrentDomainAccess();
+const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
+/** Another system bills (its banner says so): nothing is charged or recorded here. */
+const elsewhere = ref(false);
+const canWrite = computed(() => isAdminOfCurrentDomain.value && !elsewhere.value);
 const { can, load: loadCapabilities } = useCapabilities();
 onMounted(() => void loadCapabilities().catch(() => {}));
-const canBill = computed(() => canWrite.value || can("money:bill"));
+const canBill = computed(() => canWrite.value || (can("money:bill") && !elsewhere.value));
 
 const { selectedOrgId } = await useSelectedOrg();
 // Reads and writes go through the server (money:read to read; schedule writes money:bill).
@@ -342,7 +345,7 @@ const TYPE_FILTERS = [
 
       <!-- The community's own Stripe mode (spec-payments-exact §7): a test community says so on every money screen. -->
       <PaymentTestModeBand :org-id="selectedOrgId" />
-      <WaysToPayOtherSystemBanner v-if="selectedOrgId" :org-id="selectedOrgId" />
+      <WaysToPayOtherSystemBanner v-if="selectedOrgId" :org-id="selectedOrgId" @other="elsewhere = $event" />
 
       <!-- Package 5.4: what is left before owners pay, while a required step is open. -->
       <HomePaymentsLaunch v-if="selectedOrgId" :org-id="selectedOrgId" compact />
