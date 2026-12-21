@@ -422,7 +422,6 @@ onBeforeUnmount(() => tiles.flush({ keepalive: true }));
     <p v-if="greeting" class="type-body t-text-muted home-greeting-phone" data-home-greeting-phone>{{ greeting }}</p>
 
     <div v-if="lensShown" class="home-lens" data-testid="home-lens">
-      <span class="type-meta t-text-secondary">Show</span>
       <AppSegmentedControl :model-value="lens" :items="LENS_ITEMS" size="sm" label="Show on your home" @update:model-value="setLens" />
     </div>
 

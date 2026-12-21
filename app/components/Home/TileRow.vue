@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
         <AppButton
           ref="editButton"
           type="button"
-          variant="link"
+          variant="outline"
           size="sm"
           class="tile-row__edit"
           :aria-pressed="editing"
@@ -299,9 +299,6 @@ onBeforeUnmount(() => {
 .tile-row__tick {
   position: relative;
   display: inline-flex;
-}
-.tile-row__edit {
-  padding-inline: 0.25rem;
 }
 
 /* AppSortable hands its attrs to vuedraggable's element: this is the list. It
