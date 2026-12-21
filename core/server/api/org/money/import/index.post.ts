@@ -80,8 +80,9 @@ export default defineEventHandler(async (event) => {
       continue;
     }
     try {
-      await recordRow(r, household.memberId);
-      added++;
+      // The same file again answers the first booking: not counted as added.
+      const booked = (await recordRow(r, household.memberId)) as { replayed?: boolean } | undefined;
+      if (!booked?.replayed) added++;
     } catch (e: any) {
       // A row already imported is not an error; anything else is said by its line.
       if (e?.data?.reason !== "already_imported") unrecorded.push({ line: r.line, message: e?.statusMessage || e?.message || "Not recorded." });
@@ -103,7 +104,7 @@ export default defineEventHandler(async (event) => {
     };
     const { read, owners } = await readBatchWithOwners(readItemsBatch, offlineReadSpecs(orgId, { memberId, clientKey: body.clientKey }), orgId);
     refuseNotOurs(owners.offline_payment, "offline_payment");
-    await recordOffline(event, {
+    return recordOffline(event, {
       orgId,
       user: session.user,
       read,

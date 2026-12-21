@@ -114,6 +114,17 @@ describe("pay-to accounts", () => {
     expect(state.db.pay_to_accounts![0]!.status).toBe("archived");
   });
 
+  it("a fund left off a change goes back to the default account", async () => {
+    state.db.finance_funds!.push({ id: "fund-roof", organization: ORG, name: "Roof", kind: "special", status: "active", pay_to: null });
+    await call("create", { name: "Operating", zelleAddress: "dues@x.test" });
+    const roof = await call("create", { name: "Roof", zelleAddress: "roof@x.test", fundIds: ["fund-op", "fund-roof"] });
+    expect(state.db.finance_funds!.map((f) => f.pay_to)).toEqual([roof.id, roof.id]);
+    await call("update", { fundIds: ["fund-roof"] }, { id: roof.id });
+    expect(state.db.finance_funds!.map((f) => f.pay_to)).toEqual([null, roof.id]);
+    await call("update", { fundIds: [] }, { id: roof.id });
+    expect(state.db.finance_funds!.map((f) => f.pay_to)).toEqual([null, null]);
+  });
+
   it("refuses a bad Zelle address and another community's fund", async () => {
     await expect(call("create", { name: "A", zelleAddress: "not one" })).rejects.toMatchObject({ statusCode: 422 });
     await expect(call("create", { name: "A", fundIds: ["elsewhere"] })).rejects.toMatchObject({ statusCode: 400 });
@@ -145,5 +156,12 @@ describe("POST setup", () => {
     expect(org().payment_options.methods).toMatchObject({ bill_pay: true, quickbooks_link: true, online: false });
     expect(audit[0].summary).toBe("Payment setup set to QuickBooks with bookkeeper billing by Ada Min.");
     await expect(call("setup", { answers })).rejects.toMatchObject({ statusCode: 409, data: { reason: "setup_chosen" } });
+  });
+
+  it("will not turn online off while households have autopay", async () => {
+    state.db.payment_methods = [{ id: "p1", organization: ORG, member: "m1", is_autopay: true, status: "active" }];
+    await expect(call("setup", { answers: { books: "other", bills: "other", paysToday: [] } })).rejects.toMatchObject({ statusCode: 409, data: { reason: "autopay_active", count: 1 } });
+    expect(writes()).toHaveLength(0);
+    await expect(call("setup", { answers: { books: "hoa_connect", bills: "hoa_connect", paysToday: [] } })).resolves.toMatchObject({ setup: "hoa_connect" });
   });
 });

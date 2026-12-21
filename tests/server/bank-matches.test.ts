@@ -172,6 +172,13 @@ describe("GET bank/matches: proposals on read (§4, §5)", () => {
     expect(cap.ledger).toEqual([]);
   });
 
+  it("with PAYMENT_OPTIONS off, no payer suggestions and no payee-memory read: the desk is today's", async () => {
+    state.db.bank_transactions!.push({ ...state.db.bank_transactions![0]!, id: "zel", external_id: "t-zel", date: "2026-12-08", amount: "350.00", name: "Zelle payment from PAT PARK" });
+    const r = await matches();
+    expect(r.payers).toEqual([]);
+    expect(fake.calls.some((c: unknown) => JSON.stringify(c).includes('"payment_names"'))).toBe(false);
+  });
+
   it("a manager with billing gets the deposit candidates only, without the feed's names; an owner gets 403", async () => {
     as(WHO.bill);
     const r = await matches();

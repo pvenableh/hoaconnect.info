@@ -7,6 +7,7 @@
  */
 import { createItem, updateItem } from "@directus/sdk";
 import { z } from "zod";
+import { fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { isCalendarDay } from "#core/shared/receivables/record";
 import { methodsAfter, watermarkBefore } from "#core/shared/payments/change-setup";
 import { paymentOptionsOf, SETUP_NAMES } from "#core/shared/payments/options";
@@ -50,10 +51,17 @@ export default defineEventHandler(async (event) => {
   const key = (unit: string | null) => `setup:${b.changeId}:${unit}`;
 
   if (plan.charges.length) {
+    // `dedupe_key` is unique (scripts/create-funds-dedupe-keys.ts): two applies
+    // of one change at once both pass this read, and the database keeps one.
+    // FUNDS_DEDUPE_KEYS=0 (the field is not there): the charge's own metadata is read instead.
+    const unique = fundsDedupeKeysOn();
+    const keys = plan.charges.map((row) => key(row.unitId));
     const { made } = await readItemsBatch({
-      made: { collection: "payment_requests", filter: { organization: { _eq: b.orgId }, source: { _eq: "opening" }, due_date: { _eq: b.start } }, fields: ["metadata"], limit: -1 },
+      made: unique
+        ? { collection: "payment_requests", filter: { organization: { _eq: b.orgId }, dedupe_key: { _in: keys } }, fields: ["dedupe_key"], limit: -1 }
+        : { collection: "payment_requests", filter: { organization: { _eq: b.orgId }, source: { _eq: "opening" }, due_date: { _eq: b.start } }, fields: ["metadata"], limit: -1 },
     });
-    const done = new Set(((made ?? []) as any[]).map((c) => c.metadata?.setup_key).filter(Boolean));
+    const done = new Set(((made ?? []) as any[]).map((c) => (unique ? c.dedupe_key : c.metadata?.setup_key)).filter(Boolean));
     for (const row of plan.charges) {
       if (done.has(key(row.unitId))) continue;
       const amount = row.differenceCents / 100;
@@ -72,8 +80,12 @@ export default defineEventHandler(async (event) => {
           due_date: b.start,
           fund: refId(operating?.id),
           metadata: { part: "assessments", setup_key: key(row.unitId) },
+          ...(unique ? { dedupe_key: key(row.unitId) } : {}),
         } as never),
-      );
+      ).catch((e: unknown) => {
+        // The other apply wrote this unit's difference.
+        if (!isRecordNotUnique(e)) throw e;
+      });
     }
   }
 

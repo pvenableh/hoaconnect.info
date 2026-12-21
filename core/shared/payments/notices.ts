@@ -31,7 +31,8 @@ export function validateNotice(
   const n = typeof input.amount === "number" ? input.amount : Number(String(input.amount ?? "").replace(/,/g, "").trim() || NaN);
   const cents = Math.round(n * 100);
   if (!Number.isFinite(n) || n <= 0 || Math.abs(cents - n * 100) > 1e-6) return { ok: false, error: "Enter an amount more than zero, with at most two decimals." };
-  if (cents > 9_999_999_999_99) return { ok: false, error: "That amount is too large." };
+  // payment_notices.amount is decimal(12,2).
+  if (cents > 999_999_999_999) return { ok: false, error: "That amount is too large." };
   if (!(NOTICE_METHODS as readonly string[]).includes(String(input.method))) return { ok: false, error: "Pick how you sent it." };
   const sentOn = String(input.sentOn ?? "").slice(0, 10);
   if (!isCalendarDay(sentOn)) return { ok: false, error: "Enter the day you sent it." };

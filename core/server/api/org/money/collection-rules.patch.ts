@@ -24,6 +24,7 @@ import { dayInZone } from "#core/shared/billing/dues-plan";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 import { lateFeeRefusal, orderRefusal, paymentRulesOf } from "#core/shared/payments/florida";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
 import { lateFeeHistoryOf, lateFeeSettingsOfRow, nextLateFeeHistory } from "#core/shared/billing/late-fee-history";
 
 const money = z.number({ message: "Use a number." }).finite().min(0, "Use zero or more.").max(100_000);
@@ -124,7 +125,8 @@ export default defineEventHandler(async (event) => {
   }
   const changed = Object.keys(patch) as Field[];
   // Florida fixes the order and caps the late fee: judged on the values the row would end with.
-  const law = paymentRulesOf(org);
+  // Behind PAYMENT_OPTIONS (docs/spec-payment-options.md §2.7): off, today's suggestions stand.
+  const law = paymentRulesOf(paymentOptionsOn() ? org : {});
   const orderWords = changed.includes("allocation_order") ? orderRefusal(law, after.allocation_order as string | null) : null;
   if (orderWords) throw createError({ statusCode: 422, message: orderWords, data: { reason: "law_fixes_order" } });
   const feeWords = changed.some((f) => LATE_FEE_ONLY.has(f))

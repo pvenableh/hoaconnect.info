@@ -13,6 +13,8 @@ describe("notices", () => {
       { amount: 5, method: "cash", sentOn: "2026-12-18" },
       { amount: 5, method: "zelle", sentOn: "2026-12-21" },
       { amount: 5, method: "zelle", sentOn: "2026-10-01" },
+      // More than payment_notices.amount (decimal 12,2) holds.
+      { amount: 10_000_000_000, method: "zelle", sentOn: "2026-12-18" },
     ]) {
       expect(validateNotice(bad, ctx).ok).toBe(false);
     }

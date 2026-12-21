@@ -85,7 +85,7 @@ What another system says: a balance or a payment per unit, from an imported file
 | `past_due` | decimal(12,2) | null | Balance rows, when the file has it |
 | `method` · `reference` | string ≤ 40 · ≤ 80 | null | Payment rows |
 | `import_id` | string ≤ 40 | required | One uuid per file |
-| `dedupe_key` | string ≤ 160, unique | required | §6.6 |
+| `dedupe_key` | string ≤ 255, unique (a payment key with an 80-character reference runs past 160) | required | §6.6 |
 | `imported_by` · `date_created` | user · timestamp | | |
 
 ### 2.4 Fields on `hoa_organizations`

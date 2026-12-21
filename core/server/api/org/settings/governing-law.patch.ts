@@ -16,6 +16,7 @@ import { readItems, updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { buildGoverningLawChangedEntry } from "#core/shared/ledger/entries";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
 import {
   GOVERNING_LAWS,
   lawLabel,
@@ -104,8 +105,8 @@ export default defineEventHandler(async (event) => {
     state: fields.state,
     regime: fields.regime,
     governing_law: fields.governing_law,
-    // Florida fixes the order a payment is applied in (docs/spec-payment-options.md §5).
-    ...(fields.governing_law === "fl_718" || fields.governing_law === "fl_720" ? { allocation_order: "interest_first" } : {}),
+    // Florida fixes the order a payment is applied in (docs/spec-payment-options.md §5), once PAYMENT_OPTIONS is on.
+    ...(paymentOptionsOn() && (fields.governing_law === "fl_718" || fields.governing_law === "fl_720") ? { allocation_order: "interest_first" } : {}),
     governing_law_detail: {
       ...(typeof turnedOver === "boolean" ? { turned_over: turnedOver } : {}),
       ...(shown.length ? { preset_suggested: shown } : {}),

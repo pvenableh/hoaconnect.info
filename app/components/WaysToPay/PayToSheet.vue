@@ -52,7 +52,8 @@ async function save() {
         ...rest,
         ...(props.settings.bankAccounts ? { bankAccount: bankAccount || null } : {}),
         ...(isDefault ? { isDefault: true } : {}),
-        ...(showFunds.value && fundIds.length ? { fundIds } : {}),
+        // A change sends the whole list, so an unticked fund goes back to the default account.
+        ...(showFunds.value && (props.account || fundIds.length) ? { fundIds } : {}),
       };
       const saved = props.account
         ? await $fetch<{ id: string }>(`/api/org/money/pay-to/${props.account.id}`, { method: "PATCH", body })

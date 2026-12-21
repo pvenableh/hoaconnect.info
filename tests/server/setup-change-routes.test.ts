@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from "vitest";
 import { boardTitleToActor } from "#core/shared/permissions";
 import { presetFor } from "#core/shared/payments/options";
-import { ID, ORG, PERSONAS, ev, seed, stubGlobals, type Db, type Who } from "./__fixtures__/responsibilities-db";
+import { ID, ORG, PERSONAS, UNIQUE_FIELDS, ev, seed, stubGlobals, type Db, type Who } from "./__fixtures__/responsibilities-db";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 
@@ -52,6 +52,10 @@ beforeAll(async () => {
   }));
   vi.stubGlobal("ledgerActorFor", async () => ({ name: "Ada" }));
   vi.stubGlobal("writeAuditEntry", async () => undefined);
+  // A recorded payment's receipt: never sent from a test.
+  vi.stubGlobal("safeRequestOrigin", async () => null);
+  vi.stubGlobal("notifyPaymentReceived", async () => true);
+  vi.stubGlobal("closeWaiversOfPaidCharge", async () => undefined);
   routes.change = (await import("#core/server/api/org/money/setup/change.post")).default;
   routes.preview = (await import("#core/server/api/org/money/import/preview.post")).default;
   routes.import = (await import("#core/server/api/org/money/import/index.post")).default;
@@ -83,6 +87,19 @@ describe("change of setup", () => {
     expect(charges()).toHaveLength(2);
   });
 
+  it("two applies of one change at once write the difference once", async () => {
+    // payment_requests.dedupe_key is unique on the instance (scripts/create-funds-dedupe-keys.ts).
+    (UNIQUE_FIELDS as Record<string, readonly string[]>).payment_requests = ["dedupe_key"];
+    try {
+      const both = await Promise.all([change("other_system", 3, { confirmed: { u1: 400 } }), change("other_system", 3, { confirmed: { u1: 400 } })]);
+      expect(both.map((r) => r.setup)).toEqual(["other_system", "other_system"]);
+      expect(charges().filter((c) => c.request_type === "balance_forward")).toHaveLength(1);
+      expect(charges()[1]).toMatchObject({ amount: 50, dedupe_key: `setup:${uuid(3)}:u1` });
+    } finally {
+      delete (UNIQUE_FIELDS as Record<string, readonly string[]>).payment_requests;
+    }
+  });
+
   it("is refused before its day, with autopay on, and to anyone but an admin", async () => {
     await expect(change("other_system", 1, { start: "2999-01-01" })).rejects.toMatchObject({ statusCode: 422 });
     state.db.payment_methods = [{ id: "pm", organization: ORG, is_autopay: true, status: "active" }];
@@ -106,6 +123,14 @@ describe("import", () => {
     expect(state.db.external_ledger).toHaveLength(1);
     expect(state.db.external_ledger![0]).toMatchObject({ unit: "u1", amount: 125, dedupe_key: `ext:${ORG}:balance:u1:2026-01-31` });
     expect(charges()).toHaveLength(1);
+  });
+
+  it("records a payment file in our own books once, and says so the second time", async () => {
+    const pay = "unit,amount,date,reference\n4B,350.00,1/31/2026,1042";
+    const preview = await run("preview", { kind: "payment", text: pay });
+    expect(await run("import", { kind: "payment", text: pay, hash: preview.hash })).toMatchObject({ added: 1, problems: [] });
+    expect(await run("import", { kind: "payment", text: pay, hash: preview.hash })).toMatchObject({ added: 0, skipped: 1 });
+    expect(state.db.payment_transactions!.filter((t) => t.amount === 350 || t.amount === "350.00")).toHaveLength(1);
   });
 
   it("refuses a file that changed, and balances in our own books", async () => {

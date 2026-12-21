@@ -50,8 +50,14 @@ describe("PATCH /api/org/settings/governing-law", () => {
     expect(writes()).toHaveLength(0);
   });
 
+  it("with PAYMENT_OPTIONS off, leaves the payment order alone", async () => {
+    await call({ state: "fl", kind: "condominium" });
+    expect(writes()[0]!.data).not.toHaveProperty("allocation_order");
+  });
+
   it("writes the law, state, kind and statute in one call, with one audit line", async () => {
-    const r = await call({ state: "fl", kind: "condominium" });
+    process.env.PAYMENT_OPTIONS = "1";
+    const r = await call({ state: "fl", kind: "condominium" }).finally(() => delete process.env.PAYMENT_OPTIONS);
     expect(writes()).toHaveLength(1);
     expect(writes()[0]!.data).toEqual({
       state: "FL",

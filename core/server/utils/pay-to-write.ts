@@ -133,7 +133,10 @@ export async function updatePayTo(event: H3Event, ctx: PaymentContext, id: strin
     // Its funds go back to the default.
     await setFunds(ctx.funds.filter((f) => refId(f.pay_to) === id).map((f) => String(f.id)), null);
   } else if (input.fundIds) {
-    await setFunds(input.fundIds, id);
+    // The list is the whole answer: a fund left out goes back to the default account.
+    const keep = new Set<string>(input.fundIds);
+    await setFunds(ctx.funds.filter((f) => refId(f.pay_to) === id && !keep.has(String(f.id))).map((f) => String(f.id)), null);
+    await setFunds(input.fundIds.filter((f: string) => !ctx.funds.some((x) => String(x.id) === f && refId(x.pay_to) === id)), id);
   }
   await recordChange(event, ctx.orgId, String(patch.name ?? current.name ?? "Account"), changed);
   return { id };

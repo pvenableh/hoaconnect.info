@@ -36,9 +36,11 @@ export async function readPayers(
   open: LineRow[],
   opts: { taken: ReadonlySet<string>; books: boolean; rowOut: (r: Record<string, any>) => Record<string, unknown> },
 ): Promise<PayerOut[]> {
+  // Behind PAYMENT_OPTIONS like the rest of Track W (docs/spec-payment-options.md §2.7): off, the desk is today's.
+  const flag = paymentOptionsOn();
+  if (!flag) return [];
   if (!open.some((r) => cents(r.amount) > 0 && !opts.taken.has(String(r.id)))) return [];
   const org = { organization: { _eq: orgId } };
-  const flag = paymentOptionsOn();
   const specs: Record<string, ReadSpec> = {
     units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: org, limit: -1 },
     names: { collection: "payment_names", fields: [...PAYMENT_NAME_FIELDS], filter: org, limit: -1 },

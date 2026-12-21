@@ -240,7 +240,7 @@ async function createExternalLedger(): Promise<void> {
   await createField(c, "method", string(40, { note: "Payment rows." }));
   await createField(c, "reference", string(80));
   await createField(c, "import_id", string(40, { required: true, note: "One uuid per file." }));
-  await createField(c, "dedupe_key", string(160, { required: true, unique: true }));
+  await createField(c, "dedupe_key", string(255, { required: true, unique: true }));
   await addRef(c, "imported_by", "directus_users", "SET NULL");
   await addDateCreated(c);
 }

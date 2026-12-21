@@ -27,12 +27,26 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId, answers } = parsed.data;
-  const ctx = await paymentContext(event, orgId, "admin", { write: true });
+  const ctx = await paymentContext(event, orgId, "admin", {
+    write: true,
+    more: { autopay: { collection: "payment_methods", filter: { organization: { _eq: orgId }, is_autopay: { _eq: true }, status: { _eq: "active" } }, fields: ["member"], limit: -1 } },
+  });
   if (setupOf(ctx.org).chosen) {
     throw createError({ statusCode: 409, message: "This community already has a setup. Use Change to move to another.", data: { reason: "setup_chosen" } });
   }
   const setup = setupFromAnswers(answers);
   const preset = presetFor(setup, answers.paysToday);
+  // A preset that turns online payment off is refused while autopay runs, as PATCH ways-to-pay refuses it.
+  if (paymentOptionsOf(ctx.org).methods.online && !preset.methods.online) {
+    const count = new Set((ctx.read.autopay ?? []).map((m: any) => String(m.member?.id ?? m.member))).size;
+    if (count > 0) {
+      throw createError({
+        statusCode: 409,
+        message: `${count} ${count === 1 ? "household has" : "households have"} autopay on. End autopay before choosing a setup without online payments.`,
+        data: { reason: "autopay_active", count },
+      });
+    }
+  }
   const options = { ...paymentOptionsOf(ctx.org), ...preset, set_at: new Date().toISOString(), set_by: ctx.userId };
   await getTypedDirectus().request(
     updateItem("hoa_organizations" as never, orgId as never, { payment_setup: setup, payment_options: options } as never, { fields: ["id"] } as never),

@@ -59,14 +59,18 @@ export interface SetupChangePlan {
 
 const usesQuickbooks = (s: PaymentSetup) => s === "quickbooks_app_bills" || s === "quickbooks_bookkeeper_bills";
 
-export function changeBlockers(i: Pick<ChangePlanInput, "from" | "to" | "quickbooksLinked" | "activeAutopay">): SetupChangePlan["blockers"] {
+export function changeBlockers(
+  i: Pick<ChangePlanInput, "from" | "to" | "quickbooksLinked" | "activeAutopay"> & Partial<Pick<ChangePlanInput, "methods">>,
+): SetupChangePlan["blockers"] {
   const out: SetupChangePlan["blockers"] = [];
   if (i.from === i.to) out.push({ code: "same_setup", message: "That is the setup you have now." });
   if (i.quickbooksLinked && usesQuickbooks(i.from)) {
     if (!usesQuickbooks(i.to)) out.push({ code: "quickbooks_connected", message: "Disconnect QuickBooks first. What was copied is kept." });
     else if (i.from !== i.to) out.push({ code: "quickbooks_decides", message: "Who bills is chosen in Setup › QuickBooks." });
   }
-  if (i.to === "other_system" && i.activeAutopay > 0) {
+  // Autopay stops with billing, and with online payment (as PATCH ways-to-pay refuses it).
+  const onlineStops = !!i.methods?.online && !methodsAfter(i.from, i.to, i.methods).online;
+  if ((i.to === "other_system" || onlineStops) && i.activeAutopay > 0) {
     out.push({ code: "autopay_active", message: `${i.activeAutopay} ${i.activeAutopay === 1 ? "household has" : "households have"} autopay on. End autopay first.` });
   }
   return out;

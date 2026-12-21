@@ -48,6 +48,10 @@ describe("planSetupChange", () => {
     expect(changeBlockers(input({ from: "quickbooks_app_bills", to: "quickbooks_bookkeeper_bills", quickbooksLinked: true }))[0]!.code).toBe("quickbooks_decides");
     expect(changeBlockers(input({ activeAutopay: 2 }))[0]!.code).toBe("autopay_active");
     expect(changeBlockers(input({ from: "quickbooks_app_bills", to: "quickbooks_bookkeeper_bills" }))).toEqual([]);
+    // Bookkeeper billing turns online payment off: autopay would stop without a word.
+    const toC = input({ from: "quickbooks_app_bills", to: "quickbooks_bookkeeper_bills", activeAutopay: 1, methods: presetFor("quickbooks_app_bills", []).methods });
+    expect(changeBlockers(toC).map((b) => b.code)).toEqual(["autopay_active"]);
+    expect(changeBlockers({ ...toC, to: "hoa_connect" })).toEqual([]);
   });
 
   it("keeps a method the community set itself", () => {
@@ -111,6 +115,19 @@ describe("CSV in", () => {
     expect(balances.ok && balances.rows).toEqual([]);
     const payments = parse(two, "payment");
     expect(payments.ok && payments.rows.map((r) => dedupeKeyFor("o", "ext", "payment", r))).toEqual(["ext:o:payment:u1:2026-02-01:500::1", "ext:o:payment:u1:2026-02-01:500::2"]);
+  });
+
+  it("keeps every key and method within what external_ledger holds", () => {
+    const uuid = "00000000-0000-4000-8000-000000000000";
+    const res = parseLedgerCsv(`unit,amount,date,method,reference\n4B,5,2/1/2026,${"m".repeat(60)},${"r".repeat(120)}`, {
+      kind: "payment",
+      units: [{ id: uuid, number: "4B" }],
+      today: "2026-02-10",
+    });
+    const row = res.ok ? res.rows[0]! : null;
+    expect(row?.method).toHaveLength(40);
+    // scripts/add-payment-options.ts: external_ledger.dedupe_key ≤ 255.
+    expect(dedupeKeyFor(uuid, "ext", "payment", { ...row!, cents: 99_999_999_999 }).length).toBeLessThanOrEqual(255);
   });
 
   it("refuses a file over the limits or without the columns", () => {

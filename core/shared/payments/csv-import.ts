@@ -117,7 +117,7 @@ export function parseLedgerCsv(text: string, ctx: { kind: LedgerKind; units: rea
     const day = readDay(cells[col.day] ?? "");
     if (!day) return bad("The date can't be read.");
     if (day > ctx.today) return bad("The date is in the future.");
-    const method = (col.method >= 0 ? cells[col.method]?.trim() : "") || null;
+    const method = (col.method >= 0 ? cells[col.method]?.trim().slice(0, 40) : "") || null;
     const reference = (col.reference >= 0 ? cells[col.reference]?.trim().slice(0, 80) : "") || null;
     const same = `${unit.id}:${day}:${cents}:${reference ?? ""}`;
     const n = (seen.get(same) ?? 0) + 1;
