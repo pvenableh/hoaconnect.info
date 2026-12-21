@@ -76,11 +76,11 @@ describe("the list", () => {
 });
 
 describe("the chart", () => {
-  it("draws a bar through its last day, and one day as a diamond", () => {
+  it("draws a bar through its last day, and one day as a dot", () => {
     const w = view();
     expect(styleOf(mark(w, "Order shingles")).width).toBe(`${3 * PX}px`);
     expect(mark(w, "Order shingles").find("[data-fill]").attributes("style")).toContain("50%");
-    expect(mark(w, "Delivery").find("[data-diamond]").exists()).toBe(true);
+    expect(mark(w, "Delivery").find("[data-dot]").exists()).toBe(true);
     expect(mark(w, "Delivery").find("[data-resize]").exists()).toBe(false);
     expect(w.findAll("[data-link]")).toHaveLength(1);
     expect(w.find("[data-today-label]").text()).toBe("Today");
@@ -110,7 +110,7 @@ describe("the chart", () => {
     expect(w.emitted("plan")).toEqual([["next", { start: "2026-12-21", duration: 5 }]]);
   });
 
-  it("moves a step with the arrow keys and lengthens it with Shift, but never a diamond", async () => {
+  it("moves a step with the arrow keys and lengthens it with Shift, but never a one-day dot", async () => {
     const w = view();
     await mark(w, "Order shingles").trigger("keydown", { key: "ArrowRight" });
     await mark(w, "Order shingles").trigger("keydown", { key: "ArrowRight", shiftKey: true });
@@ -140,7 +140,7 @@ describe("simple", () => {
     expect(w.findAll("[data-link]")).toHaveLength(0);
     expect(w.findAll("[data-mark-icon]")).toHaveLength(0);
     expect(w.findAll("[data-line]")).toHaveLength(3);
-    expect(mark(w, "Delivery").find("[data-diamond]").exists()).toBe(true);
+    expect(mark(w, "Delivery").find("[data-dot]").exists()).toBe(true);
     await dragBy(w, "Order shingles", PX);
     expect(w.emitted("plan")).toEqual([["next", { start: "2026-12-22", duration: 3 }]]);
   });

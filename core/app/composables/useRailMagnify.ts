@@ -30,6 +30,10 @@ export function useRailMagnify(railEl: Ref<HTMLElement | null>, compact: MaybeRe
     magnifyMatches.value = !!query?.matches;
     if (!magnify.value) reset();
   };
+  // The window narrowed under the pointer: no chip keeps its shift.
+  watch(magnify, (on) => {
+    if (!on) reset();
+  });
   onMounted(() => {
     if (typeof window.matchMedia !== "function") return;
     query = window.matchMedia(MAGNIFY_QUERY);

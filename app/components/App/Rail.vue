@@ -83,11 +83,17 @@ const {
   trackEl: lensTrack,
   setItemRef: setCellRef,
   thumbStyle: lensStyle,
+  measure: measureLens,
 } = useSlidingThumb(lensIndex, { watchSource: () => [cells.value.join(), props.compact] });
 function setNav(el: unknown) {
   const node = el instanceof HTMLElement ? el : null;
   railEl.value = node;
   lensTrack.value = node;
+}
+// The pill's padding eases (a hover ending, the window narrowing) and moves the
+// cells without resizing any, so nothing else tells the lens to look again.
+function onRailSettled(e: TransitionEvent) {
+  if (e.propertyName.startsWith("padding")) measureLens();
 }
 const cellIndex = (id: string) => cells.value.indexOf(id);
 
@@ -127,6 +133,7 @@ function onRailLeave() {
       @keydown="onRowKeydown"
       @pointermove="onRailMove"
       @pointerleave="onRailLeave"
+      @transitionend.self="onRailSettled"
     >
       <!-- Where the chips magnify, the open app's own chip is filled and grows with
            the rest: a shape behind it stayed its resting size. -->

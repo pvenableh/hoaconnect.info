@@ -42,7 +42,7 @@ export interface Step<E extends StepEventLike = StepEventLike> {
   end: string | null;
   /** "Dec 17 – 24", "Dec 28 – Jan 4", "Dec 15"; "" when undated. */
   dates: string;
-  /** One day: drawn as a diamond, not a bar. */
+  /** One day: drawn as a dot, not a bar. */
   isPoint: boolean;
   /** The step it comes after, when that step is in this project. */
   after: { id: string; title: string } | null;

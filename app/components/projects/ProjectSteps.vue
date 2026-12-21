@@ -345,9 +345,9 @@ const markName = (s: Row) =>
               >
                 <span
                   v-if="s.isPoint"
-                  data-diamond
-                  class="step-solid rotate-45"
-                  :class="simple ? 'size-2.5 rounded-[2px]' : 'size-[18px] rounded-[3px]'"
+                  data-dot
+                  class="step-solid rounded-full"
+                  :class="simple ? 'size-3' : 'size-[22px]'"
                 />
                 <!-- Simple: a thin line, in a mark that stays as easy to grab. -->
                 <span v-else-if="simple" data-line class="step-solid absolute inset-x-0 h-1.5 rounded-full" />
@@ -366,7 +366,7 @@ const markName = (s: Row) =>
                   :name="STATE_ICON[s.state]"
                   data-mark-icon
                   class="step-ink pointer-events-none"
-                  :class="s.isPoint ? 'absolute size-2.5' : 'sticky inset-x-1.5 size-3.5'"
+                  :class="s.isPoint ? 'absolute size-3' : 'sticky inset-x-1.5 size-3.5'"
                   aria-hidden="true"
                 />
                 <template v-if="!s.isPoint">

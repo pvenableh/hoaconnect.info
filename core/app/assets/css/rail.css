@@ -23,6 +23,11 @@
   user-select: none;
   transition: padding 80ms ease-out;
 }
+/* The rim is part of the pane: under the chips, or it drew a line across one
+   that has grown past the pill's edge. */
+.app-rail::after {
+  z-index: -1;
+}
 /* Away (Messages): down past the window's edge on the spring, fading as it
    goes. `visibility` lands after the slide, so the pill leaves the tab order,
    and comes back at once on the way up. Earnest's timings. */
@@ -217,14 +222,34 @@
    colour with the pane's colour for its glyph. No accent: a community whose
    accent is red read as an alert. Both tokens turn over with the pane on a photo. */
 .app-rail--lens {
+  --_wash: 12%;
   --_chip: 38px; /* useRailMagnify is told the same number (App/Rail.vue) */
   --_cell: max(var(--target-min, 44px), var(--_chip) + 4px);
 }
-/* White glass on a near-white page all but vanished: in light the pill has a
-   crisp edge and a deeper shadow than other glass, so it sits above the page.
-   (Dark, and a pill turned dark over a photo, keep the shared lift.) */
-html:not(.dark) .app-rail--lens:not(.lg--over-dark) {
-  --lg-lift: 0 0 0 1px rgb(15 21 29 / 0.09), 0 2px 5px rgb(15 21 29 / 0.12), 0 14px 32px -6px rgb(15 21 29 / 0.34);
+/* The pane contrasts with the page in both modes. In light it is the dark glass a
+   pill already wears over a dark photo (.lg--over-dark), filled further so the
+   page never greys it; in dark it is a lighter slate with a lit edge. A pill that
+   useGlassTone has turned light over a photo keeps that material. */
+html:not(.dark) .app-rail--lens {
+  --_wash: 22%; /* the light page lifts the pane, so the circles need more */
+  --chrome-float: #151d25;
+  --theme-text-primary: #e9eff5;
+  --border: rgb(255 255 255 / 0.22);
+  --lg-fill: 88%;
+  --lg-brightness: 0.92;
+  --lg-spec: 0.55;
+  --lg-shade: 0 0 0 / 0.5;
+  --lg-glint: 0.16;
+  --lg-body-top: inset 0 10px 14px -12px rgb(255 255 255 / 0.28);
+  --lg-body-foot: inset 0 -10px 16px -12px rgb(255 255 255 / 0.12);
+  --lg-body-edge: inset 0 0 0 0.5px rgb(255 255 255 / 0.12), inset 0 0 0 1px rgb(0 0 0 / 0.25);
+  --lg-lift: 0 2px 5px rgb(15 21 29 / 0.16), 0 14px 32px -6px rgb(15 21 29 / 0.4);
+}
+.dark .app-rail--lens:not(.lg--over-light) {
+  --chrome-float: #2f3c49;
+  --border: rgb(255 255 255 / 0.22);
+  --lg-fill: 90%;
+  --lg-lift: 0 0 0 1px rgb(255 255 255 / 0.12), 0 2px 6px rgb(0 0 0 / 0.4), 0 14px 32px -6px rgb(0 0 0 / 0.8);
 }
 /* And the page softens under it, as it does under the top bar (.lg-edge). */
 .app-rail-edge {
@@ -244,13 +269,14 @@ html:not(.dark) .app-rail--lens:not(.lg--over-dark) {
   --_cell: 44px;
 }
 .app-rail--lens .app-rail__chip {
-  /* A circle, not the public dock's wide capsule. */
+  /* A circle, not the public dock's wide capsule. Solid: a grown one stands past
+     the pill, and see-through it showed the pill's edge and lost its glyph. */
   width: var(--_chip);
   height: var(--_chip);
-  background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
+  background: color-mix(in srgb, var(--theme-text-primary) var(--_wash), var(--chrome-float));
 }
 .app-rail--lens .app-rail__item:not(.app-rail__item--on):hover .app-rail__chip {
-  background: color-mix(in srgb, var(--theme-text-primary) 16%, transparent);
+  background: color-mix(in srgb, var(--theme-text-primary) calc(var(--_wash) + 9%), var(--chrome-float));
 }
 .app-rail--lens .app-rail__item--on {
   color: var(--chrome-float);
