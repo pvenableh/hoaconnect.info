@@ -343,11 +343,14 @@ const saveCap = () => {
         title="Bank accounts"
         description="Connect your bank to see what it says next to your funds. Nothing is reconciled and nothing moves on its own: you confirm each match."
       >
-        <template v-if="!off && !error && selectedOrgId && !phone" #actions>
-          <AppButton size="sm" :saving="saving.is('connect')" saving-label="Connecting…" data-testid="bank-connect" @click="connect">
-            <Icon name="lucide:landmark" class="w-4 h-4 mr-1.5" />
-            {{ offersSampleBank ? "Connect the Sample Bank" : "Connect a Bank" }}
-          </AppButton>
+        <template #actions>
+          <GuidePanel screen="bank-setup" />
+          <template v-if="!off && !error && selectedOrgId && !phone">
+            <AppButton size="sm" :saving="saving.is('connect')" saving-label="Connecting…" data-testid="bank-connect" @click="connect">
+              <Icon name="lucide:landmark" class="w-4 h-4 mr-1.5" />
+              {{ offersSampleBank ? "Connect the Sample Bank" : "Connect a Bank" }}
+            </AppButton>
+          </template>
         </template>
       </AppPageHeader>
 

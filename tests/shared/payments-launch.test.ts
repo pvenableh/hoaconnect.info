@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  LAUNCH_REQUIRED, launchFacts, launchMarksOf, paymentsLaunch,
+  LAUNCH_REQUIRED, launchFacts, launchMarksOf, launchStepsFor, paymentsLaunch,
   type LaunchContextFacts, type PaymentsLaunchOrg, type PaymentsLaunchRows,
 } from "#core/shared/home/payments-launch";
 
@@ -213,5 +213,58 @@ describe("the marks only a person makes", () => {
     expect(launchMarksOf('{"letter_sent":{"at":"2026-12-20","by":"u1"},"other":{"at":"x","by":"y"}}')).toEqual({ letter_sent: { at: "2026-12-20", by: "u1", note: null } });
     expect(launchMarksOf({ owners_invited: { at: "2026-12-20" } })).toEqual({});
     expect(launchMarksOf("nope")).toEqual({});
+  });
+});
+
+describe("the steps follow the setup (spec-guides §4)", () => {
+  const table: Record<string, string> = {
+    // A B C D: r required, o optional, - absent
+    setup: "rrrr", ways: "rrrr", homes: "rrrr", funds: "rrro",
+    law: "oooo", owned_since: "oooo", owners_invited: "oooo",
+    payouts: "rrr-", fees: "ooo-",
+    books: "rr--", balances: "rr--", dues: "rr--",
+    quickbooks: "-rr-", quickbooks_ready: "-rr-",
+    external: "---r",
+    kit: "rrrr", letter_sent: "rrrr",
+    first_payment: "rrr-",
+  };
+  const setups = ["hoa_connect", "quickbooks_app_bills", "quickbooks_bookkeeper_bills", "other_system"] as const;
+  const cell = (steps: ReturnType<typeof launchStepsFor>, key: string) => {
+    const s = steps.find((x) => x.key === key);
+    return !s ? "-" : s.required ? "r" : "o";
+  };
+
+  it("matches the table, every cell", () => {
+    for (const [i, setup] of setups.entries()) {
+      const steps = launchStepsFor(setup, true);
+      expect(steps.length, setup).toBe(Object.values(table).filter((row) => row[i] !== "-").length);
+      for (const [key, row] of Object.entries(table)) expect(cell(steps, key), `${setup} ${key}`).toBe(row[i]);
+    }
+  });
+
+  it("drops payouts and late fees when online payments are off", () => {
+    const keys = launchStepsFor("hoa_connect", false).map((s) => s.key);
+    expect(keys).not.toContain("payouts");
+    expect(keys).not.toContain("fees");
+  });
+
+  const facts = {
+    setup: "other_system" as const, chosen: true, online: false, methodsOn: ["external"], methodsIncomplete: [],
+    quickbooks: { live: false, unmatched: 0, writing: false }, external: { set: true, imported: false },
+  };
+
+  it("asks another system for its link and first balances", () => {
+    const p = paymentsLaunch(readyOrg, { ...ready, setup: facts }, ctx());
+    expect(p.steps.find((s) => s.key === "external")).toMatchObject({ done: false, detail: "Bring in the first balances" });
+    expect(p.steps.map((s) => s.key)).not.toContain("first_payment");
+  });
+
+  it("counts a payment without books in a bookkeeper-billed community", () => {
+    const p = paymentsLaunch(
+      { modules: { payments: true } },
+      { ...empty, payments: [{ received_on: "2027-01-02" }], setup: { ...facts, setup: "quickbooks_bookkeeper_bills" } },
+      ctx(),
+    );
+    expect(p.steps.find((s) => s.key === "first_payment")?.done).toBe(true);
   });
 });

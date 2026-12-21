@@ -7,7 +7,7 @@ export type GuideLawKey = "fl_718" | "fl_720";
 
 export type GuideScreen =
   | "ways-to-pay" | "payment-setup" | "dues" | "funds" | "bank-setup" | "quickbooks"
-  | "payments" | "charges" | "receivables" | "bank" | "transfers" | "opening" | "go-live"
+  | "payments" | "receivables" | "bank" | "transfers" | "opening" | "go-live"
   | "expenses" | "reports" | "bookkeeping" | "money-approvals" | "communities"
   | "owner-pay" | "owner-account";
 

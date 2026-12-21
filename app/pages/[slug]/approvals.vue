@@ -212,6 +212,7 @@ useShortcuts([
       >
         <!-- Always given (AppPageHeader reads its slots once); the button shows itself from two approvals. -->
         <template #actions>
+          <GuidePanel screen="money-approvals" />
           <ClientOnly>
             <FinanceApprovalsReview
               v-if="boardSeat"

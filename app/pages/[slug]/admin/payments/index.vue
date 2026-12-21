@@ -337,6 +337,7 @@ const TYPE_FILTERS = [
           { label: 'Go live with payments', icon: 'lucide:list-checks', to: buildOrgPath('/admin/payments/go-live') },
         ]"
       >
+        <template #actions><GuidePanel screen="payments" /></template>
       </AppPageHeader>
 
       <!-- The community's own Stripe mode (spec-payments-exact §7): a test community says so on every money screen. -->

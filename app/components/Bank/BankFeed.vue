@@ -317,8 +317,11 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
       <AppPageHeader title="Bank" description="What the bank says, next to your funds. Matches are proposed, and nothing is reconciled until a person confirms it.">
-        <template v-if="isAdminOfCurrentDomain && !off" #actions>
-          <AppButton as-child variant="outline" size="sm"><NuxtLink :to="buildOrgPath('/admin/settings/bank')"><Icon name="lucide:settings" class="w-4 h-4 mr-1.5" /> Bank Accounts</NuxtLink></AppButton>
+        <template #actions>
+          <GuidePanel screen="bank" />
+          <template v-if="isAdminOfCurrentDomain && !off">
+            <AppButton as-child variant="outline" size="sm"><NuxtLink :to="buildOrgPath('/admin/settings/bank')"><Icon name="lucide:settings" class="w-4 h-4 mr-1.5" /> Bank Accounts</NuxtLink></AppButton>
+          </template>
         </template>
       </AppPageHeader>
 

@@ -1,8 +1,18 @@
 /** The registry (docs/spec-guides.md §2). Content is split by setup. */
+import { APP_BOOKS_GUIDES } from "./app-books";
 import { COMMON_GUIDES } from "./common";
+import { FLORIDA_GUIDES } from "./florida";
+import { OTHER_SYSTEM_GUIDES } from "./other-system";
+import { OWNER_GUIDES } from "./owner";
 import type { Guide, GuideScreen } from "./types";
 
-export const GUIDES: readonly Guide[] = [...COMMON_GUIDES];
+export const GUIDES: readonly Guide[] = [
+  ...COMMON_GUIDES,
+  ...APP_BOOKS_GUIDES,
+  ...OTHER_SYSTEM_GUIDES,
+  ...OWNER_GUIDES,
+  ...FLORIDA_GUIDES,
+];
 
 export const SCREEN_NAMES: Readonly<Record<GuideScreen, string>> = {
   "ways-to-pay": "Ways to Pay",
@@ -12,7 +22,6 @@ export const SCREEN_NAMES: Readonly<Record<GuideScreen, string>> = {
   "bank-setup": "Bank Setup",
   quickbooks: "QuickBooks",
   payments: "Payments",
-  charges: "Charges",
   receivables: "Receivables",
   bank: "Bank",
   transfers: "Transfers",

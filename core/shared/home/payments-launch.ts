@@ -11,8 +11,14 @@ import { paidAheadHomes } from "../money/paid-ahead";
 import { moduleOn } from "./setup-progress";
 import { lawLabel, rulesLawOf } from "../law/governing-law";
 import { localIsoDate } from "../org-timezone";
+import type { PaymentSetup } from "../payments/options";
 
 export type LaunchStepKey =
+  | "setup"
+  | "ways"
+  | "quickbooks"
+  | "quickbooks_ready"
+  | "external"
   | "payouts"
   | "funds"
   | "law"
@@ -34,6 +40,11 @@ export const LAUNCH_NOTE_MAX = 200;
 
 /** Which steps block "live". `law` is shown and ticked once set, but stays optional (spec-fund-routing §3.2). */
 export const LAUNCH_REQUIRED: Readonly<Record<LaunchStepKey, boolean>> = {
+  setup: true,
+  ways: true,
+  quickbooks: true,
+  quickbooks_ready: true,
+  external: true,
   payouts: true,
   funds: true,
   law: false,
@@ -48,6 +59,47 @@ export const LAUNCH_REQUIRED: Readonly<Record<LaunchStepKey, boolean>> = {
   owners_invited: false,
   first_payment: true,
 };
+
+/** What the steps follow once ways to pay are switched on (docs/spec-guides.md §4). */
+export interface LaunchSetupFacts {
+  setup: PaymentSetup;
+  chosen: boolean;
+  /** Online payments are switched on. */
+  online: boolean;
+  /** Methods switched on that can be live, and those of them still missing a detail. */
+  methodsOn: readonly string[];
+  methodsIncomplete: readonly string[];
+  quickbooks: { live: boolean; unmatched: number; writing: boolean };
+  external: { set: boolean; imported: boolean };
+}
+
+/** The steps a setup has, in order, and which block "live" (spec-guides §4). */
+export function launchStepsFor(setup: PaymentSetup, online: boolean): Array<{ key: LaunchStepKey; required: boolean }> {
+  const d = setup === "other_system";
+  const quickbooks = setup === "quickbooks_app_bills" || setup === "quickbooks_bookkeeper_bills";
+  const billsHere = setup === "hoa_connect" || setup === "quickbooks_app_bills";
+  const all: Array<[LaunchStepKey, boolean, boolean]> = [
+    ["setup", true, true],
+    ["ways", true, true],
+    ["payouts", online && !d, true],
+    ["funds", true, !d],
+    ["law", true, false],
+    ["homes", true, true],
+    ["owned_since", true, false],
+    ["quickbooks", quickbooks, true],
+    ["quickbooks_ready", quickbooks, true],
+    ["external", d, true],
+    ["books", billsHere, true],
+    ["balances", billsHere, true],
+    ["dues", billsHere, true],
+    ["fees", online && !d, false],
+    ["kit", true, true],
+    ["letter_sent", true, true],
+    ["owners_invited", true, false],
+    ["first_payment", !d, true],
+  ];
+  return all.filter(([, shown]) => shown).map(([key, , required]) => ({ key, required }));
+}
 
 export interface LaunchMark {
   /** The day it happened (YYYY-MM-DD). */
@@ -110,6 +162,8 @@ export interface PaymentsLaunchRows {
   kit: { previewed_at?: string | null; no_code?: unknown } | null;
   /** Succeeded payments that are not credit memos. */
   payments: ReadonlyArray<{ received_on?: string | null; date_created?: string | null }>;
+  /** Absent while ways to pay are switched off: the list is then today's. */
+  setup?: LaunchSetupFacts;
 }
 
 export interface LaunchViewer {
@@ -386,28 +440,72 @@ export function paymentsLaunch(org: PaymentsLaunchOrg | null | undefined, rows: 
   );
 
   // First payment
-  const paid = start
-    ? rows.payments
-        .map((p) => (p.received_on ? day(p.received_on) : localDay(p.date_created)))
-        .filter((d) => d >= start)
-        .sort()[0]
-    : undefined;
+  // A community billed in QuickBooks opens no books here: any payment counts.
+  const since = rows.setup?.setup === "quickbooks_bookkeeper_bills" ? "" : start;
+  const paid =
+    since !== null
+      ? rows.payments
+          .map((p) => (p.received_on ? day(p.received_on) : localDay(p.date_created)))
+          .filter((d) => d >= since)
+          .sort()[0]
+      : undefined;
   // Only a payment on or after the books' first day counts: with the books not open, say so, not
   // "None yet" beside a Payments desk that shows money collected (a walk on Payments Test).
   // Receivables' Payments list shows the payment the step names, and records one when none came in;
   // the Payments desk opened on who owes, under its figures and charts.
-  step("first_payment", "First payment received", !!paid, paid ? launchDay(paid) : start ? "None yet" : "Counts from your books' first day", "/admin/receivables?tab=payments");
+  step("first_payment", "First payment received", !!paid, paid ? launchDay(paid) : since !== null ? "None yet" : "Counts from your books' first day", "/admin/receivables?tab=payments");
 
-  const req = steps.filter((s) => s.required);
+  const shown = rows.setup ? stepsForSetup(rows.setup, steps, step) : steps;
+  const req = shown.filter((s) => s.required);
   const next = req.find((s) => !s.done);
   return {
-    steps,
+    steps: shown,
     required: { done: req.filter((s) => s.done).length, of: req.length },
     next: next ? { key: next.key, label: next.label, path: next.path } : null,
     done: !next,
     liveSince: paid ?? null,
     today: ctx.today,
   };
+}
+
+/** Adds the setup's own steps to today's, then keeps what the setup has, in its order. */
+function stepsForSetup(
+  f: LaunchSetupFacts,
+  steps: LaunchStep[],
+  step: (key: LaunchStepKey, label: string, done: boolean, detail: string, path: string) => void,
+): LaunchStep[] {
+  const WAYS = "/admin/ways-to-pay";
+  step("setup", "How your community takes payments", f.chosen, f.chosen ? "Chosen" : "Not chosen yet", WAYS);
+  const missing = f.methodsIncomplete.length;
+  step(
+    "ways",
+    "Ways to pay are complete",
+    f.methodsOn.length > 0 && !missing,
+    !f.methodsOn.length ? "None switched on" : missing ? `${plural(missing, "way")} to pay missing a detail` : "Every one is ready",
+    WAYS,
+  );
+  const q = f.quickbooks;
+  step("quickbooks", "QuickBooks connected", q.live, q.live ? "Connected" : "Not connected", "/admin/quickbooks");
+  step(
+    "quickbooks_ready",
+    "QuickBooks accounts and households matched",
+    q.live && !q.unmatched && q.writing,
+    !q.live ? "Connect QuickBooks first" : q.unmatched ? `${plural(q.unmatched, "household")} to match` : q.writing ? "Writing is on" : "Choose the accounts and start writing",
+    "/admin/quickbooks",
+  );
+  const e = f.external;
+  step(
+    "external",
+    "Your other system's link and first balances",
+    e.set && e.imported,
+    !e.set ? "Add its link or instructions" : e.imported ? "Balances are in" : "Bring in the first balances",
+    WAYS,
+  );
+  const byKey = new Map(steps.map((s) => [s.key, s]));
+  return launchStepsFor(f.setup, f.online).flatMap(({ key, required }) => {
+    const s = byKey.get(key);
+    return s ? [{ ...s, required }] : [];
+  });
 }
 
 /**

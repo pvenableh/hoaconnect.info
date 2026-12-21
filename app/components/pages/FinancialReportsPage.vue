@@ -133,10 +133,13 @@ async function remove(r: ReportItem) {
         title="Reports"
         description="Budgets, statements, reserve studies and audits, filed by fiscal year. Owners read what you publish for them; drafts and board-only reports stay with the board."
       >
-        <template v-if="canEdit" #actions>
-          <AppButton size="sm" data-testid="new-report" @click="uploadOpen = true">
-            <Icon name="lucide:upload" class="w-4 h-4 mr-1.5" /> Post a report
-          </AppButton>
+        <template #actions>
+          <GuidePanel screen="reports" />
+          <template v-if="canEdit">
+            <AppButton size="sm" data-testid="new-report" @click="uploadOpen = true">
+              <Icon name="lucide:upload" class="w-4 h-4 mr-1.5" /> Post a report
+            </AppButton>
+          </template>
         </template>
       </AppPageHeader>
 

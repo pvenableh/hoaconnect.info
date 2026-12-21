@@ -98,6 +98,7 @@ function recorded() {
 <template>
   <div v-if="list.length" class="space-y-2" data-testid="bank-payer-suggestions">
     <h3 class="text-sm font-medium t-text">Whose payment is this</h3>
+    <GuideHint id="suggested-home" />
     <ul class="divide-y rounded-xl border">
       <li v-for="p in list" :key="p.rowId" class="space-y-2 p-3" :data-payer-row="p.rowId" :data-strength="p.strength">
         <div class="flex flex-wrap items-start gap-3">

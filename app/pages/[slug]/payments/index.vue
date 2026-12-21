@@ -326,6 +326,7 @@ const keptInLine = (k: KeptIn) => {
       >
         <!-- The slot is always given: AppPageHeader reads its slots once, so a
              slot that appears only after the charges load never reached the header. -->
+        <template #actions><GuidePanel screen="owner-pay" /></template>
         <template #meta>
           <p v-if="quickbooksLeads" class="mt-3 text-sm t-text-muted" data-testid="payments-quickbooks-leads">
             Your community invoices through QuickBooks. Pay as your QuickBooks invoice says; this page shows what QuickBooks has.

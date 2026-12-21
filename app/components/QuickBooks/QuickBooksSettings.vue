@@ -166,8 +166,9 @@ async function disconnect() {
         title="QuickBooks"
         :description="push
           ? 'Each record has one owner: what HOA Connect makes is written to QuickBooks once, and what QuickBooks makes is copied here.'
-          : 'QuickBooks keeps the invoices and payments; HOA Connect copies them so owners and the board see them here. Nothing is sent back to QuickBooks.'"
-      />
+          : 'QuickBooks keeps the invoices and payments; HOA Connect copies them so owners and the board see them here. Nothing is sent back to QuickBooks.'">
+        <template #actions><GuidePanel screen="quickbooks" /></template>
+      </AppPageHeader>
 
       <p v-if="notice" :role="notice.kind === 'error' ? 'alert' : 'status'" class="rounded-xl border p-3 text-sm" :class="notice.kind === 'error' ? 'text-destructive' : 't-text'" data-testid="qbo-notice">{{ notice.text }}</p>
 

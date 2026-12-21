@@ -101,11 +101,12 @@ async function archive() {
       <fieldset class="space-y-3">
         <legend class="font-medium">Zelle</legend>
         <div class="space-y-1.5"><Label for="zelleAddress">Email or phone your bank shows</Label><AppInput id="zelleAddress" v-model="form.zelleAddress" maxlength="120" /></div>
-        <div class="space-y-1.5"><Label for="zelleName">Name on the account</Label><AppInput id="zelleName" v-model="form.zelleName" maxlength="120" /></div>
+        <div class="space-y-1.5"><Label for="zelleName">Name on the account</Label><AppInput id="zelleName" v-model="form.zelleName" maxlength="120" /><GuideHint id="zelle-name" /></div>
         <div class="space-y-1.5">
           <Label for="zelleQr">Zelle code picture from your bank (optional)</Label>
           <input id="zelleQr" type="file" accept="image/png,image/jpeg" class="text-sm" @change="(e) => (file = (e.target as HTMLInputElement).files?.[0] ?? null)" />
           <p class="type-meta">Find it in your bank's app. A code made with a generator is not a Zelle code.</p>
+          <GuideHint id="zelle-qr" />
         </div>
       </fieldset>
 
@@ -125,6 +126,7 @@ async function archive() {
 
       <fieldset v-if="showFunds" class="space-y-2">
         <legend class="font-medium">Funds that use this account</legend>
+        <GuideHint id="pay-to-fund" />
         <label v-for="f in settings.funds" :key="f.id" class="flex items-center gap-2 text-sm">
           <input v-model="form.fundIds" type="checkbox" :value="f.id" />{{ f.name }}
         </label>

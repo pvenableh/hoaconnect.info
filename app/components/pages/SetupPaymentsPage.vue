@@ -24,6 +24,7 @@ function saved(org: any) {
   <SetupStepFrame
     ref="frame"
     step="payouts"
+    guide="payment-setup"
     title="Payment setup"
     description="Connect payouts so residents can pay online, and set dues, late fees and who pays the processing fee."
   >

@@ -69,7 +69,7 @@ describe("BankSettings", () => {
     expect(block).not.toMatch(/@click|@select|AppSwitch|FundsFundSelect|@update/);
   });
   it("desk: Connect only off the phone; switches and fund select after the branch", () => {
-    expect(files.settings).toContain('<template v-if="!off && !error && selectedOrgId && !phone" #actions>');
+    expect(files.settings).toContain('<template v-if="!off && !error && selectedOrgId && !phone">');
     const t = template(files.settings);
     const end = t.indexOf("</AppDeskOnly>");
     for (const s of ["<AppSwitch", "<FundsFundSelect", "disconnect(c)"]) expect(t.indexOf(s)).toBeGreaterThan(end);

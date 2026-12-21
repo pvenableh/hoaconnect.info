@@ -70,7 +70,9 @@ const more = computed<HeaderMoreItem[]>(() => [
 <template>
   <div class="ui-kit min-h-screen t-bg">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="My account" :back-to="buildOrgPath('/payments')" back-label="Payments" :facts="facts" :more="more" />
+      <AppPageHeader title="My account" :back-to="buildOrgPath('/payments')" back-label="Payments" :facts="facts" :more="more">
+        <template #actions><GuidePanel screen="owner-account" /></template>
+      </AppPageHeader>
       <PaymentTestModeBand :org-id="selectedOrgId" />
       <!-- The whole account as of today, whatever the ledger below is filtered to (§5A.3). -->
       <PaymentBalanceLines v-if="account?.balance?.everCharged" :balance="account.balance" href="#account-ledger" />

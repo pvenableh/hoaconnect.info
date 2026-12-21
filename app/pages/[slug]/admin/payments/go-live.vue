@@ -17,7 +17,9 @@ useHead({ title: "Go live with payments" });
 <template>
   <div class="min-h-screen t-bg t-text t-transition">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="Go live with payments" :back-to="buildOrgPath('/admin/payments')" back-label="Payments" />
+      <AppPageHeader title="Go live with payments" :back-to="buildOrgPath('/admin/payments')" back-label="Payments">
+        <template #actions><GuidePanel screen="go-live" /></template>
+      </AppPageHeader>
       <PaymentTestModeBand :org-id="selectedOrgId" />
       <HomePaymentsLaunch v-if="selectedOrgId" :org-id="selectedOrgId" />
     </PageContainer>

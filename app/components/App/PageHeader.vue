@@ -214,6 +214,10 @@ watchEffect(() => {
   align-items: center;
   gap: 0.5rem;
 }
+/* A slot that drew nothing (How This Works with no guides) takes no row. */
+.page-header__actions:empty {
+  display: none;
+}
 /* Below 640 px the actions never leave the viewport (plan §3.4, rule 1): they take
    the full width under the title, wrap, and the primary one (the last, by the
    header's own convention) fills its own row. A button's label truncates rather

@@ -356,8 +356,9 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
     <PageContainer class="space-y-6">
       <AppPageHeader
         title="Expenses"
-        :primary="canEnter ? { label: 'New expense', icon: 'lucide:plus', onSelect: openCreate } : undefined"
-      />
+        :primary="canEnter ? { label: 'New expense', icon: 'lucide:plus', onSelect: openCreate } : undefined">
+        <template #actions><GuidePanel screen="expenses" /></template>
+      </AppPageHeader>
 
       <div class="ios-card p-5">
         <p class="text-xs uppercase tracking-wide t-text-muted">{{ categoryFilter === 'all' ? 'Total' : CAT_LABEL[categoryFilter] }}</p>

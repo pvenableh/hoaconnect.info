@@ -55,6 +55,7 @@ const [DefineBody, ReuseBody] = createReusableTemplate();
       :size="isCompact ? 'icon' : 'sm'"
       :aria-label="isCompact ? 'How This Works' : undefined"
       aria-haspopup="dialog"
+      :data-header-more="isCompact ? '' : undefined"
       data-testid="guide-trigger"
       @click="show"
     >

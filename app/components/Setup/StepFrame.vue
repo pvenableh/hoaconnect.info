@@ -12,12 +12,15 @@
   calls `refresh()` (exposed) after it adds something, so "done" follows.
 -->
 <script setup lang="ts">
+import type { GuideScreen } from "#core/shared/guides/types";
 import type { SetupProgress, SetupStepKey } from "#core/shared/home/setup-progress";
 
 const props = defineProps<{
   step: SetupStepKey;
   title: string;
   description: string;
+  /** Which guides How This Works offers here. */
+  guide?: GuideScreen;
 }>();
 
 const { buildOrgPath } = useOrgNavigation();
@@ -84,7 +87,9 @@ reread = async () => {
         :description="description"
         :back-to="buildOrgPath(settingUp ? '/' : '/admin/settings')"
         :back-label="settingUp ? 'Checklist' : 'Settings'"
-      />
+      >
+        <template #actions><GuidePanel v-if="guide" :screen="guide" /></template>
+      </AppPageHeader>
 
       <div v-if="settingUp && current" class="setup-step__status" data-testid="setup-step-status">
         <span class="setup-step__dot" :class="current.done ? 'bg-success' : 't-bg-subtle'" aria-hidden="true">

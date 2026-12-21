@@ -148,6 +148,7 @@ const feeChoices = computed(() => {
               @edit="editMethod(m.key)"
             />
           </ul>
+          <GuideHint id="methods-live" />
         </section>
 
         <section class="space-y-2" aria-labelledby="ways-where">
@@ -172,6 +173,7 @@ const feeChoices = computed(() => {
             </label>
             <p v-if="!settings.rules.ownerCardFeeOffered" class="type-meta">A card-only fee isn't offered to Florida communities until the law on card fees is settled.</p>
           </div>
+          <GuideHint id="fee-payer" />
         </section>
 
         <section class="space-y-2" aria-labelledby="ways-more">

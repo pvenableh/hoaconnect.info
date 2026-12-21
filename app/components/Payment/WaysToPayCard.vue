@@ -78,6 +78,10 @@ const qr = (s: SendTo) => (s.qr && props.qrUrl ? props.qrUrl(s.qr.payToId) : nul
             <AppButton type="button" variant="ghost" size="sm" @click="emit('undo', n.id)">Undo</AppButton>
           </p>
           <AppButton v-if="canSend" type="button" variant="outline" size="sm" data-testid="ways-sent-it" @click="emit('send', g)">I've Sent It</AppButton>
+          <template v-if="canSend && g === ways.groups[0]">
+            <GuideHint id="owner-memo" />
+            <GuideHint id="owner-sent" />
+          </template>
         </div>
       </template>
 

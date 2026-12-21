@@ -70,8 +70,9 @@ const startClose = (d: DepositRow) => {
       <AppPageHeader
         title="Receivables"
         description="Record the checks and transfers that arrive, group them into bank deposits, and see who owes what."
-        :primary="headerRecord ? { label: 'Record payment', icon: 'lucide:plus', testid: 'record-payment', onSelect: () => (recordOpen = true) } : undefined"
-      />
+        :primary="headerRecord ? { label: 'Record payment', icon: 'lucide:plus', testid: 'record-payment', onSelect: () => (recordOpen = true) } : undefined">
+        <template #actions><GuidePanel screen="receivables" /></template>
+      </AppPageHeader>
 
       <AppTabLine v-model="tab" :items="TABS" label="Receivables views" />
 

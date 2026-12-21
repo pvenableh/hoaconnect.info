@@ -19,8 +19,9 @@ const off = ref<"quickbooks" | "off" | null>(null);
         :back-to="buildOrgPath('/manage')"
         back-label="Queue"
         title="Bookkeeping"
-        description="The monthly pack for your books, and the community's financial reports."
-      />
+        description="The monthly pack for your books, and the community's financial reports.">
+        <template #actions><GuidePanel screen="bookkeeping" /></template>
+      </AppPageHeader>
       <BookkeeperPackCard v-if="selectedOrgId && !off" :org-id="selectedOrgId" @unavailable="off = $event" />
       <div v-else-if="off" class="ios-card">
         <AppEmptyState

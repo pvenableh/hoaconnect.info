@@ -36,8 +36,9 @@ useHead({ title: "Opening balances" });
       <AppPageHeader
         title="Opening balances"
         :back-to="back.to"
-        :back-label="back.label"
-      />
+        :back-label="back.label">
+        <template #actions><GuidePanel screen="opening" /></template>
+      </AppPageHeader>
       <PaymentTestModeBand :org-id="selectedOrgId" />
 
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ errorWords }}</p>

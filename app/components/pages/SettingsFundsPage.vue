@@ -113,13 +113,16 @@ const fundMeta = (f: FundRow) =>
         title="Funds"
         description="Operating, reserves and special assessments. Each charge and expense lands in one fund, and each fund's balance is its opening balance plus what came in, less what went out, plus what was moved."
       >
-        <template v-if="!phone" #actions>
-          <AppButton variant="outline" size="sm" data-testid="new-assessment" @click="wizardOpen = true">
-            <Icon name="lucide:receipt" class="w-4 h-4 mr-1.5" /> Special assessment
-          </AppButton>
-          <AppButton size="sm" data-testid="new-fund" @click="openFund(null)">
-            <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Open a fund
-          </AppButton>
+        <template #actions>
+          <GuidePanel screen="funds" />
+          <template v-if="!phone">
+            <AppButton variant="outline" size="sm" data-testid="new-assessment" @click="wizardOpen = true">
+              <Icon name="lucide:receipt" class="w-4 h-4 mr-1.5" /> Special assessment
+            </AppButton>
+            <AppButton size="sm" data-testid="new-fund" @click="openFund(null)">
+              <Icon name="lucide:plus" class="w-4 h-4 mr-1.5" /> Open a fund
+            </AppButton>
+          </template>
         </template>
       </AppPageHeader>
 

@@ -36,7 +36,7 @@ export const COMMON_GUIDES: readonly Guide[] = [
     id: "funds-and-accounts",
     title: "Funds and bank accounts",
     summary: "A fund says what money is for. A bank account says where it is.",
-    screens: ["funds", "transfers", "bank"],
+    screens: ["funds", "transfers", "bank", "bank-setup"],
     audience: ["admin", "treasurer", "manager"],
     setups: "all",
     steps: [
@@ -68,7 +68,7 @@ export const COMMON_GUIDES: readonly Guide[] = [
     setups: "all",
     steps: [
       { text: "A manager records payments and matches deposits." },
-      { text: "Waivers, credits, refunds and transfers need the board.", link: { label: "Open Approvals", path: "/admin/approvals" } },
+      { text: "Waivers, credits, refunds and transfers need the board.", link: { label: "Open Approvals", path: "/approvals" } },
       { text: "The person who asks can't be the one who approves." },
       { text: "Owners see only their own account." },
     ],

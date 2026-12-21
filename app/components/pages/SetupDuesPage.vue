@@ -33,6 +33,7 @@ async function changed() {
   <SetupStepFrame
     ref="frame"
     step="dues"
+    guide="dues"
     title="Dues"
     description="Set what each home pays, how often, and which fund it goes to. Charges start on the date you choose."
   >

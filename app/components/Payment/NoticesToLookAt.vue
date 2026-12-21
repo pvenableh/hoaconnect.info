@@ -129,6 +129,7 @@ function recorded() {
   <section v-if="stale.length" class="space-y-3" aria-labelledby="desk-notices-title" data-testid="desk-stale-notices">
     <div class="space-y-0.5">
       <h2 id="desk-notices-title" class="type-card t-text">Notices to look at</h2>
+      <GuideHint id="notice-stale" />
       <p class="text-sm t-text-muted">They said a payment was on its way 10 or more days ago, and nothing has matched it yet.</p>
     </div>
     <AppGroupedList as="ul" aria-label="Notices to look at">

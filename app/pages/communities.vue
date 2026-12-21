@@ -28,7 +28,9 @@ async function go(c: CommunityRow, path: string) {
 <template>
   <div class="min-h-screen t-bg t-text">
     <PageContainer class="space-y-6">
-      <AppPageHeader title="All Communities" description="What waits in each community you look after." back-to="/organizations" back-label="My Organizations" />
+      <AppPageHeader title="All Communities" description="What waits in each community you look after." back-to="/organizations" back-label="My Organizations">
+        <template #actions><GuidePanel screen="communities" /></template>
+      </AppPageHeader>
       <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading communities" /></div>
       <div v-else-if="error || !data" class="ios-card">
         <AppEmptyState icon="lucide:building-2" title="The list isn't available" description="Try again in a moment." size="sm" />

@@ -493,6 +493,7 @@ async function save() {
         <p v-if="fundParts.length > 1" class="text-sm t-text-muted tabular-nums" data-testid="rp-fund-parts">
           <template v-for="(f, i) in fundParts" :key="f.name"><template v-if="i"> · </template>{{ f.name }} {{ centsMoney(f.cents) }}</template>
         </p>
+        <GuideHint id="split-funds" v-if="fundParts.length > 1" />
         <p class="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums" data-testid="rp-credit">
           <span class="t-text-muted">
             <template v-if="creditHeld > 0">Already holds {{ centsMoney(creditHeld) }} in credit.</template>
