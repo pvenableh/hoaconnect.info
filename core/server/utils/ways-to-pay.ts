@@ -67,9 +67,9 @@ const unitLabel = (n: unknown) => {
  * One household's ways to pay: the caller's own, or with `payer` the owner
  * whose homes they are billed for (core/shared/billing/managed.ts). A
  * representative sees the owner's open charges on those homes, never the
- * owner's notices.
+ * owner's notices. `charge` is the charge whose page asks.
  */
-export async function readHousehold(orgId: string, callerId: string, payer?: string | null) {
+export async function readHousehold(orgId: string, callerId: string, payer?: string | null, charge?: string | null) {
   let owner: Awaited<ReturnType<typeof readManagedOwners>>[number] | null = null;
   if (payer && payer !== callerId) {
     const { links } = await readItemsBatch({ links: billingLinksSpec(orgId, callerId) });
@@ -117,7 +117,7 @@ export async function readHousehold(orgId: string, callerId: string, payer?: str
       notices,
       balances: owner ? [] : (read.waysBalances ?? []),
     },
-    { today: new Date().toISOString().slice(0, 10), billUrl, onlineUrl: lead ? null : billUrl },
+    { today: new Date().toISOString().slice(0, 10), billUrl, onlineUrl: lead ? null : billUrl, charge },
   );
   return { ways, notices: notices.map(noticeView), org, units, lead };
 }

@@ -98,7 +98,7 @@ export default defineEventHandler(async (event) => {
   }
   if (!charge) throw createError({ statusCode: 404, message: "No such charge of yours in this community." });
   // The household's ways to pay (spec-payment-options §5): the owner's when the charge is one the caller manages.
-  const waysRead = paymentOptionsOn() && callerId ? await readHousehold(orgId, String(callerId), owner ? String(charge.member?.id ?? charge.member) : null) : null;
+  const waysRead = paymentOptionsOn() && callerId ? await readHousehold(orgId, String(callerId), owner ? String(charge.member?.id ?? charge.member) : null, String(charge.id)) : null;
 
   const memberId = typeof charge.member === "object" && charge.member ? String(charge.member.id) : String(charge.member);
   const subjects = [String(charge.id), ...lateFees.map((f: any) => String(f.id))];

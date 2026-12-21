@@ -4,7 +4,7 @@
  * system's last balance. The bill pages, the pay link and the emails call this.
  * Pure.
  */
-import { billsOf, type BillCharge } from "../billing/bills";
+import { billsOf, type Bill, type BillCharge } from "../billing/bills";
 import { chargePartOf, type ApplyOrder } from "../funds/allocate";
 import { feeSettingsOf } from "../billing/fee-settings";
 import { cents } from "../money/charge-corrections";
@@ -39,6 +39,8 @@ export interface HouseholdOpts {
   today: string;
   /** "due" (the bill pages), "open" (a statement) or the charges a message names. */
   include?: "due" | "open" | readonly string[];
+  /** The charge whose page this is: with nothing due, its own bill is what is shown. */
+  charge?: string | null;
   billUrl: string;
   onlineUrl: string | null;
 }
@@ -46,8 +48,12 @@ export interface HouseholdOpts {
 /** "Unit 4B" → "4B": the memo's `{unit}` is the number alone. */
 const unitNumber = (label: string) => label.replace(/^unit\s+/i, "");
 
-/** What is due now: overdue and due bills with their fees, less credit; nothing on its way. */
-export function dueNow(rows: HouseholdRows, today: string, include: HouseholdOpts["include"] = "due"): WaysCharge[] {
+/**
+ * What is due now: overdue and due bills with their fees, less credit; nothing on its way.
+ * With nothing due, the bill to pay next (`charge`'s own, else the earliest), so a
+ * household can always see where to send it before the day it is due.
+ */
+export function dueNow(rows: HouseholdRows, today: string, include: HouseholdOpts["include"] = "due", charge?: string | null): WaysCharge[] {
   const home = rows.units.find((u) => u.home) ?? (rows.units.length === 1 ? rows.units[0] : undefined);
   const labels = new Map(rows.units.map((u) => [u.id, u.label]));
   const fundOf = new Map<string, string | null>();
@@ -76,10 +82,10 @@ export function dueNow(rows: HouseholdRows, today: string, include: HouseholdOpt
     };
   });
   const book = billsOf(charges, { today, payerKey: "self", order: rows.order, creditCents: 0, home: home ? { id: home.id, label: home.label } : null });
-  const ticked = new Set(include === "due" ? book.defaultTicked : book.groups.flatMap((g) => g.bills.map((b) => b.key)));
+  const bills = book.groups.flatMap((g) => g.bills);
+  const ticked = new Set(include === "due" ? (book.defaultTicked.length ? book.defaultTicked : nextBills(bills, charge)) : bills.map((b) => b.key));
   const named = Array.isArray(include) ? new Set(include) : null;
-  return book.groups
-    .flatMap((g) => g.bills)
+  return bills
     .filter((b) => ticked.has(b.key))
     .flatMap((b) =>
       b.lines
@@ -92,6 +98,15 @@ export function dueNow(rows: HouseholdRows, today: string, include: HouseholdOpt
           unit: b.unitLabel ? unitNumber(b.unitLabel) : null,
         })),
     );
+}
+
+/** Keys of the bills to pay next: the one holding `charge`, else every one on the earliest day. */
+function nextBills(bills: readonly Bill[], charge?: string | null): string[] {
+  const open = bills.filter((b) => b.chargeIds.length && b.owesCents > 0);
+  const own = charge ? open.filter((b) => b.chargeIds.includes(charge)) : [];
+  if (own.length) return own.map((b) => b.key);
+  const day = open.map((b) => b.dueDate ?? "").sort()[0];
+  return open.filter((b) => (b.dueDate ?? "") === day).map((b) => b.key);
 }
 
 /** The other system's last balance for the household's homes: the latest day, summed. */
@@ -110,7 +125,7 @@ export function householdWays(rows: HouseholdRows, opts: HouseholdOpts): WaysToP
   const funds = rows.funds.map((f) => ({ id: String(f.id), name: String(f.name ?? ""), kind: f.kind ?? null, pay_to: idOf(f.pay_to) }));
   const onlineReady = !!org.stripe_connect_account_id && org.connect_charges_enabled === true;
   const live = liveMethods({ options, payTo: payTo.filter((a) => a.status !== "archived"), funds, onlineReady, quickbooksPayments: null });
-  const charges = dueNow(rows, opts.today, opts.include);
+  const charges = dueNow(rows, opts.today, opts.include, opts.charge);
   const owedIds = new Set(charges.map((c) => c.id));
   const fee = feeSettingsOf(org);
   const feesOwed = rows.charges.some((c) => owedIds.has(String(c.id)) && ["late_fee", "interest", "collection_cost"].includes(String(c.request_type)));
