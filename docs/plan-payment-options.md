@@ -1,0 +1,325 @@
+# Plan — Payment options, QuickBooks both ways, and guides
+
+Status: **ready 2026-12-20, nothing built.** Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
+
+Research behind this plan (read only the part a package names):
+- `docs/research/payments-options/market.md` — how HOA platforms, management firms and lockbox banks take payments. Its Georgia notes do not apply: the launch state is Florida.
+- `docs/research/payments-options/florida.md` — Florida Chapters 718 and 720 on funds, reserves, payment application, fees and records.
+- `docs/research/payments-options/quickbooks.md` — what QuickBooks Online can and cannot do. Most Intuit developer pages could not be fetched; API details there are second-hand until package Q.0 checks them in the sandbox.
+- `docs/spec-quickbooks.md` — the read-only QuickBooks mirror already built.
+- `docs/plan-payments-easy.md` — the payment work already shipped (closed 2026-12-14).
+
+## 1. The goal
+
+A community picks how it takes money, in a few plain questions, and HOA Connect sets itself up to match. Members see every way they may pay. Each member's balance stays current whichever way they paid. When a bookkeeper keeps the books in QuickBooks, receivables arrive there without retyping, and dues, special assessments and reserves stay apart. Each admin, board member and manager gets a short guide for their own setup.
+
+Launch state: Florida. Defaults and guides follow Chapter 718 (condominiums) and Chapter 720 (homeowners' associations); the community's kind picks which. `jurisdiction` stays in the model so other states can follow.
+
+First community: 1033 Lenox (Lenox Plaza Association, Miami Beach, 28 units, a condominium under Chapter 718), target start 2027-04-01 (second quarter). It is the model for onboarding every later community, so nothing here may be specific to it.
+
+## 2. What exists and what is missing
+
+Built (do not rebuild):
+- Charges, schedules, late fees, autopay, pay links, payment plans, statements, collections desk, online card and ACH through Stripe with the fee payer set per community.
+- Offline payments recorded by staff: check, ACH, cash, money order, wire.
+- Funds, fund-to-bank payout routing, fund transfers (`fund_move`, `bank_move`), sweeps, two-seat money approvals.
+- Bank feed (Plaid, Stripe Financial Connections), bank matching, payee memory that already recognises Zelle sender names.
+- QuickBooks read-only mirror, "QuickBooks leads": customers, invoices, payments and credits copied in; customer matching; class and item to fund mapping. Not live: no Intuit keys yet.
+- Setup checklist and the "Go live with payments" checklist.
+
+Missing:
+1. Zelle is not a payment method. Members are never told the Zelle address, the cheque payee or what to write in the memo.
+2. No single place where a community switches payment methods on and off.
+3. While QuickBooks is linked, the app refuses every money write. A community cannot use QuickBooks and take online payments in HOA Connect together.
+4. Nothing is written to QuickBooks. `app_leads` and `AccountingPush` are typed, not built.
+5. A member cannot pay a QuickBooks invoice from HOA Connect; the pay link is not fetched.
+6. When one payment covers two funds and lands in one bank account, nothing tells the board which account owes which.
+7. No how-to guides or hints.
+8. No guided way to move from one setup to another.
+
+## 3. The product
+
+### 3.1 Ways to pay
+
+One settings page, "Ways to pay". Each method is a card with a switch, the few details it needs, and a preview of what the member will see.
+
+| Method | Details the community gives | How the balance updates |
+|---|---|---|
+| Zelle | Zelle address, name on the account, what to write in the memo (default: unit number) | Matched from the bank feed, or recorded by staff or the bookkeeper |
+| Check | Payee, mailing address or drop box | Recorded by staff or the bookkeeper |
+| Bank bill pay | Payee, address, account reference to quote | As check |
+| Online, card or bank (HOA Connect) | Stripe payouts connected; who pays the fee | At once |
+| QuickBooks invoice link | QuickBooks linked, QuickBooks Payments on in their file | When QuickBooks reports the payment |
+| Lockbox or management company portal | Link and instructions | Staff record, or a CSV file is imported |
+
+The member's bill gains a "Ways to pay" section listing only what is on, with a copy button on the Zelle address and memo. For an offline method the member may tap **I've sent it** (amount, method, date). That makes a notice, not a payment: the balance shows "payment on its way", and the notice helps match the bank line when it arrives. Notices that match nothing after 10 days surface on the desk.
+
+**Details belong to the bank account, not the community.** Zelle address, check payee and bill-pay reference are entered per bank account, and each fund already maps to a bank account. A community with one Zelle address enters it once and every fund uses it. A community whose reserve or special-assessment account has its own Zelle address enters that on that account. The member's bill then groups what is owed by where it must be sent: "Dues $350.00, Zelle to dues@…" and "Roof assessment $150.00, Zelle to reserve@…", each with its own copy button and memo. "I've sent it" notices and bank matching are per account, so a payment sent to the right account never needs a transfer. When all funds share one address the bill shows one line.
+
+**The same block goes in every bill a member receives.** One pure function builds "ways to pay" for a given member and charge set (methods that are on, amounts grouped by where each is sent, addresses, memo, links); the bill page, the emails and the documents all render from it, so switching a method on or off changes all of them at once with no template editing.
+- Where: the dues reminder email (`core/server/emails/reminder-dues.mjml`), the launch letter, statements, branded bill and receipt documents, and any new-charge notice. The survey lists the rest.
+- What an email can carry: the Zelle address and memo as plain selectable text (an email cannot run a copy button); the community's Zelle QR code, when it has uploaded the one its bank issues for that account; the existing online pay link as the button; the QuickBooks invoice link when on; check payee and address.
+- Zelle has no web link that opens a payment to a given address across banks. The email shows the address, memo and QR code, and a "See all ways to pay" button to the bill page, where copy buttons work. Q.0-style check in W.S: confirm what a bank's Zelle QR code encodes and that it scans from an email image.
+- An account's details are shown only to members who owe something payable there, and never in a public page.
+- Invoices that QuickBooks itself emails (setup C) are outside our reach. The bookkeeper's handoff sheet gives the exact wording to paste into the QuickBooks invoice message, and recommends turning QuickBooks' own emails off in favour of HOA Connect's where the firm agrees.
+
+Fees are shown as a choice, in dollars on a typical bill: the community pays, the owner pays, or the owner pays on card only. A method with no fee (Zelle, check) is always shown first when one is on.
+
+### 3.2 Four setups
+
+The setup wizard asks three questions: Who keeps the books? Who sends the bills? How do members pay today? The answers pick a setup, and each setup switches on the right methods, the right checklist and the right guides. A community may change any switch afterwards.
+
+| Setup | Books | Bills | Typical methods |
+|---|---|---|---|
+| **A. HOA Connect only** | HOA Connect | HOA Connect | Online, Zelle, check |
+| **B. QuickBooks with HOA Connect billing** | QuickBooks | HOA Connect creates each charge and writes it to QuickBooks as an invoice | Online, Zelle, check; QuickBooks link optional |
+| **C. QuickBooks with bookkeeper billing** | QuickBooks | Bookkeeper invoices in QuickBooks; HOA Connect copies them | Zelle, check, QuickBooks link; online optional |
+| **D. Another system leads** (management company, lockbox, QuickBooks Desktop) | Theirs | Theirs | Their portal; balances arrive by CSV import |
+
+B is new. C exists read-only and gains online payment and the pay link. D is import and export only.
+
+### 3.3 QuickBooks: who owns what
+
+The rule from `spec-quickbooks.md` stays: one owner per record, never two-way edits of the same record. What changes is that ownership is set per kind of record, not for the whole community. This replaces decisions 3, 6 and 12 of that spec.
+
+| Record | Setup B | Setup C |
+|---|---|---|
+| Charge / invoice | HOA Connect creates, writes to QuickBooks. Edits and voids happen in HOA Connect only | QuickBooks creates, HOA Connect copies. App charge writes stay refused |
+| Online payment (Stripe) | HOA Connect creates, writes to QuickBooks against the invoice | Same |
+| Zelle, check, cash | One setting, **Who records offline payments**: HOA Connect (written to QuickBooks) or the bookkeeper (copied from QuickBooks). The other side's entry screen is closed | Same |
+| Credits, write-offs | As charges | As charges |
+| Fund transfers | HOA Connect records and writes to QuickBooks | Same |
+| Expenses, bills, payroll, tax | QuickBooks only. Never touched | Same |
+
+Rules the spec package Q.S must hold to:
+- Every row carries its origin (`app` or `quickbooks`) and, once written, the QuickBooks id. The mirror skips any row it wrote itself.
+- Writes go through an outbox with a retry and one idempotency key per row, so a replay writes nothing twice.
+- QuickBooks cannot be stopped from accepting a payment our side also holds. A copied payment that matches a written one on customer, amount and date within three days is held as a **possible duplicate** for a person to settle; it is never merged or dropped by the app.
+- Online payments land in a clearing account in QuickBooks. Each Stripe payout is written as a transfer from clearing to the fund's bank account, so the bookkeeper matches one bank line to one transfer. Fees the community absorbs post as an expense on the payout. The exact postings are the bookkeeper's call; Q.S proposes a default and makes the accounts a mapping.
+- A failed write never blocks a member's payment. It queues, and Setup › QuickBooks says in plain words what is waiting and why.
+- Recommended default for offline payments: **HOA Connect records.** It knows which unit a Zelle sender belongs to; the bookkeeper then matches the bank line to a payment already in QuickBooks.
+
+### 3.3a Whose QuickBooks, and managers of several communities
+
+**One QuickBooks company per association, owned by the association.** That is the recommendation the wizard and guides give, and the only arrangement the link supports:
+- The association is the primary admin of its own QuickBooks company. The bookkeeping firm or management company is invited as its accountant and works in it from their own QuickBooks Online Accountant login. They do not need, and should not use, their own company file for the association's books.
+- A firm may pay the subscription for its clients; ownership of the file stays with the association (how Intuit bills this is the firm's to confirm).
+- Reasons the guide states plainly: the books are the association's records and must survive a change of manager or bookkeeper; each association's money must stay apart from every other's; QuickBooks cannot give a clean balance sheet per association inside a shared file. Florida's rules on this are in `docs/research/payments-options/florida.md`.
+- A firm that keeps several associations inside **one** QuickBooks company (split by class or location) cannot link it. Those communities use setup D (CSV in and out) until their books are split out. The connect screen says so instead of failing.
+
+Guard rails:
+- One QuickBooks company links to one community, and one community to one company. Connecting a company already linked elsewhere is refused with the other community's name (shown only to a person with access to both).
+- After Intuit's sign-in, the connect screen shows the company's name and asks "Is this {community}'s QuickBooks?" before anything is copied. A firm user who sees many client companies at Intuit's picker is the case this protects.
+- The person who connects may be the association's admin, or a manager or bookkeeper the association has granted it. Disconnecting stays with the association's admin.
+
+**A manager who runs several communities** keeps each community's setup, bank accounts, Zelle details and QuickBooks link separate; nothing is shared across communities. What the manager gains:
+- **Use this setup for another community**: copies the choices (setup, methods on or off, fee payer, who records) to another community they manage. It never copies bank accounts, Zelle addresses or the QuickBooks link.
+- **All communities, one list**: per community, payments waiting to be matched, transfers waiting on approval, and whether QuickBooks is up to date, each row opening that community.
+- When a manager leaves, the association keeps its QuickBooks link and its records; the existing handover flow runs its final sync.
+
+### 3.4 Funds and transfers
+
+Funds stay as built. Each fund maps to a bank account and, when QuickBooks is linked, to a QuickBooks class or location and a deposit account.
+
+New screen, **Transfers**, for the treasurer, manager and board:
+- **Money in the wrong account.** When a payment is split across funds but landed in one bank account, the app works out what each account holds for another fund and shows one line each: "Operating holds $150.00 that belongs to Special assessment." One button proposes the transfer.
+- **Loans between funds.** Reserve lending to Operating is recorded with its reason, the owners' vote that allowed it (§3.7), and a repayment date; the balance owed stays visible until repaid. Whether a Florida condominium may do this at all is counsel question C1; until answered the guide says to ask counsel first.
+- Both use the existing two-seat approval. After approval the manager moves the money at the bank and marks it done, or the bank feed marks it. HOA Connect never moves bank money itself. The finished transfer is written to QuickBooks.
+
+Keep it small: a list, a proposal sheet, an approval. No reconciliation workspace (the 1033 dashboard lesson).
+
+### 3.5 Guides and hints
+
+A small guide system, data not pages: `core/shared/guides/` holds each guide's id, who it is for, which setups it applies to, and its steps in plain words with a link to the screen each step uses.
+- **How this works**: a panel on every money screen, showing the guides for that screen, that role and that community's setup only.
+- **Hints**: one line beside a control the first time a person meets it, dismissed for good per person.
+- **Payment setup checklist**: the existing "Go live with payments" list, now built from the chosen setup.
+- **Handoff sheet**: a one-page branded document for the bookkeeper listing exactly what their QuickBooks file needs (items, classes or locations, clearing account, who records what), and one for the board listing its decisions.
+
+Guides are written for people who are not accountants. No shadcn file changes; hints wrap the popover in a project component.
+
+### 3.6 Changing setup
+
+A community moves between setups with a wizard: pick the new setup, pick the date it starts, confirm opening balances per unit as of the day before, and review what changes for members. Nothing dated before the start date is rewritten. Leaving QuickBooks freezes the copied rows as today. For setup D and for QuickBooks Desktop there is a CSV export in QuickBooks' invoice import layout and a CSV import for balances and payments.
+
+### 3.7 Florida rules built in
+
+From `docs/research/payments-options/florida.md`. The statute text there was read through a summarising tool: treat subsection letters as leads, and items marked unverified as open until counsel answers §7. These are defaults and guard rails chosen by the community's kind (718 or 720), never legal advice shown as fact; each guide line that rests on one names the statute and the date it was checked, as the governing-documents feature does.
+
+| Rule | Where | What the product does |
+|---|---|---|
+| Funds are held separately in the association's name; reserves may share an account with operating for investment only, and are always accounted for separately | 718.111(14) | One bank account per fund is the default. A shared account is allowed as an explicit choice with a floor: the app warns when the account falls below what reserves hold |
+| A manager may not mix an association's money with their own or another association's | 718.111(14); Rule 61E14-2.001 (wording unverified; no 720 equivalent found) | Nothing is pooled or shared across communities (§3.3a) |
+| A payment is applied to interest, then late fee, then costs and attorney fees, then the assessment, whatever the owner writes on it | 718.116(3); 720.3085(3)(b) | The Florida order is fixed for Florida communities. A payment sent to a fund's own Zelle address is still applied in this order; when that puts money in the wrong account, the Transfers screen shows it |
+| Interest defaults to 18% a year, simple, when the documents set no rate; late fee is at most the greater of $25 or 5% of the installment | 718.116(3); 720.3085(3) | The late fee field refuses more. Interest is simple |
+| A special assessment states its purpose in a written notice and is used only for that purpose; what is left is common surplus | 718.116(10) (720: notice rule only, 720.303(2)(c)) | Purpose is a required field; a close-out step returns or credits the surplus |
+| Reserve money stays in reserves unless a majority votes otherwise in advance; SIRS reserves cannot be used for anything else | 718.112(2)(f); 720.303(6)(h) | A transfer or loan out of a reserve fund needs the vote's meeting and date before it can be proposed. A fund tagged SIRS refuses other-use transfers |
+| Each unit has an account showing due dates, amounts, payments and balance; records are kept at least 7 years | 718.111(12)(a)11; 720.303(4)(a)10 | Already met by the unit ledger; the changing-setup wizard must not break it across the start date |
+| Estoppel certificates are due in 10 business days with capped fees | 718.116(8); 720.30851 | Out of scope here; listed so the balance source is ready for it |
+| A manager returns the association's records within 20 business days of termination (a rule reads 10) | 468.4334 (unverified wording) | The association owns its QuickBooks company (§3.3a) and the existing records export |
+| Card surcharges | 501.0117 (enforceability unsettled) | Owner-paid card fee is off by default, shown before paying, and never entered in the assessment ledger |
+
+## 4. 1033 Lenox
+
+Proposed path, if the board agrees: setup **B**, Zelle and check kept, online payment added with the owner paying the fee, HOA Connect recording Zelle and checks from the bank feed, separate bank accounts per fund.
+
+| When | What | Who |
+|---|---|---|
+| January 2027 | Board picks the setup and methods; bookkeeping firm chosen and asked the §7 questions; counsel asked the Florida questions in §7 | Board, Peter |
+| January | Intuit developer app created (free), development keys supplied | Peter |
+| January to February | Tracks W, G, Q, T built against test communities | Conductor |
+| March | Bookkeeper's QuickBooks file connected to a test copy; one month run side by side; production keys after Intuit's security questionnaire | Peter, bookkeeper |
+| 2027-04-01 | Start date. Opening balances as of 2027-03-31 confirmed per unit | Board, bookkeeper |
+
+No package may email 1033 Lenox's members. Launch letters are sent by Peter, by hand, when the board says so.
+
+## 5. Packages
+
+Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh nested session per package, on the model named. Tracks W, G, Q and T each run one package at a time; W and Q may run side by side after their schema is applied.
+
+### Phase 0 — Survey and specs
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| 0.1 | Haiku | — | Survey, read-only: every call site of `requireNoAccountingLead`; the offline method list and where it is shown; what `fund-sweep` and `fund_transfers` already compute; the payments-launch checklist shape; whether the QuickBooks webhook reads the CloudEvents format; which bank feed fields carry sender name and memo; every email template and document that shows a balance or a pay link; what a manager of several communities has today (community switcher, any cross-community list, how `manager_permissions` are granted). Write findings to §9 | §9 survey filled, 40 lines at most | ☐ |
+| W.S | Opus | 0.1 | `docs/spec-payment-options.md`: §3.1, §3.2, §3.3a (manager parts), §3.6, §3.7 as records, routes, pages, tests, build rows; the schema script's contents | Spec committed; open questions answered from §7 or listed | ☐ |
+| Q.S | Opus | 0.1 | `docs/spec-quickbooks-push.md`: §3.3 and the QuickBooks half of §3.4 as records, pure modules, outbox, lock changes, tests; amends `spec-quickbooks.md` decisions 3, 6, 12 | Spec committed; every row of the §3.3 table has a test named | ☐ |
+| G.S | Sonnet | W.S | `docs/spec-guides.md`: §3.5 as a registry shape, components, the list of guides per setup and role | Spec committed with the guide list | ☐ |
+
+### Track W — Ways to pay (needs no QuickBooks)
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ☐ |
+| W.1 | Sonnet | W.0 | Pure options module, setup presets, routes; Florida defaults by community kind (§3.7): fixed payment order, late fee cap, simple interest, owner-paid card fee off | Spec tests pass, including a 718 and a 720 community | ☐ |
+| W.2 | Sonnet | W.1 | "Ways to pay" settings page with member preview; setup wizard (three questions) | Walk as admin and manager, light and dark, phone width | ☐ |
+| W.3 | Sonnet | W.1 | Member bill: Ways to pay section grouped by where each amount is sent, copy buttons, "I've sent it" notices | Walk as owner with one shared Zelle address and with one per fund; a notice shows "on its way" and changes no balance | ☐ |
+| W.3b | Sonnet | W.3 | Ways to pay in emails and documents: one shared builder, the block added to the dues reminder, launch letter, statement and bill documents; Zelle QR upload per account. No email is sent in tests or walks | Rendered previews for a community with one Zelle address, one per fund, and none; light and classic layouts | ☐ |
+| W.4 | Opus | W.3 | Desk: match bank-feed lines to units using payee memory, memo and notices; confirm to record; stale notices | Tests: one line never records twice; a split payment allocates across funds to the cent | ☐ |
+| W.5 | Sonnet | W.2 | Changing setup wizard; CSV export in QuickBooks invoice layout; CSV import of balances and payments for setup D | A test community moves A to D and back with balances unchanged | ☐ |
+| W.6 | Sonnet | W.2 | Managers of several communities (§3.3a): "Use this setup for another community" and the all-communities list | Tests: bank accounts, Zelle details and the QuickBooks link are never copied; a manager sees only communities they manage | ☐ |
+| W.R | Opus | W.1–W.6, W.3b | Review of track W | Findings fixed or listed in §9 | ☐ |
+
+### Track G — Guides
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| G.1 | Sonnet | G.S, W.0 | Guide registry, How this works panel, hint component, dismissals | Tests on which guide shows for which role and setup | ☐ |
+| G.2 | Sonnet | G.1, W.2 | Write the guides and hints for setups A and D and every role; checklist built from the setup | Each guide walked on its real screen | ☐ |
+| G.3 | Sonnet | G.1, Q.5 | Guides for setups B and C; bookkeeper and board handoff sheets | Sheets render for a test community in each setup | ☐ |
+
+### Track Q — QuickBooks both ways
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| Q.0 | Sonnet | Peter's development keys | Sandbox check of what the research could not confirm: invoice pay link by API, idempotent writes, payment into a named deposit account, transfer, class and location on lines, CloudEvents webhook. Replace fixtures with real shapes. **Cannot start without the keys; nothing else waits on it except Q.6** | Each item marked works or does not in §9 | ☐ |
+| Q.1 | Sonnet | Q.S | Schema script (`scripts/add-quickbooks-push.ts`): origin and QuickBooks id on money rows, outbox, account and location mapping, link settings (who bills, who records). **Planned stop: Peter approves the apply in this session** | Applied; second run skips everything | ☐ |
+| Q.2 | Opus | Q.S | Pure planning in `core/shared/quickbooks/push.ts`: charge to invoice, payment to payment, payout to transfer, skip-own-rows, possible-duplicate rule | Spec tests; a replay plans nothing | ☐ |
+| Q.3 | Sonnet | Q.2 | Adapter write methods (`AccountingPush`), idempotency key, webhook accepting both formats | Adapter tests with fetch stubbed | ☐ |
+| Q.4 | Opus | Q.1, Q.3 | Outbox worker with lease and retry; the lock becomes per record kind per §3.3 | Lock tests rewritten: each cell of the §3.3 table | ☐ |
+| Q.5 | Sonnet | Q.4 | Setup › QuickBooks: who bills, who records, account mapping, what is waiting in plain words; pay link on copied invoices; online pay on setup C; the §3.3a guard rails (one company per community, confirm the company name, who may connect) | Walk with the sample company in B and in C; linking one company to a second community is refused | ☐ |
+| Q.R | Opus | Q.1–Q.5 | Review of track Q, money paths first | Findings fixed or listed in §9 | ☐ |
+| Q.6 | Sonnet | Q.0, Q.R | Live sandbox run end to end; then production keys | A sandbox company round-trips a charge, an online payment, a Zelle payment and a transfer. **Needs Peter** | ☐ |
+
+### Track T — Transfers
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| T.1 | Opus | W.R | Pure "held for another fund" calculation and loan balance, in `core/shared/funds/` | Tests: sums to zero across accounts; a finished transfer clears the line | ☐ |
+| T.2 | Sonnet | T.1 | Transfers screen, proposal sheet, approval, mark done or bank-feed match; write to QuickBooks when Q.4 is in | Walk as treasurer, manager, second board seat | ☐ |
+| T.3 | Sonnet | T.2 | Florida fund rules (§3.7): vote reference required on transfers out of reserves, SIRS tag refuses other uses, shared-account floor warning, special assessment purpose and close-out | Tests for each rule, for a 718 and a 720 community | ☐ |
+
+### Final
+
+| Id | Model | Depends | Package | Done when | Status |
+|---|---|---|---|---|---|
+| F.1 | Sonnet | all tracks | Seeds: one test community per setup | `pnpm` seed runs twice with no change | ☐ |
+| F.2 | Opus | F.1 | Full suite, typecheck, `pnpm check:books`; walk every setup as admin, treasurer, manager, bookkeeper and owner; light, dark, phone | Green; findings fixed or listed | ☐ |
+| F.3 | Haiku | F.2 | Update `spec-quickbooks.md`, `stripe-setup.md` and this plan's status | Docs match what was built | ☐ |
+
+## 5a. The unattended night run
+
+Peter starts the conductor and leaves. Nothing in the night run may wait on a person, so three kinds of work move to the morning: schema applies (a session may only apply on Peter's own yes, given in that session), anything that needs Intuit keys, and browser walks of screens that read the new fields. Everything else is built and unit-tested overnight against hand-written types and fixtures, as the QuickBooks mirror was.
+
+Changes to §5 for the night run:
+- **W.0 and Q.1** write their script, run it dry, save the dry-run output to `docs/notes/payment-options-dry-run-{w,q}.txt`, and hand-write the new fields into `core/types/directus.ts` in one marked block each. They do not apply and do not ask.
+- Every "Walk…" in a Done-when column becomes: component and route tests pass, and the walk is added to the morning list in §9.
+- **Q.0, Q.6** are skipped. **F.1** writes the seed script and does not run it. **F.2** runs the full unit suite and typecheck only.
+- A design question §7 does not answer: the session takes its spec's recommendation, writes it under §7 as "taken overnight", and goes on.
+- A package that fails on its model is retried once on the next model up. If that fails it is marked ✗ in §5 with one line in §9, and the run continues with everything that does not depend on it.
+
+Seven sessions, so the conductor is woken seven times, not thirty:
+
+| Session | Model | Runs | Starts when |
+|---|---|---|---|
+| N1 Specs | Opus | 0.1 (handed to a Haiku subagent), W.S, Q.S, G.S | At once |
+| N2 Ways to pay | Sonnet | W.0, W.1, W.2, W.3, W.3b, W.4, W.5, W.6 | N1 in |
+| N3 QuickBooks | Sonnet | Q.1, Q.2, Q.3, Q.4, Q.5 | N1 in, beside N2, own worktree |
+| N4 Guides | Sonnet | G.1, G.2, G.3 | N2 and N3 merged |
+| N5 Transfers | Sonnet | T.1, T.2, T.3 | N2 and N3 merged, beside N4, own worktree |
+| N6 Review | Opus | W.R, Q.R, and the same review of G and T; fixes what it finds | N4 and N5 merged |
+| N7 Close | Sonnet | F.1 (script only), F.2 (suite and typecheck), F.3 (handed to a Haiku subagent), the morning list | N6 in |
+
+Inside a Sonnet session, a package whose row says Opus (W.4, Q.2, Q.4, T.1) is handed whole to one fresh Opus subagent with its row and spec section as the brief; the session then runs that package's tests itself. One commit per package.
+
+**Morning, with Peter** (a second, short conductor turn):
+1. Read the two dry-run files; say yes to each apply in a session started for it; `pnpm generate:types`, `pnpm snapshot:layout`; confirm the generated types match the hand-written blocks.
+2. Run the seeds; walk every setup as admin, treasurer, manager, bookkeeper and owner, light, dark and phone; `pnpm check:books`.
+3. When Intuit keys exist: Q.0, then Q.6.
+
+## 6. Conductor rules
+
+- Conductor on Sonnet 5.5. Packages on the model in their row. **Never Fable**; a package that fails twice on its model goes up one step (Haiku, Sonnet, Opus) and no further, then stops for Peter.
+- One fresh nested session per package (`start_session`, context "fresh"), never a subagent inside the conductor.
+- Each session reads this plan's §3 part and its own row, plus the spec named. It greps before reading and reads long files by range.
+- Branch from `main`, one commit, own tests and eslint on touched files only, merge to local `main`. Never push or deploy. The full suite and typecheck run once, in F.2.
+- Schema and permission applies happen only for W.0 and Q.1, only when Peter says yes in that session itself, and never during the night run (§5a). After each apply: `pnpm generate:types` and `pnpm snapshot:layout`.
+- Money in cents inside, dollars at the edges. Stored rich text is sanitised when shown. No file under `app/components/ui` changes.
+- Nothing sends email. Nothing emails 1033 Lenox's members, in any seed, walk or script.
+- Reports are six lines: commit, checks and result, what was left, what the plan got wrong.
+- The conductor checks a report with `git show --stat` and the package's own tests, fills the row here, commits, and starts the next package. In the night run it stops for nothing (§5a). Attended, it stops for Peter only for the two applies, the keys Q.0 and Q.6 need, and a design call §7 does not answer.
+- If a session start is refused, say which packages are next and stop. Do not work around it.
+
+## 7. Calls
+
+Taken here on recommendation; Peter may override before the spec packages start.
+
+1. Ownership is per record kind (§3.3), replacing the whole-community lock.
+2. Offline payments default to "HOA Connect records".
+3. "I've sent it" makes a notice, never a payment.
+4. Online payments reach QuickBooks through a clearing account, one transfer per payout.
+5. HOA Connect never moves bank money for a transfer; it records, gets approval and tracks.
+6. QuickBooks Desktop and other systems are CSV only.
+7. Fund mapping accepts class, location or item. Separate bank accounts per fund is the recommended model, because QuickBooks has no balance sheet by class.
+8. The QuickBooks invoice link is offered only when the community has QuickBooks Payments on; HOA Connect does not process those payments.
+
+Open, for Peter:
+- **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
+- **P2.** Intuit developer account and the security questionnaire: when.
+
+Open, for the bookkeeping firm:
+- **B1.** Do they want to invoice in QuickBooks themselves (setup C) or receive invoices from HOA Connect (setup B)?
+- **B2.** Classes, locations or separate accounts for funds; which QuickBooks plan (classes and locations need Plus or Advanced; price unverified).
+- **B3.** Clearing account and fee postings for online payments.
+- **B4.** Which of their users will authorise the connection (Intuit requires a company admin or the firm owner; unverified for plain accountant users).
+
+Open, for counsel:
+- **C1.** May a condominium lend reserve money to operating at all, and on what vote? SIRS reserves look closed to any other use for budgets adopted on or after 2024-12-31 (718.112(2)(f)).
+- **C2.** How the last step of the payment order splits between a regular and a special assessment when both are overdue (718.116(3), 720.3085(3)(b) do not say).
+- **C3.** Passing a card fee to owners: 501.0117 bans card surcharges, a federal appeals court held it unconstitutional in 2015; does it reach assessments, and what must be disclosed.
+- **C4.** A manager's duties when collecting for several associations (718.111(14); Rule 61E14-2.001), and whether Chapter 720 has an equivalent.
+- **C5.** Confirm every subsection cited in §3.7 against current statute text before any of it appears in a guide.
+
+## 8. What Peter supplies
+
+1. An Intuit developer account, one app, development keys, redirect URIs and webhook verifier (`spec-quickbooks.md`, "What the operator supplies"). Needed by Q.0.
+2. A yes to each schema apply, in the W.0 and Q.1 sessions.
+3. Intuit's production questionnaire and production keys. Needed by Q.6.
+4. Answers to P1 and P2; the bookkeeper's answers to B1–B4.
+
+## 9. Progress
+
+Survey (0.1): —
+
+| Id | Commit | Checks | Notes |
+|---|---|---|---|
