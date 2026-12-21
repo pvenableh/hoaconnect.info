@@ -321,7 +321,7 @@ describe("the whole flow", () => {
 });
 
 describe("who", () => {
-  it("owners never, signed out 401; a manager with Projects may record a move but does not read the list", async () => {
+  it("owners never, signed out 401; a manager with the billing grant may record a move but does not read the list; Projects alone may do neither", async () => {
     as(WHO.bob);
     expect(await status(sweep())).toBe(403);
     expect(await status(moved(64000))).toBe(403);
@@ -330,6 +330,10 @@ describe("who", () => {
     expect(await status(moved(64000))).toBe(401);
     expect(transfers()).toHaveLength(0);
     as(WHO.mo);
+    expect(await status(sweep())).toBe(403);
+    expect(await status(moved(64000))).toBe(403);
+    expect(transfers()).toHaveLength(0);
+    as({ ...WHO.mo, grants: { billing: true } } as typeof WHO.mo);
     expect(await status(sweep())).toBe(403);
     expect(await status(moved(64000))).toBe(200);
   });

@@ -11,7 +11,7 @@
  * showed, and may not exceed what is owed. While a move between the two funds
  * is open, asking again answers it (`already`) and writes nothing.
  *
- * Who: money:enter, then the payments or funds module, not while QuickBooks
+ * Who: canMoveFunds (an admin, a board seat, a manager with the billing grant), then the payments or funds module, not while QuickBooks
  * leads, never in the demo.
  */
 import { readItems, updateItem } from "@directus/sdk";
@@ -52,7 +52,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) refuse(400, "bad_move", parsed.error!.issues[0]?.message ?? "Check the form.");
   const { orgId, fromFundId, toFundId, amountCents } = parsed.data!;
-  const viewer = await requireMoneyEnter(event, orgId);
+  const viewer = await requireFundMove(event, orgId);
   await requireAnyModule(event, orgId, ["payments", "funds"]);
   await requireOurs(orgId, "fund");
   if (await isDemoOrg(orgId)) refuse(403, "demo", "Money can't be moved in the demo.");

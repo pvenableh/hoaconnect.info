@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
   const state = (await fundsOnFor(event, orgId)) ? await readSweepState(orgId) : null;
   return {
     routing: state?.routing ?? "sweep",
-    canMove: await canEnterMoney(event, orgId),
+    canMove: await canMoveFunds(event, orgId),
     demo: await isDemoOrg(orgId),
     items: state ? state.items.map((i) => sweepItemOut(state, i)) : [],
   };

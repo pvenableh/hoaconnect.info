@@ -8,7 +8,8 @@
  *
  * `billing` is off for every manager until an admin grants it, no preset
  * carries it, and it is not a helper area. It opens the receivables routes and
- * fund transfers (the Transfers page: read, propose, record done, void);
+ * fund transfers (the Transfers page: read, propose, record done, void; the
+ * sweep card's "moved");
  * expenses, funds and approvals stay as they were.
  */
 import type { H3Event } from "h3";
