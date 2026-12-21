@@ -225,8 +225,8 @@ export interface OurTransaction {
   /** `stripe_payment_intent_id`. */
   intentId?: string | null;
   unidentified?: boolean;
-  /** The fund whose pay-to or feed account it landed in (Zelle, ACH, wire); null: Operating. */
-  landedFundId?: string | null;
+  /** The funds whose bank account it landed in (Zelle, ACH, wire; landed.ts); empty: Operating. */
+  landedFundIds?: string[] | null;
   payoutId?: string | null;
   reference?: string | null;
   description?: string | null;
@@ -768,13 +768,16 @@ export function planPush(state: PushState): PushPlan {
   interface PayInfo {
     key: string;
     tx: OurTransaction;
-    deposit: { role: AccountRole; id: string | null };
+    deposit: { role: AccountRole; id: string | null; subject?: string };
   }
   const pays = new Map<string, PayInfo>();
-  const depositFor = (t: OurTransaction): { role: AccountRole; id: string | null } => {
+  /** Where a payment's money went; `subject` names the funds whose mapping is missing or disagrees. */
+  const depositFor = (t: OurTransaction): { role: AccountRole; id: string | null; subject?: string } => {
     if (ONLINE(t.method)) return { role: "clearing", id: acct("clearing") };
-    if (TO_BANK.has(String(t.method))) return { role: "bank", id: acct("bank", t.landedFundId ?? op) };
-    return { role: "undeposited", id: acct("undeposited") };
+    if (!TO_BANK.has(String(t.method))) return { role: "undeposited", id: acct("undeposited") };
+    const funds = t.landedFundIds?.length ? t.landedFundIds : [op];
+    const ids = [...new Set(funds.map((f) => acct("bank", f)).filter((x): x is string => !!x))];
+    return ids.length === 1 ? { role: "bank", id: ids[0]! } : { role: "bank", id: null, subject: funds.map(fundName).join(", ") };
   };
   const linesOf = (t: OurTransaction) => {
     const groups = new Map<string, { qboId: string; want: number; cap: number }>();
@@ -835,7 +838,7 @@ export function planPush(state: PushState): PushPlan {
       continue;
     }
     if (deposit.role !== "undeposited" && !deposit.id) {
-      wait("payment", src, "account_missing", { role: deposit.role, ...(deposit.role === "bank" ? { subject: fundName(t.landedFundId) } : {}) });
+      wait("payment", src, "account_missing", { role: deposit.role, ...(deposit.subject ? { subject: deposit.subject } : {}) });
       continue;
     }
     const lines = linesOf(t);

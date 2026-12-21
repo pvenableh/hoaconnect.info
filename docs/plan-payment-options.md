@@ -337,9 +337,10 @@ From `docs/spec-guides.md`:
 
 Taken overnight, Track Q (2026-12-20), each the spec's recommendation or the smallest reading of it:
 - **Q10.** A voided invoice's key is `invv:` plus its key; a re-made invoice key takes a suffix (the spec's void key collided with the invoice's). A waiver after a refund is a credit memo, `crw:`. A bank move is never written. The automatic payout fee entry waits for its accounts.
-- **Q11.** There is no push cursor: each pass reads everything from `push_from`. Zelle and ACH all land in the operating account. Intuit's card and bank pay stays off. A refused write keeps only QuickBooks' code.
+- **Q11.** There is no push cursor: each pass reads everything from `push_from`. Intuit's card and bank pay stays off. A refused write keeps only QuickBooks' code.
 - **Q12.** Not built yet: "Write as a credit dated today", account questions per charge type (they are per fund), "In QuickBooks as HC-…" on a charge, the needs-you count on All Communities, and the member's QuickBooks pay button (the route exists; ways to pay passes no link until Q.0).
 - **Q13.** A manager holding only the Connect QuickBooks grant also sees QuickBooks in the menu, or they could not reach the sign-in. The grant switch shows with the flag off and does nothing then.
+- **Q14** (2026-12-21, replaces Q11's "all land in Operating"). A Zelle, ACH or wire is written to the QuickBooks bank account of where it landed (`core/shared/quickbooks/landed.ts`): first the bank account of its deposit or bank line, else the pay-to on the "I've sent it" notice it answered, else the pay-to of the funds it paid (two different pay-tos in one payment: Operating). That account's QuickBooks account is the `bank` mapping of its own fund, else of the funds whose pay-to it is; Operating when Operating is one of them or none is. A pay-to with no linked bank account goes to the mapping of the funds that use it. No mapping, or funds that share the account and disagree: the payment waits as `account_missing` naming them; it is never sent to Operating instead. A payment already written is not moved if the bank line later shows another account.
 - **Plan corrections.** The lock was 41 call sites behind two helpers; W.5's import is now under it as an offline payment.
 
 Taken overnight, Track T (N5, 2026-12-20; Peter may override):

@@ -110,7 +110,7 @@ export function planPush(state: PushState): { intents: PushIntent[]; waits: Push
 | The same charge canceled, withdrawn or waived in full with nothing paid | Void | written | `invv:<charge>` |
 | Moved to another household | Void, then a new invoice | | as above, new customer |
 | Online payment, B and C | Payment to the clearing account | succeeded | `pay:<transaction>` |
-| Zelle, ACH, wire, when HOA Connect records | Payment to the bank account it landed in (`bank` of the fund whose `pay_to` or feed account it is; else Operating) | succeeded | `pay:<transaction>` |
+| Zelle, ACH, wire, when HOA Connect records | Payment to the bank account it landed in (`bank` of the fund whose `pay_to` or feed account it is; else Operating. Order of evidence and waits: plan §7 Q14) | succeeded | `pay:<transaction>` |
 | Check, cash, money order, when HOA Connect records | Payment to `undeposited`; the bookkeeper groups the deposit | succeeded | `pay:<transaction>` |
 | Refund, bank return, lost dispute, bounced check | Journal entry dated the day it happened: debit `receivable` (that customer), credit the account the payment went to | reversal booked | `back:<transaction>:<refund_ref>` |
 | Credit given to a household, setup B | Credit memo with `credit_item`, not applied | credit booked | `cr:<allocation>` |

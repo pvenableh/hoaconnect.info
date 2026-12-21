@@ -73,6 +73,9 @@ import type { ConnectionKeys } from "#core/server/utils/connection-secrets";
 import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { quickbooksPushOn } from "#core/server/utils/quickbooks";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
+import { landedFundIds } from "#core/shared/quickbooks/landed";
+import type { PayToAccount } from "#core/shared/payments/pay-to";
 
 // ── Limits ──────────────────────────────────────────────────────────────────
 
@@ -158,7 +161,7 @@ const CHARGE_FIELDS = ["id", "member", "unit", "fund", "request_type", "title", 
 const txFields = () => [
   "id", "member", "unit", "status", "amount", "convenience_fee", "net_amount", "available_on", "livemode", "origin", "stripe_payment_intent_id",
   "unidentified", "payout", "description", "date_created", "qbo_id",
-  ...(receivablesFieldsOn() ? ["method", "reference", "received_on"] : []),
+  ...(receivablesFieldsOn() ? ["method", "reference", "received_on", "deposit"] : []),
 ];
 const ALLOC_FIELDS = ["id", "transaction", "payment_request", "kind", "amount", "date", "date_created", "refund_ref"];
 const PAYOUT_FIELDS = ["id", "amount", "status", "arrival_date", "livemode", "automatic", "payout_account", "items", "items_read_at", "qbo_id"];
@@ -216,6 +219,7 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
   const from = day10(link.push_from) ?? "9999-12-31";
   const org = { organization: { _eq: orgId } };
   const recv = receivablesFieldsOn();
+  const ways = paymentOptionsOn();
   const first = await readItemsBatch({
     outbox: { collection: "quickbooks_outbox", filter: { link: { _eq: link.id } }, fields: [...OUTBOX_FIELDS], sort: ["date_created", "id"], limit: -1 },
     holds: { collection: "quickbooks_holds", filter: { link: { _eq: link.id } }, fields: [...HOLD_FIELDS], limit: -1 },
@@ -231,7 +235,10 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
     payouts: { collection: "stripe_payouts", filter: { _and: [org, { arrival_date: { _gte: from } }] }, fields: PAYOUT_FIELDS, limit: -1 },
     transfers: { collection: "fund_transfers", filter: { _and: [org, { date: { _gte: from } }] }, fields: TRANSFER_FIELDS, limit: -1 },
     units: { collection: "hoa_units", filter: org, fields: ["id", "unit_number"], limit: -1 },
-    funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "payout_account"], limit: -1 },
+    funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "payout_account", ...(ways ? ["pay_to"] : [])], limit: -1 },
+    // Where a Zelle, ACH or wire is sent, and the bank accounts it can reach (landed.ts).
+    ...(ways ? { payTos: { collection: "pay_to_accounts", filter: org, fields: ["id", "bank_account", "is_default", "status"], limit: -1 } } : {}),
+    ...(recv ? { bankAccounts: { collection: "bank_accounts", filter: org, fields: ["id", "fund"], limit: -1 } } : {}),
   } as Record<string, ReadSpec>);
 
   const charges = new Map<string, Row>(((first.charges ?? []) as Row[]).map((r) => [String(r.id), r]));
@@ -249,14 +256,36 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
   chunks(payouts.map((p) => String(p.id)), ID_CHUNK).forEach((part, i) => {
     second[`pt${i}`] = { collection: "payment_transactions", filter: { _and: [org, { payout: { _in: part } }] }, fields: txFields(), limit: -1 };
   });
+  // The payments sent to a bank: their deposit, their bank line, the notice they answered.
+  const sent = [...txs.values()].filter((t) => recv && ["zelle", "ach", "wire", "other"].includes(String(t.method)));
+  chunks([...new Set(sent.map((t) => idOf(t.deposit)).filter((id): id is string => !!id))], ID_CHUNK).forEach((part, i) => {
+    second[`dp${i}`] = { collection: "payment_deposits", filter: { _and: [org, { id: { _in: part } }] }, fields: ["id", "bank_account"], limit: -1 };
+    second[`bl${i}`] = { collection: "bank_transactions", filter: { _and: [org, { deposit: { _in: part } }, { removed_at: { _null: true } }] }, fields: ["id", "account", "deposit"], limit: -1 };
+  });
+  if (ways) {
+    chunks(sent.map((t) => String(t.id)), ID_CHUNK).forEach((part, i) => {
+      second[`nt${i}`] = { collection: "payment_notices", filter: { _and: [org, { status: { _eq: "matched" } }, { transaction: { _in: part } }] }, fields: ["id", "transaction", "pay_to"], limit: -1 };
+    });
+  }
   const allocs = new Map<string, Row>();
+  const depositAccount = new Map<string, string>();
+  const lineAccount = new Map<string, string>();
+  const noticePayTo = new Map<string, string>();
+  const note = (into: Map<string, string>, key: unknown, value: unknown) => {
+    const k = idOf(key);
+    const v = idOf(value);
+    if (k && v) into.set(k, v);
+  };
   if (Object.keys(second).length) {
     const got = await readItemsBatch(second);
     for (const [k, rows] of Object.entries(got)) {
       for (const r of (rows ?? []) as Row[]) {
         if (k.startsWith("pt")) {
           if (!txs.has(String(r.id))) txs.set(String(r.id), r);
-        } else allocs.set(String(r.id), r);
+        } else if (k.startsWith("dp")) note(depositAccount, r.id, r.bank_account);
+        else if (k.startsWith("bl")) note(lineAccount, r.deposit, r.account);
+        else if (k.startsWith("nt")) note(noticePayTo, r.transaction, r.pay_to);
+        else allocs.set(String(r.id), r);
       }
     }
   }
@@ -272,6 +301,27 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
 
   const unitName = new Map(((first.units ?? []) as Row[]).map((u) => [String(u.id), u.unit_number == null ? null : String(u.unit_number)]));
   const funds = (first.funds ?? []) as Row[];
+  const landing = {
+    operatingFundId: ctx.operatingFundId,
+    funds: funds.map((f) => ({ id: String(f.id), pay_to: idOf(f.pay_to) })),
+    payTos: ((first.payTos ?? []) as Row[]).map((a): PayToAccount => ({ id: String(a.id), bank_account: idOf(a.bank_account), is_default: !!a.is_default, status: a.status ?? null })),
+    bankAccounts: ((first.bankAccounts ?? []) as Row[]).map((a) => ({ id: String(a.id), fund: idOf(a.fund) })),
+  };
+  const chargeFunds = new Map<string, Array<string | null>>();
+  for (const a of allocs.values()) {
+    const tx = idOf(a.transaction);
+    const charge = charges.get(idOf(a.payment_request) ?? "");
+    if (tx && charge) chargeFunds.set(tx, [...(chargeFunds.get(tx) ?? []), idOf(charge.fund)]);
+  }
+  const landedOf = (t: Row): string[] => {
+    const deposit = idOf(t.deposit) ?? "";
+    return landedFundIds({
+      ...landing,
+      bankAccountId: depositAccount.get(deposit) ?? lineAccount.get(deposit) ?? null,
+      noticePayToId: noticePayTo.get(String(t.id)) ?? null,
+      chargeFundIds: chargeFunds.get(String(t.id)) ?? [],
+    });
+  };
   const ourCharges: OurCharge[] = [...charges.values()].map((c) => ({
     id: String(c.id),
     memberId: idOf(c.member),
@@ -303,8 +353,7 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
     origin: t.origin ?? null,
     intentId: t.stripe_payment_intent_id ?? null,
     unidentified: t.unidentified === true,
-    // The fund a Zelle, ACH or wire landed in is not read yet: Operating (spec §3.2 "else Operating").
-    landedFundId: null,
+    landedFundIds: landedOf(t),
     payoutId: idOf(t.payout),
     reference: t.reference ?? null,
     description: t.description ?? null,

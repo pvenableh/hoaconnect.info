@@ -249,6 +249,36 @@ afterEach(() => {
   delete process.env.RECEIVABLES_FIELDS;
 });
 
+describe("a Zelle payment goes to the bank of the account it landed in", () => {
+  beforeEach(() => {
+    process.env.PAYMENT_OPTIONS = "1";
+    db.finance_funds!.push({ id: "f-res", organization: ORG, name: "Reserve", kind: "reserve", status: "active", date_created: "2026-01-02", pay_to: "pt-res" });
+    db.pay_to_accounts = [
+      { id: "pt-main", organization: ORG, bank_account: null, is_default: true, status: "active" },
+      { id: "pt-res", organization: ORG, bank_account: "ba-res", is_default: false, status: "active" },
+    ];
+    db.bank_accounts = [{ id: "ba-res", organization: ORG, fund: null }];
+    db.quickbooks_account_map!.push({ id: "am-6", organization: ORG, link: LINK, role: "bank", fund: "f-res", request_type: null, qbo_id: "ac-res" });
+    Object.assign(db.payment_transactions![0]!, { method: "zelle", received_on: "2026-12-03", livemode: null, stripe_payment_intent_id: "offline_1", deposit: null });
+  });
+  afterEach(() => {
+    delete process.env.PAYMENT_OPTIONS;
+  });
+  const depositedTo = async () =>
+    (await push.readPushState({ orgId: ORG, link: { ...linkRow() } as any, operatingFundId: "f-op", fundNames: {} })).state.transactions[0]!.landedFundIds;
+
+  it("by the fund's pay-to, then the matched notice, then the deposit's account", async () => {
+    expect(await depositedTo()).toEqual(["f-op"]); // the charge is Operating's, sent to the default
+    db.payment_requests![0]!.fund = "f-res";
+    expect(await depositedTo()).toEqual(["f-res"]);
+    db.payment_notices = [{ id: "n-1", organization: ORG, status: "matched", transaction: "tx-1", pay_to: "pt-main" }];
+    expect(await depositedTo()).toEqual(["f-op"]);
+    db.payment_deposits = [{ id: "dep-1", organization: ORG, bank_account: "ba-res" }];
+    db.payment_transactions![0]!.deposit = "dep-1";
+    expect(await depositedTo()).toEqual(["f-res"]);
+  });
+});
+
 describe("the phase after the copy", () => {
   it("writes the invoice, then its payment on the next pass, and stamps our rows", async () => {
     const first = await runSyncPass({ id: LINK }, opts());

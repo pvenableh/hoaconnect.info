@@ -342,9 +342,20 @@ describe("§3.2 payments", () => {
 
   it("Zelle, ACH, wire: to the bank of the fund it landed in, else Operating's", () => {
     const s = base({
-      transactions: [tx("t1", { method: "ach", livemode: null, landedFundId: RES }), tx("t2", { method: "wire", livemode: null }), tx("t3", { method: "other", livemode: null }), tx("t4", { method: "zelle", livemode: null, landedFundId: RES })],
+      transactions: [tx("t1", { method: "ach", livemode: null, landedFundIds: [RES] }), tx("t2", { method: "wire", livemode: null }), tx("t3", { method: "other", livemode: null }), tx("t4", { method: "zelle", livemode: null, landedFundIds: [RES] })],
     });
     expect(only<QboPaymentWrite>(planPush(s), "payment").map((r) => r.depositAccountId)).toEqual(["BK-RES", "BK-OP", "BK-OP", "BK-RES"]);
+  });
+
+  it("a landed account with no mapping, or two, waits and names the funds: never Operating by default", () => {
+    const zelle = (ids: string[]) => base({ transactions: [tx("t1", { method: "zelle", livemode: null, landedFundIds: ids })] });
+    for (const ids of [["nope"], [OP, RES]]) {
+      const p = planPush(zelle(ids));
+      expect(only<QboPaymentWrite>(p, "payment")).toEqual([]);
+      expect(p.waits.find((w) => w.reason === "account_missing")).toMatchObject({ role: "bank" });
+    }
+    // Two funds sharing the account, one mapped: that mapping is the account's.
+    expect(only<QboPaymentWrite>(planPush(zelle(["nope", RES])), "payment")[0]!.depositAccountId).toBe("BK-RES");
   });
 
   it("check, cash, money order: to Undeposited Funds (QuickBooks' own when not chosen)", () => {
