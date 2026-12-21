@@ -41,4 +41,4 @@ export const SCREEN_NAMES: Readonly<Record<GuideScreen, string>> = {
 export const OWNER_SCREENS: readonly GuideScreen[] = ["owner-pay", "owner-account"];
 
 /** Screens whose page is not built yet. F.2 must find this empty. */
-export const PENDING_SCREENS: readonly GuideScreen[] = ["transfers"];
+export const PENDING_SCREENS: readonly GuideScreen[] = [];

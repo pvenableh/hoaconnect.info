@@ -81,9 +81,7 @@ describe("guide content", () => {
   it("places every hint it has, and has every hint it places", () => {
     const used = [...app.matchAll(/<GuideHint\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]!);
     expect(used.filter((id) => !HINT_IDS.includes(id))).toEqual([]);
-    // transfer-bank is placed with the Transfers screen (spec-guides §9).
-    const later = (id: string) => id === "transfer-bank";
-    expect(HINT_IDS.filter((id) => !later(id) && !used.includes(id))).toEqual([]);
+    expect(HINT_IDS.filter((id) => !used.includes(id))).toEqual([]);
   });
 
   it("puts How This Works on every screen that exists", () => {

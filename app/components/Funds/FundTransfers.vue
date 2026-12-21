@@ -218,7 +218,8 @@ async function voidTransfer(t: Transfer) {
 
     <div v-if="pending && !transfers.length" class="py-6 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading transfers" /></div>
     <p v-else-if="!transfers.length" class="text-sm t-text-muted">No transfers yet.</p>
-    <ul v-else class="divide-y rounded-xl border">
+    <GuideHint id="transfer-bank" v-if="canMove && transfers.some((t) => t.status === 'approved')" />
+    <ul v-if="transfers.length" class="divide-y rounded-xl border">
       <li v-for="t in transfers" :key="t.id" class="p-3 sm:p-4 space-y-2" :data-transfer="t.id">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="min-w-0">

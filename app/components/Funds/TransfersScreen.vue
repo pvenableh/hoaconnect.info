@@ -85,7 +85,11 @@ const repay = (l: Loan) =>
         :back-label="backLabel"
         title="Transfers"
         description="Money that sits in another fund's bank account, and loans between funds. You move the money at your bank; HOA Connect records it."
-      />
+      >
+        <template #actions>
+          <GuidePanel screen="transfers" />
+        </template>
+      </AppPageHeader>
 
       <div v-if="pending && !data.funds.length" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading transfers" /></div>
       <div v-else-if="error" class="ios-card">

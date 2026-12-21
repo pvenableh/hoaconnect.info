@@ -204,9 +204,9 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| G.1 | Sonnet | G.S, W.0 | Guide registry, How this works panel, hint component, dismissals | Tests on which guide shows for which role and setup | ☐ |
-| G.2 | Sonnet | G.1, W.2 | Write the guides and hints for setups A and D and every role; checklist built from the setup | Each guide walked on its real screen | ☐ |
-| G.3 | Sonnet | G.1, Q.5 | Guides for setups B and C; bookkeeper and board handoff sheets | Sheets render for a test community in each setup | ☐ |
+| G.1 | Sonnet | G.S, W.0 | Guide registry, How this works panel, hint component, dismissals | Tests on which guide shows for which role and setup | ☑ |
+| G.2 | Sonnet | G.1, W.2 | Write the guides and hints for setups A and D and every role; checklist built from the setup | Each guide walked on its real screen | ☑ |
+| G.3 | Sonnet | G.1, Q.5 | Guides for setups B and C; bookkeeper and board handoff sheets | Sheets render for a test community in each setup | ☑ |
 
 ### Track Q — QuickBooks both ways
 
@@ -352,6 +352,15 @@ Taken overnight, Track T (N5, 2026-12-20; Peter may override):
 - **T7.** A close-out records return or credit and the amount. It credits and returns nothing itself. Under 718 a funded assessment cannot be closed without one; 720 may record one.
 - **T8.** Publishing an assessment in Florida asks when and how the notice went out; 720 also asks the meeting date, at least 14 days later.
 
+From `docs/spec-guides.md`, taken overnight by N4:
+- **G5.** The panel and hints get the community's setup, law and recorder from `GET org/guides/context`, not from the client's organization read, which a member's permissions would refuse whole. The spec said nothing is fetched.
+- **G6.** No guides or hints while `PAYMENT_OPTIONS` is off. QuickBooks writing guides and hints also need `QUICKBOOKS_PUSH=1`.
+- **G7.** On a phone How This Works is an icon button in the header, not a More menu row.
+- **G8.** An unmarked "Setup A" guide shows in A only; `expenses-a` also in D; `funds-and-accounts` also on bank setup.
+- **G9.** The invoice-link method is left out of the checklist's "ways complete" step (not built, Q12).
+- **G10.** The bookkeeper sheet does not ask the bookkeeper to turn off QuickBooks' own emails: in setup C HOA Connect sends no reminders (Q6).
+- **Plan corrections.** There is no charges list page, so no `charges` screen. There is no expense approval limit. The bookkeeper pack is monthly. Stale notices are on Payments, and money approvals are on `/approvals`. The Florida page addresses are built from the statute site's pattern and every Florida guide is `confirmed: false` (C5).
+
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
 - **P2.** Intuit developer account and the security questionnaire: when.
@@ -439,3 +448,17 @@ Morning walks, Track T (component and route tests only):
 3. As a manager with Projects: `/manage/transfers` in the menu; light, dark, phone.
 4. With `PAYMENT_OPTIONS=1`: lend from one fund to another, then repay part and all of it.
 5. With `PAYMENT_OPTIONS=1`, on a 718 and a 720 test community: a reserve transfer asks for the vote; the two reserve switches on Setup › Funds; publish a special assessment with its notice; close out its surplus.
+
+Track G (N4). Nothing was applied, sent or written to Directus.
+
+| Id | Commit | Checks | Notes |
+|---|---|---|---|
+| G.1 | `87ded1d1` | 80 tests, audits | |
+| G.2 | `43152e50` | 867 tests, audits | |
+| G.3 | `73b5127f` | 2616 tests, audits; sheet previews in `docs/notes/handoff-previews/` | Transfers panel and hint placed after T.2. No typecheck (F.2) |
+
+Morning walks, Track G (component and route tests only, `PAYMENT_OPTIONS=1`):
+1. Open each guide on its screen in setups A and D, then B and C with the sample company (`QUICKBOOKS_PUSH=1`), as admin, manager, treasurer and owner; light, dark, phone.
+2. Read every guide once aloud.
+3. Print both handoff sheets from Ways to pay and from QuickBooks.
+4. Check each Florida guide and its link against current statute text before setting `confirmed`.
