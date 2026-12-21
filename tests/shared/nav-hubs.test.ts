@@ -60,7 +60,7 @@ const dockFor = (state: CommunityState | null, managerHat = false, c = admin()) 
 
 const SETUP_AREAS = [
   "organization", "domains", "unit-structure", "member-import", "board-terms", "teams", "users",
-  "payment-setup", "dues-setup", "funds", "bank", "quickbooks", "billing", "features", "ai-spend", "connections", "phone", "data",
+  "payment-setup", "ways-to-pay", "dues-setup", "funds", "bank", "quickbooks", "billing", "features", "ai-spend", "connections", "phone", "data",
 ];
 
 describe("layoutFor reads the community's state", () => {
@@ -92,7 +92,7 @@ describe("a running community's admin: six hubs by job, then Setup", () => {
   it.each([
     ["dashboard", ["overview", "building"]],
     ["requests", ["requests-admin", "projects-admin", "tasks-admin", "approvals-admin", "leads"]],
-    ["payments", ["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]],
+    ["payments", ["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", "ways-to-pay-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]],
     ["community", ["email", "polls-admin", "ideas-admin", "pages-admin", "meetings-admin", "documents-admin", "storage", "moderation"]],
     ["people", ["members", "units", "spaces-admin", "security-admin", "vendors-admin"]],
     ["board-hub", ["boardroom", "board-roster", "responsibilities-register", "rules-admin", "governing-admin", "activity", "ledger-admin"]],
@@ -262,7 +262,7 @@ place("work", "requests requests-admin my-requests projects-admin projects proje
 place("money", "payments");
 place("money/coming-in", "payments-admin pay receivables-admin receivables");
 place("money/going-out", "expenses money-approvals-admin money-approvals");
-place("money/books", "finances-admin budget-admin bank-admin past-years-admin past-years-mgr past-years-helper quickbooks-admin quickbooks-mgr financial-reports-admin financial-reports-mgr bookkeeping finances financials");
+place("money/books", "finances-admin budget-admin bank-admin past-years-admin past-years-mgr past-years-helper quickbooks-admin quickbooks-mgr ways-to-pay-admin ways-to-pay-mgr financial-reports-admin financial-reports-mgr bookkeeping finances financials");
 place("community", "community");
 place("messages", "inbox channels");
 place("community", "email communications meetings-admin meetings meetings-mgr polls-admin polls feedback ideas-admin ideas ideas-mgr");
@@ -273,7 +273,7 @@ place("homes", "people members units spaces-admin spaces spaces-mgr spaces-board
 place("setup", "settings setup-home");
 place("setup/community", "organization domains");
 place("setup/people", "unit-structure member-import board-terms teams users");
-place("setup/money", "payment-setup dues-setup funds bank quickbooks billing");
+place("setup/money", "payment-setup ways-to-pay dues-setup funds bank quickbooks billing");
 place("setup/features", "features ai-spend connections phone data");
 
 const person = (over: Partial<NavContext> = {}): NavContext => ({
@@ -287,8 +287,8 @@ const person = (over: Partial<NavContext> = {}): NavContext => ({
 });
 
 describe("every entry has an app and a group (spec §2c)", () => {
-  it("covers the registry exactly: 113 entries, none unplaced, none extra", () => {
-    expect(NAV_ENTRIES).toHaveLength(113);
+  it("covers the registry exactly: 116 entries, none unplaced, none extra", () => {
+    expect(NAV_ENTRIES).toHaveLength(116);
     expect(Object.keys(PLACEMENT).sort()).toEqual(NAV_ENTRIES.map((e) => e.id).sort());
   });
 
@@ -308,7 +308,7 @@ describe("every entry has an app and a group (spec §2c)", () => {
 
   it("matches §2c's counts per app, Messages' pages moved out of Community: the inbox, and the rooms' gate", () => {
     const count = (app: NavAppId) => NAV_ENTRIES.filter((e) => e.app === app).length;
-    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 21, 37, 2, 13, 20]);
+    expect(["today", "work", "money", "community", "messages", "homes", "setup"].map((a) => count(a as NavAppId))).toEqual([7, 13, 23, 37, 2, 13, 21]);
   });
 
   it("puts Projects under Work in all three forms (Q9)", () => {

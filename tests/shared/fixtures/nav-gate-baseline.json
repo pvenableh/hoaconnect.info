@@ -347,7 +347,26 @@
     "module": "responsibilities"
    }
   ],
-  "ledger": [{"any": [{"module": ["financial_reports", "payments", "expenses", "receivables", "funds", "bank_feed", "quickbooks"]}, {"capability": "money:read"}]}],
+  "ledger": [
+   {
+    "any": [
+     {
+      "module": [
+       "financial_reports",
+       "payments",
+       "expenses",
+       "receivables",
+       "funds",
+       "bank_feed",
+       "quickbooks"
+      ]
+     },
+     {
+      "capability": "money:read"
+     }
+    ]
+   }
+  ],
   "pay": [
    {
     "module": "payments"
@@ -358,7 +377,21 @@
     "module": "financial_reports"
    }
   ],
-  "money-approvals": [{"capability": "money:read"}, {"any": [{"module": ["payments", "expenses"]}]}],
+  "money-approvals": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "any": [
+     {
+      "module": [
+       "payments",
+       "expenses"
+      ]
+     }
+    ]
+   }
+  ],
   "my-requests": [
    {
     "module": "requests"
@@ -587,6 +620,252 @@
      "payments",
      "funds"
     ]
+   }
+  ],
+  "tasks-admin": [
+   {
+    "admin": true
+   }
+  ],
+  "finances-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "any": [
+     {
+      "module": [
+       "expenses",
+       "financial_reports"
+      ]
+     }
+    ]
+   }
+  ],
+  "budget-admin": [
+   {
+    "capability": "money:bill"
+   },
+   {
+    "any": [
+     {
+      "module": [
+       "expenses",
+       "financial_reports"
+      ]
+     }
+    ]
+   }
+  ],
+  "ways-to-pay-admin": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "payments"
+   }
+  ],
+  "community": [
+   {
+    "admin": true
+   }
+  ],
+  "page-meetings": [],
+  "page-decisions": [],
+  "page-email": [],
+  "page-library": [],
+  "page-board": [],
+  "inbox": [],
+  "ideas-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "ideas"
+   }
+  ],
+  "pages-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "pages"
+   }
+  ],
+  "spaces-admin": [
+   {
+    "admin": true
+   },
+   {
+    "module": "spaces"
+   }
+  ],
+  "board-hub": [
+   {
+    "admin": true
+   }
+  ],
+  "setup-home": [
+   {
+    "admin": true
+   }
+  ],
+  "unit-structure": [
+   {
+    "admin": true
+   },
+   {
+    "module": "directory"
+   }
+  ],
+  "member-import": [
+   {
+    "admin": true
+   },
+   {
+    "module": "directory"
+   }
+  ],
+  "board-terms": [
+   {
+    "admin": true
+   },
+   {
+    "module": "board"
+   }
+  ],
+  "ways-to-pay": [
+   {
+    "admin": true
+   },
+   {
+    "module": "payments"
+   }
+  ],
+  "dues-setup": [
+   {
+    "admin": true
+   },
+   {
+    "module": "payments"
+   }
+  ],
+  "data": [
+   {
+    "admin": true
+   }
+  ],
+  "finances": [
+   {
+    "any": [
+     {
+      "module": [
+       "expenses",
+       "financial_reports"
+      ]
+     }
+    ]
+   },
+   {
+    "any": [
+     {
+      "capability": "money:read"
+     },
+     {
+      "all": [
+       {
+        "residency": "owner"
+       },
+       {
+        "orgFlag": "owners_see_finances"
+       },
+       {
+        "any": [
+         {
+          "module": "expenses"
+         },
+         {
+          "orgFlag": "month_totals_on"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "ideas": [
+   {
+    "module": "ideas"
+   }
+  ],
+  "pages": [
+   {
+    "module": "pages"
+   }
+  ],
+  "spaces": [
+   {
+    "module": "spaces"
+   },
+   {
+    "residency": "any"
+   }
+  ],
+  "spaces-mgr": [
+   {
+    "area": "spaces"
+   },
+   {
+    "module": "spaces"
+   }
+  ],
+  "spaces-board": [
+   {
+    "capability": "money:read"
+   },
+   {
+    "module": "spaces"
+   }
+  ],
+  "ways-to-pay-mgr": [
+   {
+    "area": "billing"
+   },
+   {
+    "module": "payments"
+   }
+  ],
+  "past-years-helper": [
+   {
+    "pastHelper": true
+   },
+   {
+    "module": [
+     "payments",
+     "funds"
+    ]
+   }
+  ],
+  "ideas-mgr": [
+   {
+    "area": "feedback"
+   },
+   {
+    "module": "ideas"
+   }
+  ],
+  "pages-mgr": [
+   {
+    "area": "pages"
+   },
+   {
+    "module": "pages"
+   }
+  ],
+  "tasks": [
+   {
+    "area": "any"
    }
   ]
  },
@@ -2746,6 +3025,29 @@
    "module": null,
    "admits": [
     "admin"
+   ]
+  },
+  "/admin/settings/ways-to-pay": {
+   "module": "payments",
+   "admits": [
+    "admin"
+   ]
+  },
+  "/admin/ways-to-pay": {
+   "module": "payments",
+   "admits": [
+    "admin",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/manage/ways-to-pay": {
+   "module": "payments",
+   "admits": [
+    "admin",
+    "fullService",
+    "manager:billing"
    ]
   }
  }

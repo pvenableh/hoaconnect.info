@@ -387,7 +387,7 @@ describe("what each role's dock shows", () => {
     expect(dock(PERSONAS["manager:directory"])).toEqual(["queue", "approvals", ...COMMUNITY_READ, "directory", "tasks", "inbox"]);
     // The persona holds every grant key; the Full service preset does not carry `billing`.
     expect(dock(PERSONAS.fullService)).toEqual([
-      "queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "inbox",
+      "queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "ways-to-pay-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "inbox",
     ]);
   });
 
@@ -410,7 +410,7 @@ describe("what each role's dock shows", () => {
     const es = navEntriesFor("admin", ctx({ admin: true, actors: ["admin"], isEnabled: (k) => k !== "directory" }));
     expect(es.find((e) => e.id === "people")?.path).toBe("/admin/spaces");
     expect(es.find((e) => e.id === "settings")?.path).toBe("/admin/settings");
-    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
+    expect(pillsOf("payments").map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", "ways-to-pay-admin", "expenses", "money-approvals-admin", "financial-reports-admin"]);
     expect(isHub("home")).toBe(false);
   });
 });
@@ -457,7 +457,7 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   });
 
   it("Collect and Track keep every Money pill; Funds and Bank are Track pills", () => {
-    const money = ["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "past-years-admin", "expenses", "money-approvals-admin", "financial-reports-admin"];
+    const money = ["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "past-years-admin", "ways-to-pay-admin", "expenses", "money-approvals-admin", "financial-reports-admin"];
     expect(visiblePills("payments", atLevel("collect")).map((p) => p.id)).toEqual(money);
     expect(visiblePills("payments", atLevel("track")).map((p) => p.id)).toEqual(["payments-admin", "receivables-admin", "finances-admin", "budget-admin", "bank-admin", "past-years-admin", "quickbooks-admin", ...money.slice(5)]);
     expect(visiblePills("settings", atLevel("track")).map((p) => p.id)).toContain("bank");
@@ -501,7 +501,7 @@ describe("finance levels in the nav (docs/spec-finance-levels.md §6)", () => {
   });
 
   it("Receivables: a Money pill for board and admin, a manager's slot only with the billing grant, Collect and up", () => {
-    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", ...COMMUNITY_READ, "receivables", "quickbooks-mgr", "tasks", "inbox"]);
+    expect(dock(PERSONAS["manager:billing"])).toEqual(["queue", ...COMMUNITY_READ, "receivables", "quickbooks-mgr", "ways-to-pay-mgr", "tasks", "inbox"]);
     expect(dock(PERSONAS["manager:documents"])).not.toContain("receivables");
     for (const who of ["admin", "treasurer", "director"] as const) {
       expect(routeAllowed("/admin/receivables", PERSONAS[who]!), who).toBe(true);

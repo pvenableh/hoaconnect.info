@@ -13,7 +13,7 @@
       @refresh="emit('updated', organization)"
     />
 
-    <section class="space-y-2" aria-labelledby="payment-settings-owners">
+    <section v-if="!movedToWays" class="space-y-2" aria-labelledby="payment-settings-owners">
       <h2 id="payment-settings-owners" class="type-meta px-4">How owners pay</h2>
       <AppGroupedList as="ul">
         <li>
@@ -38,6 +38,20 @@
         </li>
       </AppGroupedList>
       <p class="type-meta px-4">What owners are told when they pay by check or another way.</p>
+    </section>
+
+    <section v-if="movedToWays" class="space-y-2" aria-label="How owners pay">
+      <AppGroupedList as="ul">
+        <li>
+          <AppGroupedRow
+            :to="buildOrgPath('/admin/settings/ways-to-pay')"
+            icon="lucide:hand-coins"
+            title="Ways to pay"
+            meta="Methods, where money is sent, and who pays the online fee"
+            data-testid="payment-settings-ways-link"
+          />
+        </li>
+      </AppGroupedList>
     </section>
 
     <SettingsPayLinksSection :org-id="organization.id" />
@@ -362,6 +376,15 @@ const keep = (r: Partial<HoaOrganization>) => {
 
 // The fee field is added by scripts/add-payment-fee-fields.ts: until then the row has no such key and the card stays hidden.
 const feeFieldExists = computed(() => props.organization.convenience_fee_payer !== undefined);
+
+// Once Ways to pay is on, the fee payer and the instructions live there (docs/spec-payment-options.md §6.1).
+// Off (503) or not answered, this form keeps them.
+const { data: waysToPay } = useFetch<{ setup?: string }>("/api/org/money/ways-to-pay", {
+  query: computed(() => ({ orgId: props.organization.id })),
+  server: false,
+  default: () => null as any,
+});
+const movedToWays = computed(() => !!waysToPay.value?.setup);
 const feePayerOf = (org: HoaOrganization): "owner" | "community" => (org.convenience_fee_payer === "community" ? "community" : "owner");
 
 // What each choice costs the association in a year (docs/spec-payout-clarity.md §7.3): the

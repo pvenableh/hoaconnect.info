@@ -138,7 +138,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // Money: whoever holds money:read (admins and every board seat). What each
   // may do on a page is the server's (money:enter, the approval rule), so the
   // pages show only those controls (docs/spec-money-approvals.md).
-  { id: "payments", app: "money", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/payouts", "/admin/budget", "/admin/bank", "/admin/past-years", "/admin/quickbooks", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
+  { id: "payments", app: "money", kind: "operate", label: "Money", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod(["payments", "expenses", "financial_reports"])], match: ["/admin/payments", "/admin/receivables", "/admin/payouts", "/admin/budget", "/admin/bank", "/admin/past-years", "/admin/quickbooks", "/admin/ways-to-pay", "/admin/expenses", "/approvals", "/admin/financial-reports"] },
   { id: "payments-admin", app: "money", group: "coming-in", kind: "operate", section: "payments", label: "Payments", icon: "wallet", path: "/admin/payments", needs: [cap("money:read"), mod("payments")], description: "Dues, assessments, and statements." },
   // Receivables (docs/spec-receivables.md §6): the open charges, payments, deposits,
   // aging and statements. The module is the level's (`receivables`, Collect and up);
@@ -158,6 +158,8 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // QuickBooks status for whoever reads money (docs/spec-quickbooks.md §3): every board seat
   // reads the status and the sync log; what else shows is the status answer's `access`.
   { id: "quickbooks-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "QuickBooks", icon: "book-open-check", path: "/admin/quickbooks", needs: [cap("money:read"), mod("quickbooks")], description: "What QuickBooks sent last, and whether the copy is up to date." },
+  // Ways to pay for whoever reads money (docs/spec-payment-options.md §6.1).
+  { id: "ways-to-pay-admin", app: "money", group: "books", kind: "operate", section: "payments", label: "Ways to pay", icon: "hand-coins", path: "/admin/ways-to-pay", needs: [cap("money:read"), mod("payments")], description: "How members can pay, and where the money is sent." },
   { id: "expenses", app: "money", group: "going-out", kind: "operate", section: "payments", label: "Expenses", icon: "receipt", path: "/admin/expenses", needs: [cap("money:read"), mod("expenses")], description: "Track and categorize community expenses." },
   // Money approvals: the same page twice, as a pill in the Money hub and as a
   // member-layout slot after Money (a board seat's dock). Entries that tie on a
@@ -267,6 +269,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // A setup step page (SetupPaymentsPage). `mod("payments")` hides the pill at Records and, the
   // path having no query now, gates the route too (moduleGatedPrefixes).
   { id: "payment-setup", app: "setup", group: "money", kind: "setup", section: "settings", label: "Payment setup", icon: "landmark", path: "/admin/settings/payments", needs: [A, mod("payments")], description: "Connect payouts so residents can pay online." },
+  { id: "ways-to-pay", app: "setup", group: "money", kind: "setup", section: "settings", label: "Ways to pay", icon: "hand-coins", path: "/admin/settings/ways-to-pay", needs: [A, mod("payments")], description: "How members can pay, and where the money is sent." },
   // The first dues schedule, a setup step page (SetupDuesPage); once running, dues live in Payments' Recurring tab.
   { id: "dues-setup", app: "setup", group: "money", kind: "setup", setupOnly: true, section: "settings", label: "Dues", icon: "repeat", path: "/admin/settings/dues", needs: [A, mod("payments")], description: "What each home pays, how often, and to which fund." },
   // Funds (docs/spec-funds.md §6, Q8): admins open and close funds and publish assessments.
@@ -346,6 +349,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "receivables", app: "money", group: "coming-in", kind: "operate", label: "Receivables", icon: "hand-coins", path: "/manage/receivables", routes: ["/admin/payouts"], needs: [area("billing"), mod("receivables")] },
   // The status, run log and customer matching for a manager with `billing` (docs/spec-quickbooks.md §3, §6); connecting and fund mapping stay the admin's.
   { id: "quickbooks-mgr", app: "money", group: "books", kind: "operate", label: "QuickBooks", icon: "book-open-check", path: "/manage/quickbooks", needs: [area("billing"), mod("quickbooks")] },
+  { id: "ways-to-pay-mgr", app: "money", group: "books", kind: "operate", label: "Ways to pay", icon: "hand-coins", path: "/manage/ways-to-pay", needs: [area("billing"), mod("payments")] },
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
   // The bookkeeper grant posts reports too (docs/spec-payments-desk.md §20.5, D-51).
   { id: "financial-reports-mgr", app: "money", group: "books", kind: "operate", label: "Reports", icon: "file-chart-column", path: "/admin/financial-reports", needs: [area(["documents", "bookkeeper"]), mod("financial_reports")] },
@@ -483,10 +487,10 @@ export const LAYOUT_PAGES = {
   // `inbox` is no hub: it is Messages' one page, listed as itself.
   admin: ["dashboard", "requests", "payments", "community", "inbox", "people", "board-hub", "settings"],
   /** While setting up: the checklist, then Setup's areas, in the order of its pills. */
-  setup: ["setup-home", "organization", "domains", "unit-structure", "member-import", "board-terms", "teams", "users", "payment-setup", "dues-setup", "funds", "bank", "quickbooks", "billing", "features", "ai-spend", "connections", "phone", "data"],
+  setup: ["setup-home", "organization", "domains", "unit-structure", "member-import", "board-terms", "teams", "users", "payment-setup", "ways-to-pay", "dues-setup", "funds", "bank", "quickbooks", "billing", "features", "ai-spend", "connections", "phone", "data"],
   // The five Community pages stand for the manage entries (communications, documents-mgr, meetings-mgr,
   // feedback, ideas-mgr, responsibilities-mgr): a tab shows when any of its entries meets (`tabsOf`).
-  manager: ["queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "inbox"],
+  manager: ["queue", "inquiries", "approvals", "projects-mgr", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "financial-reports-mgr", "past-years-mgr", "bookkeeping", "receivables", "quickbooks-mgr", "ways-to-pay-mgr", "pages-mgr", "directory", "spaces-mgr", "security-mgr", "activity-mgr", "tasks", "inbox"],
     member: ["home", "my-requests", "projects", "pay", "finances", "financials", "payments", "money-approvals", "page-meetings", "page-decisions", "page-email", "page-library", "page-board", "pages", "spaces", "spaces-board", "vendors", "inbox"],
 } as const satisfies Record<NavLayoutId, readonly string[]>;
 
