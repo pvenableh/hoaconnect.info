@@ -410,6 +410,31 @@ const CATALOGUE = [
     note: "A bank account was added or removed for payouts, made the default, or a fund was pointed at a different account (docs/spec-fund-routing.md §5).",
   },
   {
+    key: "payment_setup_changed",
+    label: "Payment setup changed",
+    icon: "route",
+    category: "money",
+    // Board-only, as other community settings. Names no household.
+    defaultVisibility: "board",
+    note: "The community's payment setup was chosen or changed (docs/spec-payment-options.md §6.5).",
+  },
+  {
+    key: "payment_methods_changed",
+    label: "Ways to pay changed",
+    icon: "hand-coins",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A way to pay was switched on or off.",
+  },
+  {
+    key: "pay_to_changed",
+    label: "Where members send money changed",
+    icon: "mail",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A Zelle address, payee, address or account reference was added or changed. Names the fields, never the values.",
+  },
+  {
     key: "pay_links_revoked",
     label: "Pay links turned off",
     icon: "link-2-off",

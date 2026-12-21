@@ -1,0 +1,107 @@
+🚀 Payment options (dry run; pass --apply to write)
+📡 Connecting to: (the instance in .env)
+
+📮 pay_to_accounts
+   🔎 would create collection pay_to_accounts
+   🔎 would create field pay_to_accounts.organization (uuid)
+   🔎 would relate pay_to_accounts.organization → hoa_organizations (CASCADE)
+   🔎 would create field pay_to_accounts.name (string)
+   🔎 would create field pay_to_accounts.bank_account (uuid)
+   🔎 would relate pay_to_accounts.bank_account → bank_accounts (SET NULL)
+   🔎 would create field pay_to_accounts.is_default (boolean)
+   🔎 would create field pay_to_accounts.zelle_address (string)
+   🔎 would create field pay_to_accounts.zelle_name (string)
+   🔎 would create field pay_to_accounts.zelle_qr (uuid)
+   🔎 would relate pay_to_accounts.zelle_qr → directus_files (SET NULL)
+   🔎 would create field pay_to_accounts.check_payee (string)
+   🔎 would create field pay_to_accounts.check_address (string)
+   🔎 would create field pay_to_accounts.check_dropbox (string)
+   🔎 would create field pay_to_accounts.bill_pay_reference (string)
+   🔎 would create field pay_to_accounts.memo (string)
+   🔎 would create field pay_to_accounts.status (string)
+   🔎 would create field pay_to_accounts.details_changed_at (timestamp)
+   🔎 would create field pay_to_accounts.details_changed_by (uuid)
+   🔎 would relate pay_to_accounts.details_changed_by → directus_users (SET NULL)
+   🔎 would create field pay_to_accounts.sort (integer)
+   🔎 would create field pay_to_accounts.date_created (timestamp)
+   🔎 would create field pay_to_accounts.date_updated (timestamp)
+
+✉️  payment_notices
+   🔎 would create collection payment_notices
+   🔎 would create field payment_notices.organization (uuid)
+   🔎 would relate payment_notices.organization → hoa_organizations (CASCADE)
+   🔎 would create field payment_notices.member (uuid)
+   🔎 would relate payment_notices.member → hoa_members (SET NULL)
+   🔎 would create field payment_notices.unit (uuid)
+   🔎 would relate payment_notices.unit → hoa_units (SET NULL)
+   🔎 would create field payment_notices.pay_to (uuid)
+   🔎 would relate payment_notices.pay_to → pay_to_accounts (SET NULL)
+   🔎 would create field payment_notices.method (string)
+   🔎 would create field payment_notices.amount (decimal)
+   🔎 would create field payment_notices.sent_on (date)
+   🔎 would create field payment_notices.reference (string)
+   🔎 would create field payment_notices.status (string)
+   🔎 would create field payment_notices.transaction (uuid)
+   🔎 would relate payment_notices.transaction → payment_transactions (SET NULL)
+   🔎 would create field payment_notices.settled_by (uuid)
+   🔎 would relate payment_notices.settled_by → directus_users (SET NULL)
+   🔎 would create field payment_notices.settled_at (timestamp)
+   🔎 would create field payment_notices.client_key (string)
+   🔎 would create field payment_notices.created_by (uuid)
+   🔎 would relate payment_notices.created_by → directus_users (SET NULL)
+   🔎 would create field payment_notices.date_created (timestamp)
+
+📒 external_ledger
+   🔎 would create collection external_ledger
+   🔎 would create field external_ledger.organization (uuid)
+   🔎 would relate external_ledger.organization → hoa_organizations (CASCADE)
+   🔎 would create field external_ledger.kind (string)
+   🔎 would create field external_ledger.unit (uuid)
+   🔎 would relate external_ledger.unit → hoa_units (SET NULL)
+   🔎 would create field external_ledger.unit_number (string)
+   🔎 would create field external_ledger.member (uuid)
+   🔎 would relate external_ledger.member → hoa_members (SET NULL)
+   🔎 would create field external_ledger.day (date)
+   🔎 would create field external_ledger.amount (decimal)
+   🔎 would create field external_ledger.past_due (decimal)
+   🔎 would create field external_ledger.method (string)
+   🔎 would create field external_ledger.reference (string)
+   🔎 would create field external_ledger.import_id (string)
+   🔎 would create field external_ledger.dedupe_key (string)
+   🔎 would create field external_ledger.imported_by (uuid)
+   🔎 would relate external_ledger.imported_by → directus_users (SET NULL)
+   🔎 would create field external_ledger.date_created (timestamp)
+
+🏢 hoa_organizations
+   🔎 would create field hoa_organizations.payment_setup (string)
+   🔎 would create field hoa_organizations.payment_options (json)
+   🔎 would create field hoa_organizations.payment_setup_next (json)
+   🔎 would create field hoa_organizations.payment_setup_history (json)
+
+🔘 choices
+   🔎 would add choice zelle to payment_transactions.method
+   🔎 would add choice owner_card to hoa_organizations.convenience_fee_payer
+
+💰 finance_funds
+   🔎 would create field finance_funds.pay_to (uuid)
+   🔎 would relate finance_funds.pay_to → pay_to_accounts (SET NULL)
+   🔎 would create field finance_funds.sirs (boolean)
+   🔎 would create field finance_funds.shares_operating_account (boolean)
+   🔎 would create field finance_funds.assessment_notice (json)
+   🔎 would create field finance_funds.close_out (json)
+
+🔁 fund_transfers
+   🔎 would create field fund_transfers.vote (json)
+   🔎 would create field fund_transfers.is_loan (boolean)
+   🔎 would create field fund_transfers.repay_by (date)
+   🔎 would create field fund_transfers.repays (uuid)
+   🔎 would relate fund_transfers.repays → fund_transfers (SET NULL)
+
+🔐 Permissions (read only; none are created or changed)
+   ✅ HOA Admin's update permission on hoa_organizations does not name *
+   ✅ HOA Admin's update permission on finance_funds does not name *
+   ✅ HOA Admin's update permission on fund_transfers does not name *
+
+🌱 Seeds: none.
+
+✅ Dry run complete. Nothing was written.

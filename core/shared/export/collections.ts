@@ -470,6 +470,11 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // The names a unit or vendor goes by at the bank (§12 there): a successor
   // manager needs them to place the next payment.
   direct("payment_names", "Names on payments", BOTH),
+  // Payment options (docs/spec-payment-options.md): where members send offline
+  // payments, their "I've sent it" notices, and another system's imported figures.
+  direct("pay_to_accounts", "Where members send payments", BOTH),
+  direct("payment_notices", "Payments members said they sent", BOTH),
+  direct("external_ledger", "Balances imported from another system", BOTH),
   // QuickBooks (docs/spec-quickbooks.md): the link, the customer matching and
   // the fund mapping go with the shareable copy (a successor manager needs the
   // matching). No token lives here: it is sealed on the connection row, full

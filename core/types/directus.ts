@@ -864,6 +864,11 @@ export interface FinanceFund {
 	accounting_class?: string | null;
 	/** @description Where this fund's money goes. Written only by the app's server routes. */
 	payout_account?: PayoutAccount | string | null;
+	pay_to?: PayToAccount | string | null; // payment-options
+	sirs?: boolean; // payment-options
+	shares_operating_account?: boolean; // payment-options
+	assessment_notice?: Record<string, any> | null; // payment-options
+	close_out?: Record<string, any> | null; // payment-options
 }
 
 export interface FundTransfer {
@@ -896,6 +901,10 @@ export interface FundTransfer {
 	to_account?: BankAccount | string | null;
 	/** @description fund_move: money changes funds. bank_move: a fund's own money changes banks, and no fund balance changes. */
 	kind?: 'fund_move' | 'bank_move';
+	vote?: Record<string, any> | null; // payment-options
+	is_loan?: boolean; // payment-options
+	repay_by?: string | null; // payment-options
+	repays?: FundTransfer | string | null; // payment-options
 }
 
 export interface HoaAcknowledgment {
@@ -2622,7 +2631,7 @@ export interface HoaOrganization {
 	/** @description Operator-set locks: { key: { reason, locked_at, by } }. Written only by /api/ops/communities/:id/feature-lock. */
 	feature_locks?: Record<string, any> | null;
 	/** @description Who pays the online processing fee. The community sets this. */
-	convenience_fee_payer?: 'owner' | 'community';
+	convenience_fee_payer?: 'owner' | 'community' | 'owner_card';
 	/** @description Flat fee on a bank payment, in cents. Empty: platform default (300). Platform operator only. */
 	convenience_fee_bank_cents?: number | null;
 	/** @description Percent fee on a card, in basis points. Empty: platform default (300). Platform operator only. */
@@ -2682,6 +2691,10 @@ export interface HoaOrganization {
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
+	payment_setup?: 'hoa_connect' | 'quickbooks_app_bills' | 'quickbooks_bookkeeper_bills' | 'other_system' | null; // payment-options
+	payment_options?: Record<string, any> | null; // payment-options
+	payment_setup_next?: Record<string, any> | null; // payment-options
+	payment_setup_history?: Record<string, any>[] | null; // payment-options
 }
 
 export interface HoaPage {
@@ -4408,7 +4421,7 @@ export interface PaymentTransaction {
 	metadata?: 'json' | null;
 	payment_request?: PaymentRequest | string | null;
 	/** @description Null reads online (Stripe rows, old rows); the webhook leaves it null. */
-	method?: 'online' | 'check' | 'ach' | 'cash' | 'money_order' | 'wire' | 'other' | 'credit_memo' | null;
+	method?: 'online' | 'check' | 'zelle' | 'ach' | 'cash' | 'money_order' | 'wire' | 'other' | 'credit_memo' | null;
 	/** @description Check or confirmation number, as written by the recorder. */
 	reference?: string | null;
 	/** @description Offline payments: the day it was received. Allocations are dated by it. */
@@ -5464,6 +5477,73 @@ export interface DirectusExtension {
 	bundle?: string | null;
 }
 
+// >>> payment-options (hand-written until applied)
+export interface PayToAccount {
+	/** @primaryKey */
+	id: string;
+	organization: HoaOrganization | string;
+	/** @description Staff only; members never see it. */
+	name: string;
+	bank_account?: BankAccount | string | null;
+	is_default?: boolean;
+	zelle_address?: string | null;
+	zelle_name?: string | null;
+	zelle_qr?: DirectusFile | string | null;
+	check_payee?: string | null;
+	/** @description Lines separated by newlines. */
+	check_address?: string | null;
+	check_dropbox?: string | null;
+	bill_pay_reference?: string | null;
+	/** @description Null reads `Unit {unit}`. */
+	memo?: string | null;
+	status?: 'active' | 'archived';
+	details_changed_at?: string | null;
+	details_changed_by?: DirectusUser | string | null;
+	sort?: number | null;
+	date_created?: string | null;
+	date_updated?: string | null;
+}
+
+export interface PaymentNotice {
+	/** @primaryKey */
+	id: string;
+	organization: HoaOrganization | string;
+	member?: HoaMember | string | null;
+	unit?: HoaUnit | string | null;
+	pay_to?: PayToAccount | string | null;
+	method: 'zelle' | 'check' | 'bill_pay' | 'wire' | 'other';
+	amount: number;
+	sent_on: string;
+	reference?: string | null;
+	status?: 'open' | 'matched' | 'withdrawn' | 'dismissed';
+	transaction?: PaymentTransaction | string | null;
+	settled_by?: DirectusUser | string | null;
+	settled_at?: string | null;
+	client_key: string;
+	created_by?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+
+export interface ExternalLedger {
+	/** @primaryKey */
+	id: string;
+	organization: HoaOrganization | string;
+	kind: 'balance' | 'payment';
+	unit?: HoaUnit | string | null;
+	unit_number: string;
+	member?: HoaMember | string | null;
+	day: string;
+	amount: number;
+	past_due?: number | null;
+	method?: string | null;
+	reference?: string | null;
+	import_id: string;
+	dedupe_key: string;
+	imported_by?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+// <<< payment-options
+
 export interface Schema {
 	ai_actions: AiAction[];
 	ai_activity: AiActivity[];
@@ -5623,6 +5703,9 @@ export interface Schema {
 	payment_deposits: PaymentDeposit[];
 	payment_expenses: PaymentExpense[];
 	payment_methods: PaymentMethod[];
+	external_ledger: ExternalLedger[]; // payment-options
+	pay_to_accounts: PayToAccount[]; // payment-options
+	payment_notices: PaymentNotice[]; // payment-options
 	payment_names: PaymentName[];
 	payment_plans: PaymentPlan[];
 	payment_requests: PaymentRequest[];
@@ -5835,6 +5918,9 @@ export enum CollectionNames {
 	payment_deposits = 'payment_deposits',
 	payment_expenses = 'payment_expenses',
 	payment_methods = 'payment_methods',
+	external_ledger = 'external_ledger', // payment-options
+	pay_to_accounts = 'pay_to_accounts', // payment-options
+	payment_notices = 'payment_notices', // payment-options
 	payment_names = 'payment_names',
 	payment_plans = 'payment_plans',
 	payment_requests = 'payment_requests',

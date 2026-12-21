@@ -3576,3 +3576,75 @@ export function buildBoardApprovalEntry(input: {
     },
   };
 }
+
+// ── Payment options (docs/spec-payment-options.md §2.7) ─────────────────────
+// Board-only; none names a household.
+
+function paymentOptionsBase(
+  type: "payment_setup_changed" | "payment_methods_changed" | "pay_to_changed",
+  organizationId: string,
+  actor: LedgerActor,
+  occurredAt: string,
+) {
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: organizationId,
+    event_type: type,
+    occurred_at: occurredAt,
+    actor_user: actor.userId,
+    actor_name: actor.name,
+    actor_email: actor.email,
+    visibility: defaultVisibilityFor(type),
+  } as const;
+}
+
+/** "Payment setup changed from HOA Connect only to QuickBooks with HOA Connect billing, starting Apr 1, 2027, by Pat Lee." */
+export function buildPaymentSetupChangedEntry(input: {
+  readonly organizationId: string;
+  /** Setup names in words; `from` null for the first choice. */
+  readonly from: string | null;
+  readonly to: string;
+  readonly start: string | null;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const change = input.from ? `changed from ${input.from} to ${input.to}` : `set to ${input.to}`;
+  const starting = input.start ? `, starting ${formatDay(input.start)},` : "";
+  return {
+    ...paymentOptionsBase("payment_setup_changed", input.organizationId, input.actor, input.occurredAt),
+    summary: `Payment setup ${change}${starting} by ${input.actor.name}.`,
+    payload: { from: input.from, to: input.to, start: input.start },
+  };
+}
+
+/** "Ways to pay changed by Pat Lee: Zelle on, checks off." */
+export function buildPaymentMethodsChangedEntry(input: {
+  readonly organizationId: string;
+  readonly changes: readonly string[];
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  return {
+    ...paymentOptionsBase("payment_methods_changed", input.organizationId, input.actor, input.occurredAt),
+    summary: `Ways to pay changed by ${input.actor.name}: ${input.changes.join(", ")}.`,
+    payload: { changes: [...input.changes] },
+  };
+}
+
+/** "Where members send money changed by Pat Lee: Operating account, Zelle address and check address." */
+export function buildPayToChangedEntry(input: {
+  readonly organizationId: string;
+  readonly account: string;
+  /** Field names in words ("Zelle address"). Never the values. */
+  readonly fields: readonly string[];
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const f = input.fields;
+  const list = f.length > 1 ? `${f.slice(0, -1).join(", ")} and ${f[f.length - 1]}` : (f[0] ?? "details");
+  return {
+    ...paymentOptionsBase("pay_to_changed", input.organizationId, input.actor, input.occurredAt),
+    summary: `Where members send money changed by ${input.actor.name}: ${input.account}, ${list}.`,
+    payload: { account: input.account, fields: [...f] },
+  };
+}
