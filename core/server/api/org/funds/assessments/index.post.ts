@@ -24,6 +24,7 @@ import { notifyChargesPosted } from "#core/server/utils/payment-notify";
 import { refuseNotOurs } from "#core/server/utils/quickbooks";
 import { readFundRules } from "#core/server/utils/fund-rules";
 import { noticeRefusal } from "#core/shared/funds/florida";
+import { localIsoDate } from "#core/shared/org-timezone";
 import { assessmentDedupeKey, fundsDedupeKeysOn, isRecordNotUnique } from "#core/shared/funds/dedupe";
 
 const refuse = (statusCode: number, message: string) => createError({ statusCode, message });
@@ -62,7 +63,7 @@ export default defineEventHandler(async (event) => {
 
   // Everything that can be refused, before the first write.
   const rules = await readFundRules(orgId);
-  const noNotice = noticeRefusal(rules.law, body.notice, new Date().toISOString().slice(0, 10));
+  const noNotice = noticeRefusal(rules.law, body.notice, localIsoDate("America/New_York", new Date()));
   if (noNotice) throw refuse(422, noNotice);
   const assessment_notice = rules.on && body.notice ? { sent_on: body.notice.sent_on, how: body.notice.how, meeting_on: body.notice.meeting_on ?? null } : null;
   const target = body.fund;

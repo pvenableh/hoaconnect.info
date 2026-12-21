@@ -9,11 +9,14 @@
  * and so is one whose fund has been closed since. Writes `fund_transfer_done`
  * (owners when both funds are owner-visible, else the board), naming who
  * approved it. A Ledger failure is logged and reported as `recorded: false`.
+ * With PAYMENT_OPTIONS=1, one Florida's reserve rules now refuse (no vote, SIRS
+ * money) or a repayment past what is left of its loan is 409 (fund-rules.ts).
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { buildFundTransferDoneEntry } from "#core/shared/ledger/entries";
 import { transferSubject } from "#core/server/utils/money-approvals";
+import { transferDoneRefusal } from "#core/server/utils/fund-rules";
 
 const body = z
   .object({
@@ -37,6 +40,9 @@ export default defineEventHandler(async (event) => {
       message: transfer.status === "done" ? "This transfer is already recorded." : "Only an approved transfer can be recorded done.",
     });
   }
+  // Florida's reserve rules and a repayment's cap, again: it may predate them (fund-rules.ts).
+  const stop = await transferDoneRefusal(orgId, transfer);
+  if (stop) throw createError({ statusCode: 409, message: stop.message, data: { reason: stop.reason } });
   const subject = await transferSubject(orgId, transfer);
   const funds = await ensureFunds(orgId);
   for (const id of [String(transfer.from_fund?.id ?? transfer.from_fund), String(transfer.to_fund?.id ?? transfer.to_fund)]) {

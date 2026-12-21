@@ -48,6 +48,7 @@ const ROUTES = {
   patch: "#core/server/api/org/funds/[id].patch",
   closeOut: "#core/server/api/org/funds/close-out.post",
   rules: "#core/server/api/org/funds/rules.get",
+  done: "#core/server/api/org/funds/transfers/[id]/done.post",
 };
 const status = (p: Promise<any>) => p.then(() => 200, (e) => e.statusCode ?? 500);
 const propose = (over: Record<string, unknown> = {}) =>
@@ -55,6 +56,10 @@ const propose = (over: Record<string, unknown> = {}) =>
 const patch = (id: string, fund: Record<string, unknown>) => h.patch!(ev({ params: { id }, body: { orgId: ORG, fund } }));
 const closeOut = () => h.closeOut!(ev({ body: { orgId: ORG, fundId: F.sa, kind: "credit", decided_on: "2026-12-01" } }));
 const vote = { held_on: "2026-12-01", result: "31 of 40 in favor" };
+const done = (id: string) => h.done!(ev({ params: { id }, body: { orgId: ORG } }));
+const transfer = (id: string, extra: Record<string, unknown>) => ({
+  id, organization: ORG, amount: "10.00", reason: "Cover", status: "approved", kind: "fund_move", proposed_by: PERSONAS.board.userId, date_created: "2026-11-01T00:00:00Z", ...extra,
+});
 
 beforeAll(async () => {
   const fake = stubGlobals(state);
@@ -115,6 +120,49 @@ describe.each(["fl_718", "fl_720"])("a %s community", (law) => {
   });
 });
 
+describe("before money counts (review of track T)", () => {
+  beforeEach(() => {
+    state.db = db("fl_718");
+  });
+
+  it("a reserve transfer proposed before the rules applied, with no vote, is not recorded done", async () => {
+    const id = uuid(801);
+    state.db.fund_transfers = [transfer(id, { from_fund: F.res, to_fund: F.op })];
+    await expect(done(id)).rejects.toMatchObject({ statusCode: 409, data: { reason: "vote_required" } });
+    expect(state.db.fund_transfers![0]!.status).toBe("approved");
+    state.db.fund_transfers = [transfer(id, { from_fund: F.res, to_fund: F.op, vote })];
+    expect(await status(done(id))).toBe(200);
+    expect(state.db.fund_transfers![0]!.status).toBe("done");
+  });
+
+  it("SIRS money tagged after the proposal is not recorded done, vote or no vote", async () => {
+    const id = uuid(802);
+    state.db.fund_transfers = [transfer(id, { from_fund: F.sirs, to_fund: F.op, vote })];
+    await expect(done(id)).rejects.toMatchObject({ statusCode: 409, data: { reason: "sirs_reserve" } });
+  });
+
+  it("two repayments proposed at once never repay past the loan when recorded done", async () => {
+    const loan = uuid(803);
+    const [a, b] = [uuid(804), uuid(805)];
+    state.db.fund_transfers = [
+      transfer(loan, { from_fund: F.op, to_fund: F.sa, amount: "50.00", status: "done", date: "2026-11-02", is_loan: true, repay_by: "2027-06-30" }),
+      transfer(a, { from_fund: F.sa, to_fund: F.op, amount: "30.00", repays: loan }),
+      transfer(b, { from_fund: F.sa, to_fund: F.op, amount: "30.00", repays: loan }),
+    ];
+    expect(await status(done(a))).toBe(200);
+    await expect(done(b)).rejects.toMatchObject({ statusCode: 409, data: { reason: "repays_too_much" } });
+    expect(state.db.fund_transfers!.find((t) => t.id === b)!.status).toBe("approved");
+  });
+
+  it("the same bank move proposed twice (a line's button, two tabs) is refused the second time", async () => {
+    const move = { from_fund: F.op, to_fund: F.res, kind: "bank_move", amount: 15.07 };
+    expect(await status(propose(move))).toBe(200);
+    await expect(propose(move)).rejects.toMatchObject({ statusCode: 409, data: { reason: "already_proposed" } });
+    expect(await status(propose({ ...move, amount: 4.93 }))).toBe(200);
+    expect(state.db.fund_transfers).toHaveLength(2);
+  });
+});
+
 it("with the flag off nothing changes: no vote asked, and the new fields are refused", async () => {
   state.db = db("fl_718");
   delete process.env.PAYMENT_OPTIONS;
@@ -122,4 +170,8 @@ it("with the flag off nothing changes: no vote asked, and the new fields are ref
   expect(await status(propose({ vote }))).toBe(503);
   expect(await status(patch(F.res, { sirs: true }))).toBe(503);
   expect(await status(closeOut())).toBe(503);
+  // An approved reserve transfer with no vote is recorded done as today.
+  const id = uuid(806);
+  state.db.fund_transfers = [transfer(id, { from_fund: F.res, to_fund: F.op })];
+  expect(await status(done(id))).toBe(200);
 });

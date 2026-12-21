@@ -41,7 +41,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { createAs } from "#core/server/utils/create-as";
 import { ensureFunds, resolveFund } from "#core/server/utils/funds";
-import { readFundRules } from "#core/server/utils/fund-rules";
+import { readFundRules, transferDoneRefusal } from "#core/server/utils/fund-rules";
 import { transferRefusal } from "#core/shared/funds/florida";
 import { localIsoDate } from "#core/shared/org-timezone";
 import { approverNames, loadApprovals, loadCurrentSeats, loadDecisions, notifyApprovers, openApproval, supersede, transferSubject } from "#core/server/utils/money-approvals";
@@ -150,6 +150,11 @@ export default defineEventHandler(async (event) => {
 
   async function linkRecorded(transfer: Record<string, any>) {
     const transferId = String(transfer.id);
+    // Approved, it would be done now: Florida's rules and a repayment's cap first (fund-rules.ts). The rows stay free.
+    if (transfer.status === "approved") {
+      const stop = await transferDoneRefusal(orgId, transfer);
+      if (stop) refuse(409, stop.reason, stop.message);
+    }
     await guardBank(link(transferId));
     // Two pairs confirmed for one recorded move at once: the other keeps it.
     const holding = await readBankRows("bank_transactions", { filter: { ...org, transfer: { _eq: transferId } }, fields: ["id"], limit: -1 });

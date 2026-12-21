@@ -988,7 +988,9 @@ async function settleTransfer(input: {
   const approved = view.state === "approved";
   const pair = await bankPairOf(orgId, String(transfer.id));
   await d.request(updateItem("money_approvals" as any, approval.id, { state: view.state, ...ruleFields(view), decided_at: now } as any));
-  const doneOn = !approved ? null : pair ? (pair.date ?? now.slice(0, 10)) : await unconfirmableMoveDay(orgId, transfer);
+  let doneOn = !approved ? null : pair ? (pair.date ?? now.slice(0, 10)) : await unconfirmableMoveDay(orgId, transfer);
+  // Florida's reserve rules and a repayment's cap before it counts (fund-rules.ts): refused, it stays approved, and done.post says why.
+  if (doneOn && (await (await import("./fund-rules")).transferDoneRefusal(orgId, transfer))) doneOn = null;
   await d.request(
     updateItem("fund_transfers" as any, transfer.id, (doneOn ? { status: "done", date: doneOn } : { status: approved ? "approved" : "rejected" }) as any)
   );

@@ -7,7 +7,9 @@
  * The funds must be different, both this community's and both open (400 each;
  * a foreign fund answers as a missing one). The transfer starts `proposed`
  * and opens a `transfer` approval under the same rule as spending: whoever
- * proposes cannot decide it. The approvers are told. Nothing reaches the
+ * proposes cannot decide it. A bank move the same as one still proposed or
+ * approved (same funds, same amount) is 409 `already_proposed`, so a line on
+ * the Transfers page is not proposed twice. The approvers are told. Nothing reaches the
  * Ledger until it is recorded done (done.post.ts); each decision does
  * (money_decision). The author is set in a second write (create-as.ts).
  *
@@ -18,7 +20,8 @@
  * (core/shared/funds/florida.ts): money leaves a reserve only with the owners'
  * `vote` (422), and SIRS money goes to no other use (422).
  */
-import { updateItem } from "@directus/sdk";
+import { readItems, updateItem } from "@directus/sdk";
+import { cents } from "#core/shared/money/charge-corrections";
 import { z } from "zod";
 import { TRANSFER_KINDS } from "#core/shared/funds/bank-move";
 import { transferSubject } from "#core/server/utils/money-approvals";
@@ -117,6 +120,19 @@ export default defineEventHandler(async (event) => {
   const funds = await ensureFunds(orgId);
   const from = await resolveFund(orgId, t.from_fund, funds);
   const to = await resolveFund(orgId, t.to_fund, funds);
+  // The same bank move proposed again (a line's button twice, two tabs): the first stands.
+  if (t.kind === "bank_move") {
+    const open = ((await getTypedDirectus().request(
+      readItems("fund_transfers" as never, {
+        filter: { organization: { _eq: orgId }, from_fund: { _eq: from.id }, to_fund: { _eq: to.id }, kind: { _eq: "bank_move" }, status: { _in: ["proposed", "approved"] } } as never,
+        fields: ["id", "amount"] as never,
+        limit: -1,
+      })
+    )) ?? []) as Array<{ id: string; amount: unknown }>;
+    if (open.some((o) => cents(o.amount as number) === cents(t.amount))) {
+      throw createError({ statusCode: 409, message: "That bank move is already proposed. It is in the list below.", data: { reason: "already_proposed" } });
+    }
+  }
   const vote = await voteFields(orgId, t, from.id, to.id);
   const loan = await loanFields(orgId, t, from.id, to.id);
 
