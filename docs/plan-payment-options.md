@@ -293,6 +293,19 @@ Taken here on recommendation; Peter may override before the spec packages start.
 7. Fund mapping accepts class, location or item. Separate bank accounts per fund is the recommended model, because QuickBooks has no balance sheet by class.
 8. The QuickBooks invoice link is offered only when the community has QuickBooks Payments on; HOA Connect does not process those payments.
 
+Taken overnight (2026-12-20, N1, on each spec's recommendation; Peter may override):
+
+From `docs/spec-payment-options.md`:
+- **W1.** Pay-to details live in a new collection, `pay_to_accounts`, linked to a bank account when there is one: bank account rows only exist with the bank feed, and a community can take Zelle without it.
+- **W2.** Only an admin may change a Zelle address, payee or address. A manager with the billing grant may switch methods. Each change is recorded for the board.
+- **W3.** Details may show behind a signed pay link: that page is the household's own bill.
+- **W4.** What a Zelle QR code encodes could not be confirmed. The app shows the picture the bank issued, never draws one, and always beside the address as text.
+- **W5.** A setup change can be prepared ahead, but a person applies it on or after the start date. Only the difference in each balance is written.
+- **W6.** Florida communities are not offered "owner pays on card only" while C3 is open; the app already refuses a credit card fee in Florida. So "owner pays" in Florida means the bank fee only.
+- **W7.** New fields sit behind `PAYMENT_OPTIONS=1` until the apply, so nothing breaks before the morning. Set it in `.env` after the apply.
+- **W8.** W.0's script also carries the fields Track T needs (SIRS tag, vote reference, loan date, close-out): Track T had no schema package.
+- **W9.** Hint dismissals go in the person's existing preferences, not a new collection.
+
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
 - **P2.** Intuit developer account and the security questionnaire: when.
