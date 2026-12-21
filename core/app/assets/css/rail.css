@@ -225,6 +225,24 @@
     var(--lg-lens);
   box-shadow: var(--lg-lens-rim);
 }
+/* The app rail's own colours (the public dock keeps the bare glyphs above): each
+   icon sits on a quiet capsule, and the open app is the filled one, in the text
+   colour with the pane's colour for its glyph. No accent: a community whose
+   accent is red read as an alert. Both tokens turn over with the pane on a photo. */
+.app-rail--lens .app-rail__chip {
+  background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
+}
+.app-rail--lens .app-rail__item:not(.app-rail__item--on):hover .app-rail__chip {
+  background: color-mix(in srgb, var(--theme-text-primary) 16%, transparent);
+}
+.app-rail--lens .app-rail__item--on {
+  color: var(--chrome-float);
+}
+.app-rail--lens .app-rail__lens::before,
+.app-rail--lens.app-rail--magnify:hover .app-rail__item--on .app-rail__chip {
+  background: var(--theme-text-primary);
+  box-shadow: none;
+}
 /* The press (every `.lg` control): up 8% and brighter, on the house spring.
    `scale` is its own property, so it adds to the magnified chip's inline
    transform instead of fighting it. */

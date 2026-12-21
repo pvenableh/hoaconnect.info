@@ -799,6 +799,8 @@ body {
      avatar) reads calm and light, not clunky. */
   width: 32px;
   height: 32px;
+  /* A crowded row squeezed them into ovals. */
+  flex-shrink: 0;
   border-radius: 9999px;
   color: var(--theme-text-secondary);
   background: color-mix(in srgb, var(--theme-accent-primary) 6%, var(--theme-bg-elevated));

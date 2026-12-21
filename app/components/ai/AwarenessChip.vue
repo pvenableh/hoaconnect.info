@@ -8,7 +8,8 @@ const { knowledge, toggle } = useAiAwareness();
 const { currentContext } = useAiContext();
 const { can } = useAiAccess();
 
-const open = ref(false);
+const props = defineProps<{ startOpen?: boolean }>();
+const open = ref(props.startOpen);
 const includedCount = computed(() => knowledge.value.filter((k) => k.included).length);
 const focusLabel = computed(() => {
   const c = currentContext.value;

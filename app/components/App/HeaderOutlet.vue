@@ -307,6 +307,37 @@ const phaseClass = computed(() => `is-${phase.value}`);
   .page-title__actions :deep(button[data-header-more]) {
     min-width: 44px;
   }
+  /* Only a ⋯ to show: it ends the title's own line instead of taking a row below
+     it. The text column steps out of the way (`display: contents`) so the facts
+     under the title keep the full width. */
+  .page-title__row:has(> .page-title__actions > [data-header-more]:only-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 0.5rem;
+  }
+  .page-title__row:has(> .page-title__actions > [data-header-more]:only-child) > .page-title__text {
+    display: contents;
+  }
+  .page-title__row:has(> .page-title__actions > [data-header-more]:only-child) > .page-title__text > * {
+    grid-column: 1 / -1;
+  }
+  .page-title__row:has(> .page-title__actions > [data-header-more]:only-child) > .page-title__text > .page-title__headline {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .page-title__row:has(> .page-title__actions > [data-header-more]:only-child) > .page-title__text > .page-title__meta {
+    grid-row: 3;
+  }
+  .page-title__row:has(> .page-title__actions > [data-header-more]:only-child) > .page-title__actions {
+    grid-column: 2;
+    grid-row: 2;
+    width: auto;
+  }
+  /* The assistant's mark ends the line, beside the ⋯: a pair of circles. */
+  .page-title__headline {
+    justify-content: space-between;
+  }
 }
 
 /* The swap. Out is short, upward and accelerating (the exit curve); in is

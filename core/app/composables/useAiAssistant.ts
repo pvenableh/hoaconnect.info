@@ -10,9 +10,10 @@ const activeConversationId = ref<string | null>(null);
 // "ask about this" pill). Consumed once by the panel.
 const pendingPrompt = ref<string | null>(null);
 // A view to open on (the account menu's Assistant row opens the review queue,
-// where the trust dial, what is waiting and what already ran live). Consumed
-// once by the panel.
-const requestedView = ref<"actions" | null>(null);
+// where the trust dial, what is waiting and what already ran live; a page's mark
+// opens it on "here": only what waits for that page). Consumed once by the panel.
+type RequestedView = "actions" | "here" | null;
+const requestedView = ref<RequestedView>(null);
 // Each time something asks for the panel, even while it is already open: a
 // docked panel that stepped aside for a record comes back to the front.
 const summoned = ref(0);
@@ -70,15 +71,15 @@ export const useAiAssistant = () => {
     summoned.value++;
     isOpen.value = true;
   };
-  /** Open the panel on its review queue: the dial, what waits, what ran. */
-  const openReview = () => {
+  /** Open the panel on its review queue; `here` shows only what waits for the page on screen. */
+  const openReview = (opts: { here?: boolean } = {}) => {
     if (!reviewOn.value) return;
-    requestedView.value = "actions";
+    requestedView.value = opts.here ? "here" : "actions";
     summoned.value++;
     isOpen.value = true;
   };
   /** Read-and-clear the requested view (the panel watches for it). */
-  const consumeRequestedView = (): "actions" | null => {
+  const consumeRequestedView = (): RequestedView => {
     const v = requestedView.value;
     requestedView.value = null;
     return v;

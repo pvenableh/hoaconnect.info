@@ -102,9 +102,6 @@ watch(
 );
 onBeforeUnmount(clearContext);
 
-const statusMeta = computed(() =>
-  project.value ? PROJECT_STATUS_META[(project.value.status as string) || "planning"] : null
-);
 const teamName = computed(() =>
   typeof project.value?.team === "object" ? project.value?.team?.name : null
 );
@@ -204,40 +201,17 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           :title="project.title || 'Project'"
           :back-to="buildOrgPath('/admin/projects')"
           back-label="All projects"
-          :more="
-            phone
-              ? [
-                  { label: 'Edit', icon: 'lucide:pencil', onSelect: () => (editing = true), testid: 'project-edit-phone' },
-                  { label: 'Delete', icon: 'lucide:trash-2', danger: true, onSelect: onDelete },
-                ]
-              : undefined
-          "
-        />
-
-        <TrackLine :facts="project.track" here="project" />
-
-        <!-- Identity strip -->
-        <div class="ios-card p-6">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2 flex-wrap text-sm t-text-muted">
-                <span v-if="teamName" class="inline-flex items-center gap-1">
-                  <Icon name="lucide:users" class="w-3.5 h-3.5" />{{ teamName }}
-                </span>
-                <span v-if="project.due_date" class="inline-flex items-center gap-1">
-                  <Icon name="lucide:calendar" class="w-3.5 h-3.5" />
-                  Due {{ formatCalendarDay(project.due_date) }}
-                </span>
-                <span v-if="project.member_visible" class="inline-flex items-center gap-1 t-text-accent">
-                  <Icon name="lucide:eye" class="w-3.5 h-3.5" />Visible to residents
-                </span>
-              </div>
-            </div>
-
-            <div :ref="saving.root" class="flex items-center gap-2 shrink-0">
-              <span class="w-3 h-3 rounded-full shrink-0" :style="{ backgroundColor: project.color || 'var(--theme-accent-primary)' }" aria-hidden="true" />
+          :more="[
+            { label: 'Edit', icon: 'lucide:pencil', onSelect: () => (editing = true), testid: 'project-edit' },
+            { label: 'Delete', icon: 'lucide:trash-2', danger: true, onSelect: onDelete },
+          ]"
+        >
+          <!-- What the project is, on one line under its name: no card of its own. -->
+          <template #meta>
+            <div :ref="saving.root" class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm t-text-muted" data-testid="project-facts">
               <select
                 :value="project.status"
+                aria-label="Status"
                 class="t-input rounded-md px-3 py-1.5 text-sm font-medium"
                 @change="changeStatus($event.target as HTMLSelectElement)"
               >
@@ -245,24 +219,31 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
                   {{ PROJECT_STATUS_META[s]?.label }}
                 </option>
               </select>
-              <template v-if="!phone">
-                <AppButton variant="outline" size="icon" class="rounded-full" aria-label="Edit" @click="editing = true">
-                  <Icon name="lucide:pencil" class="w-4 h-4" />
-                </AppButton>
-                <AppButton variant="outline" size="icon" class="rounded-full text-red-600" :saving="saving.is('delete')" aria-label="Delete" @click="onDelete">
-                  <Icon name="lucide:trash-2" class="w-4 h-4" />
-                </AppButton>
-              </template>
+              <span v-if="project.due_date" class="inline-flex items-center gap-1">
+                <Icon name="lucide:calendar" class="w-3.5 h-3.5" aria-hidden="true" />
+                Due {{ formatCalendarDay(project.due_date) }}
+              </span>
+              <span v-if="teamName" class="inline-flex items-center gap-1">
+                <Icon name="lucide:users" class="w-3.5 h-3.5" aria-hidden="true" />{{ teamName }}
+              </span>
+              <span v-if="project.member_visible" class="inline-flex items-center gap-1" title="Visible to residents">
+                <Icon name="lucide:eye" class="w-3.5 h-3.5" aria-hidden="true" />
+                <span class="sr-only sm:not-sr-only">Visible to residents</span>
+              </span>
             </div>
-          </div>
+          </template>
+        </AppPageHeader>
 
-          <p v-if="project.description" class="mt-3 t-text-secondary whitespace-pre-line">{{ project.description }}</p>
-          <p v-if="project.idea" class="text-sm t-text-secondary mt-3" data-testid="project-from-idea">
+        <TrackLine :facts="project.track" here="project" />
+
+        <div v-if="project.description || project.idea || project.decision?.id" class="space-y-2">
+          <p v-if="project.description" class="t-text-secondary whitespace-pre-line">{{ project.description }}</p>
+          <p v-if="project.idea" class="text-sm t-text-secondary" data-testid="project-from-idea">
             <Icon name="lucide:lightbulb" class="w-4 h-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
             From an idea:
             <NuxtLink :to="buildOrgPath(`/ideas/${project.idea.id}`)" class="t-accent-app underline">{{ project.idea.title }}</NuxtLink>
           </p>
-          <div v-if="project.decision?.id" class="mt-2 space-y-1" data-testid="project-from-decision">
+          <div v-if="project.decision?.id" class="space-y-1" data-testid="project-from-decision">
             <p class="text-sm t-text-secondary">
               <Icon name="lucide:vote" class="w-4 h-4 mr-1 align-[-3px] t-text-muted" aria-hidden="true" />
               From a community vote:
@@ -286,8 +267,8 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
         />
 
         <!-- Overview -->
-        <div v-if="tab === 'overview'" class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-          <div class="ios-card p-5">
+        <div v-if="tab === 'overview'" class="grid grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
+          <div class="ios-card p-4 lg:p-5 col-span-2 lg:col-span-1">
             <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Budget</p>
             <p class="text-2xl font-semibold t-text">{{ money(project.budget_amount) }}</p>
             <p class="text-sm t-text-muted mt-0.5">
@@ -307,16 +288,16 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
               </p>
             </div>
           </div>
-          <div class="ios-card p-5">
+          <div class="ios-card p-4 lg:p-5">
             <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Steps</p>
             <p class="text-2xl font-semibold t-text">{{ project.events?.length || 0 }}</p>
           </div>
-          <div class="ios-card p-5">
+          <div class="ios-card p-4 lg:p-5">
             <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Tasks</p>
             <p class="text-2xl font-semibold t-text">{{ project.tasks?.length || 0 }}</p>
           </div>
 
-          <div class="ios-card p-5 lg:col-span-3">
+          <div class="ios-card p-4 lg:p-5 col-span-2 lg:col-span-3">
             <ProjectsVendorChips
               :project-id="projectId"
               :vendors="project.vendors"
@@ -325,7 +306,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             />
           </div>
 
-          <div v-if="project.children?.length" class="ios-card p-5 lg:col-span-3">
+          <div v-if="project.children?.length" class="ios-card p-4 lg:p-5 col-span-2 lg:col-span-3">
             <p class="text-sm font-semibold t-text-secondary mb-2">Sub-projects</p>
             <NuxtLink
               v-for="c in project.children"
@@ -339,7 +320,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             </NuxtLink>
           </div>
 
-          <div v-if="project.requests?.length" class="ios-card p-5 lg:col-span-3">
+          <div v-if="project.requests?.length" class="ios-card p-4 lg:p-5 col-span-2 lg:col-span-3">
             <p class="text-sm font-semibold t-text-secondary mb-2">Linked requests</p>
             <NuxtLink
               v-for="r in project.requests"
@@ -387,7 +368,8 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           :label="project.title"
         />
 
-        <AiEntityCard entity-type="project" :label="project.title" />
+        <!-- A phone has the assistant's mark beside the title: one door, not two. -->
+        <AiEntityCard v-if="!phone" entity-type="project" :label="project.title" />
       </template>
 
       <p v-else class="t-text-muted py-16 text-center">Project not found.</p>

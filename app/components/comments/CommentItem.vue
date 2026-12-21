@@ -162,8 +162,13 @@ const onDelete = async () => {
 </script>
 
 <template>
+  <div class="comment-item">
   <div class="flex gap-3">
-    <img :src="avatarUrl" :alt="authorName" class="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+    <div class="flex flex-shrink-0 flex-col items-center">
+      <img :src="avatarUrl" :alt="authorName" class="w-8 h-8 rounded-full object-cover flex-shrink-0" />
+      <!-- The thread line leaves this avatar and turns into each reply's (below). -->
+      <span v-if="comment.replies?.length" class="comment-item__trunk" aria-hidden="true" />
+    </div>
 
     <div class="flex-1 min-w-0">
       <div
@@ -338,23 +343,63 @@ const onDelete = async () => {
           @posted="showReply = false"
         />
       </div>
-
-      <!-- Nested replies -->
-      <div v-if="comment.replies?.length" class="mt-3 space-y-3 pl-2 border-l t-border">
-        <CommentsCommentItem
-          v-for="reply in comment.replies"
-          :key="reply.id"
-          :comment="reply"
-          :target-collection="targetCollection"
-          :target-id="targetId"
-          :organization-id="organizationId"
-          :can-react="canReact"
-          :can-reply="canReply"
-          :can-post-internal="canPostInternal"
-          :can-moderate="canModerate"
-          :depth="depth + 1"
-        />
-      </div>
     </div>
   </div>
+
+  <!-- Nested replies: in line with the text above, each joined to the thread line. -->
+  <div v-if="comment.replies?.length" class="comment-item__replies">
+    <div v-for="reply in comment.replies" :key="reply.id" class="comment-item__reply">
+      <CommentsCommentItem
+        :comment="reply"
+        :target-collection="targetCollection"
+        :target-id="targetId"
+        :organization-id="organizationId"
+        :can-react="canReact"
+        :can-reply="canReply"
+        :can-post-internal="canPostInternal"
+        :can-moderate="canModerate"
+        :depth="depth + 1"
+      />
+    </div>
+  </div>
+  </div>
 </template>
+
+<style scoped>
+/* The avatar is 2rem and the text starts 2.75rem in, so the line runs down the
+   avatar's centre (1rem) and turns right to the reply's avatar, at its middle. */
+.comment-item {
+  --line: 1px solid var(--theme-border-primary);
+}
+.comment-item__trunk {
+  flex: 1;
+  border-left: var(--line);
+}
+.comment-item__replies {
+  padding-left: 2.75rem;
+}
+.comment-item__reply {
+  position: relative;
+  padding-top: 0.75rem;
+}
+.comment-item__reply::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: calc(-1.75rem - 0.5px);
+  width: calc(1.75rem + 0.5px);
+  height: 1.75rem; /* the 0.75rem gap and half the avatar */
+  border-left: var(--line);
+  border-bottom: var(--line);
+  border-bottom-left-radius: 0.75rem;
+}
+/* On to the next reply. */
+.comment-item__reply:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1.75rem - 0.5px);
+  border-left: var(--line);
+}
+</style>

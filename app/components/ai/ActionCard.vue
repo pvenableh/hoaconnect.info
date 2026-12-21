@@ -184,9 +184,9 @@ const showBody = ref(false);
         <template v-if="!editing">
           <AiLetterCard v-if="isLetter" :action="action" />
           <dl v-else-if="previewLines.length" class="mt-1.5 space-y-0.5">
-            <div v-for="l in previewLines" :key="l.label" class="flex gap-1.5 text-xs">
+            <div v-for="l in previewLines" :key="l.label" class="flex gap-1.5 text-sm sm:text-xs">
               <dt class="t-text-muted shrink-0">{{ l.label }}:</dt>
-              <dd class="t-text truncate">{{ l.value }}</dd>
+              <dd class="t-text min-w-0 break-words">{{ l.value }}</dd>
             </div>
           </dl>
           <div v-if="bodyText && !isLetter" class="mt-1.5">

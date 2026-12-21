@@ -40,7 +40,7 @@ const pills = computed(() =>
       <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
       <button
         type="button"
-        class="header-pill"
+        class="header-pill inline-flex items-center justify-center"
         title="Open the assistant"
         @click="open()"
       >

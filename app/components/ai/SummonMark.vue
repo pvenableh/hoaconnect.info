@@ -4,8 +4,8 @@
 
   Quiet when nothing waits for this page or record: a sparkle, labelled "Ask
   about {page}". When cards wait here it shows how many and is labelled
-  "{N} waiting. Review". Pressing it opens the panel on this page, on the
-  waiting cards first when there are any. Opening costs nothing: no model is
+  "{N} waiting. Review". Pressing it opens the panel on this page: on just the
+  cards that wait here when there are any, else on a chat about the page. Opening costs nothing: no model is
   called and no credit is spent until a question is sent.
 
   It shows only what the person can use. Someone with the assistant gets "Ask
@@ -72,8 +72,8 @@ const shown = computed(() => isStaff.value && (askOn.value || waiting.value > 0)
 const label = computed(() => summonLabel(props.page, waiting.value));
 
 function press() {
-  // Cards here come first; with none, the panel opens on this page's chat.
-  if (waiting.value > 0) openReview();
+  // Only this page's cards; with none, the panel opens on this page's chat.
+  if (waiting.value > 0) openReview({ here: true });
   else open();
 }
 </script>
@@ -108,9 +108,35 @@ function press() {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
-/* On a phone the mark is the sparkle and the count; the words are the tooltip. */
+/* On a phone the mark is a round button the size of the ⋯ beside it, with the
+   count on its corner as every other badge; the words are its label. */
 .summon-mark__text {
   display: none;
+}
+@media (max-width: 639.98px) {
+  .summon-mark {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: var(--r-capsule);
+    background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
+  }
+  .summon-mark__count {
+    position: absolute;
+    top: -2px;
+    right: -2px;
+    display: grid;
+    place-items: center;
+    min-width: 1.125rem;
+    height: 1.125rem;
+    padding: 0 0.25rem;
+    border-radius: var(--r-capsule);
+    background: var(--destructive);
+    color: var(--destructive-foreground);
+    font-size: 0.6875rem;
+    line-height: 1;
+  }
 }
 @media (min-width: 640px) {
   .summon-mark {

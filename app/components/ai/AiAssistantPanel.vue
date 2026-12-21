@@ -6,7 +6,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { MAX_PROMPTS, promptSpends, type AiPrompt } from "#core/shared/ai/prompts";
+import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { inWaitingScope } from "#core/shared/ai/waiting";
+import { promptSpends, type AiPrompt } from "#core/shared/ai/prompts";
 import {
   EMPTY_THREAD_SPEND,
   LONG_CONVERSATION_TEXT,
@@ -95,16 +97,41 @@ watch(
 watch(() => memory.on.value, (on) => setMemoryAvailable(memory.loaded.value && on));
 
 const view = ref<"chat" | "list" | "actions">("chat");
+/** A phone keeps "what it can see" in the ⋯ menu; this shows it. */
+const showSources = ref(false);
 
 // What the person was looking at when the panel opened: its waiting cards come
 // first (the Summon mark counts the same set, core/shared/ai/waiting.ts).
 const { scope: waitingScope } = useWaitingScope();
 
+// Opened from a page's mark, the queue is only that page's cards: no trust dial,
+// no other page's cards, until "See all" is pressed.
+const hereOnly = ref(false);
+const showHistory = ref(false);
+/** The record on screen, by name; null on a list or an app page. */
+const recordLabel = computed(() => (currentContext.value.entityType && currentContext.value.label) || null);
+const elsewhereCount = computed(
+  () => aiActions.pending.value.filter((a) => !inWaitingScope(a, waitingScope.value)).length
+);
+
 // Open the Review queue (loads the org's queued actions on demand).
-async function openActions() {
+async function openActions(opts: { here?: boolean } = {}) {
+  hereOnly.value = !!opts.here;
+  showHistory.value = false;
   view.value = "actions";
   await aiActions.fetchActions();
+  // The page's cards were decided elsewhere since: the whole queue, not an empty page.
+  if (hereOnly.value && !aiActions.pending.value.some((a) => inWaitingScope(a, waitingScope.value))) hereOnly.value = false;
 }
+/** What was already decided, kept to this page while the queue is. */
+const history = computed(() =>
+  aiActions.actions.value.filter(
+    (a) =>
+      a.status !== "pending" &&
+      a.id !== skipWhy.state.value?.id &&
+      (!hereOnly.value || inWaitingScope(a, waitingScope.value))
+  )
+);
 // The spinner is for the first read: a decision rereads the queue, and a
 // spinner then took every other card, and an open edit, with it.
 const firstRead = useFirstLoad(aiActions.loading, () => orgId.value);
@@ -123,11 +150,10 @@ async function attempt(work: Promise<unknown>): Promise<boolean> {
 // panel honours it (the open handler below); this covers a panel already open.
 let opening = false;
 watch(requestedView, async (v) => {
-  if (v !== "actions" || !isOpen.value) return;
+  if (!v || !isOpen.value) return;
   await nextTick();
-  if (opening || requestedView.value !== "actions") return;
-  consumeRequestedView();
-  void openActions();
+  if (opening || !requestedView.value) return;
+  void openActions({ here: consumeRequestedView() === "here" });
 });
 const input = ref("");
 
@@ -190,14 +216,16 @@ const TIERS = [
   { value: "standard", label: "Deep", hint: "Careful analysis of docs & rules" },
 ] as const;
 
-// Starter prompts (core/shared/ai/prompts): about the record on screen first,
-// then the community's. One the assistant cannot answer (a stored figure, a
+// Starter prompts (core/shared/ai/prompts), a few: about the record on screen
+// when there is one, else the app the page is in, else the community's. One the assistant cannot answer (a stored figure, a
 // page) runs its own resolver instead of spending credits on "I don't know".
 const { prompts, load: loadPrompts, forEntity, run: runPrompt, loadRole } = useAiPrompts();
+const MAX_STARTERS = 3;
 const suggestions = computed(() => {
   const c = currentContext.value;
   const entity = c.entityType ? { type: c.entityType, id: c.entityId, label: c.label, record: currentRecord.value } : null;
-  return [...forEntity(entity), ...prompts.value].slice(0, MAX_PROMPTS);
+  const own = forEntity(entity);
+  return (own.length ? own : prompts.value).slice(0, MAX_STARTERS);
 });
 const pickSuggestion = (p: AiPrompt) => {
   const fact = runPrompt(p, { model: "assistant", ask, leave: close });
@@ -207,7 +235,9 @@ const pickSuggestion = (p: AiPrompt) => {
 
 async function loadSuggestions() {
   await loadRole();
-  await loadPrompts();
+  await loadPrompts(currentContext.value.scope);
+  // An app with no prompts of its own offers the community's.
+  if (!prompts.value.length) await loadPrompts();
 }
 
 function scrollToBottom() {
@@ -233,8 +263,7 @@ watch(
     // Someone with the review queue but not the assistant gets only the queue.
     if (!askOn.value) {
       opening = false;
-      consumeRequestedView();
-      await openActions();
+      await openActions({ here: consumeRequestedView() === "here" });
       return;
     }
     loadSuggestions();
@@ -247,8 +276,9 @@ watch(
       await chat.hydrateForContext();
     }
     opening = false;
-    if (consumeRequestedView() === "actions") {
-      await openActions();
+    const asked = consumeRequestedView();
+    if (asked) {
+      await openActions({ here: asked === "here" });
       return;
     }
     view.value = "chat";
@@ -376,7 +406,7 @@ async function sendTurn(text: string, opts: { route?: "reason" } = {}) {
       await aiActions.refreshPendingCount();
       const proposed = res.actions.filter((a: any) => a.status === "pending").length;
       const ran = res.actions.filter((a: any) => a.status === "executed").length;
-      if (proposed) toast.info(`${proposed} action${proposed > 1 ? "s" : ""} waiting for your review`, { action: { label: "Review", onClick: openActions } });
+      if (proposed) toast.info(`${proposed} action${proposed > 1 ? "s" : ""} waiting for your review`, { action: { label: "Review", onClick: () => openActions() } });
       else if (ran) toast.success(`Handled ${ran} action${ran > 1 ? "s" : ""} automatically`);
     }
   } catch (err: any) {
@@ -466,6 +496,7 @@ watch(askOn, (on) => {
 // tab, and its outer `v-if` removed the card before the inner leave ran, so
 // closing was a cut. Timeouts, not transitionend, for the same reason.
 const { isCompact, inspector: dockWidth } = useWidthClass();
+const phoneMenu = computed(() => isCompact.value && askOn.value);
 const present = ref(false);
 const shown = ref(false);
 const card = ref<HTMLElement | null>(null);
@@ -798,16 +829,46 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button
                   v-if="askOn && view !== 'chat'"
-                  class="header-pill"
+                  class="header-pill inline-flex items-center justify-center"
                   title="Back to chat"
                   @click="view = 'chat'"
                 >
                   <Icon name="lucide:chevron-left" class="w-4 h-4" />
                 </button>
-                <span class="t-icon-chip"><Icon name="lucide:sparkles" class="w-4 h-4" /></span>
-                <span class="font-semibold truncate t-text">{{ view === 'actions' ? 'Review' : 'Assistant' }}</span>
+                <span v-if="!isCompact || view === 'chat'" class="t-icon-chip"><Icon name="lucide:sparkles" class="w-4 h-4" /></span>
+                <span class="font-semibold truncate t-text">{{ view === 'actions' ? 'Review' : view === 'list' ? 'History' : 'Assistant' }}</span>
               </div>
-              <div class="flex items-center gap-1.5">
+              <div class="flex shrink-0 items-center gap-1.5">
+                <!-- A phone has room for one control beside Done: the rest is in its menu. -->
+                <DropdownMenu v-if="phoneMenu">
+                  <DropdownMenuTrigger as-child>
+                    <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
+                    <button type="button" class="header-pill inline-flex items-center justify-center" aria-label="Assistant options" data-ai-menu>
+                      <Icon name="lucide:ellipsis" class="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <!-- Over the sheet's own layer (z 60). -->
+                  <AppDropdownMenuContent align="end" class="z-[70] min-w-60">
+                    <DropdownMenuItem class="min-h-[44px] gap-2" @select="newChat">
+                      <Icon name="lucide:plus" class="size-4 text-muted-foreground" /> New chat
+                    </DropdownMenuItem>
+                    <DropdownMenuItem class="min-h-[44px] gap-2" @select="view = 'list'">
+                      <Icon name="lucide:history" class="size-4 text-muted-foreground" /> Past chats
+                    </DropdownMenuItem>
+                    <DropdownMenuItem v-if="reviewOn" class="min-h-[44px] gap-2" @select="openActions()">
+                      <Icon name="lucide:list-checks" class="size-4 text-muted-foreground" /> Waiting for review
+                      <span v-if="aiActions.pendingCount.value > 0" class="ml-auto tabular-nums t-text-muted">{{ aiActions.pendingCount.value }}</span>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem v-if="view === 'chat' && summary?.aiConfigured" class="min-h-[44px] gap-2" @select="showSources = !showSources">
+                      <Icon name="lucide:eye" class="size-4 text-muted-foreground" /> {{ showSources ? "Hide what it can see" : "What it can see" }}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem v-if="summary?.aiConfigured" class="min-h-[44px] gap-2" @select="showBuy = true">
+                      <Icon name="lucide:sparkles" class="size-4 text-muted-foreground" /> Credits
+                      <span class="ml-auto tabular-nums" :class="summary.lowBalance ? 'text-amber-600' : 't-text-muted'">{{ formatCredits(summary.balanceCredits) }}</span>
+                    </DropdownMenuItem>
+                  </AppDropdownMenuContent>
+                </DropdownMenu>
+                <template v-if="!phoneMenu">
                 <!-- Wallet meter -->
                 <!-- allow-raw-button: a credit balance chip, already a capsule -->
                 <button
@@ -822,13 +883,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   {{ formatCredits(summary.balanceCredits) }}
                 </button>
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
-                <button v-if="askOn" class="header-pill" title="New chat" @click="newChat">
+                <button v-if="askOn" class="header-pill inline-flex items-center justify-center" title="New chat" @click="newChat">
                   <Icon name="lucide:plus" class="w-4 h-4" />
                 </button>
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button
                   v-if="reviewOn"
-                  class="header-pill relative"
+                  class="header-pill relative inline-flex items-center justify-center"
                   title="Review AI actions"
                   @click="view === 'actions' ? (view = 'chat') : openActions()"
                 >
@@ -841,16 +902,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   </span>
                 </button>
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
-                <button v-if="askOn" class="header-pill" title="History" @click="view = view === 'list' ? 'chat' : 'list'">
+                <button v-if="askOn" class="header-pill inline-flex items-center justify-center" title="History" @click="view = view === 'list' ? 'chat' : 'list'">
                   <Icon name="lucide:history" class="w-4 h-4" />
                 </button>
+                </template>
                 <!-- Dock to the right-hand column, or float again (from 1280px,
                      where the column exists). Remembered per person. -->
                 <!-- allow-raw-button: the shared chrome header circle (.header-pill) -->
                 <button
                   v-if="dockWidth"
                   type="button"
-                  class="header-pill"
+                  class="header-pill inline-flex items-center justify-center"
                   :title="docked ? 'Float over the page' : 'Dock to the side'"
                   :aria-label="docked ? 'Float over the page' : 'Dock to the side'"
                   :aria-pressed="docked"
@@ -877,7 +939,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
             <!-- What the assistant can see — grounding sources + focus, togglable. -->
             <div class="w-full max-w-3xl mx-auto">
-              <AiAwarenessChip v-if="summary && summary.aiConfigured && view === 'chat'" />
+              <AiAwarenessChip v-if="summary && summary.aiConfigured && view === 'chat' && (!isCompact || showSources)" :start-open="isCompact" />
             </div>
 
             <!-- Body — cross-fades between the configured states (chat ↔ history). -->
@@ -923,7 +985,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
             <!-- Review queue — actions the assistant has queued for a human OK. -->
             <div v-else-if="view === 'actions'" key="actions" class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3 w-full max-w-3xl mx-auto">
-              <AiTrustDial :org-id="orgId" :can-edit="isAdminOfCurrentDomain" />
+              <p v-if="hereOnly && recordLabel" class="px-1 text-sm t-text-muted" data-review-here>About <span class="font-medium t-text">{{ recordLabel }}</span></p>
 
               <div v-if="actionsLoading" class="flex items-center justify-center py-8 t-text-muted">
                 <Icon name="lucide:loader-circle" class="w-5 h-5 animate-spin" />
@@ -937,14 +999,29 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <AiWaitingList
                   :actions="aiActions"
                   :scope="waitingScope"
+                  :here-only="hereOnly"
                   @batch-approved="(ids) => (quietIds = [...quietIds, ...ids])"
                   @line-shown="(id) => (shownLineId = id)"
                   @follow="onFollow"
                 />
-                <div v-if="aiActions.actions.value.some((a) => a.status !== 'pending' && a.id !== skipWhy.state.value?.id)" class="space-y-2">
-                  <p class="text-[11px] uppercase tracking-wide font-semibold t-text-muted pt-1">History</p>
+                <AppButton
+                  v-if="hereOnly && elsewhereCount"
+                  type="button"
+                  variant="ghost"
+                  class="w-full"
+                  data-review-all
+                  @click="hereOnly = false"
+                >
+                  {{ elsewhereCount }} more waiting elsewhere
+                </AppButton>
+                <div v-if="history.length" class="space-y-2">
+                  <AppButton type="button" size="sm" variant="ghost" :aria-expanded="showHistory" data-review-history @click="showHistory = !showHistory">
+                    History ({{ history.length }})
+                    <Icon :name="showHistory ? 'lucide:chevron-up' : 'lucide:chevron-down'" class="w-4 h-4" aria-hidden="true" />
+                  </AppButton>
+                  <template v-if="showHistory">
                   <AiActionCard
-                    v-for="a in aiActions.actions.value.filter((x) => x.status !== 'pending' && x.id !== skipWhy.state.value?.id)"
+                    v-for="a in history"
                     :key="a.id"
                     :action="a"
                     :busy="aiActions.isBusy(a.id)"
@@ -957,8 +1034,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                     @edit="(id, payload) => attempt(aiActions.edit(id, payload))"
                     @follow="onFollow"
                   />
+                  </template>
                 </div>
               </template>
+              <!-- A setting, so it comes after the work, and not on one page's cards. -->
+              <AiTrustDial v-if="!hereOnly" :org-id="orgId" :can-edit="isAdminOfCurrentDomain" />
             </div>
 
             <!-- Chat thread -->
@@ -969,14 +1049,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <div v-if="!chat.messages.value.length" key="empty" class="h-full flex flex-col items-center justify-center text-center gap-4">
                   <span class="t-icon-chip !w-12 !h-12"><Icon name="lucide:sparkles" class="w-6 h-6" /></span>
                   <div>
-                    <p class="t-text font-medium t-heading">How can I help?</p>
-                    <p class="text-sm t-text-muted">Ask about your association — announcements, documents, rules, meetings — or have me draft something.</p>
+                    <p class="t-text font-medium t-heading" data-ai-empty>{{ recordLabel ? `Ask about ${recordLabel}` : "How can I help?" }}</p>
+                    <p v-if="!recordLabel" class="text-sm t-text-muted">Ask about your association — announcements, documents, rules, meetings — or have me draft something.</p>
                   </div>
-                  <div class="flex flex-col gap-2 w-full max-w-xs">
+                  <div class="flex flex-col gap-2 w-full max-w-sm">
                     <!-- allow-raw-button: a suggested prompt chip, already a capsule -->
                     <div v-for="s in suggestions" :key="s.id" class="flex items-center justify-center gap-1.5">
                       <button
-                        class="glass-btn-soft rounded-full px-3 py-1.5 text-sm t-text-secondary"
+                        class="glass-btn-soft min-h-[44px] rounded-full px-4 py-2 text-sm t-text sm:min-h-0 sm:py-1.5"
                         data-assistant-prompt
                         @click="pickSuggestion(s)"
                       >

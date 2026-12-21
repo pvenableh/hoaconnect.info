@@ -25,6 +25,8 @@ const props = defineProps<{
   actions: ReturnType<typeof useAiActions>;
   /** What the person was looking at; its cards come first. */
   scope?: WaitingScope;
+  /** Only the scope's cards; the host offers the rest. */
+  hereOnly?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -38,7 +40,10 @@ const emit = defineEmits<{
 
 const skipWhy = useSkipWhy();
 const scope = computed<WaitingScope>(() => props.scope ?? { kind: "all" });
-const rows = computed(() => waitingFirst(props.actions.pending.value, scope.value));
+const rows = computed(() => {
+  const sorted = waitingFirst(props.actions.pending.value, scope.value);
+  return props.hereOnly ? sorted.filter((a) => inWaitingScope(a, scope.value)) : sorted;
+});
 /** The card skipped a moment ago, kept on screen while "Why?" is open. */
 const skippedRow = computed(() => {
   const id = skipWhy.state.value?.id;
@@ -190,7 +195,7 @@ const summary = computed(() => {
       :action="skippedRow"
       data-waiting-skipped
     />
-    <p v-if="!rows.length && !skippedRow" class="type-meta px-1" data-nothing-waiting>Nothing is waiting for you.</p>
+    <p v-if="!rows.length && !skippedRow" class="type-meta px-1" data-nothing-waiting>{{ hereOnly ? "Nothing else is waiting here." : "Nothing is waiting for you." }}</p>
   <section v-if="rows.length" :ref="approving.root" class="space-y-2" aria-labelledby="waiting-for-you" data-waiting-list>
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <p id="waiting-for-you" class="type-micro">Waiting for you</p>

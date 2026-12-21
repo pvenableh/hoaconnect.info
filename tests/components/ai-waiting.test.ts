@@ -81,6 +81,17 @@ describe("Waiting for you", () => {
     expect(w.text()).toContain("Elsewhere in the community");
   });
 
+  it("shows only this page's cards when the page's mark opened it", async () => {
+    pendingRows.value = [row("a"), row("b", { entity_type: "request", entity_id: "r1" })];
+    const { w } = await openScreen(
+      WaitingList,
+      { actions, scope: { kind: "entity", entityType: "request", entityId: "r1" }, hereOnly: true },
+      { Checkbox, AiActionCard, AiFollowLine },
+    );
+    expect(w.findAll("[data-waiting-card]").map((c: any) => c.attributes("data-waiting-card"))).toEqual(["b"]);
+    expect(w.text()).not.toContain("Elsewhere in the community");
+  });
+
   it("gives an outbound card no checkbox and says it is approved on its own", async () => {
     pendingRows.value = [row("a"), row("b"), mail("m")];
     const { w } = await mount();
@@ -264,6 +275,7 @@ describe("the Summon mark", () => {
     expect(w.find("[data-summon-count]").text()).toBe("2");
     await markButton(w).trigger("click");
     expect(openReview).toHaveBeenCalledTimes(1);
+    expect(openReview).toHaveBeenCalledWith({ here: true });
     expect(open).not.toHaveBeenCalled();
   });
 

@@ -154,7 +154,7 @@ watchEffect(() => {
         <p v-if="description" class="type-body page-header__description">
           {{ description }}
         </p>
-        <ReuseMeta />
+        <div v-if="hasMeta()" class="page-header__meta"><ReuseMeta /></div>
       </div>
 
       <div v-if="hasActions()" class="page-header__actions">
@@ -264,6 +264,33 @@ watchEffect(() => {
   .page-header__actions :deep([data-header-more] button),
   .page-header__actions :deep(button[data-header-more]) {
     min-width: 44px;
+  }
+  /* Only a ⋯ to show: it ends the title's own line instead of taking a row below
+     it. The text column steps out of the way (`display: contents`) so the facts
+     under the title keep the full width. */
+  .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 0.5rem;
+  }
+  .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) > .page-header__text {
+    display: contents;
+  }
+  .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) > .page-header__text > * {
+    grid-column: 1 / -1;
+  }
+  .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) > .page-header__text > h1 {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) > .page-header__text > .page-header__meta {
+    grid-row: 3;
+  }
+  .page-header__row:has(> .page-header__actions > [data-header-more]:only-child) > .page-header__actions {
+    grid-column: 2;
+    grid-row: 2;
+    width: auto;
   }
 }
 </style>

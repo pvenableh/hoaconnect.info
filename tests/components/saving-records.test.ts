@@ -257,7 +257,9 @@ describe("one delete, however often it is confirmed", () => {
 
 describe("a change that was refused", () => {
   it("project: the status goes back to what is on file", async () => {
-    const { w } = await open("pages/[slug]/admin/projects/[id]");
+    // The status sits in the page header's facts line.
+    const AppPageHeader = defineComponent({ setup: (_, { slots }) => () => h("header", slots.meta?.()) });
+    const { w } = await open("pages/[slug]/admin/projects/[id]", {}, { AppPageHeader });
     const box = w.get("select");
     api.setStatus.mockRejectedValueOnce(new Error("down"));
     await box.setValue("completed");
