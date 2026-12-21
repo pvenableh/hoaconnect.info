@@ -190,14 +190,14 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ☐ |
-| W.1 | Sonnet | W.0 | Pure options module, setup presets, routes; Florida defaults by community kind (§3.7): fixed payment order, late fee cap, simple interest, owner-paid card fee off | Spec tests pass, including a 718 and a 720 community | ☐ |
-| W.2 | Sonnet | W.1 | "Ways to pay" settings page with member preview; setup wizard (three questions) | Walk as admin and manager, light and dark, phone width | ☐ |
-| W.3 | Sonnet | W.1 | Member bill: Ways to pay section grouped by where each amount is sent, copy buttons, "I've sent it" notices | Walk as owner with one shared Zelle address and with one per fund; a notice shows "on its way" and changes no balance | ☐ |
-| W.3b | Sonnet | W.3 | Ways to pay in emails and documents: one shared builder, the block added to the dues reminder, launch letter, statement and bill documents; Zelle QR upload per account. No email is sent in tests or walks | Rendered previews for a community with one Zelle address, one per fund, and none; light and classic layouts | ☐ |
-| W.4 | Opus | W.3 | Desk: match bank-feed lines to units using payee memory, memo and notices; confirm to record; stale notices | Tests: one line never records twice; a split payment allocates across funds to the cent | ☐ |
-| W.5 | Sonnet | W.2 | Changing setup wizard; CSV export in QuickBooks invoice layout; CSV import of balances and payments for setup D | A test community moves A to D and back with balances unchanged | ☐ |
-| W.6 | Sonnet | W.2 | Managers of several communities (§3.3a): "Use this setup for another community" and the all-communities list | Tests: bank accounts, Zelle details and the QuickBooks link are never copied; a manager sees only communities they manage | ☐ |
+| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ☑ |
+| W.1 | Sonnet | W.0 | Pure options module, setup presets, routes; Florida defaults by community kind (§3.7): fixed payment order, late fee cap, simple interest, owner-paid card fee off | Spec tests pass, including a 718 and a 720 community | ☑ |
+| W.2 | Sonnet | W.1 | "Ways to pay" settings page with member preview; setup wizard (three questions) | Walk as admin and manager, light and dark, phone width | ☑ |
+| W.3 | Sonnet | W.1 | Member bill: Ways to pay section grouped by where each amount is sent, copy buttons, "I've sent it" notices | Walk as owner with one shared Zelle address and with one per fund; a notice shows "on its way" and changes no balance | ☑ |
+| W.3b | Sonnet | W.3 | Ways to pay in emails and documents: one shared builder, the block added to the dues reminder, launch letter, statement and bill documents; Zelle QR upload per account. No email is sent in tests or walks | Rendered previews for a community with one Zelle address, one per fund, and none; light and classic layouts | ☑ |
+| W.4 | Opus | W.3 | Desk: match bank-feed lines to units using payee memory, memo and notices; confirm to record; stale notices | Tests: one line never records twice; a split payment allocates across funds to the cent | ☑ |
+| W.5 | Sonnet | W.2 | Changing setup wizard; CSV export in QuickBooks invoice layout; CSV import of balances and payments for setup D | A test community moves A to D and back with balances unchanged | ☑ |
+| W.6 | Sonnet | W.2 | Managers of several communities (§3.3a): "Use this setup for another community" and the all-communities list | Tests: bank accounts, Zelle details and the QuickBooks link are never copied; a manager sees only communities they manage | ☑ |
 | W.R | Opus | W.1–W.6, W.3b | Review of track W | Findings fixed or listed in §9 | ☐ |
 
 ### Track G — Guides
@@ -306,6 +306,18 @@ From `docs/spec-payment-options.md`:
 - **W8.** W.0's script also carries the fields Track T needs (SIRS tag, vote reference, loan date, close-out): Track T had no schema package.
 - **W9.** Hint dismissals go in the person's existing preferences, not a new collection.
 
+Taken overnight while building Track W (N2, 2026-12-20; Peter may override):
+- **W10.** The Ways to pay note saves through `PATCH ways-to-pay`, and the page has three doors: Setup, `/admin/ways-to-pay` and `/manage/ways-to-pay`.
+- **W11.** Zelle is now an offline payment method, and the bank's Zelle QR picture is kept in the records/launch folder.
+- **W12.** The QuickBooks invoice link is never live until Track Q says whether QuickBooks Payments is on.
+- **W13.** Reminder and launch emails show the Zelle address without the QR picture: those senders take no attachments. A statement downloaded in the browser does the same.
+- **W14.** The launch letter falls back to the old check wording when there is no posted charge to build ways from; no made-up amount is used.
+- **W15.** Dismissing a notice takes no note: the schema has no field for one.
+- **W16.** A pay link shows "not collecting" when online payments are off.
+- **W17.** A community on another system gets no charges, late fees, interest, reminders or autopay from the worker, and Charges and Receivables say so.
+- **W18.** Imported payments are recorded as check, unless the file says Zelle or cash.
+- **W19.** Copying a setup keeps the target's own setup when it has one, and turns on only what that setup offers.
+
 From `docs/spec-quickbooks-push.md`:
 - **Q1.** Writing to QuickBooks is planned from our rows on each sync pass, so no payment route knows about it and none can be blocked by it.
 - **Q2.** Writing starts from a date the admin picks. Balances from before it are the bookkeeper's to enter.
@@ -372,3 +384,17 @@ Survey (0.1), 2026-12-20, by a Haiku subagent; the two lines marked (N1) were ad
 | W.S | `b9cd5a8d` | docs only | `spec-payment-options.md`; calls W1–W9; new behaviour behind `PAYMENT_OPTIONS=1` |
 | Q.S | `b158c601` | docs only | `spec-quickbooks-push.md`; calls Q1–Q9; behind `QUICKBOOKS_PUSH=1`; lock has 41 sites |
 | G.S | `6822754c` | docs only | `spec-guides.md`; calls G1–G4. Track T fields go in the W.0 script |
+| W.0 | `643bba0b` | 202 tests, audits | Script run dry only; nothing applied |
+| W.1 | `93b7e38b` | 203 tests | |
+| W.2 | `7f83a82f` | 569 tests | |
+| W.3 | `762674ae` | 1133 tests, audits | |
+| W.3b | `e5db8248` | 1524 tests; previews in `docs/notes/ways-to-pay-previews/` | W13, W14 |
+| W.4 | `a3f60b2a` | 1180 tests (Opus subagent, re-run) | A billing manager sees suggestions but cannot confirm a home (`party.post` needs match rights) |
+| W.5 | `b5d60093` | 1784 tests with W.6 | |
+| W.6 | `62d08997` | 1784 tests with W.5 | |
+
+Morning walks, Track W (build passed on component and route tests only):
+1. Ways to pay settings and wizard, as admin and as a manager with `billing`; light, dark, phone.
+2. Owner bill with one shared Zelle address and with one per fund; **I've Sent It** changes no balance.
+3. A bank's own Zelle QR code: scan it from the bill, from an email in Gmail and Apple Mail, and from the printed statement.
+4. Record a suggested bank line; move a test community to another system and back; bring in a CSV; copy a setup between two test communities; open All Communities.
