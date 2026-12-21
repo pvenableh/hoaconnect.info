@@ -1,6 +1,6 @@
 # Plan — Payment options, QuickBooks both ways, and guides
 
-Status: **ready 2026-12-20, nothing built.** Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
+Status: **night run in progress 2026-12-20: specs written (N1).** Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
 
 Research behind this plan (read only the part a package names):
 - `docs/research/payments-options/market.md` — how HOA platforms, management firms and lockbox banks take payments. Its Georgia notes do not apply: the launch state is Florida.
@@ -181,10 +181,10 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| 0.1 | Haiku | — | Survey, read-only: every call site of `requireNoAccountingLead`; the offline method list and where it is shown; what `fund-sweep` and `fund_transfers` already compute; the payments-launch checklist shape; whether the QuickBooks webhook reads the CloudEvents format; which bank feed fields carry sender name and memo; every email template and document that shows a balance or a pay link; what a manager of several communities has today (community switcher, any cross-community list, how `manager_permissions` are granted). Write findings to §9 | §9 survey filled, 40 lines at most | ☐ |
-| W.S | Opus | 0.1 | `docs/spec-payment-options.md`: §3.1, §3.2, §3.3a (manager parts), §3.6, §3.7 as records, routes, pages, tests, build rows; the schema script's contents | Spec committed; open questions answered from §7 or listed | ☐ |
-| Q.S | Opus | 0.1 | `docs/spec-quickbooks-push.md`: §3.3 and the QuickBooks half of §3.4 as records, pure modules, outbox, lock changes, tests; amends `spec-quickbooks.md` decisions 3, 6, 12 | Spec committed; every row of the §3.3 table has a test named | ☐ |
-| G.S | Sonnet | W.S | `docs/spec-guides.md`: §3.5 as a registry shape, components, the list of guides per setup and role | Spec committed with the guide list | ☐ |
+| 0.1 | Haiku | — | Survey, read-only: every call site of `requireNoAccountingLead`; the offline method list and where it is shown; what `fund-sweep` and `fund_transfers` already compute; the payments-launch checklist shape; whether the QuickBooks webhook reads the CloudEvents format; which bank feed fields carry sender name and memo; every email template and document that shows a balance or a pay link; what a manager of several communities has today (community switcher, any cross-community list, how `manager_permissions` are granted). Write findings to §9 | §9 survey filled, 40 lines at most | ☑ |
+| W.S | Opus | 0.1 | `docs/spec-payment-options.md`: §3.1, §3.2, §3.3a (manager parts), §3.6, §3.7 as records, routes, pages, tests, build rows; the schema script's contents | Spec committed; open questions answered from §7 or listed | ☑ |
+| Q.S | Opus | 0.1 | `docs/spec-quickbooks-push.md`: §3.3 and the QuickBooks half of §3.4 as records, pure modules, outbox, lock changes, tests; amends `spec-quickbooks.md` decisions 3, 6, 12 | Spec committed; every row of the §3.3 table has a test named | ☑ |
+| G.S | Sonnet | W.S | `docs/spec-guides.md`: §3.5 as a registry shape, components, the list of guides per setup and role | Spec committed with the guide list | ☑ |
 
 ### Track W — Ways to pay (needs no QuickBooks)
 
@@ -368,3 +368,7 @@ Survey (0.1), 2026-12-20, by a Haiku subagent; the two lines marked (N1) were ad
 
 | Id | Commit | Checks | Notes |
 |---|---|---|---|
+| 0.1 | `91bba2f0` | commit hook audits green | Survey in this section |
+| W.S | `b9cd5a8d` | docs only | `spec-payment-options.md`; calls W1–W9; new behaviour behind `PAYMENT_OPTIONS=1` |
+| Q.S | `b158c601` | docs only | `spec-quickbooks-push.md`; calls Q1–Q9; behind `QUICKBOOKS_PUSH=1`; lock has 41 sites |
+| G.S | `6822754c` | docs only | `spec-guides.md`; calls G1–G4. Track T fields go in the W.0 script |
