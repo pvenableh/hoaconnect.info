@@ -1,6 +1,6 @@
 # Plan — Payment options, QuickBooks both ways, and guides
 
-Status: **built and reviewed, F.1–F.3 done, nothing applied; walks and applies wait for the morning** (2026-12-21). Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
+Status: **night run done 2026-12-21; morning steps open**. Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
 
 Research behind this plan (read only the part a package names):
 - `docs/research/payments-options/market.md` — how HOA platforms, management firms and lockbox banks take payments. Its Georgia notes do not apply: the launch state is Florida.
