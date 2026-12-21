@@ -6,7 +6,9 @@
 <script setup lang="ts">
 import type { FlipFromPayload } from "#core/app/composables/useFlipFromRow";
 import type { TaskRow } from "#core/app/composables/useTasks";
-import { useTasks, TASK_PRIORITY_META, SCHEDULE_BUCKETS } from "#core/app/composables/useTasks";
+import { useTasks, TASK_PRIORITY_META, TASK_STATUS_COLUMNS, SCHEDULE_BUCKETS } from "#core/app/composables/useTasks";
+
+import type { RecordVerb, StatusOption } from "~/components/App/header-types";
 
 const props = defineProps<{ id: string; mode?: string; flipFrom?: FlipFromPayload | null }>();
 const emit = defineEmits<{ (e: "close"): void }>();
@@ -43,6 +45,11 @@ const who = computed(() =>
 
 const done = computed(() => task.value?.status === "completed");
 
+// The dot by the title: the board's three columns ("approved" sits in To Do).
+const TONES: Record<string, StatusOption["tone"]> = { new: "neutral", in_progress: "info", completed: "good" };
+const STATUS_OPTIONS: StatusOption[] = TASK_STATUS_COLUMNS.map((c) => ({ value: c.key, label: c.label, tone: TONES[c.key] ?? "neutral" }));
+const shownStatus = computed(() => STATUS_OPTIONS.find((o) => o.value === task.value?.status) ?? STATUS_OPTIONS[0]!);
+
 async function setField(patch: Partial<TaskRow>) {
   const t = task.value as Record<string, any> | null;
   if (!t) return;
@@ -58,6 +65,12 @@ async function setField(patch: Partial<TaskRow>) {
 // Send the status shown: toggleComplete after the flip wrote the opposite.
 const onToggle = () => setField({ status: done.value ? "in_progress" : "completed" });
 
+const verb = computed<RecordVerb | null>(() =>
+  task.value
+    ? { label: done.value ? "Reopen" : "Mark done", icon: done.value ? "lucide:rotate-ccw" : "lucide:check", onSelect: onToggle, testid: "task-done" }
+    : null,
+);
+
 const deletion = useSaving();
 const onDelete = () =>
   deletion.run(async () => {
@@ -71,27 +84,22 @@ const onDelete = () =>
 </script>
 
 <template>
-  <AppSlideOverShell :title="task?.title || 'Task'" subtitle="Task" :flip-from="flipFrom" @close="$emit('close')">
+  <AppSlideOverShell :title="task?.title || 'Task'" subtitle="Task" :verb="verb" :flip-from="flipFrom" @close="$emit('close')">
     <div v-if="loading" class="py-16 flex justify-center"><div class="spinner-ios" /></div>
 
     <div v-else-if="task" class="space-y-5">
-      <!-- allow-raw-button: a full-width check row for the task -->
-      <button
-        type="button"
-        class="flex items-center gap-3 w-full text-left"
-        @click="onToggle"
-      >
-        <span
-          class="w-6 h-6 rounded-full border-2 flex items-center justify-center shrink-0"
-          :style="{
-            borderColor: 'var(--theme-accent-primary)',
-            backgroundColor: done ? 'var(--theme-accent-primary)' : 'transparent',
-          }"
-        >
-          <Icon v-if="done" name="lucide:check" class="w-3.5 h-3.5 text-white" />
-        </span>
-        <span class="text-lg font-medium t-text" :class="done ? 'line-through t-text-muted' : ''">{{ task.title }}</span>
-      </button>
+      <div class="flex items-start gap-2">
+        <AppStatusPicker
+          :model-value="shownStatus.value"
+          :options="STATUS_OPTIONS"
+          noun="task"
+          data-testid="task-status"
+          @update:model-value="(v: string) => setField({ status: v })"
+        />
+        <span class="min-w-0 flex-1 text-lg font-medium t-text" :class="done ? 'line-through t-text-muted' : ''">{{ task.title }}</span>
+        <!-- Colour is never the only sign. -->
+        <span class="shrink-0 pt-1 type-meta t-text-secondary" data-testid="task-status-word">{{ shownStatus.label }}</span>
+      </div>
 
       <div class="grid grid-cols-2 gap-3">
         <div>

@@ -25,7 +25,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ "update:modelValue": [value: string] }>();
 
-const open = ref(false);
+/** The menu is up (a page may hold its own shortcuts meanwhile). */
+const open = defineModel<boolean>("open", { default: false });
 // The menu is told what to sit under: the tooltip nested inside it claims the
 // trigger as its own anchor, and without one the menu opened above the window.
 const trigger = ref<HTMLElement | null>(null);
@@ -59,11 +60,11 @@ function pick(value: string) {
               </button>
             </DropdownMenuTrigger>
           </TooltipTrigger>
-          <AppTooltipContent side="bottom" align="start" class="z-[70]">
+          <AppTooltipContent side="bottom" align="start" class="z-[80]">
             {{ label }} <span class="t-text-muted">· Click to change</span>
           </AppTooltipContent>
         </Tooltip>
-        <AppDropdownMenuContent :reference="trigger ?? undefined" align="start" class="min-w-48">
+        <AppDropdownMenuContent :reference="trigger ?? undefined" align="start" class="z-[75] min-w-48">
           <DropdownMenuLabel class="type-meta t-text-secondary">Status</DropdownMenuLabel>
           <DropdownMenuItem
             v-for="o in options"
@@ -75,9 +76,11 @@ function pick(value: string) {
             @select="pick(o.value)"
           >
             <span class="status-picker__dot" :data-tone="o.tone" aria-hidden="true" />
-            <span class="flex-1">{{ o.label }}</span>
+            <span class="flex-1">{{ o.action ?? o.label }}</span>
+            <span v-if="o.action" class="type-meta t-text-muted">{{ o.label }}</span>
             <Icon v-if="o.value === modelValue" name="lucide:check" class="size-4" aria-hidden="true" />
           </DropdownMenuItem>
+          <p v-if="options.length < 2" class="px-3 py-2 type-meta t-text-muted">No moves from here.</p>
         </AppDropdownMenuContent>
       </DropdownMenu>
     </TooltipProvider>
@@ -119,6 +122,8 @@ function pick(value: string) {
   .status-picker__trigger {
     --_target: 44px;
     margin-right: -10px;
+    /* Beside a title in running text the row keeps the title's height. */
+    margin-block: -8px;
   }
 }
 .status-picker__dot {

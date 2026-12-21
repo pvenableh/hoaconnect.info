@@ -5,6 +5,16 @@
   Email (AppContactActions), what they asked about and when, their message,
   and Mark handled / Reopen. Reads nothing; the page owns the write.
 -->
+<script lang="ts">
+import type { StatusOption } from "~/components/App/header-types";
+
+/** A lead is new until someone has dealt with it; the page's cards use these too. */
+export const LEAD_STATUS: (StatusOption & { value: "open" | "resolved" })[] = [
+  { value: "open", label: "New", tone: "warn" },
+  { value: "resolved", label: "Handled", tone: "good" },
+];
+</script>
+
 <script setup lang="ts">
 export interface LeadView {
   id: string;
@@ -29,10 +39,31 @@ const setStatus = (status: "resolved" | "open") =>
   saving.run(async () => {
     if (props.lead && (await props.save(props.lead.id, status))) open.value = false;
   });
+// The dot by the name changes it and leaves the lead open.
+const dot = useSaving();
+const pickStatus = (value: string) =>
+  dot.run(async () => {
+    if (props.lead) await props.save(props.lead.id, value === "resolved" ? "resolved" : "open");
+  });
 </script>
 
 <template>
   <AppBottomSheet v-model:open="open" :title="lead?.name ?? 'Lead'" :description="lead ? `${lead.source} · ${lead.received}` : ''" :detents="['medium', 'large']" :confirm-discard="false">
+    <template #header="{ titleId, descId }">
+      <div class="flex items-center gap-2">
+        <AppStatusPicker
+          v-if="lead"
+          :model-value="lead.handled ? 'resolved' : 'open'"
+          :options="LEAD_STATUS"
+          noun="lead"
+          :saving="dot.is()"
+          data-testid="lead-status"
+          @update:model-value="pickStatus"
+        />
+        <h2 :id="titleId" class="type-section">{{ lead?.name ?? "Lead" }}</h2>
+      </div>
+      <p v-if="lead" :id="descId" class="type-meta">{{ lead.source }} · {{ lead.received }}</p>
+    </template>
     <div v-if="lead" :ref="saving.root" class="space-y-4 py-2" data-testid="lead-sheet">
       <AppContactActions :name="lead.name" :phone="lead.phone" :email="lead.email" />
       <AppGroupedList as="dl">

@@ -51,5 +51,7 @@ describe("requestStateTone", () => {
     expect(requestStateTone("maintenance", "open")).toBe("info");
     expect(requestStateTone("maintenance", "closed")).toBe("neutral");
     expect(requestStateTone("maintenance", "resolved")).toBe("good");
+    expect(requestStateTone("arc", "approved")).toBe("good");
+    expect(requestStateTone("arc", "denied")).toBe("bad");
   });
 });

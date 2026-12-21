@@ -136,3 +136,14 @@ export const FactsLineStandIn = defineComponent({
       slots.actions?.(),
     ]),
 });
+
+/** AppStatusPicker: the dot with its menu open flat, each choice a button. */
+export const StatusPickerStandIn = defineComponent({
+  inheritAttrs: false,
+  props: ["modelValue", "options", "noun", "saving", "open"],
+  emits: ["update:modelValue", "update:open"],
+  setup: (p, { attrs, emit }) => () =>
+    h("div", { ...attrs, "data-value": p.modelValue, "data-busy": p.saving ? "" : undefined }, (p.options as any[]).map((o) =>
+      h("button", { type: "button", "data-status-option": o.value, onClick: () => emit("update:modelValue", o.value) }, o.action ? `${o.action} (${o.label})` : o.label),
+    )),
+});

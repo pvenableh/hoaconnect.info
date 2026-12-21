@@ -222,13 +222,13 @@ describe("requests", () => {
     expect(state.metaEdit.location).toBe("4C");
   });
 
-  it("says so when an admin's status change fails, and leaves the sheet open", async () => {
+  it("says so when an admin's status change fails, and the dot stays where it was", async () => {
     const { state } = await openScreen(await load("components/requests/RequestDetail"), { request: request(), organizationId: "o1", isBoard: true }, Grouped);
     requestsApi.applyTransition.mockRejectedValue(refusal("Couldn't reach the server"));
-    state.statusOpen = true;
-    await Promise.resolve(state.pickStatus("assigned", "Assign")).catch(() => {});
+    const before = state.shownState;
+    await Promise.resolve(state.pickStatus("assigned")).catch(() => {});
     expect(toast.error).toHaveBeenCalledWith("Couldn't reach the server");
-    expect(state.statusOpen).toBe(true);
+    expect(state.shownState).toBe(before);
   });
 
   it("says so when a request can't be sent", async () => {

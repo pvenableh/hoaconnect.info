@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { approvalAge } from "#core/shared/money/approval-order";
-import type { LeadView } from "~/components/Leads/LeadSheet.vue";
+import { LEAD_STATUS, type LeadView } from "~/components/Leads/LeadSheet.vue";
 import { failureReason } from "#core/shared/failure-reason";
 
 definePageMeta({
@@ -152,9 +152,19 @@ const setStatus = (id: string, status: "resolved" | "open") =>
             <div class="flex items-center gap-2 mb-1.5">
               <span class="type-micro t-text-secondary">{{ sourceOf(lead) }}</span>
               <span class="text-xs t-text-muted">{{ fmtDate(lead.date_created) }}</span>
-              <AppStatusDot v-if="isHandled(lead)" tone="good" label="Handled" />
+              <span class="text-xs t-text-muted">{{ isHandled(lead) ? "Handled" : "New" }}</span>
             </div>
-            <p class="font-medium t-text">{{ nameOf(lead) }}</p>
+            <div class="flex items-center gap-2">
+              <AppStatusPicker
+                :model-value="isHandled(lead) ? 'resolved' : 'open'"
+                :options="LEAD_STATUS"
+                noun="lead"
+                :saving="saving.is(lead.id)"
+                data-testid="lead-status"
+                @update:model-value="(v: string) => setStatus(lead.id, v === 'resolved' ? 'resolved' : 'open')"
+              />
+              <p class="font-medium t-text">{{ nameOf(lead) }}</p>
+            </div>
             <div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 mt-1 text-sm">
               <a
                 v-if="meta(lead).visitor_email"

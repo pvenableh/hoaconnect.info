@@ -39,6 +39,13 @@ describe("AppStatusPicker", () => {
     expect(w.get("[data-status-picker] .status-picker__dot").attributes("data-tone")).toBe("good");
   });
 
+  it("writes what a choice does beside where it leads, and says when there is none", () => {
+    const moves = view({ options: [options[0], { ...options[1], action: "Put on hold" }] });
+    expect(moves.get('[data-status-option="on_hold"]').text()).toMatch(/^Put on hold\s*On Hold$/);
+    expect(moves.text()).not.toContain("No moves from here");
+    expect(view({ options: [options[0]] }).text()).toContain("No moves from here");
+  });
+
   it("cannot be pressed while it saves", () => {
     expect(view({ saving: true }).get("[data-status-picker]").attributes("disabled")).toBeDefined();
   });

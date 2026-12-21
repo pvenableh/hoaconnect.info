@@ -1,7 +1,7 @@
 /**
- * The staff side of a request (docs/plan-ux-rollout.md W7.2): Status and
- * Assigned to are rows that open sheets (the workflow's moves and Close; the
- * person sheet), the request's fields are grouped rows edited together in a
+ * The staff side of a request (docs/plan-ux-rollout.md W7.2): Status is the
+ * dot by the title (its menu holds the workflow's moves and Close), Assigned to
+ * a row that opens the person sheet, the request's fields are grouped rows edited together in a
  * sheet, and the pinned composer replies or, with the switch, adds an
  * internal note. A resident keeps their own moves inline and sees none of it.
  */
@@ -10,6 +10,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { useSaveConflict } from "#core/app/composables/useSaveGuard";
 import { INTERNAL_NOTES_KEY } from "../../core/app/composables/useComments";
 import { defineComponent, h, inject, nextTick, onMounted, ref, useId } from "vue";
+import { StatusPickerStandIn } from "../helpers/stand-ins";
 import { useSaveGuard } from "#core/app/composables/useSaveGuard";
 // Presence and the stale-save check: presence is silent here (editing-surfaces.test.ts covers it).
 const presence = { calls: [] as any[], others: ref<any[]>([]) };
@@ -87,6 +88,7 @@ const components = {
   CommentsCommentThread,
   AppButton,
   AppEditingPresence: defineComponent({ props: ["others", "verb"], setup: (p) => () => h("div", { "data-verb": p.verb }, p.others.length ? "on" : "") }),
+  AppStatusPicker: StatusPickerStandIn,
   AppStatusDot: defineComponent({ props: ["tone", "label"], setup: (p) => () => h("span", { class: "dot" }, p.label) }),
   AppPhotoSheet: pass("div"),
   Icon: pass("i"),
@@ -122,34 +124,32 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("RequestDetail, staff", () => {
-  it("shows Status and Assigned to as rows, no inline moves, and the fields with internal ones marked", () => {
+  it("shows Status as a dot and Assigned to as a row, no inline moves, and the fields with internal ones marked", () => {
     const w = mountIt({ isBoard: true });
-    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Open");
+    expect(w.get("[data-testid=request-state]").text()).toBe("Open");
     expect(w.get("[data-testid=request-assign-row]").text()).toBe("Assigned to Not assigned");
     expect(w.findAll(".field").map((f) => f.text())).toContain("Vendor · internal: Acme");
     expect(w.text()).not.toContain("Edit details\nSave");
-    expect(w.findAll("button").some((b) => b.text() === "Assign")).toBe(false);
+    expect(w.findAll("button").some((b) => b.text() === "Assign")).toBe(false); // only in the dot's menu;
     expect(w.get(".thread").attributes("data-reply")).toBe("true");
   });
 
-  it("moves the status from its sheet, and Close waits out the Undo window", async () => {
+  it("moves the status from its dot, and Close waits out the Undo window", async () => {
     const w = mountIt({ isBoard: true });
-    await w.get("[data-testid=request-status-row]").trigger("click");
-    const sheet = w.get("[data-testid=request-status-sheet]");
-    expect(sheet.findAll("button").map((b) => b.text())).toEqual(["Assign (Assigned)", "Close request (Closed)"]);
-    await sheet.findAll("button")[0]!.trigger("click");
+    const menu = w.get("[data-testid=request-status]");
+    expect(menu.findAll("button").map((b) => b.text())).toEqual(["Open", "Assign (Assigned)", "Close request (Closed)"]);
+    await menu.get("[data-status-option=assigned]").trigger("click");
     expect(applyTransition).toHaveBeenCalledWith(expect.objectContaining({ id: "r1" }), "assigned", "Assign", { date_updated: null });
     await flushPromises();
 
-    await w.get("[data-testid=request-status-row]").trigger("click");
-    await w.get("[data-testid=request-close]").trigger("click");
+    await w.get("[data-status-option=closed]").trigger("click");
     await nextTick();
-    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Closed");
+    expect(w.get("[data-testid=request-state]").text()).toBe("Closed");
     expect(fetchMock).not.toHaveBeenCalled();
     toastCalls.at(-1)!.opts.action.onClick();
     await vi.advanceTimersByTimeAsync(7000);
     expect(fetchMock).not.toHaveBeenCalled();
-    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Assigned");
+    expect(w.get("[data-testid=request-state]").text()).toBe("Assigned");
   });
 
   it("opens the person sheet and the details sheet, and its exposed verbs reach the composer", async () => {
@@ -184,7 +184,7 @@ describe("RequestDetail, the desk keys (W7.5)", () => {
 
     expect(press("c")).toBe(true);
     await nextTick();
-    expect(w.get("[data-testid=request-status-row]").text()).toBe("Status Closed");
+    expect(w.get("[data-testid=request-state]").text()).toBe("Closed");
     expect(press("c")).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(7000);
@@ -200,7 +200,7 @@ describe("RequestDetail, the desk keys (W7.5)", () => {
 describe("RequestDetail, a resident", () => {
   it("keeps their own moves inline and none of the staff rows", () => {
     const w = mountIt({ isSubmitter: true, request: request({ type: "question", metadata: { workflow_state: "answered" } }) });
-    expect(w.find("[data-testid=request-status-row]").exists()).toBe(false);
+    expect(w.find("[data-testid=request-status]").exists()).toBe(false);
     expect(w.findAll("button").map((b) => b.text())).toContain("Ask again");
     expect(w.findAll(".field").map((f) => f.text())).toContain("Assigned to: Not assigned yet");
     expect(w.get(".thread").attributes("data-reply")).toBe("false");
@@ -299,7 +299,7 @@ describe("RequestDetail, others working the request (plan §3.1, §3.2)", () => 
     (w.vm as any).$.setupState.replying = true;
     expect(active()).toBe(true);
     (w.vm as any).$.setupState.replying = false;
-    await w.get("[data-testid=request-status-row]").trigger("click");
+    (w.vm as any).$.setupState.statusOpen = true;
     expect(active()).toBe(true);
     const viewer = mountIt({ isBoard: false });
     (viewer.vm as any).$.setupState.replying = true;
@@ -319,8 +319,7 @@ describe("RequestDetail, others working the request (plan §3.1, §3.2)", () => 
     const conflict = Object.assign(new Error("changed"), { statusCode: 409, data: { data: { code: "changed", by: "Dana Lee", at: "2026-12-18T10:30:00Z" } } });
     applyTransition.mockRejectedValueOnce(conflict);
     const w = mountIt({ isBoard: true, request: request({ date_updated: "2026-12-18T10:00:00Z" }) });
-    await w.get("[data-testid=request-status-row]").trigger("click");
-    const moved = w.get("[data-testid=request-status-sheet]").findAll("button")[0]!.trigger("click");
+    const moved = w.get("[data-status-option=assigned]").trigger("click");
     await nextTick();
     await vi.advanceTimersByTimeAsync(0);
     expect(applyTransition.mock.calls[0]![3]).toEqual({ date_updated: "2026-12-18T10:00:00Z" });

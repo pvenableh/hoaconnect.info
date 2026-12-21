@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
-import { EmptyStandIn, StatusDotStandIn, GroupedFieldStandIn, PageHeaderStandIn, TabLineStandIn } from "../helpers/stand-ins";
+import { EmptyStandIn, StatusDotStandIn, StatusPickerStandIn, GroupedFieldStandIn, PageHeaderStandIn, TabLineStandIn } from "../helpers/stand-ins";
 
 const now = Date.now();
 const daysAgo = (d: number) => new Date(now - d * 86_400_000).toISOString();
@@ -41,7 +41,7 @@ const AppPageHeader = PageHeaderStandIn;
 const AppTabLine = TabLineStandIn;
 const AppBottomSheet = defineComponent({
   props: ["open", "title", "description"],
-  setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), h("footer", slots.footer?.())]) : null),
+  setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.header?.({ titleId: "t", descId: "d" }), slots.default?.(), h("footer", slots.footer?.())]) : null),
 });
 const AppGroupedField = GroupedFieldStandIn;
 
@@ -51,7 +51,7 @@ async function mountPage() {
     global: {
       components: {
         PageContainer: pass(), AppPageHeader, AppTabLine, AppGroupedList, AppGroupedRow, AppButton, AppBottomSheet, AppGroupedField,
-        AppContactActions, LeadsLeadSheet, AppStatusDot: StatusDotStandIn, Icon: pass("i"), NuxtLink: pass("a"), AppEmptyState: EmptyStandIn,
+        AppContactActions, LeadsLeadSheet, AppStatusDot: StatusDotStandIn, AppStatusPicker: StatusPickerStandIn, Icon: pass("i"), NuxtLink: pass("a"), AppEmptyState: EmptyStandIn,
       },
     },
   });
@@ -98,6 +98,28 @@ describe("leads on a phone", () => {
     await flushPromises();
     expect(updateRequest).toHaveBeenCalledWith("l1", { status: "resolved" });
     expect(w.find("[data-testid=lead-sheet]").exists()).toBe(false);
+    w.unmount();
+  });
+});
+
+describe("the status dot", () => {
+  it("handles a lead from its sheet, and the lead stays open", async () => {
+    const w = await mountPage();
+    await w.get("[data-lead=l1]").trigger("click");
+    expect(w.get("[data-testid=lead-status]").attributes("data-value")).toBe("open");
+    await w.get("[data-testid=lead-status] [data-status-option=resolved]").trigger("click");
+    await flushPromises();
+    expect(updateRequest).toHaveBeenCalledWith("l1", { status: "resolved" });
+    expect(w.get("[data-testid=lead-status]").attributes("data-value")).toBe("resolved");
+    w.unmount();
+  });
+
+  it("handles a lead from its card at the desk", async () => {
+    phone.value = false;
+    const w = await mountPage();
+    await w.get("[data-lead=l1] [data-status-option=resolved]").trigger("click");
+    await flushPromises();
+    expect(updateRequest).toHaveBeenCalledWith("l1", { status: "resolved" });
     w.unmount();
   });
 });

@@ -13,6 +13,7 @@ import { closeTargetOf } from "#core/shared/requests/managed";
 import type { RequestAssignee } from "#core/app/composables/useRequestQueueActions";
 import { REQUEST_KEYS } from "#core/shared/shortcuts";
 import { failureReason } from "#core/shared/failure-reason";
+import type { StatusOption } from "~/components/App/header-types";
 
 const props = withDefaults(
   defineProps<{
@@ -164,7 +165,7 @@ const doTransition = (to: string, label: string) =>
     }
   });
 
-// ── Staff: status and assignee as sheets, details edited in a sheet, Reply
+// ── Staff: status as the dot beside the title, assignee as a sheet, details edited in a sheet, Reply
 // (docs/plan-ux-rollout.md W7.2). Assign and Close write through the inquiries
 // routes on both staff pages, as the queue does (useRequestQueueActions).
 const actions = useRequestQueueActions({ orgId: () => props.organizationId, onCommitted: () => emit("updated") });
@@ -187,10 +188,30 @@ const shownStateLabel = computed(() => (closing.value ? getStateMeta(local.value
 const shownStateTone = computed(() => (closing.value ? requestStateTone(local.value.type, closeTarget.value) : stateTone.value));
 const filledMeta = computed(() => metaFields.value.filter((f) => hasMetaValue(local.value.metadata?.[f.key])));
 
-async function pickStatus(to: string, label: string) {
-  if (await doTransition(to, label)) statusOpen.value = false;
+// The dot's menu: where it stands, the workflow's moves from here, and Close.
+const shownState = computed(
+  () => (closing.value ? closeTarget.value : transitions.value.find((t) => moving.is(t.to))?.to) ?? state.value,
+);
+const statusOptions = computed<StatusOption[]>(() => {
+  const option = (value: string, action?: string): StatusOption => ({
+    value,
+    action,
+    label: getStateMeta(local.value.type, value).label,
+    tone: requestStateTone(local.value.type, value),
+  });
+  if (closing.value) return [option(shownState.value)];
+  return [
+    option(state.value),
+    ...transitions.value.map((t) => option(t.to, t.label)),
+    ...(canClose.value && closeTarget.value ? [option(closeTarget.value, "Close request")] : []),
+  ];
+});
+function pickStatus(to: string) {
+  const move = transitions.value.find((t) => t.to === to);
+  if (move) return doTransition(to, move.label);
+  if (to === closeTarget.value) closeRequest();
 }
-/** Close (the status sheet's row, the `c` key): instant, written after the Undo window. */
+/** Close (the status menu's last choice, the `c` key): instant, written after the Undo window. */
 function closeRequest() {
   statusOpen.value = false;
   if (!canClose.value || closing.value) return;
@@ -338,11 +359,24 @@ const doPromote = async () => {
             <span class="text-xs font-medium t-text-muted uppercase tracking-wide">
               {{ workflow.label }}
             </span>
-            <AppStatusDot :tone="shownStateTone" :label="shownStateLabel" data-testid="request-state" />
+            <!-- Staff have the dot by the title. The word stays: several states share a colour. -->
+            <span v-if="isBoard" class="type-meta t-text-secondary" data-testid="request-state">{{ shownStateLabel }}</span>
+            <AppStatusDot v-else :tone="shownStateTone" :label="shownStateLabel" data-testid="request-state" />
             <AppStatusDot v-if="local.priority === 'urgent'" tone="bad" label="Urgent" />
           </div>
-          <h1 class="text-xl font-semibold t-text mt-1">{{ local.title }}</h1>
-
+          <div class="flex items-start gap-2 mt-1">
+            <AppStatusPicker
+              v-if="isBoard"
+              v-model:open="statusOpen"
+              :model-value="shownState"
+              :options="statusOptions"
+              noun="request"
+              :saving="moving.active.value"
+              data-testid="request-status"
+              @update:model-value="pickStatus"
+            />
+            <h1 class="text-xl font-semibold t-text min-w-0">{{ local.title }}</h1>
+          </div>
         </div>
       </div>
 
@@ -357,7 +391,7 @@ const doPromote = async () => {
         v-html="description.html"
       />
 
-      <!-- Transitions: a resident's own moves. Staff move it from the Status sheet. -->
+      <!-- Transitions: a resident's own moves. Staff move it from the dot by the title. -->
       <div v-if="transitions.length && !isBoard" class="flex flex-wrap gap-2 mt-4 pt-4 border-t t-border">
         <AppButton
           v-for="t in transitions"
@@ -416,14 +450,11 @@ const doPromote = async () => {
       </div>
     </div>
 
-    <!-- Staff (W7.2): where it stands and who has it, each a sheet; the
+    <!-- Staff (W7.2): who has it, a sheet; the
          request's fields as grouped rows, edited together in a sheet. -->
     <section v-if="isBoard" class="space-y-2" data-testid="request-details">
       <h2 class="type-section">Details</h2>
-      <AppGroupedList as="ul" aria-label="Status and assignee">
-        <li>
-          <AppGroupedRow button title="Status" :trailing="shownStateLabel" data-testid="request-status-row" @click="statusOpen = true" />
-        </li>
+      <AppGroupedList as="ul" aria-label="Assignee">
         <li>
           <AppGroupedRow
             button
@@ -478,27 +509,6 @@ const doPromote = async () => {
     </ClientOnly>
 
     <template v-if="isBoard">
-      <!-- Status: the workflow's moves from here, and Close. -->
-      <AppBottomSheet v-model:open="statusOpen" title="Status" :description="`Now: ${shownStateLabel}`" :confirm-discard="false">
-        <AppGroupedList :ref="moving.root" as="ul" aria-label="Move to" data-testid="request-status-sheet">
-          <li v-for="t in transitions" :key="t.to">
-            <AppGroupedRow
-              button
-              :title="t.label"
-              :meta="getStateMeta(local.type, t.to).label"
-              :data-saving="moving.is(t.to) || undefined"
-              @click="pickStatus(t.to, t.label)"
-            >
-              <template v-if="moving.is(t.to)" #trailing><span class="spinner-ios spinner-ios--sm" aria-hidden="true" /></template>
-            </AppGroupedRow>
-          </li>
-          <li v-if="canClose">
-            <AppGroupedRow button icon="lucide:circle-check" title="Close request" :meta="getStateMeta(local.type, closeTarget).label" data-testid="request-close" @click="closeRequest" />
-          </li>
-          <li v-if="!transitions.length && !canClose" class="px-4 py-3 type-meta t-text-muted">No moves from here.</li>
-        </AppGroupedList>
-      </AppBottomSheet>
-
       <RequestsAssignSheet
         v-model:open="assignOpen"
         :org-id="organizationId"

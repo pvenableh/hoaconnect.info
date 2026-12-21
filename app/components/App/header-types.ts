@@ -56,5 +56,7 @@ export interface RecordVerb {
 export interface StatusOption {
   value: string;
   label: string;
+  /** What choosing it does ("Approve"), where a status is a move: the menu writes this, with `label` after it. */
+  action?: string;
   tone: "neutral" | "good" | "warn" | "bad" | "info" | "violet";
 }
