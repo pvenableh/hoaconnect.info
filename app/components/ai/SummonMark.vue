@@ -103,6 +103,13 @@ function press() {
   gap: 0.375rem;
   min-height: 44px;
   min-width: 44px;
+  /* Filled at every width: as bare text beside the title it was easy to miss. */
+  border-radius: var(--r-capsule);
+  background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
+  color: var(--theme-text-primary);
+}
+.summon-mark:hover {
+  background: color-mix(in srgb, var(--theme-text-primary) 14%, transparent);
 }
 .summon-mark__count {
   font-variant-numeric: tabular-nums;
@@ -119,8 +126,6 @@ function press() {
     width: 44px;
     height: 44px;
     padding: 0;
-    border-radius: var(--r-capsule);
-    background: color-mix(in srgb, var(--theme-text-primary) 8%, transparent);
   }
   .summon-mark__count {
     position: absolute;
@@ -141,9 +146,11 @@ function press() {
 @media (min-width: 640px) {
   .summon-mark {
     min-height: 2rem;
+    padding-inline: 0.75rem;
   }
   .summon-mark__text {
     display: inline;
+    color: inherit;
   }
 }
 </style>
