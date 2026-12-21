@@ -9,6 +9,7 @@ import type { jsPDF } from "jspdf";
 import type { autoTable as AutoTable } from "jspdf-autotable";
 import type { MoneyPdfDoc } from "../reporting/receipt-pdf";
 import { drawPayBlock, payBlockWidth } from "../reporting/pay-block";
+import { drawWaysBlock } from "./ways-block";
 import {
   brandAccent, drawFooter, drawLetterhead, drawRunningHead, kindFits, pdfText, tintOf,
   INK, MARGIN, MUTED, PAGE_H, RIGHT, TOP_NEXT, WIDTH,
@@ -107,6 +108,13 @@ export function drawMoneyDoc(pdf: jsPDF, autoTable: typeof AutoTable, doc: Money
       showFoot: "lastPage",
     });
     y = ((pdf as unknown as { lastAutoTable?: { finalY?: number } }).lastAutoTable?.finalY ?? y) + 30;
+  }
+
+  if (doc.ways) {
+    y = drawWaysBlock(pdf, doc.ways, {
+      x: MARGIN, y, width: WIDTH, accent, bottom: BOTTOM,
+      newPage: () => { newPage(); return y; },
+    });
   }
 
   for (const note of doc.notes ?? []) text(note, 10, INK);

@@ -37,6 +37,8 @@ export interface HouseholdRows {
 
 export interface HouseholdOpts {
   today: string;
+  /** "due" (the bill pages), "open" (a statement) or the charges a message names. */
+  include?: "due" | "open" | readonly string[];
   billUrl: string;
   onlineUrl: string | null;
 }
@@ -45,7 +47,7 @@ export interface HouseholdOpts {
 const unitNumber = (label: string) => label.replace(/^unit\s+/i, "");
 
 /** What is due now: overdue and due bills with their fees, less credit; nothing on its way. */
-export function dueNow(rows: HouseholdRows, today: string): WaysCharge[] {
+export function dueNow(rows: HouseholdRows, today: string, include: HouseholdOpts["include"] = "due"): WaysCharge[] {
   const home = rows.units.find((u) => u.home) ?? (rows.units.length === 1 ? rows.units[0] : undefined);
   const labels = new Map(rows.units.map((u) => [u.id, u.label]));
   const fundOf = new Map<string, string | null>();
@@ -74,13 +76,14 @@ export function dueNow(rows: HouseholdRows, today: string): WaysCharge[] {
     };
   });
   const book = billsOf(charges, { today, payerKey: "self", order: rows.order, creditCents: 0, home: home ? { id: home.id, label: home.label } : null });
-  const ticked = new Set(book.defaultTicked);
+  const ticked = new Set(include === "due" ? book.defaultTicked : book.groups.flatMap((g) => g.bills.map((b) => b.key)));
+  const named = Array.isArray(include) ? new Set(include) : null;
   return book.groups
     .flatMap((g) => g.bills)
     .filter((b) => ticked.has(b.key))
     .flatMap((b) =>
       b.lines
-        .filter((l) => l.payable && l.owesCents > 0)
+        .filter((l) => l.payable && l.owesCents > 0 && (!named || named.has(l.chargeId)))
         .map((l) => ({
           id: l.chargeId,
           title: b.title,
@@ -107,7 +110,7 @@ export function householdWays(rows: HouseholdRows, opts: HouseholdOpts): WaysToP
   const funds = rows.funds.map((f) => ({ id: String(f.id), name: String(f.name ?? ""), kind: f.kind ?? null, pay_to: idOf(f.pay_to) }));
   const onlineReady = !!org.stripe_connect_account_id && org.connect_charges_enabled === true;
   const live = liveMethods({ options, payTo: payTo.filter((a) => a.status !== "archived"), funds, onlineReady, quickbooksPayments: null });
-  const charges = dueNow(rows, opts.today);
+  const charges = dueNow(rows, opts.today, opts.include);
   const owedIds = new Set(charges.map((c) => c.id));
   const fee = feeSettingsOf(org);
   const feesOwed = rows.charges.some((c) => owedIds.has(String(c.id)) && ["late_fee", "interest", "collection_cost"].includes(String(c.request_type)));

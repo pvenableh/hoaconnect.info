@@ -26,6 +26,7 @@
  * send, no stamp. It lists what would go out, and what rules that are off
  * would send.
  */
+import { paymentOptionsOn } from "./payment-options";
 import { VENDOR_END_FIELDS, vendorEndsOn } from "#core/shared/vendors/contract-end";
 import * as sdk from "@directus/sdk";
 import { fromAbsolute, toCalendarDate } from "@internationalized/date";
@@ -473,9 +474,17 @@ export const sendReminder: ReminderSender = async (org, c) => {
   const [{ notifyUsers }, { reminderEmail }, { shouldBlockDemoEmail }] = await Promise.all([import("./notify"), import("./reminder-email"), import("./demo")]);
   // A demo community gets the bell and the push, never the email: the send
   // guard would only simulate it, and the log would count it as sent.
-  const email = c.channels.includes("email") && !(await shouldBlockDemoEmail(org.id)) ? reminderEmail(c) : null;
+  const wanted = c.channels.includes("email") && !(await shouldBlockDemoEmail(org.id));
+  // Where to send money, in a dues reminder (spec-payment-options §8). A failed read leaves the block out.
+  const ways =
+    wanted && c.rule === "dues" && paymentOptionsOn()
+      ? await (await import("./ways-to-pay"))
+          .waysForCharges(org.id, c.entities.filter((e) => e.collection === "payment_requests").map((e) => String(e.id)), { appUrl: (useRuntimeConfig().public.appUrl as string) || "" })
+          .catch(() => null)
+      : null;
+  const email = wanted ? reminderEmail(c, ways) : null;
   // The email pays without signing in; the bell and push keep `/payments` (spec-pay-link §8.1, D-113).
-  if (email && c.payUrl) email.cta = { ...email.cta, href: c.payUrl };
+  if (email && c.payUrl && !(ways && !ways.empty && !ways.online)) email.cta = { ...email.cta, href: c.payUrl };
   const entity = c.entities[0];
   return notifyUsers({
     organizationId: org.id,

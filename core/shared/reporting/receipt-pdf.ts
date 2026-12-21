@@ -2,6 +2,7 @@
 // §5.3). Pure, like `statement-pdf.ts`: the server hands it what was paid and
 // `renderMoneyPdf` draws it.
 
+import type { WaysBlock } from "../documents/ways-block";
 import { fromCents } from "../money/charge-corrections";
 import { TEST_MODE_NOTICE } from "../billing/stripe-mode";
 import { reportSlug, type ReportDoc } from "./report-pdf";
@@ -45,6 +46,8 @@ export interface MoneyPdfDoc extends ReportDoc {
   notes?: string[];
   /** A band at the top: test mode. */
   notice?: string | null;
+  /** "Ways to pay", after the balance (spec-payment-options §8). */
+  ways?: WaysBlock;
 }
 
 export const receiptNumber = (transactionId: string) => `R-${transactionId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;

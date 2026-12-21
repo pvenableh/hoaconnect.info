@@ -42,6 +42,8 @@ export interface LetterContext {
 export interface LetterPage {
   household: LaunchHousehold;
   block: PayBlock | null;
+  /** The household's ways to pay as lines; they replace `checkWords` (spec-payment-options §8). */
+  waysLines?: string[];
 }
 
 function drawLetter(pdf: jsPDF, ctx: LetterContext, page: LetterPage): void {
@@ -138,7 +140,7 @@ function drawLetter(pdf: jsPDF, ctx: LetterContext, page: LetterPage): void {
   write(block ? "Three ways to pay" : "How to pay", 10.5, { color: accent, bold: true, after: 2 });
   const ways = [
     ...(block ? [`Scan the code. You see your bill and ${ctx.feeWords}. No account needed.`, "Type the short link into any browser."] : []),
-    ctx.checkWords,
+    ...(page.waysLines?.length ? page.waysLines.map((l) => l.trim()) : [ctx.checkWords]),
   ];
   ways.forEach((way, i) => write(`${i + 1}. ${way}`, 9.5));
   y += 4;

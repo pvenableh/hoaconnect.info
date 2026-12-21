@@ -10,6 +10,7 @@ import type { Statement } from "../../shared/receivables/statement";
 import type { OwnerBalance } from "../../shared/money/owner-balance";
 import { formatCalendarDay } from "../../shared/calendar-day";
 import { payBlockFor, type PayBlockLink } from "../../shared/reporting/pay-block";
+import type { WaysToPay } from "../../shared/payments/ways";
 
 interface StatementResponse {
   subject: { kind: "unit" | "member"; id: string; name: string };
@@ -23,6 +24,8 @@ interface StatementResponse {
   startNote?: string | null;
   /** The household's pay link, when something is owed: the QR code on page one. */
   payLink?: PayBlockLink | null;
+  /** The owner's own statement: where to send money (spec-payment-options §8). */
+  ways?: WaysToPay | null;
 }
 
 export interface StatementQuery {
@@ -65,6 +68,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
       balance: res.balance ?? null,
       past: res.to < new Date().toISOString().slice(0, 10),
       note: res.startNote ?? null,
+      ways: res.ways ?? null,
     });
     if (res.payLink) doc.payBlock = payBlockFor(res.payLink, { testMode: res.testMode === true });
     await downloadReportPdf(doc, readBrand());
@@ -76,6 +80,8 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
     reading.value = true;
     try {
       const a = await $fetch<MyAccount & { payLink?: PayBlockLink | null }>("/api/org/money/my-account", { query: { orgId: orgId.value, ...q, payLink: "1" } });
+      // Where to send money, on the caller's own statement. Not switched on: no block.
+      const mine = q.payer ? null : await $fetch<{ ways?: WaysToPay }>("/api/org/money/my-ways", { query: { orgId: orgId.value } }).catch(() => null);
       const narrowed = [q.unitId && a.units.find((u) => u.id === q.unitId)?.label, q.fundId && a.funds.find((f) => f.id === q.fundId)?.name].filter(Boolean);
       await draw({
         subject: { kind: "member", id: "", name: [a.subject, ...narrowed].join(" · ") },
@@ -86,6 +92,7 @@ export function useStatementPdf(orgId: Ref<string | null | undefined>, orgName?:
         testMode: a.testMode,
         startNote: a.startNote,
         payLink: a.payLink ?? null,
+        ways: mine?.ways ?? null,
         // The balance lines are the whole account: not under a filtered or a past statement.
         ...(!q.unitId && !q.fundId && a.to >= new Date().toISOString().slice(0, 10) ? { balance: a.balance } : {}),
       });

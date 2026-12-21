@@ -9,6 +9,8 @@
  * `notice` reminders (a request's status, the assignee nudge, vendor coverage)
  * have no partial: they are the branded notification email.
  */
+import { emailWaysLines, waysEmailRows } from "#core/shared/payments/ways-email";
+import type { WaysToPay } from "#core/shared/payments/ways";
 import { composeReminder, type ComposedReminder } from "#core/shared/reminders/messages";
 import { evaluateReminders, groupReminders, type ReminderTemplate } from "#core/shared/reminders/rules";
 import { REMINDER_RULES, resolveReminderSettings } from "#core/shared/reminders/settings";
@@ -84,8 +86,9 @@ export interface ReminderEmailParts {
 }
 
 /** The email twin of one composed reminder. */
-export function reminderEmail(c: ComposedReminder): ReminderEmailParts {
-  const cta = { label: c.ctaLabel, path: c.path };
+export function reminderEmail(c: ComposedReminder, ways?: WaysToPay | null): ReminderEmailParts {
+  // With online payment off, the button shows where to send money instead of offering to pay.
+  const cta = ways && !ways.empty && !ways.online ? { label: "See All Ways to Pay", path: "/payments" } : { label: c.ctaLabel, path: c.path };
   const lines = c.lines ?? [];
   // The text part: the intro, then each fact or charge on its own line.
   const facts =
@@ -102,7 +105,8 @@ export function reminderEmail(c: ComposedReminder): ReminderEmailParts {
           : c.rule === "poll"
             ? [c.vars.question ? `“${c.vars.question}”` : "", c.stage === "closed" ? c.vars.result ?? "" : c.vars.closes ? `Voting closes ${c.vars.closes}` : ""]
             : [];
-  const bodyHtml = [`<p>${esc(c.intro)}</p>`, ...facts.filter(Boolean).map((f) => `<p>${esc(f)}</p>`)].join("");
+  const waysText = c.rule === "dues" ? emailWaysLines(ways).map((l) => l.trim()) : [];
+  const bodyHtml = [`<p>${esc(c.intro)}</p>`, ...[...facts, ...waysText].filter(Boolean).map((f) => `<p>${esc(f)}</p>`)].join("");
 
   if (c.template === "notice") {
     return {
@@ -126,6 +130,7 @@ export function reminderEmail(c: ComposedReminder): ReminderEmailParts {
       )
       .join("\n            ");
     vars.amount = esc(c.vars.amount);
+    vars.waysRows = waysEmailRows(ways);
   } else {
     vars.factRows = factRows(c);
     if (c.template === "reminder-poll") vars.question = esc(c.vars.question);

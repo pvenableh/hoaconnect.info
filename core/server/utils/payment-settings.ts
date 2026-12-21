@@ -22,7 +22,7 @@ export const PAY_TO_FIELDS = [
 export const ORG_PAYMENT_FIELDS = [
   "id", "name", "slug", "is_demo", "state", "regime", "governing_law", "payment_setup", "payment_options", "payment_setup_next", "payment_setup_history",
   "convenience_fee_payer", "convenience_fee_bank_cents", "convenience_fee_card_bps", "payment_instructions", "stripe_connect_account_id",
-  "connect_charges_enabled", "default_monthly_dues",
+  "connect_charges_enabled", "default_monthly_dues", "allocation_order",
 ];
 
 export function paymentSettingsSpecs(orgId: string) {

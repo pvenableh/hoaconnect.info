@@ -84,6 +84,8 @@ export function resolveMergeFields(
     company: member?.company || "",
     outstanding_balance: money(member?.outstanding_balance),
     payment_status: member?.payment_status || "",
+    // Already escaped lines, set by withWaysToPay.
+    ways_to_pay: member?.ways_to_pay || "",
     last_payment_amount: money(member?.last_payment_amount),
     last_payment_date: dateStr(member?.last_payment_date),
 

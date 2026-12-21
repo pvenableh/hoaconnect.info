@@ -16,6 +16,7 @@
  * Before `pnpm add:email-send-queue` has run (emailQueueSchema), it sends
  * synchronously as it always did, through the same renderer.
  */
+import { withWaysToPay } from "#core/server/utils/ways-to-pay";
 import { readItem, readItems, readFiles, createItem, updateItem } from "@directus/sdk";
 import { assertUnchanged, noteSave, type ExpectedStamp } from "#core/server/utils/assert-unchanged";
 import { sendOrganizationEmail } from "../../utils/sendgrid";
@@ -388,7 +389,7 @@ async function sendSynchronously(input: {
   let failedCount = 0;
   const recipientResults: Array<{ memberId: string; email: string; status: "sent" | "failed"; error?: string }> = [];
 
-  for (const member of members) {
+  for (const member of await withWaysToPay(String((organization as any).id), members, config.public.appUrl as string)) {
     if (!member.email) {
       failedCount++;
       recipientResults.push({ memberId: member.id, email: "", status: "failed", error: "No email address" });

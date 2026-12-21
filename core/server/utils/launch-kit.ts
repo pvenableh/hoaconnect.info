@@ -8,6 +8,9 @@
  * downloading it is admin or the Treasurer (money:bill). Then payments or funds, not while QuickBooks
  * leads, and the demo writes nothing.
  */
+import { paymentOptionsOn } from "./payment-options";
+import { waysFor } from "./ways-to-pay";
+import { emailWaysLines } from "#core/shared/payments/ways-email";
 import type { H3Event } from "h3";
 import { createItem, readItems, updateItem, updateItems } from "@directus/sdk";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
@@ -236,9 +239,25 @@ export async function letterContext(ctx: LaunchContext): Promise<LetterContext> 
   };
 }
 
+/**
+ * Each household's ways to pay as lines. A home whose first bill is not posted
+ * yet has no charge to group by fund, so its amount goes to the default account.
+ */
+export async function launchWays(ctx: LaunchContext, households: LaunchHousehold[]): Promise<Map<string, string[]>> {
+  const out = new Map<string, string[]>();
+  if (!paymentOptionsOn()) return out;
+  const ways = await waysFor(ctx.orgId, households.map((h) => ({ memberId: h.memberId, chargeIds: h.payNowChargeIds })), { appUrl: appOrigin() });
+  for (const h of households) {
+    const w = ways.get(h.memberId);
+    if (w && !w.empty) out.set(h.memberId, emailWaysLines(w));
+  }
+  return out;
+}
+
 export async function drawLetters(ctx: LaunchContext, households: LaunchHousehold[], opts: { countSends?: boolean } = {}): Promise<Buffer> {
   const links = await linksFor(ctx, households, opts);
-  const pages: LetterPage[] = households.map((household) => ({ household, block: blockFor(ctx, links.get(household.memberId)) }));
+  const ways = await launchWays(ctx, households);
+  const pages: LetterPage[] = households.map((household) => ({ household, block: blockFor(ctx, links.get(household.memberId)), waysLines: ways.get(household.memberId) }));
   return renderLaunchLetters(await letterContext(ctx), pages);
 }
 
@@ -254,7 +273,7 @@ export function householdOf(ctx: LaunchContext, memberId: string): LaunchHouseho
  * compliance footer is the one that goes out. Otherwise the send's: the real
  * link, and the sentinel the send queue swaps for that footer.
  */
-export function renderHouseholdEmail(ctx: LaunchContext, household: LaunchHousehold, link: IssuedPayLink | null, opts: { preview: boolean }) {
+export function renderHouseholdEmail(ctx: LaunchContext, household: LaunchHousehold, link: IssuedPayLink | null, opts: { preview: boolean; waysLines?: string[] }) {
   const words = kitWords(ctx);
   const appUrl = appOrigin();
   return renderLaunchEmail({
@@ -271,6 +290,7 @@ export function renderHouseholdEmail(ctx: LaunchContext, household: LaunchHouseh
     link: link ? { url: opts.preview ? `${link.url}?preview=1` : link.url, shortUrl: link.shortUrl, worksUntil: longDate(worksUntil(ctx, link)) } : null,
     feeWords: fees(ctx),
     checkWords: checkWords(ctx),
+    waysLines: opts.waysLines,
     complianceFooter: opts.preview
       ? recipientCompliance({ emailClass: "essential", org: ctx.org as any, mailingAddress: orgMailingAddress(ctx.org as any), appUrl }).footer
       : { html: FOOTER_SENTINEL, text: FOOTER_SENTINEL },
@@ -280,7 +300,8 @@ export function renderHouseholdEmail(ctx: LaunchContext, household: LaunchHouseh
 /** The email draft for one household; its link opens the pay page read only. */
 export async function draftEmail(ctx: LaunchContext, household: LaunchHousehold) {
   const link = (await linksFor(ctx, [household], { countSends: false })).get(household.memberId) ?? null;
-  const out = renderHouseholdEmail(ctx, household, link, { preview: true });
+  const ways = await launchWays(ctx, [household]);
+  const out = renderHouseholdEmail(ctx, household, link, { preview: true, waysLines: ways.get(household.memberId) });
   return { ...out, to: household.recipients.map((r) => ({ name: r.name, email: r.email })), names: household.names };
 }
 

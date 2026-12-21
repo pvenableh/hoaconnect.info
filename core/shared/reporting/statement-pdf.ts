@@ -4,6 +4,7 @@
 // `useReportPdf` draws in the browser. One table per fund when more than one
 // fund appears, then a summary of what is owed and the credit held.
 
+import type { WaysToPay } from "../payments/ways";
 import { fromCents } from "../money/charge-corrections";
 import { balanceLineLabels, type OwnerBalance } from "../money/owner-balance";
 import type { Statement, StatementLine } from "../receivables/statement";
@@ -32,6 +33,8 @@ export interface StatementDocInput {
   balance?: OwnerBalance | null;
   /** A period that ended before today: the balance is that day's, and is said so. */
   past?: boolean;
+  /** Where to send money, when something is owed. */
+  ways?: WaysToPay | null;
 }
 
 const KIND_LABEL: Record<StatementLine["kind"], string> = {
@@ -169,6 +172,7 @@ export function buildStatementDoc(i: StatementDocInput): MoneyPdfDoc {
     kpis,
     tables,
     footer: "",
+    ...(i.ways && !i.ways.empty ? { ways: { ways: i.ways } } : {}),
     filename: `${reportSlug(i.orgName)}-statement-${reportSlug(i.subject)}${day ? `-${day}` : ""}.pdf`,
   };
 }

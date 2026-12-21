@@ -12,6 +12,9 @@ import { isCurrentLink } from "#core/shared/members/residency";
 import { managedChargeFor, type OwnLink } from "#core/shared/billing/managed";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
 import { householdWays } from "#core/shared/payments/household";
+import type { WaysToPay } from "#core/shared/payments/ways";
+import { waysMergeValue } from "#core/shared/payments/ways-email";
+import { paymentOptionsOn } from "./payment-options";
 import { toAllocCharge } from "#core/server/utils/allocations";
 import { readBatchWithLead } from "#core/server/utils/quickbooks";
 import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
@@ -117,4 +120,101 @@ export async function readHousehold(orgId: string, callerId: string, payer?: str
     { today: new Date().toISOString().slice(0, 10), billUrl, onlineUrl: lead ? null : billUrl },
   );
   return { ways, notices: notices.map(noticeView), org, units, lead };
+}
+
+export interface WaysHousehold {
+  memberId: string;
+  /** The charges a message names; without them, every open one (or what is due, with `due`). */
+  chargeIds?: readonly string[];
+}
+
+export interface WaysForOpts {
+  /** The online way for a household, absolute: its pay link, else null for the bill page. */
+  onlineUrlOf?: (memberId: string) => string | null | undefined;
+  /** The app's address, for the bill page's link in an email or on paper. */
+  appUrl?: string;
+  due?: boolean;
+  today?: string;
+}
+
+/**
+ * The ways to pay of many households in one batch, for emails and documents
+ * (docs/spec-payment-options.md §8). Empty while the flag is off. Every surface
+ * takes its result; none builds its own words.
+ */
+export async function waysFor(orgId: string, households: readonly WaysHousehold[], opts: WaysForOpts = {}): Promise<Map<string, WaysToPay>> {
+  const out = new Map<string, WaysToPay>();
+  const ids = [...new Set(households.map((h) => h.memberId))];
+  if (!paymentOptionsOn() || !ids.length) return out;
+  const member = { _in: ids };
+  const mine = { organization: { _eq: orgId }, member };
+  const { waysNotices: _notices, ...specs } = waysSpecs(orgId, member);
+  const { read, lead } = await readBatchWithLead(
+    readItemsBatch,
+    {
+      ...specs,
+      charges: { collection: "payment_requests", filter: { _and: [{ organization: { _eq: orgId } }, { member }, { status: { _in: [...OPEN] } }] }, fields: CHARGE_FIELDS, limit: -1 },
+      allocations: { collection: "payment_allocations", filter: { ...mine, payment_request: { _null: true } }, fields: ["member", "payment_request", "amount", "refund_ref", "kind"], limit: -1 },
+      pending: { collection: "payment_transactions", filter: { ...mine, status: { _eq: "pending" } }, fields: [...PENDING_TX_FIELDS, "member", "id", "amount", "convenience_fee"], limit: -1 },
+      units: { collection: "hoa_member_units", filter: { member_id: { id: member } }, fields: ["member_id", "unit_id.id", "unit_id.unit_number", "is_primary_unit", "end_date"], limit: -1 },
+      waysBalances: { ...specs.waysBalances, fields: [...specs.waysBalances.fields, "member"], limit: -1 },
+    },
+    orgId,
+  );
+  const org = (read.waysOrg?.[0] ?? null) as Record<string, any> | null;
+  if (!org) return out;
+  const idOf = (v: any) => String(v?.id ?? v);
+  const of = (rows: unknown, id: string, key = "member") => ((rows ?? []) as any[]).filter((r) => r[key] != null && idOf(r[key]) === id);
+  const order = asApplyOrder(org.allocation_order);
+  const credit = unappliedCredit(creditRowsFor(lead, (read.allocations ?? []) as any[]));
+  const today = opts.today ?? new Date().toISOString().slice(0, 10);
+  const billUrl = `${opts.appUrl ?? ""}/${org.slug ?? ""}/payments`;
+  for (const h of households) {
+    const rows = of(read.charges, h.memberId);
+    const held = lead ? 0 : (credit.get(h.memberId) ?? 0);
+    const links = of(read.units, h.memberId, "member_id").filter((l) => l.unit_id && isCurrentLink(l, new Date()));
+    const ways = householdWays(
+      {
+        org,
+        payTo: read.waysPayTo ?? [],
+        funds: read.waysFunds ?? [],
+        charges: rows.filter((c) => countsInBalance(lead, c)),
+        onTheirWay: chargesOnTheirWay(of(read.pending, h.memberId), rows),
+        covers: held > 0 ? creditCoverage(held, rows.map(toAllocCharge), order) : undefined,
+        order,
+        units: links.map((l) => ({ id: idOf(l.unit_id), label: unitLabel(l.unit_id?.unit_number), home: l.is_primary_unit === true })),
+        balances: of(read.waysBalances, h.memberId),
+      },
+      { today, billUrl, onlineUrl: lead ? null : (opts.onlineUrlOf?.(h.memberId) ?? billUrl), include: h.chargeIds ?? (opts.due ? "due" : "open") },
+    );
+    out.set(h.memberId, ways);
+  }
+  return out;
+}
+
+/** The ways for the household billed for these charges; null when they belong to more than one. */
+export async function waysForCharges(orgId: string, chargeIds: readonly string[], opts: WaysForOpts = {}): Promise<WaysToPay | null> {
+  if (!paymentOptionsOn() || !chargeIds.length) return null;
+  const { named } = await readItemsBatch({
+    named: { collection: "payment_requests", filter: { organization: { _eq: orgId }, id: { _in: [...chargeIds] } }, fields: ["member"], limit: -1 },
+  });
+  const members = [...new Set(((named ?? []) as any[]).map((r) => String(r.member?.id ?? r.member)))];
+  if (members.length !== 1) return null;
+  return (await waysFor(orgId, [{ memberId: members[0]!, chargeIds }], opts)).get(members[0]!) ?? null;
+}
+
+/**
+ * Each recipient with `ways_to_pay` for the merge field; unchanged while the
+ * flag is off, and blank for someone who owes nothing.
+ */
+export async function withWaysToPay<T extends { id?: unknown }>(orgId: string, members: T[], appUrl?: string): Promise<T[]> {
+  if (!paymentOptionsOn() || !members.length) return members;
+  try {
+    const ways = await waysFor(orgId, members.map((m) => ({ memberId: String(m.id) })), { appUrl });
+    return members.map((m) => ({ ...m, ways_to_pay: waysMergeValue(ways.get(String(m.id))) }));
+  } catch (e: any) {
+    // A message still goes out; the field reads blank.
+    console.warn("[ways-to-pay] merge field not read", e?.message ?? String(e));
+    return members;
+  }
 }

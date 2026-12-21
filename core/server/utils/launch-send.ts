@@ -32,7 +32,7 @@ import {
 } from "./email-send-queue";
 import { runInlineTick } from "./email-send-tick";
 import { emailComplianceSchema } from "./email-compliance";
-import { kitChanged, kitWords, renderHouseholdEmail, sendLinksFor, type LaunchContext } from "./launch-kit";
+import { kitChanged, kitWords, renderHouseholdEmail, launchWays, sendLinksFor, type LaunchContext } from "./launch-kit";
 import { outboundAllowList } from "./sendgrid";
 import type { IssuedPayLink } from "./pay-links";
 
@@ -206,13 +206,14 @@ export async function sendLaunchKit(ctx: LaunchContext, userId: string, deps: La
   }
 
   const runKey = manualRunKey(deps.now());
+  const ways = await launchWays(ctx, households);
   const plan = planLaunchSend({
     kitId,
     emailId,
     runKey,
     households,
     allow,
-    render: (h) => renderHouseholdEmail(ctx, h, (links.get(h.memberId) as IssuedPayLink | null | undefined) ?? null, { preview: false }).html,
+    render: (h) => renderHouseholdEmail(ctx, h, (links.get(h.memberId) as IssuedPayLink | null | undefined) ?? null, { preview: false, waysLines: ways.get(h.memberId) }).html,
   });
   try {
     await writeSnapshot(deps.store, {

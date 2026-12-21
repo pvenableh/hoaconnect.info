@@ -30,6 +30,7 @@ export const MERGE_FIELD_REGISTRY: readonly MergeFieldDef[] = [
   { key: "payment_status", label: "Payment status", group: "Resident", sample: "current", fallback: "" },
   { key: "last_payment_amount", label: "Last payment", group: "Resident", sample: "$350.00", fallback: "" },
   { key: "last_payment_date", label: "Last payment date", group: "Resident", sample: "Mar 1, 2026", fallback: "" },
+  { key: "ways_to_pay", label: "Ways to pay", group: "Resident", sample: "Send $350.00:<br />Zelle to dues@example.org, memo “Unit 12B”", fallback: "" },
   // Unit
   { key: "unit", label: "Unit #", group: "Unit", sample: "12B", fallback: "" },
   { key: "unit_number", label: "Unit number (same as Unit #)", group: "Unit", sample: "12B", fallback: "" },

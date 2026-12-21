@@ -3,6 +3,9 @@
  * household asked for, the same ledger My account shows for the period, drawn
  * as a PDF document. Members of the community only.
  */
+import { paymentOptionsOn } from "./payment-options";
+import { waysFor } from "./ways-to-pay";
+import { inlineQr } from "./ways-qr";
 import { statementOfAccount } from "#core/shared/money/my-account";
 import { buildPeriodStatementDoc } from "#core/shared/reporting/statement-pdf";
 import { statementPeriod, type StatementPeriod } from "#core/shared/money/statement-period";
@@ -74,7 +77,9 @@ export type PeriodStatement = Awaited<ReturnType<typeof periodStatement>>;
 
 /** Put the pay block on each statement whose household owes and gets a link. One read, one write. */
 export async function addPayBlocks(orgId: string, statements: Array<PeriodStatement & { memberId: string }>): Promise<Map<string, IssuedPayLink>> {
-  const links = await statementPayLinks(orgId, statements.filter((s) => s.owedCents > 0).map((s) => s.memberId));
+  const owing = statements.filter((s) => s.owedCents > 0).map((s) => s.memberId);
+  const links = await statementPayLinks(orgId, owing);
+  await addWays(orgId, statements.filter((s) => s.owedCents > 0));
   const out = new Map<string, IssuedPayLink>();
   for (const s of statements) {
     const link = s.owedCents > 0 ? links.get(s.memberId) : null;
@@ -83,6 +88,19 @@ export async function addPayBlocks(orgId: string, statements: Array<PeriodStatem
     out.set(s.memberId, link);
   }
   return out;
+}
+
+/** "Ways to pay" after the balance, with each account's code; one batch for all (spec-payment-options §8). */
+async function addWays(orgId: string, owing: Array<PeriodStatement & { memberId: string }>): Promise<void> {
+  if (!paymentOptionsOn() || !owing.length) return;
+  const ways = await waysFor(orgId, owing.map((s) => ({ memberId: s.memberId })), { appUrl: (useRuntimeConfig().public.appUrl as string) || "" });
+  const { payTo } = await readItemsBatch({
+    payTo: { collection: "pay_to_accounts", filter: { organization: { _eq: orgId } }, fields: ["id", "zelle_qr"], limit: -1 },
+  });
+  for (const s of owing) {
+    const own = ways.get(s.memberId);
+    if (own && !own.empty) s.doc.ways = { ways: own, qr: await inlineQr(own, (payTo ?? []) as any[]) };
+  }
 }
 
 /** `items` through `run`, a few at a time: each household is its own read. */

@@ -14,6 +14,7 @@
  * and `sendEmailJob` / the tick's enqueue-due (enqueue only).
  */
 
+import { withWaysToPay } from "./ways-to-pay";
 import * as sdk from "@directus/sdk";
 import { createHash } from "node:crypto";
 import { partitionAudience, type EmailClass, type SuppressionReason } from "#core/shared/email/email-class";
@@ -302,6 +303,9 @@ export interface PreparedAudience {
   stats: { bounced: number; optedOut: number };
 }
 
+/** The app's address when there is a runtime config (not in a bare test). */
+const useAppUrl = () => (typeof useRuntimeConfig === "function" ? ((useRuntimeConfig().public?.appUrl as string) ?? "") : "");
+
 /** partitionAudience + the token mint, once per send. */
 export async function prepareAudience(
   directus: DirectusLike,
@@ -318,7 +322,7 @@ export async function prepareAudience(
   const minted = emailClass === "community" && tokensAvailable ? await ensureUnsubscribeTokens(directus, recipients) : recipients;
   // "Balance due" merges what the open charges say (one read for the audience).
   const withBalance = await withOpenBalances(directus, organizationId, minted);
-  return { recipients: withBalance, suppressed, stats };
+  return { recipients: await withWaysToPay(organizationId, withBalance, useAppUrl()), suppressed, stats };
 }
 
 export function plannedFor(

@@ -31,6 +31,8 @@ export interface LaunchEmailInput {
   feeWords: string;
   /** "Mail a check to …" */
   checkWords: string;
+  /** The community's ways to pay, as lines; they replace `checkWords` (spec-payment-options §8). */
+  waysLines?: string[];
   complianceFooter: { html: string; text: string };
 }
 
@@ -61,7 +63,7 @@ export function renderLaunchEmail(i: LaunchEmailInput): { subject: string; html:
   ];
   const ways = [
     ...(i.link ? [`Use the button above. You see your bill and ${i.feeWords}. No account needed.`, "Type the short link into any browser."] : []),
-    i.checkWords,
+    ...(i.waysLines?.length ? i.waysLines.map((l) => l.trim()) : [i.checkWords]),
   ];
 
   const urls = { appUrl: i.appUrl, directusUrl: i.directusUrl };

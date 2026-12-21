@@ -9,6 +9,7 @@
  * it keeps today's synchronous loop (`legacySendEmailJob`), so a deploy ahead
  * of the script changes nothing.
  */
+import { withWaysToPay } from "./ways-to-pay";
 import { readItem, readItems, createItem, updateItem } from "@directus/sdk";
 import { sendOrganizationEmail, resolveSender } from "./sendgrid";
 import {
@@ -159,7 +160,7 @@ export async function legacySendEmailJob(emailId: string): Promise<SendJobResult
   let delivered = 0;
   let failed = 0;
 
-  for (const member of members) {
+  for (const member of await withWaysToPay(String((organization as any).id), members, config.public.appUrl as string)) {
     if (!member.email) { failed++; continue; }
 
     const recipientName = `${member.first_name || ""} ${member.last_name || ""}`.trim();
