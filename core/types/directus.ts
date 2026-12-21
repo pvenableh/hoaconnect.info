@@ -831,6 +831,35 @@ export interface CouponUsage {
 	subscription_plan?: SubscriptionPlan | string | null;
 }
 
+export interface ExternalLedger {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @required */
+	kind: 'balance' | 'payment';
+	unit?: HoaUnit | string | null;
+	/** @description As in the file. @required */
+	unit_number: string;
+	/** @description Billed for the unit on that day. */
+	member?: HoaMember | string | null;
+	/** @description Balance: as of. Payment: received. @required */
+	day: string;
+	/** @description Balance: signed, positive is owed. Payment: positive. @required */
+	amount: number;
+	/** @description Balance rows, when the file has it. */
+	past_due?: number | null;
+	/** @description Payment rows. */
+	method?: string | null;
+	reference?: string | null;
+	/** @description One uuid per file. @required */
+	import_id: string;
+	/** @required */
+	dedupe_key: string;
+	imported_by?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+
 export interface FinanceFund {
 	/** @primaryKey */
 	id: string;
@@ -864,11 +893,16 @@ export interface FinanceFund {
 	accounting_class?: string | null;
 	/** @description Where this fund's money goes. Written only by the app's server routes. */
 	payout_account?: PayoutAccount | string | null;
-	pay_to?: PayToAccount | string | null; // payment-options
-	sirs?: boolean; // payment-options
-	shares_operating_account?: boolean; // payment-options
-	assessment_notice?: Record<string, any> | null; // payment-options
-	close_out?: Record<string, any> | null; // payment-options
+	/** @description Empty: the default pay-to account. */
+	pay_to?: PayToAccount | string | null;
+	/** @description Holds structural-integrity reserve money (718.112(2)(g)). */
+	sirs?: boolean;
+	/** @description The board chose that this reserve shares Operating's bank account. */
+	shares_operating_account?: boolean;
+	/** @description { sent_on, how } */
+	assessment_notice?: Record<string, any> | null;
+	/** @description { kind: "return" | "credit", cents, meeting, decided_on, by, at } */
+	close_out?: Record<string, any> | null;
 }
 
 export interface FundTransfer {
@@ -901,10 +935,14 @@ export interface FundTransfer {
 	to_account?: BankAccount | string | null;
 	/** @description fund_move: money changes funds. bank_move: a fund's own money changes banks, and no fund balance changes. */
 	kind?: 'fund_move' | 'bank_move';
-	vote?: Record<string, any> | null; // payment-options
-	is_loan?: boolean; // payment-options
-	repay_by?: string | null; // payment-options
-	repays?: FundTransfer | string | null; // payment-options
+	/** @description { meeting, held_on, result, document } */
+	vote?: Record<string, any> | null;
+	/** @description A loan between funds. */
+	is_loan?: boolean;
+	/** @description Required when the transfer is a loan (checked by the route). */
+	repay_by?: string | null;
+	/** @description The loan this transfer pays back. */
+	repays?: FundTransfer | string | null;
 }
 
 export interface HoaAcknowledgment {
@@ -2688,13 +2726,17 @@ export interface HoaOrganization {
 	bank_learner_ai?: 'off' | 'ask' | 'auto';
 	/** @description Most AI credits a month the bank learner may use. */
 	bank_learner_ai_cap?: number;
+	/** @description Empty reads HOA Connect and not chosen yet. Written only by server routes. */
+	payment_setup?: 'hoa_connect' | 'quickbooks_app_bills' | 'quickbooks_bookkeeper_bills' | 'other_system' | null;
+	/** @description Which ways to pay are on. Written only by server routes. */
+	payment_options?: Record<string, any> | null;
+	/** @description A prepared setup change: { to, start, by, at }. */
+	payment_setup_next?: Record<string, any> | null;
+	/** @description [{ from, to, start, by, at, posted, asked }] */
+	payment_setup_history?: Record<string, any> | null;
 	amenities?: HoaAmenity[] | string[];
 	/** @description QuickBooks links of this community. Used by the payment_schedules permission rule. */
 	quickbooks_links?: QuickbooksLink[] | string[];
-	payment_setup?: 'hoa_connect' | 'quickbooks_app_bills' | 'quickbooks_bookkeeper_bills' | 'other_system' | null; // payment-options
-	payment_options?: Record<string, any> | null; // payment-options
-	payment_setup_next?: Record<string, any> | null; // payment-options
-	payment_setup_history?: Record<string, any>[] | null; // payment-options
 }
 
 export interface HoaPage {
@@ -4240,6 +4282,37 @@ export interface PaymentName {
 	date_updated?: string | null;
 }
 
+export interface PaymentNotice {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Whose bill. */
+	member?: HoaMember | string | null;
+	unit?: HoaUnit | string | null;
+	/** @description Where they sent it. */
+	pay_to?: PayToAccount | string | null;
+	/** @required */
+	method: 'zelle' | 'check' | 'bill_pay' | 'wire' | 'other';
+	/** @description Greater than zero (checked by the route). @required */
+	amount: number;
+	/** @description Not in the future, not over 60 days back. @required */
+	sent_on: string;
+	/** @description Confirmation or check number. */
+	reference?: string | null;
+	status?: 'open' | 'matched' | 'withdrawn' | 'dismissed';
+	/** @description Set when matched. */
+	transaction?: PaymentTransaction | string | null;
+	settled_by?: DirectusUser | string | null;
+	/** @description When it was matched, withdrawn or dismissed. */
+	settled_at?: string | null;
+	/** @description notice:<uuid>, the replay key. @required */
+	client_key: string;
+	/** @description Set in a second write (the app token is user_created). */
+	created_by?: DirectusUser | string | null;
+	date_created?: string | null;
+}
+
 export interface PaymentPlan {
 	/** @primaryKey */
 	id: string;
@@ -4494,6 +4567,40 @@ export interface PayoutAccount {
 	date_created?: string | null;
 	/** @description When it was removed. */
 	removed_at?: string | null;
+}
+
+export interface PayToAccount {
+	/** @primaryKey */
+	id: string;
+	/** @required */
+	organization: HoaOrganization | string;
+	/** @description Staff only; members never see it. @required */
+	name: string;
+	/** @description The same account in the bank feed. */
+	bank_account?: BankAccount | string | null;
+	/** @description Exactly one among active rows (checked by the route). */
+	is_default?: boolean;
+	/** @description An email address or US phone number. */
+	zelle_address?: string | null;
+	/** @description The name the bank shows. */
+	zelle_name?: string | null;
+	/** @description The bank's own code image; never drawn by us. */
+	zelle_qr?: DirectusFile | string | null;
+	check_payee?: string | null;
+	/** @description Lines separated by newlines. */
+	check_address?: string | null;
+	check_dropbox?: string | null;
+	/** @description The account reference to quote in bank bill pay. */
+	bill_pay_reference?: string | null;
+	/** @description Empty reads Unit {unit}. */
+	memo?: string | null;
+	status?: 'active' | 'archived';
+	/** @description Set when a detail members send money by changes. */
+	details_changed_at?: string | null;
+	details_changed_by?: DirectusUser | string | null;
+	sort?: number | null;
+	date_created?: string | null;
+	date_updated?: string | null;
 }
 
 export interface PhoneAccount {
@@ -5477,73 +5584,6 @@ export interface DirectusExtension {
 	bundle?: string | null;
 }
 
-// >>> payment-options (hand-written until applied)
-export interface PayToAccount {
-	/** @primaryKey */
-	id: string;
-	organization: HoaOrganization | string;
-	/** @description Staff only; members never see it. */
-	name: string;
-	bank_account?: BankAccount | string | null;
-	is_default?: boolean;
-	zelle_address?: string | null;
-	zelle_name?: string | null;
-	zelle_qr?: DirectusFile | string | null;
-	check_payee?: string | null;
-	/** @description Lines separated by newlines. */
-	check_address?: string | null;
-	check_dropbox?: string | null;
-	bill_pay_reference?: string | null;
-	/** @description Null reads `Unit {unit}`. */
-	memo?: string | null;
-	status?: 'active' | 'archived';
-	details_changed_at?: string | null;
-	details_changed_by?: DirectusUser | string | null;
-	sort?: number | null;
-	date_created?: string | null;
-	date_updated?: string | null;
-}
-
-export interface PaymentNotice {
-	/** @primaryKey */
-	id: string;
-	organization: HoaOrganization | string;
-	member?: HoaMember | string | null;
-	unit?: HoaUnit | string | null;
-	pay_to?: PayToAccount | string | null;
-	method: 'zelle' | 'check' | 'bill_pay' | 'wire' | 'other';
-	amount: number;
-	sent_on: string;
-	reference?: string | null;
-	status?: 'open' | 'matched' | 'withdrawn' | 'dismissed';
-	transaction?: PaymentTransaction | string | null;
-	settled_by?: DirectusUser | string | null;
-	settled_at?: string | null;
-	client_key: string;
-	created_by?: DirectusUser | string | null;
-	date_created?: string | null;
-}
-
-export interface ExternalLedger {
-	/** @primaryKey */
-	id: string;
-	organization: HoaOrganization | string;
-	kind: 'balance' | 'payment';
-	unit?: HoaUnit | string | null;
-	unit_number: string;
-	member?: HoaMember | string | null;
-	day: string;
-	amount: number;
-	past_due?: number | null;
-	method?: string | null;
-	reference?: string | null;
-	import_id: string;
-	dedupe_key: string;
-	imported_by?: DirectusUser | string | null;
-	date_created?: string | null;
-}
-// <<< payment-options
-
 export interface Schema {
 	ai_actions: AiAction[];
 	ai_activity: AiActivity[];
@@ -5575,6 +5615,7 @@ export interface Schema {
 	coupons: Coupon[];
 	coupons_subscription_plans: CouponsSubscriptionPlan[];
 	coupon_usage: CouponUsage[];
+	external_ledger: ExternalLedger[];
 	finance_funds: FinanceFund[];
 	fund_transfers: FundTransfer[];
 	hoa_acknowledgments: HoaAcknowledgment[];
@@ -5703,15 +5744,14 @@ export interface Schema {
 	payment_deposits: PaymentDeposit[];
 	payment_expenses: PaymentExpense[];
 	payment_methods: PaymentMethod[];
-	external_ledger: ExternalLedger[]; // payment-options
-	pay_to_accounts: PayToAccount[]; // payment-options
-	payment_notices: PaymentNotice[]; // payment-options
 	payment_names: PaymentName[];
+	payment_notices: PaymentNotice[];
 	payment_plans: PaymentPlan[];
 	payment_requests: PaymentRequest[];
 	payment_schedules: PaymentSchedule[];
 	payment_transactions: PaymentTransaction[];
 	payout_accounts: PayoutAccount[];
+	pay_to_accounts: PayToAccount[];
 	phone_accounts: PhoneAccount[];
 	phone_calls: PhoneCall[];
 	phone_directory_entries: PhoneDirectoryEntry[];
@@ -5790,6 +5830,7 @@ export enum CollectionNames {
 	coupons = 'coupons',
 	coupons_subscription_plans = 'coupons_subscription_plans',
 	coupon_usage = 'coupon_usage',
+	external_ledger = 'external_ledger',
 	finance_funds = 'finance_funds',
 	fund_transfers = 'fund_transfers',
 	hoa_acknowledgments = 'hoa_acknowledgments',
@@ -5918,15 +5959,14 @@ export enum CollectionNames {
 	payment_deposits = 'payment_deposits',
 	payment_expenses = 'payment_expenses',
 	payment_methods = 'payment_methods',
-	external_ledger = 'external_ledger', // payment-options
-	pay_to_accounts = 'pay_to_accounts', // payment-options
-	payment_notices = 'payment_notices', // payment-options
 	payment_names = 'payment_names',
+	payment_notices = 'payment_notices',
 	payment_plans = 'payment_plans',
 	payment_requests = 'payment_requests',
 	payment_schedules = 'payment_schedules',
 	payment_transactions = 'payment_transactions',
 	payout_accounts = 'payout_accounts',
+	pay_to_accounts = 'pay_to_accounts',
 	phone_accounts = 'phone_accounts',
 	phone_calls = 'phone_calls',
 	phone_directory_entries = 'phone_directory_entries',
