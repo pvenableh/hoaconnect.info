@@ -38,6 +38,7 @@
  * Nothing from Intuit's answers is logged or stored as text: `last_error` and
  * the run's `error` are our sentences.
  */
+import { sweepUnconfirmed } from "#core/server/quickbooks/connect";
 import { featureIsOn } from "#core/shared/features/feature-state";
 import { randomBytes } from "node:crypto";
 import * as sdk from "@directus/sdk";
@@ -1094,7 +1095,7 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
   const result = (state: SyncRunResult["state"], extra: Partial<SyncRunResult> = {}): SyncRunResult => ({
     linkId: link.id, state, outcome: null, calls: 0, pages: 0, counts: emptyCounts(), error: null, more: false, ...extra,
   });
-  if (link.status === "frozen") return result("skipped");
+  if (link.status === "frozen" || link.status === "confirming") return result("skipped");
   if (!(await takeLease(link.id, owner, budgetMs + LEASE_MARGIN_MS, now()))) return result("busy");
 
   const startedAt = now().toISOString();
@@ -1111,7 +1112,7 @@ export async function runSyncPass(link: Pick<SyncLinkRow, "id"> & Partial<SyncLi
 
   try {
     const ctx = await readContext(link.id);
-    if (!ctx || ctx.link.status === "frozen") {
+    if (!ctx || ctx.link.status === "frozen" || ctx.link.status === "confirming") {
       skipped = true;
       return result("skipped");
     }
@@ -1395,6 +1396,9 @@ export async function syncDue(opts: { dry?: boolean; now?: () => Date; clock?: (
   const start = clock();
   const budget = opts.budgetMs ?? CRON_BUDGET_MS;
   const empty = { dry, eligible: 0, ran: 0, busy: 0, failed: 0, deferred: 0, results: [] };
+  if (!dry && quickbooksPushOn()) {
+    await sweepUnconfirmed(now()).catch((e) => console.error(`[quickbooks-sync] unconfirmed sweep: ${(e as Error)?.message ?? e}`));
+  }
   let rows: CronLink[];
   try {
     rows = ((await req(

@@ -12,7 +12,9 @@
  * with no live link.
  */
 import { deleteItem, readItems, updateItem } from "@directus/sdk";
-import { syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
+import { quickbooksPushOn, syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
+import { FREEZE_PUSH_PATCH } from "#core/server/quickbooks/connect";
+import { readOutbox } from "#core/server/quickbooks/push";
 import { CONNECTION_SECRET_FIELDS, failureReasonOf, type SealedConnectionRow } from "#core/server/connections/call";
 import { ConnectionSecretsError, connectionKeysFromRuntime, openCredentials } from "#core/server/utils/connection-secrets";
 import {
@@ -24,6 +26,7 @@ export default defineEventHandler(async (event) => {
   const raw = await readBody(event).catch(() => null);
   const orgId = await quickbooksOrgId(event, raw?.orgId);
   const viewer = await quickbooksGate(event, orgId, "canConnect", "Disconnecting QuickBooks");
+  if (!viewer.access.canDisconnect) throw createError({ statusCode: 403, statusMessage: "Disconnecting QuickBooks is for admins." });
   const link = currentLink(await readLinks(orgId));
   if (!link) refuseQuickbooks(404, "not_connected");
 
@@ -47,7 +50,7 @@ export default defineEventHandler(async (event) => {
   // writes no cursor and no status after this (it would set a frozen link live).
   await guardQuickbooks(() =>
     getTypedDirectus().request(
-      updateItem("quickbooks_links" as any, link.id, { status: "frozen", connection: null, disconnected_by: viewer.userId, disconnected_at: now, lease_owner: null, lease_until: null } as any, { fields: ["id"] } as any)
+      updateItem("quickbooks_links" as any, link.id, { status: "frozen", connection: null, disconnected_by: viewer.userId, disconnected_at: now, lease_owner: null, lease_until: null, ...(quickbooksPushOn() ? FREEZE_PUSH_PATCH : {}) } as any, { fields: ["id"] } as any)
     )
   );
 
@@ -61,7 +64,9 @@ export default defineEventHandler(async (event) => {
       occurredAt: now,
     })
   );
-  return { disconnected: link.id as string, recorded };
+  // What will now never be written is said once (spec-quickbooks-push §8).
+  const notWritten = quickbooksPushOn() ? (await readOutbox(link.id)).filter((r) => r.status !== "sent" && r.status !== "not_needed").length : 0;
+  return { disconnected: link.id as string, recorded, ...(quickbooksPushOn() ? { notWritten } : {}) };
 });
 
 /** Revoke the sealed refresh token. Never throws: the reason is logged, the token is not. */

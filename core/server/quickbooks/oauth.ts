@@ -19,6 +19,7 @@
  * Failures from Intuit are `ProviderFailure`s (provider_auth / provider_down /
  * provider_timeout), the same words every adapter uses.
  */
+import { quickbooksPushOn } from "#core/server/utils/quickbooks";
 import { createHmac, randomBytes } from "node:crypto";
 import type { H3Event } from "h3";
 import { readItems } from "@directus/sdk";
@@ -263,7 +264,7 @@ export async function quickbooksGate(event: H3Event, orgId: string, need: keyof 
   const org = rememberOrgGate(event, orgId, read);
   const members = read.members ?? [];
   const hats = await orgHatsFrom(event, members, seatsOfMembers(members, orgId));
-  const access = quickbooksAccessFrom({ isAdmin: hats.isAdmin, caps: capabilitiesFor(hats.offices), billing: hats.managerGrants?.billing === true });
+  const access = quickbooksAccessFrom({ isAdmin: hats.isAdmin, caps: capabilitiesFor(hats.offices), billing: hats.managerGrants?.billing === true, connectGrant: quickbooksPushOn() && hats.managerGrants?.quickbooks === true });
   if (!access.canReadStatus) refuseQuickbooks(404, "not_found");
   if (!access[need]) {
     throw createError({ statusCode: 403, statusMessage: `${doing} is for ${need === "canSync" || need === "canMatchCustomers" ? "admins and billing managers" : "admins"}.` });
@@ -282,12 +283,15 @@ export const LINK_FIELDS = [
 export const refId = (v: unknown): string | null =>
   v == null ? null : typeof v === "object" ? String((v as { id?: unknown }).id ?? "") || null : String(v);
 
+/** The link's fields; the writing ones are named only with QuickBooks writing on. */
+export const linkReadFields = (): string[] => [...LINK_FIELDS, ...(quickbooksPushOn() ? ["offline_recorder", "push_from", "push_state", "tracking", "active_key"] : [])];
+
 /** Every link of the community, newest first. */
 export async function readLinks(orgId: string): Promise<Array<Record<string, any>>> {
   const rows = await guardQuickbooks(
     async () =>
       ((await getTypedDirectus().request(
-        readItems("quickbooks_links" as any, { filter: { organization: { _eq: orgId } }, fields: [...LINK_FIELDS], limit: -1 } as any)
+        readItems("quickbooks_links" as any, { filter: { organization: { _eq: orgId } }, fields: linkReadFields(), limit: -1 } as any)
       )) ?? []) as Array<Record<string, any>>
   );
   return [...rows].sort((a, b) => String(b.date_created ?? "").localeCompare(String(a.date_created ?? "")));

@@ -380,7 +380,7 @@ describe("grant presets", () => {
   });
 
   it("no preset includes a grant given on purpose: building access and payments are never a preset's", () => {
-    expect(GRANTED_ON_PURPOSE).toEqual(["security", "billing", "bookkeeper"]);
+    expect(GRANTED_ON_PURPOSE).toEqual(["security", "billing", "bookkeeper", "quickbooks"]);
     for (const preset of GRANT_PRESETS) {
       // The Bookkeeper preset carries its own grant, alone (D-51).
       for (const k of GRANTED_ON_PURPOSE) if (!(preset.key === "bookkeeper" && k === "bookkeeper")) expect(preset.grants[k], `${preset.key}.${k}`).toBe(false);

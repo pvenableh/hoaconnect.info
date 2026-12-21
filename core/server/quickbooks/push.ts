@@ -368,6 +368,10 @@ export async function readPushState(ctx: PushCtx): Promise<PushRead> {
     accounts: ((first.accounts ?? []) as Row[])
       .filter((a) => a.qbo_id)
       .map((a): AccountMapRow => ({ role: a.role, fundId: idOf(a.fund), requestType: a.request_type ?? null, qboId: String(a.qbo_id) })),
+    // Households a person asked to add (customers/create): planned until sent.
+    customerAsks: outbox
+      .filter((r) => r.kind === "customer" && r.status !== "sent" && r.status !== "not_needed" && String(r.dedupe_key).startsWith("cust:"))
+      .map((r) => ({ unitId: String(r.source_id), displayName: String(r.label ?? "") })),
     outbox: outbox.map(outboxLite),
     holds: holds.map(holdLite),
   };

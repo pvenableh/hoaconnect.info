@@ -18,7 +18,8 @@ import { deleteItem, readItems, updateItem } from "@directus/sdk";
 import { tokensFrom } from "#core/shared/quickbooks/oauth";
 import { verifyState } from "#core/shared/quickbooks/state";
 import { createAs } from "#core/server/utils/create-as";
-import { syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
+import { quickbooksPushOn, syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
+import { activeKeyOf, companyHolder, FREEZE_PUSH_PATCH } from "#core/server/quickbooks/connect";
 import { CONNECTION_SECRET_FIELDS, failureReasonOf, type SealedConnectionRow } from "#core/server/connections/call";
 import { sealedColumnsOf } from "#core/server/connections/admin";
 import { quickbooksAdapter } from "#core/server/connections/quickbooks";
@@ -55,6 +56,7 @@ export default defineEventHandler(async (event) => {
   const realmId = typeof query.realmId === "string" ? query.realmId.trim() : "";
   if (!code || !realmId || realmId.length > 32) return fail("missing_code");
 
+  const pushOn = quickbooksPushOn();
   let links: Array<Record<string, any>>;
   try {
     links = await readLinks(orgId);
@@ -62,6 +64,19 @@ export default defineEventHandler(async (event) => {
     return fail("quickbooks_not_available");
   }
   const previous = currentLink(links);
+
+  // One company, one community (spec-quickbooks-push §7): told before the code is spent.
+  const activeKey = activeKeyOf(config.environment, realmId, orgId);
+  const linkedElsewhere = () => sendRedirect(event, `${back}?error=company_linked&realm=${encodeURIComponent(realmId)}`, 302);
+  if (pushOn && (await companyHolder(activeKey, orgId))) return linkedElsewhere();
+  // A granted manager may connect, never swap the community's company.
+  if (pushOn && previous && previous.status !== "confirming" && (previous.realm_id !== realmId || previous.environment !== config.environment)) {
+    try {
+      await quickbooksGate(event, orgId, "canChangeCompany", "Changing the QuickBooks company");
+    } catch {
+      return fail("forbidden");
+    }
+  }
 
   // The code is single-use: nothing above this line spends it.
   const now = new Date();
@@ -85,7 +100,8 @@ export default defineEventHandler(async (event) => {
   }
 
   const sameCompany = !!previous && previous.realm_id === realmId && previous.environment === config.environment && !!refId(previous.connection);
-  const companyChanged = !!previous && !sameCompany;
+  // A link still waiting for "is this your company?" was never in use: replacing it is no change of company.
+  const companyChanged = !!previous && !sameCompany && previous.status !== "confirming";
   const sealed = sealedColumnsOf(orgId, { ...tokens }, []);
   const occurredAt = now.toISOString();
 
@@ -120,7 +136,8 @@ export default defineEventHandler(async (event) => {
               company_name: company,
               environment: config.environment,
               mode: "quickbooks_leads",
-              status: "backfilling",
+              status: pushOn ? "confirming" : "backfilling",
+              ...(pushOn ? { active_key: activeKey } : {}),
               cutover_date: companyChanged ? occurredAt.slice(0, 10) : null,
               connected_by: sessionUser,
               connected_at: occurredAt,
@@ -137,10 +154,14 @@ export default defineEventHandler(async (event) => {
   } catch (e) {
     console.error(`[quickbooks] ${orgId}: connect not saved (${(e as { data?: { reason?: unknown } })?.data?.reason ?? "error"}).`);
     await revokeQuietly(tokens.refreshToken, config);
+    // Another community took the company between the check and the write.
+    if (pushOn && (await companyHolder(activeKey, orgId).catch(() => null))) return linkedElsewhere();
     return fail("not_saved");
   }
 
   await syncQuickbooksLeadFlag(orgId);
+  // Nothing is connected until the company is confirmed; the ledger says so then.
+  if (pushOn && !sameCompany) return sendRedirect(event, `${back}?connected=1`, 302);
   const actor = await ledgerActorFor(orgId, session.user as Record<string, any>);
   await recordQuickbooksEntry(
     companyChanged && previous
@@ -190,7 +211,7 @@ async function freezePrevious(orgId: string, previous: Record<string, any>, user
   }
   await guardQuickbooks(() =>
     getTypedDirectus().request(
-      updateItem("quickbooks_links" as any, previous.id, { status: "frozen", connection: null, disconnected_by: userId, disconnected_at: at, lease_owner: null, lease_until: null } as any, { fields: ["id"] } as any)
+      updateItem("quickbooks_links" as any, previous.id, { status: "frozen", connection: null, disconnected_by: userId, disconnected_at: at, lease_owner: null, lease_until: null, ...(quickbooksPushOn() ? FREEZE_PUSH_PATCH : {}) } as any, { fields: ["id"] } as any)
     )
   );
 }

@@ -53,6 +53,7 @@ describe("the area list", () => {
       "security",
       "billing",
       "bookkeeper",
+      "quickbooks",
     ]);
   });
 

@@ -335,6 +335,13 @@ From `docs/spec-guides.md`:
 - **G3.** The bookkeeper and board sheets are downloads only and carry no owner's name, balance or Zelle address.
 - **G4.** The setup checklist changes with the setup; a community billed by another system has no "first payment" step.
 
+Taken overnight, Track Q (2026-12-20), each the spec's recommendation or the smallest reading of it:
+- **Q10.** A voided invoice's key is `invv:` plus its key; a re-made invoice key takes a suffix (the spec's void key collided with the invoice's). A waiver after a refund is a credit memo, `crw:`. A bank move is never written. The automatic payout fee entry waits for its accounts.
+- **Q11.** There is no push cursor: each pass reads everything from `push_from`. Zelle and ACH all land in the operating account. Intuit's card and bank pay stays off. A refused write keeps only QuickBooks' code.
+- **Q12.** Not built yet: "Write as a credit dated today", account questions per charge type (they are per fund), "In QuickBooks as HC-…" on a charge, the needs-you count on All Communities, and the member's QuickBooks pay button (the route exists; ways to pay passes no link until Q.0).
+- **Q13.** A manager holding only the Connect QuickBooks grant also sees QuickBooks in the menu, or they could not reach the sign-in. The grant switch shows with the flag off and does nothing then.
+- **Plan corrections.** The lock was 41 call sites behind two helpers; W.5's import is now under it as an offline payment.
+
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
 - **P2.** Intuit developer account and the security questionnaire: when.
@@ -398,3 +405,20 @@ Morning walks, Track W (build passed on component and route tests only):
 2. Owner bill with one shared Zelle address and with one per fund; **I've Sent It** changes no balance.
 3. A bank's own Zelle QR code: scan it from the bill, from an email in Gmail and Apple Mail, and from the printed statement.
 4. Record a suggested bank line; move a test community to another system and back; bring in a CSV; copy a setup between two test communities; open All Communities.
+
+Track Q (N3). Nothing was applied, nothing was sent to Directus or QuickBooks, and `QUICKBOOKS_PUSH` is unset.
+
+| Id | Commit | Checks | Notes |
+|---|---|---|---|
+| Q.1 | `975c6737` | 158 tests; dry run in `docs/notes/payment-options-dry-run-q.txt` | Script not applied |
+| Q.2 | `baa9f876` | 334 tests (Opus subagent, re-run) | |
+| Q.3 | `24a403e3` | adapter and demo tests | |
+| Q.4 | `7b984877` | 2577 related tests (Opus subagent, re-run) | |
+| Q.5 | this commit | server, shared and component tests; eslint | No typecheck (F.2). 23 tests already fail from Track W files: 22 in `finance-off-routes`, 1 in `sheet-form-buttons` |
+
+Morning walks, Track Q (component and route tests only so far):
+1. Apply Q.1 with a yes in that session, `pnpm add:quickbooks-push --apply`, `pnpm generate:types`, `pnpm snapshot:layout`, then set `QUICKBOOKS_PUSH=1`.
+2. Sample company in setups B and C, with each recorder: confirm the company, choose who does what, map accounts, see what the first pass writes, start, pause.
+3. Settle one possible duplicate each way; retry a refused write; add an unmatched home to QuickBooks.
+4. Link one company to a second community (refused, naming the first); connect as a manager holding only Connect QuickBooks.
+5. Then Q.0 and Q.6 with Intuit keys.

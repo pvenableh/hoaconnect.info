@@ -16,12 +16,10 @@
  * | D | other_system | other_system | other_system | other_system | app |
  */
 
-/**
- * The community's payment setup (docs/spec-payment-options.md). Declared here
- * until `core/shared/payments/options.ts` is on this branch; the merge keeps
- * that file's (the same union).
- */
-export type PaymentSetup = "hoa_connect" | "quickbooks_app_bills" | "quickbooks_bookkeeper_bills" | "other_system";
+import type { PaymentSetup } from "../payments/options";
+
+/** The community's payment setup (docs/spec-payment-options.md). */
+export type { PaymentSetup };
 
 export type RecordKind = "charge" | "credit" | "online_payment" | "offline_payment" | "fund";
 export type Owner = "app" | "quickbooks" | "other_system";

@@ -9,7 +9,7 @@
 <script setup lang="ts">
 import { STRONG_SCORE, errorOf, isNotConnected, matchLabel, qboOff, type QboCustomer, type QboCustomersAnswer } from "./quickbooks";
 
-const props = defineProps<{ orgId: string; canMatch: boolean }>();
+const props = defineProps<{ orgId: string; canMatch: boolean; canAdd?: boolean }>();
 const emit = defineEmits<{ changed: [] }>();
 
 const { data, status, error, refresh } = await useAsyncData<QboCustomersAnswer | null>(
@@ -40,6 +40,25 @@ function pickUnit(c: QboCustomer, unitId: string) {
 const pickMember = (c: QboCustomer, memberId: string) => (choice.value = { ...choice.value, [c.id]: { unitId: choice.value[c.id]?.unitId ?? "", memberId } });
 
 const saving = useSaving();
+
+// Homes with no QuickBooks customer, when this server can add them (spec-quickbooks-push §3.4).
+const missing = computed(() => {
+  const matched = new Set((data.value?.customers ?? []).filter((c) => c.status === "confirmed").map((c) => c.unitId));
+  return (data.value?.units ?? []).filter((u) => !matched.has(u.id));
+});
+async function addMissing() {
+  await saving.run("add", async () => {
+    actionError.value = "";
+    notice.value = "";
+    try {
+      const r = await $fetch<{ added: number }>("/api/org/quickbooks/customers/create", { method: "POST", body: { orgId: props.orgId, unitIds: missing.value.slice(0, 200).map((u) => u.id) } });
+      notice.value = r.added ? `${r.added} will be added to QuickBooks.` : "Those homes are already in line.";
+      emit("changed");
+    } catch (e) {
+      actionError.value = errorOf(e);
+    }
+  });
+}
 const actionError = ref("");
 const notice = ref("");
 
@@ -154,6 +173,11 @@ const readyToConfirm = (c: QboCustomer) => !!choice.value[c.id]?.unitId && !!cho
             <AppButton v-if="editable && c.status === 'confirmed'" size="sm" variant="ghost" :saving="saving.is(`ignore:${c.id}`)" @click="ignore(c)">Ignore</AppButton>
           </li>
         </ul>
+      </section>
+
+      <section v-if="canAdd && editable && missing.length" class="rounded-xl border p-3 flex flex-wrap items-center justify-between gap-2" data-testid="qbo-add-homes">
+        <p class="text-sm">{{ missing.length }} {{ missing.length === 1 ? "home has" : "homes have" }} no QuickBooks customer.</p>
+        <AppButton size="sm" variant="outline" :saving="saving.is('add')" @click="addMissing">Add to QuickBooks</AppButton>
       </section>
     </template>
   </div>

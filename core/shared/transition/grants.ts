@@ -83,6 +83,9 @@ export const AREAS = [
   // financial reports, nothing else (docs/spec-payments-desk.md §20.5, D-51).
   // Granted on purpose, and only the Bookkeeper preset carries it.
   { key: "bookkeeper", label: "Bookkeeping exports", gate: "core/server/utils/bookkeeper-access.ts" },
+  // Sign the community in to its QuickBooks company (spec-quickbooks-push §7).
+  // Never disconnect or change company. Granted on purpose; in no preset.
+  { key: "quickbooks", label: "Connect QuickBooks", gate: "core/server/quickbooks/oauth.ts" },
 ] as const;
 
 export type AreaKey = (typeof AREAS)[number]["key"];
@@ -147,7 +150,7 @@ function build(on: readonly ManagerGrantKey[]): ManagerGrants {
  * payments, deposits; docs/spec-receivables.md, Decided 5). `bookkeeper` is an
  * outside firm's read of the books (docs/spec-payments-desk.md §20.5, D-51).
  */
-export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security", "billing", "bookkeeper"]);
+export const GRANTED_ON_PURPOSE: readonly ManagerGrantKey[] = Object.freeze(["security", "billing", "bookkeeper", "quickbooks"]);
 
 /** Every flag off. What revocation writes — never `null`, so the shape survives. */
 export const NO_GRANTS: ManagerGrants = build([]);

@@ -11,6 +11,7 @@
  * any other reason throws, as any read does.
  */
 import { readItems, updateItem } from "@directus/sdk";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
 import { ownersOf, RECORD_KINDS, type Owner, type OwnerLink, type PaymentSetup, type RecordKind } from "#core/shared/quickbooks/owners";
 import { originOf } from "#core/shared/quickbooks/origin";
 import type { OwnerViewInput } from "#core/shared/quickbooks/owner-view";
@@ -141,15 +142,6 @@ export function refuseMirroredCharge(charge: { source?: unknown } | null | undef
 // otherwise, and a refusal is today's 409 `quickbooks_leads`. Nothing new is
 // named in a read.
 
-/**
- * `payment_setup` (another track's field on `hoa_organizations`) is read only
- * while that track's flag is on. A local stand-in for its `paymentOptionsOn()`,
- * which is not on this branch; the merge replaces it.
- */
-export function paymentSetupReadable(): boolean {
-  return process.env.PAYMENT_OPTIONS === "1";
-}
-
 /** The link fields the lock reads with the push flag on. */
 export const OWNER_LINK_FIELDS = ["id", "realm_id", "mode", "status", "offline_recorder", "push_from", "push_state"] as const;
 
@@ -205,7 +197,7 @@ export async function readBatchWithOwners<K extends string>(
   }
   const none = async () => ({ read: (await batch(specs)) as Record<K, any[]>, ...ownersFromRows(null, null) });
   if (!orgId || Date.now() < missingUntil) return none();
-  const withSetup = paymentSetupReadable();
+  const withSetup = paymentOptionsOn();
   const extra = (setup: boolean) => ({
     [LEAD_KEY]: ownerLinkSpec(orgId, linkFields),
     ...(setup ? { [OWNER_SETUP_KEY]: { collection: "hoa_organizations", fields: ["id", "payment_setup"], filter: { id: { _eq: orgId } }, limit: 1 } } : {}),
@@ -240,7 +232,7 @@ export async function ownersFor(orgId: string): Promise<OwnersRead> {
     return ownersFromRows(null, null);
   }
   let setup: PaymentSetup | null = null;
-  if (paymentSetupReadable()) {
+  if (paymentOptionsOn()) {
     try {
       setup = setupOf(await getTypedDirectus().request(readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } } as never, fields: ["id", "payment_setup"] as never, limit: 1 })));
     } catch (e) {

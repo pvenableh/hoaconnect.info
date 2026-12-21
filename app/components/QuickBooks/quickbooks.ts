@@ -16,6 +16,20 @@ export interface QboAccess {
   canMatchCustomers: boolean;
   canSync: boolean;
   canReadStatus: boolean;
+  canDisconnect?: boolean;
+  canChoose?: boolean;
+  canMapAccounts?: boolean;
+  canSettle?: boolean;
+}
+
+/** Present only while this server writes to QuickBooks. */
+export interface QboPush {
+  bills: "app" | "quickbooks";
+  records: "app" | "bookkeeper";
+  state: string;
+  from: string | null;
+  needsYou: number;
+  linkedTo: string | null;
 }
 
 export interface QboLink {
@@ -44,6 +58,7 @@ export interface QboStatus {
   unmatched: number;
   unmapped: number;
   access: QboAccess;
+  push?: QboPush;
 }
 
 export interface QboRun {
@@ -176,6 +191,7 @@ export const connectErrorText = (reason: string): string => ERROR_TEXT[reason] ?
 export const LINK_STATUS: Readonly<Record<string, { label: string; cls: string }>> = Object.freeze({
   backfilling: { label: "Copying", cls: "bg-warning/15 text-warning" },
   live: { label: "Connected", cls: "bg-success/15 text-success" },
+  confirming: { label: "Waiting for you", cls: "bg-warning/15 text-warning" },
   failing: { label: "Needs attention", cls: "bg-warning/15 text-warning" },
   frozen: { label: "Disconnected", cls: "t-bg-subtle t-text-muted" },
 });

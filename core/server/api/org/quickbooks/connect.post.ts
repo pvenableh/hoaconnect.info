@@ -17,7 +17,8 @@ import { deleteItem } from "@directus/sdk";
 import { authorizeUrl } from "#core/shared/quickbooks/oauth";
 import { signState, STATE_TTL_MS } from "#core/shared/quickbooks/state";
 import { createAs } from "#core/server/utils/create-as";
-import { syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
+import { quickbooksPushOn, syncQuickbooksLeadFlag } from "#core/server/utils/quickbooks";
+import { activeKeyOf } from "#core/server/quickbooks/connect";
 import { sealedColumnsOf } from "#core/server/connections/admin";
 import { demoAccountingAdapter } from "#core/server/connections/demo";
 import {
@@ -79,7 +80,8 @@ export default defineEventHandler(async (event) => {
           company_name: company.companyName,
           environment: "demo",
           mode: "quickbooks_leads",
-          status: "backfilling",
+          status: quickbooksPushOn() ? "confirming" : "backfilling",
+          ...(quickbooksPushOn() ? { active_key: activeKeyOf("demo", company.realmId, orgId) } : {}),
           connected_by: viewer.userId,
           connected_at: now,
         },
@@ -93,6 +95,8 @@ export default defineEventHandler(async (event) => {
   }
 
   await syncQuickbooksLeadFlag(orgId);
+  // With writing on, the company is confirmed first; the ledger says "connected" then.
+  if (quickbooksPushOn()) return { link: linkOut(link), recorded: false };
   const session = await requireUserSession(event);
   const recorded = await recordQuickbooksEntry(
     qboConnectedEntry({

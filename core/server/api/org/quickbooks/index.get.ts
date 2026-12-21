@@ -11,6 +11,9 @@
  */
 import { guardQuickbooks, quickbooksConfigFromRuntime, quickbooksGate, quickbooksOrgId, currentLink, linkOut, readLinks } from "#core/server/quickbooks/oauth";
 import { readItems } from "@directus/sdk";
+import { quickbooksPushOn } from "#core/server/utils/quickbooks";
+import { activeKeyOf, companyHolder } from "#core/server/quickbooks/connect";
+import { needsYou } from "#core/server/quickbooks/setup";
 
 export default defineEventHandler(async (event) => {
   const orgId = await quickbooksOrgId(event, getQuery(event).orgId);
@@ -41,6 +44,7 @@ export default defineEventHandler(async (event) => {
   }
   const counts = lastRun?.counts ?? null;
   return {
+    ...(quickbooksPushOn() ? { push: await pushStatus(event, orgId, link) } : {}),
     configured: quickbooksConfigFromRuntime() !== null,
     sampleOffered: viewer.org?.is_demo === true || quickbooksConfigFromRuntime()?.environment !== "production",
     link: link ? linkOut(link) : null,
@@ -50,3 +54,36 @@ export default defineEventHandler(async (event) => {
     access: viewer.access,
   };
 });
+
+/** What the page shows with QuickBooks writing on (spec-quickbooks-push §7, §8). */
+async function pushStatus(event: Parameters<typeof quickbooksGate>[0], orgId: string, link: Record<string, any> | null) {
+  const realm = String(getQuery(event).realm ?? "").slice(0, 32);
+  let linkedTo: string | null = null;
+  const config = quickbooksConfigFromRuntime();
+  if (realm && config) {
+    const holder = await companyHolder(activeKeyOf(config.environment, realm, orgId), orgId);
+    if (holder) linkedTo = await nameIfMine(event, holder);
+  }
+  return {
+    bills: link?.mode === "app_leads" ? "app" : "quickbooks",
+    records: link?.offline_recorder === "bookkeeper" ? "bookkeeper" : "app",
+    state: (link?.push_state ?? "off") as string,
+    from: (link?.push_from ?? null) as string | null,
+    needsYou: link && link.status !== "frozen" ? await needsYou(link.id) : 0,
+    linkedTo,
+  };
+}
+
+/** The other community's name, only for a person who may see that community's QuickBooks too. */
+async function nameIfMine(event: Parameters<typeof quickbooksGate>[0], otherOrgId: string): Promise<string | null> {
+  try {
+    const other = await quickbooksGate(event, otherOrgId, "canReadStatus", "QuickBooks status");
+    if (!other.isAdmin) return null;
+    const rows = (await getTypedDirectus().request(
+      readItems("hoa_organizations" as any, { filter: { id: { _eq: otherOrgId } }, fields: ["name"], limit: 1 } as any)
+    )) as Array<{ name?: string }>;
+    return rows?.[0]?.name ?? null;
+  } catch {
+    return null;
+  }
+}

@@ -8,7 +8,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { createItem, updateItem } from "@directus/sdk";
 import { dedupeKeyFor, type LedgerRow } from "#core/shared/payments/csv-import";
-import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
+import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { offlineReadSpecs, recordOffline } from "#core/server/utils/record-offline";
 import { requireLedgerFiles } from "#core/server/utils/ledger-files";
 import { hashOf, IMPORT_BODY, readImport } from "#core/server/utils/ledger-import";
@@ -101,8 +101,8 @@ export default defineEventHandler(async (event) => {
       reference: r.reference,
       clientKey: keyUuid(dedupeKey),
     };
-    const { read, lead } = await readBatchWithLead(readItemsBatch, offlineReadSpecs(orgId, { memberId, clientKey: body.clientKey }), orgId);
-    if (lead) refuseWhileQuickbooksLeads();
+    const { read, owners } = await readBatchWithOwners(readItemsBatch, offlineReadSpecs(orgId, { memberId, clientKey: body.clientKey }), orgId);
+    refuseNotOurs(owners.offline_payment, "offline_payment");
     await recordOffline(event, {
       orgId,
       user: session.user,

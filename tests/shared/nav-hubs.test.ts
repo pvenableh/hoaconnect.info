@@ -200,6 +200,8 @@ describe("the regroup moved no gate", () => {
   // helpers switch admits; nobody else's way in changed.
   const MOVED: Record<string, unknown> = {
     building: [{ module: "feed" }],
+    // Q.5: the Connect QuickBooks grant opens the page it signs in from.
+    "quickbooks-mgr": [{ area: ["billing", "quickbooks"] }, { module: "quickbooks" }],
     "past-years-mgr": [{ any: [{ area: "bookkeeper" }, { pastManager: true }] }, { module: ["payments", "funds"] }],
   };
 
@@ -217,7 +219,9 @@ describe("the regroup moved no gate", () => {
   it("admits exactly what it admitted, for every page and every persona", () => {
     const now = gateFingerprint().routes;
     expect(Object.keys(now).sort()).toEqual(Object.keys(BASELINE.routes).sort());
-    for (const [route, was] of Object.entries(BASELINE.routes)) expect(now[route], route).toEqual(was);
+    // A grant made after the fixture is a persona it never saw.
+    const known = (gate: unknown) => JSON.parse(JSON.stringify(gate, (_k, v) => (Array.isArray(v) ? v.filter((x) => x !== "manager:quickbooks") : v)));
+    for (const [route, was] of Object.entries(BASELINE.routes)) expect(known(now[route]), route).toEqual(was);
   });
 });
 

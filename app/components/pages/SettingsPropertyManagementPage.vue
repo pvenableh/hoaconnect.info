@@ -100,6 +100,7 @@ const GRANTS = [
   { key: "security", label: "See building access", desc: "See door activity and camera snapshots. Every photo you open is logged." },
   { key: "billing", label: "Record payments and deposits", desc: "Record checks and transfers, group them into bank deposits, and see who owes what and account statements. Reversing a payment stays with admins; expenses and funds are not included." },
   { key: "bookkeeper", label: "Download the bookkeeper's pack", desc: "Download the monthly bookkeeper's pack and post financial reports. Cannot record, bill or see bank settings." },
+  { key: "quickbooks", label: "Connect QuickBooks", desc: "Sign in to the community's own QuickBooks company. Cannot disconnect it or change which company is linked." },
 ] as const;
 
 const categoryLabel = (v: HoaVendor) =>

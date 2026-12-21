@@ -348,7 +348,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   // docs/spec-receivables.md §3, §6). The server decides record, close and reverse again.
   { id: "receivables", app: "money", group: "coming-in", kind: "operate", label: "Receivables", icon: "hand-coins", path: "/manage/receivables", routes: ["/admin/payouts"], needs: [area("billing"), mod("receivables")] },
   // The status, run log and customer matching for a manager with `billing` (docs/spec-quickbooks.md §3, §6); connecting and fund mapping stay the admin's.
-  { id: "quickbooks-mgr", app: "money", group: "books", kind: "operate", label: "QuickBooks", icon: "book-open-check", path: "/manage/quickbooks", needs: [area("billing"), mod("quickbooks")] },
+  { id: "quickbooks-mgr", app: "money", group: "books", kind: "operate", label: "QuickBooks", icon: "book-open-check", path: "/manage/quickbooks", needs: [area(["billing", "quickbooks"]), mod("quickbooks")] },
   { id: "ways-to-pay-mgr", app: "money", group: "books", kind: "operate", label: "Ways to pay", icon: "hand-coins", path: "/manage/ways-to-pay", needs: [area("billing"), mod("payments")] },
   // The reports workspace for whoever holds the Documents grant: the same page as the Money hub's Reports pill.
   // The bookkeeper grant posts reports too (docs/spec-payments-desk.md §20.5, D-51).
