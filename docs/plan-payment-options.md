@@ -306,6 +306,17 @@ From `docs/spec-payment-options.md`:
 - **W8.** W.0's script also carries the fields Track T needs (SIRS tag, vote reference, loan date, close-out): Track T had no schema package.
 - **W9.** Hint dismissals go in the person's existing preferences, not a new collection.
 
+From `docs/spec-quickbooks-push.md`:
+- **Q1.** Writing to QuickBooks is planned from our rows on each sync pass, so no payment route knows about it and none can be blocked by it.
+- **Q2.** Writing starts from a date the admin picks. Balances from before it are the bookkeeper's to enter.
+- **Q3.** Refunds, returned payments and bounced checks are written as a dated journal entry, never by voiding the payment, so a closed month stays closed.
+- **Q4.** Zelle, ACH and wire post to the bank account they landed in; checks and cash to Undeposited Funds, where the bookkeeper groups the deposit.
+- **Q5.** A household missing in QuickBooks is added only when a person clicks.
+- **Q6.** In setup C, HOA Connect sends no reminders or late fees and runs no autopay; owners can pay a copied invoice online.
+- **Q7.** A payment entered in QuickBooks while HOA Connect is the one recording waits for a person; it is not copied by itself.
+- **Q8.** Connecting QuickBooks is its own grant for a manager or bookkeeper, off by default. Only an admin can disconnect or change company.
+- **Q9.** New behaviour sits behind `QUICKBOOKS_PUSH=1` until the apply.
+
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
 - **P2.** Intuit developer account and the security questionnaire: when.

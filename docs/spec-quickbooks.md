@@ -212,14 +212,17 @@ Taken by the conductor on the recommendation, 2026-12-04, operator away; the ope
 1. QuickBooks leads ships first, read-only; push is designed in the types and built later.
 2. Admin and a manager with `billing` match customers; fund mapping is admin only.
 3. No online payment of a mirrored charge.
+   **Amended 2026-12-20** (`docs/spec-quickbooks-push.md`): a mirrored charge can be paid online in HOA Connect; the payment is ours and is written to QuickBooks against its invoice (§4.1, §6). In force once `QUICKBOOKS_PUSH=1`; until then the line above holds.
 4. One charge per (invoice, fund); class over item; unmapped lines go to Operating and are reported.
 5. Credit memos mirror as `credit_memo` transactions, excluded from cash totals.
 6. While QuickBooks leads, every app money write for that community is refused.
+   **Amended 2026-12-20** (`docs/spec-quickbooks-push.md`): ownership is per kind of record, not for the whole community. Bills and credits follow who bills; Zelle, checks and cash follow who records them; online payments and fund transfers are always HOA Connect's (§6 has the table and every route).
 7. A failed final sync is skipped, never fatal to a transition.
 8. The sample company is available on test orgs; nothing is seeded on the public demo community.
 9. Webhook-triggered passes, a 10-minute cron, hourly CDC, reconcile past 29 days.
 10. Disconnect revokes and freezes; nothing is deleted.
 11. source_id stays a uuid; QuickBooks ids live in qbo_id beside qbo_realm (conductor, 2026-12-05).
 12. While QuickBooks leads, rows made before connecting stay as they are, but no new money or notice moves through them: no charge is paid online (the payment intent answers 409 `quickbooks_leads` for any community charge, mirrored or app-made; the Pay button and pay sheet say why); the billing worker sends no dues reminders or late-fee notices and runs no autopay, and the reminder engine's dues rule sends nothing; the owner's balance counts only the mirrored charges (an app-made open charge is listed as "Before QuickBooks, not counted"), and the credit is only the mirror's unapplied QuickBooks payments, promised to no charge (`core/shared/quickbooks/owner-view.ts`). Schedules are not offered for editing while QuickBooks leads, and the worker generates nothing from them. Taken by the conductor on the reviewer's recommendation, 2026-12-05; operator may override.
+   **Amended 2026-12-20** (`docs/spec-quickbooks-push.md`): in setup B (HOA Connect bills) the app's own books count in full, and reminders, late fees, autopay and schedules run as without QuickBooks. In setup C (the bookkeeper bills) copied charges count and can be paid online, credits from our own payments since writing began count too, and charges made before connecting stay listed and not counted; the worker still sends no reminders or late fees and runs no autopay (§4.1, §6).
 
 Not decided: Q11 (pricing) and Q12 (Intuit account choices). Applying schema (step 2), steps 13 and 15, and merging into `main` need the operator.
