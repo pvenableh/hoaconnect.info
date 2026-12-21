@@ -378,3 +378,25 @@ describe("how the assistant talks (assistant.warmth, assistant.depth)", () => {
     expect(final.assistant).toEqual({ warmth: "warm", depth: "short" });
   });
 });
+
+describe("dismissed hints", () => {
+  it("adds one and never drops another, leaving other keys alone", () => {
+    const stored = { adapt: false, guides: { off: ["zelle-qr"] } };
+    expect(mergeAppPrefs(stored, { guides: { off: ["fee-payer"] } })).toEqual({ adapt: false, guides: { off: ["zelle-qr", "fee-payer"] } });
+    expect(mergeAppPrefs(stored, { dock: { names: false } }).guides).toEqual({ off: ["zelle-qr"] });
+  });
+
+  it("drops unknown ids and repeats", () => {
+    expect(sanitizeAppPrefs({ guides: { off: ["zelle-qr", "zelle-qr", "retired", 4] } }).guides).toEqual({ off: ["zelle-qr"] });
+    expect(sanitizeAppPrefs({ guides: { off: ["retired"] } }).guides).toBeUndefined();
+  });
+
+  it("starts over on a reset, which is never stored", () => {
+    expect(mergeAppPrefs({ guides: { off: ["zelle-qr"] } }, { guides: { reset: true } })).toEqual({});
+  });
+
+  it("keeps no more than a hundred", () => {
+    const off = sanitizeAppPrefs({ guides: { off: Array.from({ length: 300 }, () => "zelle-qr") } }).guides?.off;
+    expect(off!.length).toBeLessThanOrEqual(100);
+  });
+});

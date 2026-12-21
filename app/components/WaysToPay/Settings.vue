@@ -99,7 +99,9 @@ const feeChoices = computed(() => {
         :back-label="props.backLabel"
         title="Ways to Pay"
         description="How members can pay, and where the money is sent."
-      />
+      >
+        <template #actions><GuidePanel screen="ways-to-pay" /></template>
+      </AppPageHeader>
 
       <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading ways to pay" /></div>
       <div v-else-if="off" class="ios-card" data-testid="ways-off">

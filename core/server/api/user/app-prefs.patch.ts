@@ -4,7 +4,7 @@
  * Merge a change into the signed-in user's workspace preferences
  * (`directus_users.app_prefs`). Body: `{ assistant?: { warmth?: "direct" | "plain" | "warm", depth?: "short" | "full" }, tint?: { on?, swatch? }, adapt?, dock?: { names? }, attention?: { home?, hubs?, prompts? }, shell?: { rail?, list? },
  * home?: { hinted?: true, ambient?: "waves" | "orbs" | "off", orgId?, tiles? },
- * timeZone?: string | null, language?: "en" | "es" | "fr" | "de" | null }`.
+ * guides?: { off?: string[], reset?: true }, timeZone?: string | null, language?: "en" | "es" | "fr" | "de" | null }`.
  *
  * `timeZone` merges into app_prefs like any other key (null clears it: the
  * community's zone again). `language` is not app_prefs: it is Directus's own
@@ -63,7 +63,7 @@ export default defineEventHandler(async (event) => {
   const rawLanguage = isRecord(body) ? body.language : undefined;
   const language = rawLanguage === null ? null : isUserLanguage(rawLanguage) ? toDirectusLanguage(rawLanguage) : undefined;
 
-  if (!patch.tint && patch.adapt === undefined && !patch.dock && !patch.attention && !patch.shell && !patch.assistant && !(patch as AppPrefs).home && patch.timeZone === undefined && language === undefined) {
+  if (!patch.tint && patch.adapt === undefined && !patch.dock && !patch.attention && !patch.shell && !patch.assistant && !(patch as AppPrefs).home && patch.timeZone === undefined && !patch.guides && language === undefined) {
     throw createError({ statusCode: 400, statusMessage: "Nothing to update" });
   }
 

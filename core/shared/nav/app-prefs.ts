@@ -9,7 +9,7 @@
  * shut on the laptop keeps it shut on the phone.
  *
  * Shape: `{ tint: { on, swatch }, adapt, dock: { names }, attention: { home, hubs }, shell: { rail, list }, assistant: { warmth, depth },
- *   home: { hinted, ambient, orgs: { [orgId]: { tiles, roles, at } } } }`. Every key optional, and
+ *   home: { hinted, ambient, orgs: { [orgId]: { tiles, roles, at } } }, guides: { off } }`. Every key optional, and
  * a default is never stored: Tint off, adapt on, the community's swatch and names on are
  * what an absent key means, so a person who never changed them stores nothing
  * (`dock.names: false` is the only dock value ever written), and the
@@ -48,6 +48,7 @@ import {
 import { validTimeZone } from "#core/shared/email/recurrence";
 import { isTileKey, TILE_CAP, type TileKey } from "#core/shared/home/tiles";
 import { HOME_ROLE_ORDER, type HomeRole } from "#core/shared/home/roles";
+import { HINT_IDS } from "#core/shared/guides/hints";
 import { sanitizeAssistantPrefs, withoutDefaultManner, type AssistantPrefs } from "#core/shared/ai/manner";
 
 export type { TintSwatchId };
@@ -113,7 +114,16 @@ export interface HomePrefs {
 /** At most this many communities' layouts are kept; the oldest goes first. */
 export const HOME_ORGS_MAX = 50;
 
+/** Dismissed hints (core/shared/guides). `reset` is only ever in a write. */
+export interface GuidePrefs {
+  off?: string[];
+  reset?: boolean;
+}
+
+export const GUIDES_OFF_MAX = 100;
+
 export interface AppPrefs {
+  guides?: GuidePrefs;
   /** How the assistant talks (core/shared/ai/manner.ts): warmth and depth. */
   assistant?: AssistantPrefs;
   home?: HomePrefs;
@@ -136,6 +146,17 @@ export const DEFAULT_DOCK_NAMES = true;
 const isRecord = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 
+function sanitizeGuides(input: unknown): GuidePrefs {
+  if (!isRecord(input)) return {};
+  const out: GuidePrefs = {};
+  if (Array.isArray(input.off)) {
+    const off = [...new Set(input.off.filter((id): id is string => typeof id === "string" && HINT_IDS.includes(id)))];
+    if (off.length) out.off = off.slice(0, GUIDES_OFF_MAX);
+  }
+  if (input.reset === true) out.reset = true;
+  return out;
+}
+
 /** The sections that hold something, and nothing else. */
 function compact(prefs: AppPrefs): AppPrefs {
   const out: AppPrefs = {};
@@ -153,6 +174,7 @@ function compact(prefs: AppPrefs): AppPrefs {
     if (Object.keys(home).length) out.home = home;
   }
   if (typeof prefs.timeZone === "string") out.timeZone = prefs.timeZone;
+  if (prefs.guides && Object.keys(prefs.guides).length) out.guides = prefs.guides;
   return out;
 }
 
@@ -220,7 +242,7 @@ export function sanitizeAppPrefs(input: unknown): AppPrefs {
     if (typeof input.shell.rail === "boolean") shell.rail = input.shell.rail;
     if (typeof input.shell.list === "boolean") shell.list = input.shell.list;
   }
-  const out = compact({ tint, adapt, dock, attention, shell, assistant: sanitizeAssistantPrefs(input.assistant), home: sanitizeHome(input.home), timeZone: validTimeZone(input.timeZone) });
+  const out = compact({ tint, adapt, dock, attention, shell, assistant: sanitizeAssistantPrefs(input.assistant), home: sanitizeHome(input.home), timeZone: validTimeZone(input.timeZone), guides: sanitizeGuides(input.guides) });
   // A write may clear the zone; `compact` drops a null, so it is put back here
   // for the merge to see (it never reaches the row: the merge compacts again).
   if (input.timeZone === null) out.timeZone = null;
@@ -244,7 +266,7 @@ function withoutDefaults(prefs: AppPrefs): AppPrefs {
   // `home.ambient` is kept even at the default: a stored value is a choice made on
   // some device and wins everywhere; no value means none was made (useHomeAmbient).
   const adapt = prefs.adapt === DEFAULT_ADAPT ? undefined : prefs.adapt;
-  return compact({ tint, adapt, dock, attention, shell, assistant: withoutDefaultManner({ ...prefs.assistant }), home: prefs.home, timeZone: prefs.timeZone });
+  return compact({ tint, adapt, dock, attention, shell, assistant: withoutDefaultManner({ ...prefs.assistant }), home: prefs.home, timeZone: prefs.timeZone, guides: prefs.guides?.off?.length ? { off: prefs.guides.off } : undefined });
 }
 
 /**
@@ -267,6 +289,8 @@ export function mergeAppPrefs(base: unknown, patch: unknown): AppPrefs {
       ambient: b.home?.ambient ?? a.home?.ambient,
       orgs: pruneHomeOrgs({ ...a.home?.orgs, ...b.home?.orgs }),
     },
+    // Dismissing adds, never drops another; a reset starts over.
+    guides: { off: sanitizeGuides({ off: [...(b.guides?.reset ? [] : (a.guides?.off ?? [])), ...(b.guides?.off ?? [])] }).off },
     // A patch's zone replaces the stored one; its null clears it.
     timeZone: b.timeZone !== undefined ? b.timeZone : a.timeZone,
   });
