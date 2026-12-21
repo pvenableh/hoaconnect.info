@@ -190,7 +190,7 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ☐ |
+| W.0 | Sonnet | W.S | Schema script for W and G (`scripts/add-payment-options.ts`, dry run by default): payment options per community, pay-to details per bank account (Zelle address, payee, reference), `zelle` method, payment notices, setup choice, guide dismissals. **Planned stop: Peter approves the apply in this session.** Then `pnpm generate:types`, `pnpm snapshot:layout` | Applied on Peter's word; second run skips everything | ◐ |
 | W.1 | Sonnet | W.0 | Pure options module, setup presets, routes; Florida defaults by community kind (§3.7): fixed payment order, late fee cap, simple interest, owner-paid card fee off | Spec tests pass, including a 718 and a 720 community | ☑ |
 | W.2 | Sonnet | W.1 | "Ways to pay" settings page with member preview; setup wizard (three questions) | Walk as admin and manager, light and dark, phone width | ☑ |
 | W.3 | Sonnet | W.1 | Member bill: Ways to pay section grouped by where each amount is sent, copy buttons, "I've sent it" notices | Walk as owner with one shared Zelle address and with one per fund; a notice shows "on its way" and changes no balance | ☑ |
