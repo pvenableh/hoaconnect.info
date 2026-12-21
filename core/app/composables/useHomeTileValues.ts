@@ -10,6 +10,7 @@
  * the matching tile is shown.
  */
 import { TILE_CATALOG, type TileKey } from "#core/shared/home/tiles";
+import { formatCalendarDay } from "#core/shared/calendar-day";
 import { memberStanding } from "#core/shared/money/member-balance";
 import { money, requestBuckets, staleRequests, summariseOccupancy } from "#core/shared/home/glances";
 import { paidThisYear, openRequests, type HomeCharge, type HomeRequest } from "#core/shared/home/member-home";
@@ -64,7 +65,9 @@ export interface TileWho {
 }
 
 const DAY = 86_400_000;
-const short = (d: string | number) => new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+const SHORT = { month: "short", day: "numeric" } as const;
+// A due date is a calendar day: read as an instant, it says the day before in Miami.
+const short = (d: string | number) => (typeof d === "string" ? formatCalendarDay(d, SHORT) : new Date(d).toLocaleDateString("en-US", SHORT));
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, who: MaybeRefOrGetter<TileWho>) {

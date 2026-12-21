@@ -54,4 +54,12 @@ describe("useHomeTileValues", () => {
     expect(await caughtUpFacts(["admin"])).toEqual({ openRequests: 1 });
     expect(list).toHaveBeenCalledTimes(1);
   });
+
+  it("the next due date is the calendar day written, not the day before", async () => {
+    fetchMock.mockResolvedValue({ charges: [{ id: "c1", status: "active", amount: 350, amount_paid: 0, amount_remaining: 350, due_date: "2099-01-04" }], credit: 0 });
+    const { useHomeTileValues } = await import("#core/app/composables/useHomeTileValues");
+    const { tiles } = useHomeTileValues(["balance"], who);
+    await flushPromises();
+    expect(tiles.value[0]!.sub).toBe("Next $350 Jan 4");
+  });
 });
