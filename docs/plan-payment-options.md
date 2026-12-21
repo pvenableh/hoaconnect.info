@@ -213,11 +213,11 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
 | Q.0 | Sonnet | Peter's development keys | Sandbox check of what the research could not confirm: invoice pay link by API, idempotent writes, payment into a named deposit account, transfer, class and location on lines, CloudEvents webhook. Replace fixtures with real shapes. **Cannot start without the keys; nothing else waits on it except Q.6** | Each item marked works or does not in §9 | ☐ |
-| Q.1 | Sonnet | Q.S | Schema script (`scripts/add-quickbooks-push.ts`): origin and QuickBooks id on money rows, outbox, account and location mapping, link settings (who bills, who records). **Planned stop: Peter approves the apply in this session** | Applied; second run skips everything | ☐ |
-| Q.2 | Opus | Q.S | Pure planning in `core/shared/quickbooks/push.ts`: charge to invoice, payment to payment, payout to transfer, skip-own-rows, possible-duplicate rule | Spec tests; a replay plans nothing | ☐ |
-| Q.3 | Sonnet | Q.2 | Adapter write methods (`AccountingPush`), idempotency key, webhook accepting both formats | Adapter tests with fetch stubbed | ☐ |
-| Q.4 | Opus | Q.1, Q.3 | Outbox worker with lease and retry; the lock becomes per record kind per §3.3 | Lock tests rewritten: each cell of the §3.3 table | ☐ |
-| Q.5 | Sonnet | Q.4 | Setup › QuickBooks: who bills, who records, account mapping, what is waiting in plain words; pay link on copied invoices; online pay on setup C; the §3.3a guard rails (one company per community, confirm the company name, who may connect) | Walk with the sample company in B and in C; linking one company to a second community is refused | ☐ |
+| Q.1 | Sonnet | Q.S | Schema script (`scripts/add-quickbooks-push.ts`): origin and QuickBooks id on money rows, outbox, account and location mapping, link settings (who bills, who records). **Planned stop: Peter approves the apply in this session** | Applied; second run skips everything | ◐ |
+| Q.2 | Opus | Q.S | Pure planning in `core/shared/quickbooks/push.ts`: charge to invoice, payment to payment, payout to transfer, skip-own-rows, possible-duplicate rule | Spec tests; a replay plans nothing | ☑ |
+| Q.3 | Sonnet | Q.2 | Adapter write methods (`AccountingPush`), idempotency key, webhook accepting both formats | Adapter tests with fetch stubbed | ☑ |
+| Q.4 | Opus | Q.1, Q.3 | Outbox worker with lease and retry; the lock becomes per record kind per §3.3 | Lock tests rewritten: each cell of the §3.3 table | ☑ |
+| Q.5 | Sonnet | Q.4 | Setup › QuickBooks: who bills, who records, account mapping, what is waiting in plain words; pay link on copied invoices; online pay on setup C; the §3.3a guard rails (one company per community, confirm the company name, who may connect) | Walk with the sample company in B and in C; linking one company to a second community is refused | ◐ |
 | Q.R | Opus | Q.1–Q.5 | Review of track Q, money paths first | Findings fixed or listed in §9 | ☐ |
 | Q.6 | Sonnet | Q.0, Q.R | Live sandbox run end to end; then production keys | A sandbox company round-trips a charge, an online payment, a Zelle payment and a transfer. **Needs Peter** | ☐ |
 
@@ -414,7 +414,7 @@ Track Q (N3). Nothing was applied, nothing was sent to Directus or QuickBooks, a
 | Q.2 | `baa9f876` | 334 tests (Opus subagent, re-run) | |
 | Q.3 | `24a403e3` | adapter and demo tests | |
 | Q.4 | `7b984877` | 2577 related tests (Opus subagent, re-run) | |
-| Q.5 | this commit | server, shared and component tests; eslint | No typecheck (F.2). 23 tests already fail from Track W files: 22 in `finance-off-routes`, 1 in `sheet-form-buttons` |
+| Q.5 | `d4e2eee0` | server, shared and component tests; eslint | No typecheck (F.2). 23 tests already fail from Track W files: 22 in `finance-off-routes`, 1 in `sheet-form-buttons`; unbuilt items in §7 Q12 |
 
 Morning walks, Track Q (component and route tests only so far):
 1. Apply Q.1 with a yes in that session, `pnpm add:quickbooks-push --apply`, `pnpm generate:types`, `pnpm snapshot:layout`, then set `QUICKBOOKS_PUSH=1`.
