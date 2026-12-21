@@ -319,7 +319,22 @@ Open, for counsel:
 
 ## 9. Progress
 
-Survey (0.1): —
+Survey (0.1), 2026-12-20, by a Haiku subagent; the two lines marked (N1) were added when its answers were checked:
+
+1. **The lock.** `requireNoAccountingLead` (`core/server/utils/quickbooks.ts:85`) answers 409 `quickbooks_leads`. 21 calls, under `core/server/`:
+   - `api/org/funds/`: `sweep/moved.post.ts:57`, `[id].patch.ts:60`
+   - `api/org/money/`: `credits/index.post.ts:33`, `refunds/index.post.ts:42`, `reminders.post.ts:34`, `collection-rules.patch.ts:103`, `charge-asks.patch.ts:30`, `will-post/skip.post.ts:38`, `payment-plans/preview.get.ts:29`, `approvals/[id]/decide.post.ts:55,85,98,108`, `approvals/[id]/retry.post.ts:28`
+   - `api/org/money/charges/`: `index.post.ts:55`, `[id].patch.ts:60`, `[id]/waive.post.ts:45`, `[id]/withdraw.post.ts:39`, `[id]/move.post.ts:39`
+   - `utils/payment-plans.ts:106`
+   - (N1) **20 more refuse through `refuseWhileQuickbooksLeads()`** after `readBatchWithLead`: utils `pay-quote.ts:180`, `launch-kit.ts:157`, `opening.ts:111`, `past-books.ts:124`, `bookkeeper-pack.ts:97`; `payments/record.post.ts:50`, `payments/[id].patch.ts:81`, `payments/[id]/reverse.post.ts:165`, `payments/[id]/assign.post.ts:31`; bank `transactions/[id]/record-payment.post.ts:49`, `record-unidentified.post.ts:42`; money `unit-rates.patch.ts:51`, `fines/index.post.ts:60`, `schedules/index.post.ts:49`, `schedules/preview.post.ts:69`, `schedules/[id].patch.ts:58`, `autopay/index.post.ts:38`, `autopay/index.delete.ts:35`, `charges/bulk.post.ts:60`; `funds/assessments/index.post.ts:56`.
+   - (N1) **Readers that change behaviour instead of refusing**: `scripts/billing-worker.ts:1248`, `scripts/lib/pay-cta.ts:34`, `core/shared/billing/pay-link-issue.ts:60`, `core/shared/reminders/remind-now.ts:159`, `utils/reminders.ts:636,762`, `utils/member-balance.ts:56`, `utils/money-approvals.ts:1235`, `utils/pay-links.ts:401`, `money/my-charges/*`, and the `quickbooks_leads` flag on the community.
+2. **Offline methods.** `core/shared/receivables/record.ts:13-16`: check, ach, cash, money_order, wire, other. Checked by `validateOfflinePayment` (`:69`), used at `utils/record-offline.ts:221`. Shown in `app/components/Receivables/RecordPaymentSheet.vue:33,73`. Stored in `payment_transactions.method` (choices also hold online, credit_memo).
+3. **Sweep and transfers.** `core/server/utils/fund-sweep.ts` (`readSweepState:30`, `sweepItemOut:120`), routes `funds/sweep/index.get.ts` and `moved.post.ts`, card `app/components/Funds/SweepCard.vue`; pure `core/shared/funds/{sweep,routing,bank-move}.ts`. `funds/transfers/index.post.ts` stores a `proposed` transfer and opens a money approval; `done.post.ts` and `void.post.ts` finish it. The proposer cannot decide (`money/approvals/[id]/decide.post.ts`). (N1) `core/shared/bank/holdings.ts:52` `dueBetweenFunds` **already computes what one fund's account holds for another**.
+4. **Go live with payments.** Not a collection: marks in `hoa_organizations.payments_launch`. Logic `core/shared/home/payments-launch.ts` (marks `:31`, `checklistLaunch:421`), server `utils/payments-launch.ts`, routes `setup/payments-launch/{index.get,mark.post}.ts`, shown by `Home/PaymentsLaunch.vue` inside `Home/SetupChecklist.vue`.
+5. **Webhook.** Reads both formats already (`core/server/quickbooks/webhook.ts:28-41`).
+6. **Bank feed.** Plaid `name` (200) and `merchant` (120) (`core/shared/bank/plaid-map.ts:45-118`); Stripe Financial Connections puts its description in `name`, merchant null (`stripe-fc-map.ts:71`). No memo field: a memo survives only inside `name`. Sender: `payment-names.ts:44` `payeeOf`; readers `payee-classify.ts`, `payee-backfill.ts`, `vendor-pack.ts:89`.
+7. **Balances and pay links go out in**: `emails/reminder-dues.mjml:23-28`, `emails/launch-introduction.mjml:24`, `emails/pay-link-receipt.mjml:32`; builders `utils/launch-email.ts:51`, `utils/pay-link-bill.ts:73`, `utils/pay-link-receipt.ts`, `utils/statement-pay-link.ts:8,18`, `utils/period-statements.ts`, `utils/email-merge.ts`; PDFs `money/statements/{send.post,year-end.pdf.get}.ts`, `receivables/statement.get.ts`; UI `Receivables/StatementsTab.vue`. Not checked: whether the `-classic` email layouts add a balance.
+8. **Several communities.** Switching only (`app/components/Org/ViewSwitcher.vue`, `app/components/App/Nav.vue`); no list across communities. Grants sit on `hoa_members.manager_permissions`, read in `utils/manager-access.ts:33` and `core/shared/roles/role-context.ts:217`, given by `api/org/managers/grants.post.ts` (admin only) from `pages/SettingsPropertyManagementPage.vue`; invitations copy them (`utils/accept-invitation.ts:248`).
 
 | Id | Commit | Checks | Notes |
 |---|---|---|---|
