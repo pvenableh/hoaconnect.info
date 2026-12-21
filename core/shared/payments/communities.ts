@@ -18,6 +18,8 @@ export interface CopyTarget extends CopySource {
   ownerCardOffered: boolean;
   /** The community has chosen its setup, or holds a QuickBooks link. */
   settled: boolean;
+  /** What it has filled in already, so the copy does not ask for it again. */
+  has?: Partial<Record<"zelle" | "check" | "external" | "online" | "quickbooks", boolean>>;
 }
 
 export interface CopyPatch {
@@ -34,11 +36,12 @@ export function copySetup(from: CopySource, to: CopyTarget): { patch: CopyPatch;
   const patch: CopyPatch = { methods, convenience_fee_payer: fee, offline_recorder: from.recorder };
   if (!to.settled) patch.payment_setup = from.setup;
   const left: string[] = [];
-  if (patch.methods.zelle) left.push("Add its Zelle details.");
-  if (patch.methods.check || patch.methods.bill_pay) left.push("Add who checks are written to and where they go.");
-  if (patch.methods.external) left.push("Add its payment site.");
-  if (patch.methods.online) left.push("Connect online payments there.");
-  if (patch.methods.quickbooks_link || (patch.payment_setup ?? to.setup).startsWith("quickbooks")) left.push("Connect its own QuickBooks.");
+  const has = to.has ?? {};
+  if (patch.methods.zelle && !has.zelle) left.push("Add its Zelle details.");
+  if ((patch.methods.check || patch.methods.bill_pay) && !has.check) left.push("Add who checks are written to and where they go.");
+  if (patch.methods.external && !has.external) left.push("Add its payment site.");
+  if (patch.methods.online && !has.online) left.push("Connect online payments there.");
+  if (!has.quickbooks && (patch.methods.quickbooks_link || (patch.payment_setup ?? to.setup).startsWith("quickbooks"))) left.push("Connect its own QuickBooks.");
   return { patch, left };
 }
 

@@ -8,10 +8,10 @@ import { updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { feeSettingsOf } from "#core/shared/billing/fee-settings";
 import { buildPaymentMethodsChangedEntry } from "#core/shared/ledger/entries";
-import { copyLines, copySetup, type CopySource } from "#core/shared/payments/communities";
+import { copyLines, copySetup, type CopySource, type CopyTarget } from "#core/shared/payments/communities";
 import { paymentRulesOf } from "#core/shared/payments/florida";
-import { METHOD_NAMES, PAY_METHODS, paymentOptionsOf, setupOf } from "#core/shared/payments/options";
-import { auditSafely, paymentContext, type PaymentContext } from "#core/server/utils/payment-settings";
+import { METHOD_NAMES, methodProblems, PAY_METHODS, paymentOptionsOf, setupOf } from "#core/shared/payments/options";
+import { activeFundRows, auditSafely, paymentContext, payToRows, type PaymentContext } from "#core/server/utils/payment-settings";
 
 const body = z.object({ fromOrgId: z.string().min(1), toOrgId: z.string().min(1), apply: z.boolean().optional() }).strict();
 
@@ -20,14 +20,26 @@ const sourceOf = (org: Record<string, any>): CopySource => {
   return { setup: setupOf(org).setup, methods: options.methods, feePayer: feeSettingsOf(org).payer, recorder: options.offline_recorder };
 };
 
-async function settledIn(ctx: PaymentContext): Promise<boolean> {
-  if (setupOf(ctx.org).chosen) return true;
+async function linkedIn(ctx: PaymentContext): Promise<boolean> {
   try {
     const { link } = await readItemsBatch({ link: { collection: "quickbooks_links", filter: { organization: { _eq: ctx.orgId }, status: { _neq: "frozen" } }, fields: ["id"], limit: 1 } });
     return !!link?.length;
   } catch {
     return false;
   }
+}
+
+/** What the target has filled in, by the same test its own Ways to pay page uses. */
+function hasIn(ctx: PaymentContext, quickbooks: boolean): CopyTarget["has"] {
+  const options = paymentOptionsOf(ctx.org);
+  const missing = methodProblems({
+    options: { ...options, methods: { zelle: true, check: true, bill_pay: true, online: true, quickbooks_link: false, external: true } },
+    payTo: payToRows(ctx.payTo).filter((a) => a.status !== "archived"),
+    funds: activeFundRows(ctx.funds),
+    onlineReady: !!ctx.org.stripe_connect_account_id && ctx.org.connect_charges_enabled === true,
+    quickbooksPayments: null,
+  });
+  return { zelle: !missing.zelle, check: !missing.check, external: !missing.external, online: !missing.online, quickbooks };
 }
 
 export default defineEventHandler(async (event) => {
@@ -41,7 +53,8 @@ export default defineEventHandler(async (event) => {
     more: { autopay: { collection: "payment_methods", filter: { organization: { _eq: toOrgId }, is_autopay: { _eq: true }, status: { _eq: "active" } }, fields: ["member"], limit: -1 } },
   });
 
-  const target = { ...sourceOf(to.org), ownerCardOffered: paymentRulesOf(to.org).ownerCardFeeOffered, settled: await settledIn(to) };
+  const linked = await linkedIn(to);
+  const target = { ...sourceOf(to.org), ownerCardOffered: paymentRulesOf(to.org).ownerCardFeeOffered, settled: setupOf(to.org).chosen || linked, has: hasIn(to, linked) };
   const { patch, left } = copySetup(sourceOf(from.org), target);
   const lines = copyLines(target, patch);
   if (!apply) return { lines, left, applied: false };

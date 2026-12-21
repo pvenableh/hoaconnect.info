@@ -27,6 +27,13 @@ describe("copySetup", () => {
     expect(patch.methods.online).toBe(false);
     expect(left).toContain("Add its payment site.");
   });
+
+  it("asks only for what is not filled in there", () => {
+    const all = { ...from, methods: { ...from.methods, zelle: true, check: true, online: true } };
+    expect(copySetup(all, to({ settled: true })).left).toHaveLength(3);
+    expect(copySetup(all, to({ settled: true, has: { zelle: true, check: true } })).left).toEqual(["Connect online payments there."]);
+    expect(copySetup(all, to({ settled: true, setup: "quickbooks_app_bills", has: { zelle: true, check: true, online: true, quickbooks: true } })).left).toEqual([]);
+  });
 });
 
 const facts = (over: Partial<CommunityFacts> = {}): CommunityFacts => ({
