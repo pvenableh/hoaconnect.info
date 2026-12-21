@@ -177,14 +177,14 @@ watch([lanes, pending], async () => {
             <div class="relative h-7 border-b border-[var(--theme-border-light)]">
               <div v-for="m in months" :key="m.x" class="absolute top-0 bottom-0 flex items-center pl-1.5" :style="{ left: m.x + 'px' }">
                 <span class="absolute left-0 top-0 bottom-0 w-px bg-[var(--theme-border-light)]" />
-                <span class="text-[10px] uppercase tracking-wide t-text-tertiary">{{ m.label }}</span>
+                <span v-if="m.x <= canvasWidth - 48" class="whitespace-nowrap text-[10px] uppercase tracking-wide t-text-tertiary">{{ m.label }}</span>
               </div>
             </div>
 
             <div class="relative" :style="{ height: totalHeight + 'px' }">
-              <span v-for="m in months" :key="'g' + m.x" class="absolute top-0 bottom-0 w-px bg-[var(--theme-border-light)] opacity-50" :style="{ left: m.x + 'px' }" />
-              <span v-if="todayX >= 0 && todayX <= canvasWidth" class="absolute top-0 bottom-0 w-px z-10" style="background: var(--theme-accent-primary)" :style="{ left: todayX + 'px' }">
-                <span class="absolute -top-0.5 -left-1 w-2 h-2 rounded-full" style="background: var(--theme-accent-primary)" />
+              <span v-for="m in months" :key="'g' + m.x" class="absolute top-0 bottom-0 w-px bg-[var(--theme-border-primary)]" :style="{ left: m.x + 'px' }" />
+              <span v-if="todayX >= 0 && todayX <= canvasWidth" class="absolute top-0 bottom-0 w-px z-10" style="background: var(--theme-text-primary)" :style="{ left: todayX + 'px' }">
+                <span class="absolute -top-0.5 -left-1 w-2 h-2 rounded-full" style="background: var(--theme-text-primary)" />
               </span>
 
               <svg class="absolute inset-0 pointer-events-none" :width="canvasWidth" :height="totalHeight">

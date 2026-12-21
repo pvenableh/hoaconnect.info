@@ -19,6 +19,7 @@
 import { useChartSettledWidth } from "#core/app/composables/useChartSettledWidth";
 import { VisXYContainer, VisTimeline, VisAxis, VisPlotline, VisTooltip } from "@unovis/vue";
 import { Timeline } from "@unovis/ts";
+import { chartDatum, chartTip } from "#core/app/composables/useChartTip";
 
 export interface TimelineItem {
   id: string;
@@ -115,6 +116,13 @@ const barEvents = {
   [Timeline.selectors.line]: { click: (d: Bar) => emit("select", d.id) },
 };
 
+const tipTriggers = {
+  [Timeline.selectors.line]: (d: unknown) => {
+    const b = chartDatum<Bar>(d);
+    return chartTip({ title: b.label, lines: [b.endLabel ? `${b.startLabel} → ${b.endLabel}` : b.startLabel, b.detail] });
+  },
+};
+
 const axisFormat = (ms: number) =>
   new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -157,17 +165,7 @@ const { box, held, drawnStyle } = useChartSettledWidth();
             labelColor="var(--theme-text-muted)"
           />
           <VisAxis type="x" :tickFormat="axisFormat" :numTicks="5" :gridLine="true" />
-          <VisTooltip>
-            <template #default="{ data: d }">
-              <div v-if="d" class="chart-tooltip">
-                <div class="font-medium t-text">{{ d.label }}</div>
-                <div class="t-text-muted">
-                  {{ d.startLabel }}<template v-if="d.endLabel"> → {{ d.endLabel }}</template>
-                </div>
-                <div v-if="d.detail" class="t-text-secondary mt-0.5">{{ d.detail }}</div>
-              </div>
-            </template>
-          </VisTooltip>
+          <VisTooltip :triggers="tipTriggers" />
         </VisXYContainer>
       </div>
     </div>
@@ -192,14 +190,5 @@ const { box, held, drawnStyle } = useChartSettledWidth();
   --vis-dark-timeline-label-color: var(--theme-text-muted);
   --vis-timeline-scrollbar-background-color: var(--theme-border);
   --vis-dark-timeline-scrollbar-background-color: var(--theme-border);
-}
-.chart-tooltip {
-  background: var(--theme-bg-elevated);
-  border: 1px solid var(--theme-border);
-  border-radius: 0.625rem;
-  padding: 0.5rem 0.625rem;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
 </style>

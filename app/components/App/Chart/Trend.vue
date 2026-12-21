@@ -10,6 +10,7 @@
  */
 import { useChartSettledWidth } from "#core/app/composables/useChartSettledWidth";
 import { VisXYContainer, VisLine, VisArea, VisAxis, VisCrosshair, VisTooltip } from "@unovis/vue";
+import { chartDatum, chartTip } from "#core/app/composables/useChartTip";
 import { resolveSeries, type ChartSeries } from "#core/app/composables/useChartColors";
 
 interface Point {
@@ -46,6 +47,14 @@ const legend = computed(() =>
   resolved.value.map((s) => ({ key: s.key, label: s.label, color: s.color })),
 );
 
+const tipOf = (d: unknown) => {
+  const row = chartDatum<Point>(d);
+  return chartTip({
+    title: row.label,
+    rows: resolved.value.map((s) => ({ label: s.label, color: s.color, value: fmt(Number(row[s.key] ?? 0)) })),
+  });
+};
+
 // Draws at a fixed width while its column slides; redraws once it settles.
 const { box, held, drawnStyle } = useChartSettledWidth();
 </script>
@@ -70,19 +79,8 @@ const { box, held, drawnStyle } = useChartSettledWidth();
           <VisLine :x="x" :y="y" :color="color" :lineWidth="2" curveType="monotoneX" />
           <VisAxis type="x" :tickFormat="tickFormat" :numTicks="numTicks" :gridLine="false" />
           <VisAxis type="y" :tickFormat="(v: number) => fmt(v)" :gridLine="true" :numTicks="4" />
-          <VisCrosshair :template="() => ''" />
-          <VisTooltip>
-            <template #default="{ data: d }">
-              <div v-if="d" class="chart-tooltip">
-                <div class="font-medium t-text mb-1">{{ d.label }}</div>
-                <div v-for="s in resolved" :key="s.key" class="flex items-center gap-1.5">
-                  <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: s.color }" />
-                  <span class="t-text-secondary">{{ s.label }}</span>
-                  <span class="t-text tabular-nums ml-auto pl-3">{{ fmt(Number(d[s.key] ?? 0)) }}</span>
-                </div>
-              </div>
-            </template>
-          </VisTooltip>
+          <VisCrosshair :template="tipOf" :color="color" />
+          <VisTooltip />
         </VisXYContainer>
       </div>
     </div>
@@ -96,15 +94,5 @@ const { box, held, drawnStyle } = useChartSettledWidth();
    tooltip can reach past the chart's edge the rest of the time. */
 .chart-box--held {
   overflow: hidden;
-}
-.chart-tooltip {
-  background: var(--theme-bg-elevated);
-  border: 1px solid var(--theme-border);
-  border-radius: 0.625rem;
-  padding: 0.5rem 0.625rem;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  min-width: 9rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
 </style>

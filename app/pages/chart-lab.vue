@@ -443,10 +443,6 @@ const trackSteps = [
   --chart-4: var(--lab-d-4);
   --chart-5: var(--lab-d-5);
 }
-.chart-lab {
-  --vis-axis-grid-color: var(--theme-border);
-  --vis-axis-tick-color: var(--theme-border);
-}
 </style>
 
 <style scoped>

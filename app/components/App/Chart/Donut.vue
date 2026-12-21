@@ -9,6 +9,8 @@
  * than nesting its own.
  */
 import { VisDonut, VisSingleContainer, VisTooltip } from "@unovis/vue";
+import { Donut } from "@unovis/ts";
+import { chartDatum, chartTip } from "#core/app/composables/useChartTip";
 import { resolveSeries, type ChartSeries } from "#core/app/composables/useChartColors";
 
 interface Slice {
@@ -52,6 +54,13 @@ const share = (v: number) => (total.value ? Math.round((v / total.value) * 100) 
 const value = (d: Slice) => d.value;
 const color = (d: Slice) => d.color;
 
+const tipTriggers = {
+  [Donut.selectors.segment]: (d: unknown) => {
+    const s = chartDatum<Slice>(d);
+    return chartTip({ title: s.label, lines: [`${fmt(s.value)} · ${share(s.value)}%`] });
+  },
+};
+
 const legend = computed(() =>
   slices.value.map((s) => ({ key: s.key, label: s.label, color: s.color, value: fmt(s.value) })),
 );
@@ -62,14 +71,7 @@ const legend = computed(() =>
     <div class="donut relative mx-auto" :style="{ height: `${height}px`, width: `${height}px` }">
       <VisSingleContainer :data="slices" :height="height">
         <VisDonut :value="value" :color="color" :arcWidth="34" :padAngle="0.02" :cornerRadius="6" />
-        <VisTooltip>
-          <template #default="{ data: d }">
-            <div v-if="d" class="chart-tooltip">
-              <div class="font-medium t-text">{{ d.label }}</div>
-              <div class="t-text-muted">{{ fmt(d.value) }} · {{ share(d.value) }}%</div>
-            </div>
-          </template>
-        </VisTooltip>
+        <VisTooltip :triggers="tipTriggers" />
       </VisSingleContainer>
 
       <!-- The hole. pointer-events-none so it never eats a slice hover. -->
@@ -95,14 +97,5 @@ const legend = computed(() =>
   --vis-donut-background-color: transparent;
   --vis-dark-donut-background-color: transparent;
   --vis-donut-segment-stroke-color: transparent;
-}
-.chart-tooltip {
-  background: var(--theme-bg-elevated);
-  border: 1px solid var(--theme-border);
-  border-radius: 0.625rem;
-  padding: 0.5rem 0.625rem;
-  font-size: 0.8125rem;
-  line-height: 1.35;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
 </style>

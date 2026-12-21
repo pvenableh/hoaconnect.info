@@ -80,6 +80,9 @@ const width = computed(() => axis.value.days * px.value);
 /** The middle of today's column. */
 const todayX = computed(() => (axisDay(axis.value, props.today) + 0.5) * px.value);
 
+/** The Mondays' dates, less one that "Today" would sit on top of. */
+const weekLabels = computed(() => axis.value.weeks.filter((w) => Math.abs((w.at + 0.5) * px.value - todayX.value) >= 30));
+
 /** "December", "Dec" when only a few of its days are drawn, nothing for a sliver. */
 const monthLabel = (m: { label: string; days: number }) => {
   const room = m.days * px.value;
@@ -302,7 +305,7 @@ const markName = (s: Row) =>
               <span class="sticky left-0 inline-block whitespace-nowrap px-1.5 text-xs font-medium leading-6 t-text-secondary">{{ monthLabel(m) }}</span>
             </div>
             <span
-              v-for="w in axis.weeks"
+              v-for="w in weekLabels"
               :key="w.at"
               class="absolute bottom-0 -translate-x-1/2 text-[11px] leading-6 tabular-nums t-text-muted"
               :style="{ left: (w.at + 0.5) * px + 'px' }"
@@ -405,12 +408,12 @@ const markName = (s: Row) =>
               <span
                 v-for="w in axis.weeks"
                 :key="w.at"
-                class="absolute inset-y-0 w-px bg-[var(--theme-border-light)]"
+                class="absolute inset-y-0 w-px bg-[var(--theme-border-primary)]"
                 :style="{ left: w.at * px + 'px' }"
               />
               <span
                 data-today-line
-                class="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[var(--theme-accent-primary)]"
+                class="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[var(--theme-text-primary)]"
                 :style="{ left: todayX + 'px' }"
               />
               <svg class="absolute inset-0" :width="width" :height="steps.length * ROW_H">
@@ -449,7 +452,7 @@ const markName = (s: Row) =>
   content: "";
   flex: 1;
   height: 2px;
-  background: var(--theme-accent-primary);
+  background: var(--theme-text-primary);
 }
 /* Mixed with the card, not see-through: the connectors run behind the marks. */
 .bar-accent {

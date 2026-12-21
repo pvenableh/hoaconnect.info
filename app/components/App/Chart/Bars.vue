@@ -11,6 +11,7 @@
 import { VisXYContainer, VisStackedBar, VisGroupedBar, VisAxis, VisTooltip } from "@unovis/vue";
 import { StackedBar, GroupedBar } from "@unovis/ts";
 import { useChartSettledWidth } from "#core/app/composables/useChartSettledWidth";
+import { chartDatum, chartTip } from "#core/app/composables/useChartTip";
 import { resolveSeries, type ChartSeries } from "#core/app/composables/useChartColors";
 
 interface Row {
@@ -80,6 +81,20 @@ const legend = computed(() =>
 // for bars side by side: money in plus money out is no one's number.
 const rowTotal = (d: Row) =>
   resolved.value.reduce((sum, s) => sum + Number(d[s.key] ?? 0), 0);
+
+const tipOf = (d: unknown) => {
+  const row = chartDatum<Row>(d);
+  return chartTip({
+    title: row.label,
+    note: props.stacked && props.series.length > 1 ? fmt(rowTotal(row)) : undefined,
+    rows: resolved.value.map((s) => ({
+      label: s.label,
+      color: props.colorByRow && resolved.value.length === 1 ? props.colorByRow(row, props.data.indexOf(row)) : s.color,
+      value: fmt(Number(row[s.key] ?? 0)),
+    })),
+  });
+};
+const tipTriggers = { [StackedBar.selectors.bar]: tipOf, [GroupedBar.selectors.bar]: tipOf };
 </script>
 
 <template>
@@ -112,23 +127,7 @@ const rowTotal = (d: Row) =>
           />
           <VisAxis type="x" :tickFormat="tickFormat" :tickValues="tickValues" :gridLine="false" />
           <VisAxis type="y" :tickFormat="(v: number) => fmt(v)" :gridLine="true" :numTicks="4" />
-          <VisTooltip>
-            <template #default="{ data: d }">
-              <div v-if="d" class="chart-tooltip">
-                <div class="font-medium t-text mb-1">
-                  {{ d.label }}
-                  <span v-if="stacked && series.length > 1" class="t-text-muted font-normal">
-                    · {{ fmt(rowTotal(d)) }}
-                  </span>
-                </div>
-                <div v-for="s in resolved" :key="s.key" class="flex items-center gap-1.5">
-                  <span class="w-2 h-2 rounded-full" :style="{ backgroundColor: s.color }" />
-                  <span class="t-text-secondary">{{ s.label }}</span>
-                  <span class="t-text tabular-nums ml-auto pl-3">{{ fmt(Number(d[s.key] ?? 0)) }}</span>
-                </div>
-              </div>
-            </template>
-          </VisTooltip>
+          <VisTooltip :triggers="tipTriggers" />
         </VisXYContainer>
       </div>
     </div>
@@ -142,15 +141,5 @@ const rowTotal = (d: Row) =>
    tooltip can reach past the chart's edge the rest of the time. */
 .chart-box--held {
   overflow: hidden;
-}
-.chart-tooltip {
-  background: var(--theme-bg-elevated);
-  border: 1px solid var(--theme-border);
-  border-radius: 0.625rem;
-  padding: 0.5rem 0.625rem;
-  font-size: 0.8125rem;
-  line-height: 1.4;
-  min-width: 9rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
 }
 </style>

@@ -276,9 +276,6 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 <style>
 .finances-page {
   --finances-in: var(--chart-1);
-  /* The chart's own grid is near white whatever the theme. */
-  --vis-axis-grid-color: var(--theme-border);
-  --vis-axis-tick-color: var(--theme-border);
 }
 /* On paper: the numbers and charts without the app around them, dark text whatever the theme. Keyed to this
    page being on screen, as a page's styles stay loaded after it is left. */
