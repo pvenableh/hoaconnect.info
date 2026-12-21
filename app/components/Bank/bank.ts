@@ -152,11 +152,28 @@ export interface ExpenseProposal {
   candidates: Array<{ id: string; title: string | null; vendor: string | null; amount: number | null; date: string | null; days: number }>;
 }
 
+/** Whose payment an open inflow could be (docs/spec-payment-options.md §3.5, W.4). */
+export interface PayerProposal {
+  rowId: string;
+  unitId: string | null;
+  memberId: string | null;
+  noticeId: string | null;
+  reasons: Array<"notice" | "name" | "unit_in_text" | "memory" | "amount">;
+  strength: "strong" | "likely" | "pick";
+  others: Array<{ unitId: string; memberId: string | null; unitLabel: string | null }>;
+  transaction: BankRow;
+  unitLabel: string | null;
+  notice: { id: string; amount: number; sentOn: string; method: string } | null;
+  method: "check" | "ach" | "zelle";
+  reference: string;
+}
+
 export interface MatchesAnswer {
   viewer: { books: boolean; canMatch: boolean; canMatchDeposits: boolean };
   transfers: TransferProposal[];
   deposits: DepositProposal[];
   expenses: ExpenseProposal[];
+  payers?: PayerProposal[];
 }
 
 const codeOf = (e: unknown): { status: number | null; reason: string | null } => {

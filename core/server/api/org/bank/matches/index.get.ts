@@ -10,6 +10,13 @@
  *              bank total first, then payments total
  *   expenses   `expenseCandidates`: paid expenses not yet linked, per open
  *              outflow that has any
+ *   payers     `suggestPayers` (docs/spec-payment-options.md §3.5, W.4): whose
+ *              payment each open inflow not in a deposit or transfer proposal
+ *              could be, from names on payments, notices, the unit in the
+ *              text, payee memory and the amount. For those who may match
+ *              deposits; without the feed's names for the ones who get none
+ *              (core/server/utils/payer-suggestions.ts reads them in a second
+ *              batch, which a missing names schema leaves empty)
  *
  * Who: the books view (`canReadFeed`) gets all three; a manager with
  * `billing` (`canMatchDeposits` only) gets the deposits, and each row as the
@@ -31,6 +38,7 @@ import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { requireModule } from "#core/server/utils/addons";
 import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { readItemsBatch, type ReadSpec } from "#core/server/utils/directus-graphql";
+import { readPayers } from "#core/server/utils/payer-suggestions";
 import { FEED_ONLY, bankNum, bankOrgId, bankRefId, bankSpecs, bankViewerFrom, booksStartFrom, booksStartSpecs, guardBank, isBeforeStart, isStatementsAccount, transactionOut } from "#core/server/utils/bank";
 
 /** Payments read to sum the deposits (as the deposits list caps them). */
@@ -50,7 +58,7 @@ export default defineEventHandler(async (event) => {
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund", "status"], filter: org, limit: -1 },
     open: {
       collection: "bank_transactions",
-      fields: ["id", "account", "date", "amount", "name", "merchant", "category_hint", "pending", "removed_at", "match_kind", "note"],
+      fields: ["id", "account", "date", "amount", "name", "merchant", "category_hint", "pending", "removed_at", "match_kind", "note", "payee_key"],
       filter: { ...org, ...FEED_ONLY, match_kind: { _eq: "none" }, pending: { _eq: false }, removed_at: { _null: true } },
       sort: ["-date", "-id"],
       limit: -1,
@@ -129,7 +137,15 @@ export default defineEventHandler(async (event) => {
       };
     });
   }
-  if (!books) return { viewer: { books, canMatch, canMatchDeposits }, transfers: [], deposits, expenses: [] };
+  // ── Payers (W.4): open inflows in no deposit or transfer proposal ──
+  const proposed = proposeTransferPairs(open);
+  const taken = new Set<string>([
+    ...(deposits as Array<{ transaction: { id: string } }>).map((d) => String(d.transaction.id)),
+    ...proposed.flatMap((p) => [p.outId, p.inId]),
+  ]);
+  const payers = canMatchDeposits ? await readPayers(orgId, open, { taken, books, rowOut }) : [];
+
+  if (!books) return { viewer: { books, canMatch, canMatchDeposits }, transfers: [], deposits, expenses: [], payers };
 
   // ── Transfer pairs ──
   const funds = (read.funds ?? []) as FundRow[];
@@ -139,7 +155,7 @@ export default defineEventHandler(async (event) => {
     const f = funds.find((x) => x.id === id);
     return { id: id ?? null, name: f?.name ?? null };
   };
-  const pairs = proposeTransferPairs(open).map((p) => {
+  const pairs = proposed.map((p) => {
     const out = byId.get(p.outId)!;
     const inn = byId.get(p.inId)!;
     const from = fundOf(bankRefId(out.account));
@@ -174,5 +190,5 @@ export default defineEventHandler(async (event) => {
       }),
     }));
 
-  return { viewer: { books, canMatch, canMatchDeposits }, transfers, deposits, expenses };
+  return { viewer: { books, canMatch, canMatchDeposits }, transfers, deposits, expenses, payers };
 });

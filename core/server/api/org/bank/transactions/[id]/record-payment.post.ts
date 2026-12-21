@@ -11,6 +11,13 @@
  *
  * The deposit and the match are core/server/utils/bank-row-deposit.ts.
  *
+ * `noticeId?` (docs/spec-payment-options.md §5): the household's "I've sent
+ * it" notice, matched after booking (core/server/utils/record-notice.ts);
+ * another household's is a 400 before anything is booked. Without it, the one
+ * open notice that fits the row is matched. One bank row records once: a
+ * second record of the row is refused (`already_recorded`) whatever notice it
+ * names.
+ *
  * Who: `canMatchDeposits` (admins, seats with `money:enter`, a manager with
  * `billing`), then Track, then payments, then the QuickBooks lock.
  */
@@ -19,6 +26,7 @@ import { receivablesFieldsOn } from "#core/server/utils/allocations";
 import { readBatchWithLead, refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
 import { offlineReadSpecs, recordOffline } from "#core/server/utils/record-offline";
 import { closeAndMatch, depositIdFor, depositMaker, refuseRow as refuse, refuseRowRecorded, refuseUnrecordableRow, rowDepositSpecs, rowPaymentKey } from "#core/server/utils/bank-row-deposit";
+import { bookedCents, checkPickedNotice, noticeReadSpecs, settleNotice } from "#core/server/utils/record-notice";
 import { BACKFILL_TX_FIELDS } from "#core/shared/funds/backfill";
 import { isClientKey, offlineIntentId } from "#core/shared/receivables/record";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, guardBank, refuseBank, transactionOut } from "#core/server/utils/bank";
@@ -44,7 +52,7 @@ export default defineEventHandler(async (event) => {
   const specs = offlineReadSpecs(orgId, { memberId, lines: body.lines, clientKey });
   specs.prior = { collection: "payment_transactions", fields: [...BACKFILL_TX_FIELDS, "deposit"], filter: { ...org, stripe_payment_intent_id: { _eq: intentId } }, limit: 1 };
   specs.row = { collection: "bank_transactions", fields: [...TRANSACTION_FIELDS, "unit"], filter: { ...org, id: { _eq: rowId } }, limit: 1 };
-  Object.assign(specs, rowDepositSpecs(orgId, depositId));
+  Object.assign(specs, rowDepositSpecs(orgId, depositId), noticeReadSpecs(orgId, { memberId, noticeId: body.noticeId }));
   const { read, lead } = await readBatchWithLead((s) => guardBank(() => readItemsBatch(s)) as Promise<Record<string, any[]>>, specs, orgId);
   if (lead) refuseWhileQuickbooksLeads();
 
@@ -62,6 +70,7 @@ export default defineEventHandler(async (event) => {
     if (!bankRefId(row.unit)) refuse(409, "unit_not_confirmed", "Choose the unit this row is from first.");
   }
 
+  checkPickedNotice(read, { memberId, noticeId: body.noticeId });
   const date = String(row.date).slice(0, 10);
   const accountId = bankRefId(row.account)!;
   const depositFor = depositMaker({ orgId, depositId, accountId, userId: viewer.userId, exists: !!read.rowDeposit?.[0] });
@@ -85,8 +94,11 @@ export default defineEventHandler(async (event) => {
     dedupeKey: rowPaymentKey(rowId, read.rowDepositPayments ?? [], intentId),
     onTaken: refuseRowRecorded,
   });
-  if (matchedHere) return { ...answer, depositId, transaction: transactionOut(row), matched: false };
+  const notice = await settleNotice(read, {
+    memberId, noticeId: body.noticeId, transactionId: answer.transactionId, cents: bookedCents(row.amount), day: date, userId: viewer.userId,
+  });
+  if (matchedHere) return { ...answer, ...notice, depositId, transaction: transactionOut(row), matched: false };
 
   const transaction = await closeAndMatch({ orgId, depositId, row, account, userId: viewer.userId, user: session.user });
-  return { ...answer, depositId, transaction, matched: true };
+  return { ...answer, ...notice, depositId, transaction, matched: true };
 });

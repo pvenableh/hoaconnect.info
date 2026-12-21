@@ -23,6 +23,10 @@
   which hides the lines and records it with no household (`prefill.unidentified`
   opens a bank row that way). `prefill.assign` is the other end: the payment's
   amount, day and method are locked, and Assign Payment names who it was from.
+
+  `prefill.noticeId` (docs/spec-payment-options.md §6.4): the household's "I've
+  sent it" notice this payment answers, sent to the route and matched there;
+  `noticeWords` says which. A split that crosses funds shows each fund's part.
   A bottom sheet wrapping AppBottomSheet.
 -->
 <script setup lang="ts">
@@ -48,6 +52,10 @@ export interface RecordPrefill {
   unidentified?: boolean;
   /** Name who this payment is from. */
   assign?: { id: string };
+  /** The "I've sent it" notice this payment answers. */
+  noticeId?: string | null;
+  /** "$350.00 by Zelle, sent Dec 18, on its way". */
+  noticeWords?: string | null;
 }
 
 const props = defineProps<{ orgId: string; prefill?: RecordPrefill | null }>();
@@ -135,6 +143,20 @@ const allocCharges = computed<AllocCharge[]>(() =>
   charges.value.map((c) => ({ id: c.id, fundId: c.fundId, remainingCents: c.remainingCents, dueDate: c.dueDate, requestType: c.requestType, part: c.part, createdAt: c.createdAt })),
 );
 const multipleFunds = computed(() => new Set(charges.value.map((c) => c.fundId)).size > 1);
+/** Each fund's part of the split, when it crosses funds. */
+const fundParts = computed(() => {
+  if (!multipleFunds.value) return [];
+  const parts = new Map<string, { name: string; cents: number }>();
+  for (const c of charges.value) {
+    const n = lineCentsOf(c.id);
+    if (!n) continue;
+    const key = c.fundId ?? "operating";
+    const cur = parts.get(key) ?? { name: c.fundName ?? "Operating", cents: 0 };
+    cur.cents += n;
+    parts.set(key, cur);
+  }
+  return [...parts.values()];
+});
 
 async function loadOpen(kind: "member" | "unit", id: string, keepMember?: string | null) {
   const token = ++loadToken;
@@ -249,6 +271,11 @@ watch(
       receivedOn.value = pre.receivedOn ?? todayKey();
       method.value = pre.method ?? "check";
       reference.value = pre.reference ?? "";
+    } else if (pre?.noticeId) {
+      // A notice's payment, not from the bank: what they said they sent, all of it editable.
+      if (pre.amount != null) amount.value = pre.amount.toFixed(2);
+      if (pre.method) method.value = pre.method;
+      reference.value = pre.reference ?? "";
     }
     if (pre?.unidentified) {
       subject.value = UNKNOWN;
@@ -316,11 +343,13 @@ async function save() {
           ? `/api/org/bank/transactions/${encodeURIComponent(row.id)}/${unnamed ? "record-unidentified" : "record-payment"}`
           : "/api/org/payments/record";
       const who = unnamed ? {} : { memberId: memberId.value, lines, ...(forUnit.value ? { unit: forUnit.value } : {}) };
-      const res = await $fetch<{ credit: number; replayed?: boolean }>(url, {
+      const noticeId = !assign && !unnamed ? (props.prefill?.noticeId ?? null) : null;
+      const res = await $fetch<{ credit: number; replayed?: boolean; noticeMatched?: boolean }>(url, {
         method: "POST",
         body: {
           orgId: props.orgId,
           ...who,
+          ...(noticeId ? { noticeId } : {}),
           // An assignment keeps the payment's own method and reference.
           ...(assign ? {} : { method: method.value, ...(reference.value.trim() ? { reference: reference.value.trim() } : {}) }),
           // The bank route takes the amount and the day from the row, and makes the deposit.
@@ -338,6 +367,7 @@ async function save() {
       });
       const done = assign ? "Payment assigned" : "Payment recorded";
       toast.success(unnamed ? "Recorded. It is under Needs a name." : res.credit > 0 ? `${done}, ${centsMoney(Math.round(res.credit * 100))} held as credit` : done);
+      if (noticeId && res.noticeMatched === false) toast.info("Their notice was already settled, so it was left as it was. The payment is recorded.");
       open.value = false;
       emit("recorded");
     } catch (e) {
@@ -454,12 +484,15 @@ async function save() {
                   @update:model-value="editLine(c.id, $event)"
                 />
               </div>
-              <button v-if="lineCentsOf(c.id) !== c.remainingCents" type="button" class="mt-1 block w-full text-right text-xs t-text-muted underline" @click="payInFull(c)">
-                Pay in full
-              </button>
+              <div v-if="lineCentsOf(c.id) !== c.remainingCents" class="mt-1 flex justify-end">
+                <ActionButton link class="text-xs" @click="payInFull(c)">Pay in Full</ActionButton>
+              </div>
             </div>
           </li>
         </ul>
+        <p v-if="fundParts.length > 1" class="text-sm t-text-muted tabular-nums" data-testid="rp-fund-parts">
+          <template v-for="(f, i) in fundParts" :key="f.name"><template v-if="i"> · </template>{{ f.name }} {{ centsMoney(f.cents) }}</template>
+        </p>
         <p class="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums" data-testid="rp-credit">
           <span class="t-text-muted">
             <template v-if="creditHeld > 0">Already holds {{ centsMoney(creditHeld) }} in credit.</template>
@@ -470,6 +503,9 @@ async function save() {
         </p>
       </section>
 
+      <p v-if="prefill?.noticeId && prefill.noticeWords && !unknown" class="text-sm t-text-muted" data-testid="rp-notice">
+        Settles their notice: {{ prefill.noticeWords }}.
+      </p>
       <p v-if="assignTo" class="text-xs t-text-muted" data-testid="rp-assigning">
         The amount and date are the payment's. It keeps its deposit, and its lines are dated the day it was received.
       </p>

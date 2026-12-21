@@ -11,6 +11,10 @@
   the open deposit as one facts line, Close Deposit (its sheet asks the bank's
   total) and its payments as grouped rows. The desk keeps the header's Record
   payment and gains nothing new.
+
+  Whose payment each open deposit at the bank could be (BankPayerSuggestions,
+  docs/spec-payment-options.md §6.4) sits under it for the recorder; it shows
+  nothing without a bank feed.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -92,6 +96,8 @@ const running = computed(() => {
       <AppButton v-if="canRecord" class="w-full md:hidden" data-testid="record-check" @click="emit('record')">
         <Icon name="lucide:banknote" class="w-4 h-4 mr-1.5" /> Record a check
       </AppButton>
+
+      <BankPayerSuggestions v-if="canRecord" :org-id="orgId" :version="version" @changed="refresh(); emit('changed')" />
 
       <section v-if="view.off" class="ios-card p-4 sm:p-6 space-y-2" aria-labelledby="rc-off-title" data-testid="deposits-off">
         <h2 id="rc-off-title" class="type-card t-text">Deposits</h2>

@@ -13,7 +13,7 @@ export default defineEventHandler(async (event) => {
       notices: {
         collection: "payment_notices",
         filter: { organization: { _eq: orgId }, status: { _eq: "open" } },
-        fields: [...NOTICE_FIELDS.filter((f) => f !== "member" && f !== "unit"), "member.id", "member.first_name", "member.last_name", "unit.unit_number"],
+        fields: [...NOTICE_FIELDS.filter((f) => f !== "member" && f !== "unit"), "member.id", "member.first_name", "member.last_name", "unit.id", "unit.unit_number"],
         sort: ["sent_on", "date_created"],
         limit: 500,
       },
@@ -25,6 +25,8 @@ export default defineEventHandler(async (event) => {
     memberId: n.member?.id ? String(n.member.id) : null,
     name: [n.member?.first_name, n.member?.last_name].filter(Boolean).join(" ") || null,
     unit: n.unit?.unit_number ?? null,
+    // The desk's Find It confirms this home on the bank row it finds (W.4).
+    unitId: n.unit?.id ? String(n.unit.id) : null,
     stale: isStale({ sent_on: String(n.sent_on), status: n.status }, today),
   }));
   return { notices: [...notices.filter((n) => n.stale), ...notices.filter((n) => !n.stale)], canMatch: ctx.access.match };

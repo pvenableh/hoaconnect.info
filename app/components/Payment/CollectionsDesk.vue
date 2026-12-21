@@ -11,8 +11,9 @@
   one, behind on one or has asked; a Plans tab filters them; the household
   sheet shows each plan and, for an admin or a board seat, asks for one.
 
-  Below the stages, what late fees and interest post tomorrow
-  (`PaymentWillPost`, §19.7).
+  Below the stages, the "I've sent it" notices waiting 10 days or more
+  (`PaymentNoticesToLookAt`, spec-payment-options §6.4), then what late fees
+  and interest post tomorrow (`PaymentWillPost`, §19.7).
 
   It reads GET /api/org/money/desk and computes no money
   (core/shared/money/desk.ts). Admin Payments and a manager's Who Owes tab
@@ -484,6 +485,7 @@ useShortcuts([
         </template>
       </template>
 
+      <PaymentNoticesToLookAt v-if="access.canRecord && orgId" :org-id="orgId" :version="version + paidVersion" @changed="recorded" />
       <PaymentWillPost :org-id="orgId" :version="version + paidVersion" />
     </template>
 

@@ -9,6 +9,8 @@
                        one fund it only pairs the rows.
     deposit candidates Match. A closed deposit found at the bank.
     expense candidates Link. A paid expense of the same amount.
+    payers             Record. Whose payment an open deposit could be
+                       (BankPayerSuggestions, spec-payment-options §6.4).
 
   A manager with `billing` sees deposit candidates only (the route shapes it).
 -->
@@ -38,7 +40,12 @@ const viewer = computed(() => data.value?.viewer);
 const transfers = computed(() => data.value?.transfers ?? []);
 const deposits = computed(() => data.value?.deposits ?? []);
 const expenses = computed(() => data.value?.expenses ?? []);
-const total = computed(() => transfers.value.length + deposits.value.length + expenses.value.length);
+const payers = computed(() => data.value?.payers ?? []);
+const total = computed(() => transfers.value.length + deposits.value.length + expenses.value.length + payers.value.length);
+async function payerRecorded() {
+  await refresh();
+  emit("changed");
+}
 
 /** Payouts waiting on a person are matches too: no "nothing to match" over them. */
 const payoutsWaiting = ref(0);
@@ -137,6 +144,8 @@ const linkExpense = (txId: string, expenseId: string) =>
           </li>
         </ul>
       </div>
+
+      <BankPayerSuggestions :org-id="orgId" :version="version" :payers="payers" :viewer="viewer ?? null" @changed="payerRecorded" />
 
       <div v-if="expenses.length" class="space-y-2" data-testid="bank-expense-proposals">
         <h3 class="text-sm font-medium t-text">Payments that could be expenses</h3>

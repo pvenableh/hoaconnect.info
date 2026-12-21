@@ -14,6 +14,13 @@
  * (spec-payments-desk §18.1): recorded with no household and no lines
  * (`core/server/utils/record-unidentified.ts`), and assigned later.
  *
+ * `noticeId?` names the "I've sent it" notice this payment answers
+ * (docs/spec-payment-options.md §5, `core/server/utils/record-notice.ts`):
+ * another household's is a 400 before anything is booked; after booking it is
+ * matched, and one already handled leaves the payment standing with
+ * `noticeMatched: false`. Without it, exactly one open notice that fits is
+ * matched by the server.
+ *
  * Who: an admin, any board seat (`money:enter`) and a manager with the
  * `billing` grant (Decided 3; billing-access.ts), decided before the level
  * check (`payments`: a community at Records reads 404).
@@ -24,6 +31,7 @@ import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access"
 import { seatsOfMembers } from "#core/server/utils/money-approvals";
 import { offlineReadSpecs, recordOffline } from "#core/server/utils/record-offline";
 import { recordUnidentified, unidentifiedReadSpecs } from "#core/server/utils/record-unidentified";
+import { bookedCents, checkPickedNotice, noticeReadSpecs, settleNotice } from "#core/server/utils/record-notice";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -41,7 +49,7 @@ export default defineEventHandler(async (event) => {
   const unnamed = body.unidentified === true;
   const specs = unnamed
     ? unidentifiedReadSpecs(orgId, { clientKey: body.clientKey, depositId })
-    : offlineReadSpecs(orgId, { memberId, lines: body.lines, clientKey: body.clientKey, depositId });
+    : { ...offlineReadSpecs(orgId, { memberId, lines: body.lines, clientKey: body.clientKey, depositId }), ...noticeReadSpecs(orgId, { memberId, noticeId: body.noticeId }) };
   const { read, lead } = await readBatchWithLead(readItemsBatch, specs, orgId);
 
   await requireReceivablesRecordFrom(event, read.members ?? [], seatsOfMembers(read.members ?? [], orgId));
@@ -50,5 +58,12 @@ export default defineEventHandler(async (event) => {
   if (lead) refuseWhileQuickbooksLeads();
 
   const input = { orgId, user: session.user, read, body };
-  return unnamed ? recordUnidentified(event, input) : recordOffline(event, input);
+  if (unnamed) return recordUnidentified(event, input);
+  checkPickedNotice(read, { memberId, noticeId: body.noticeId });
+  const answer = await recordOffline(event, input);
+  const notice = await settleNotice(read, {
+    memberId, noticeId: body.noticeId, transactionId: answer.transactionId, cents: bookedCents(body.amount),
+    day: String(body.receivedOn ?? "").slice(0, 10), userId: String((session.user as { id?: unknown } | null)?.id ?? "") || null,
+  });
+  return { ...answer, ...notice };
 });

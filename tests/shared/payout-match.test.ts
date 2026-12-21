@@ -39,7 +39,8 @@ describe("what a row says about its payment", () => {
   it("reads Check from the bank's wording and the number after it", () => {
     expect(methodFromRow({ name: "CHECK 1042" })).toBe("check");
     expect(methodFromRow({ name: "DEPOSIT ITEM" })).toBe("check");
-    expect(methodFromRow({ name: "Zelle payment from JANE SMITH" })).toBe("ach");
+    // Zelle is its own method since W.4 (spec-payment-options §6.4).
+    expect(methodFromRow({ name: "Zelle payment from JANE SMITH" })).toBe("zelle");
     expect(checkNumberFromRow({ name: "CHK #1042" })).toBe("1042");
     expect(checkNumberFromRow({ name: "REMOTE ONLINE DEPOSIT #  1" })).toBe("");
   });
