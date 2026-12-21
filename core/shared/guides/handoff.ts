@@ -168,6 +168,6 @@ export function boardSheet(i: BoardInput): MoneyPdfDoc {
     ...florida.map((g) =>
       list(`${g.title} (Florida Statutes ${g.law!.cite})`, g.steps.map((s) => s.text)),
     ),
-    ...(florida.length ? [list("", ["Ask your association's attorney before relying on the Florida lines. Read December 20, 2026."])] : []),
+    ...(florida.length ? [list("", [`Ask your association's attorney before relying on the Florida lines. Read ${inWords(florida[0]!.law!.checked)}.`])] : []),
   ]);
 }

@@ -78,6 +78,16 @@ describe("guide content", () => {
     }
   });
 
+  it("asks for the reserve vote the way the transfer form does", () => {
+    const form = readFileSync("app/components/Funds/FundTransfers.vue", "utf8");
+    expect(form).toContain("Date of the vote");
+    expect(form).toContain("Meeting and result");
+    for (const id of ["fl-reserves-condo", "fl-reserves-hoa"]) {
+      const steps = GUIDES.find((g) => g.id === id)!.steps.map((s) => s.text);
+      expect(steps, id).toContain("Add the date of the vote, the meeting and the result to the transfer.");
+    }
+  });
+
   it("places every hint it has, and has every hint it places", () => {
     const used = [...app.matchAll(/<GuideHint\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]!);
     expect(used.filter((id) => !HINT_IDS.includes(id))).toEqual([]);

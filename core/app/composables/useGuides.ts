@@ -29,7 +29,8 @@ export function useGuides() {
         inflight.delete(id);
       }
     }
-    if (off.value === null && !inflight.has("prefs")) {
+    // With the flag off (G6) nothing is drawn, so the person's dismissals are not read either.
+    if (id && byOrg.value[id]?.on && off.value === null && !inflight.has("prefs")) {
       inflight.add("prefs");
       try {
         const res = await $fetch<{ prefs?: { guides?: { off?: string[] } } }>("/api/user/app-prefs");

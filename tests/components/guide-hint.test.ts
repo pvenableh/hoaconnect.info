@@ -52,6 +52,22 @@ describe("GuideHint", () => {
     expect(w.text()).toContain("Only pick funds here");
   });
 
+  it("reads nothing more than the community's context while the flag is off", async () => {
+    fetch.mockImplementation(async (url: string) =>
+      url === "/api/org/guides/context" ? { on: false, setup: "hoa_connect", law: null, recorder: "app", quickbooksPush: false, community: "", system: "" } : { prefs: {} },
+    );
+    const w = mount(Page, { global });
+    await flushPromises();
+    expect(w.find("[data-testid='guide-hint']").exists()).toBe(false);
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual(["/api/org/guides/context"]);
+    fetch.mockReset();
+    fetch.mockImplementation(async (url: string, opts?: { method?: string }) => {
+      if (opts?.method === "PATCH") return {};
+      if (url === "/api/org/guides/context") return { on: true, setup: "hoa_connect", law: null, recorder: "app", quickbooksPush: false, community: "Palm", system: "x" };
+      return { prefs: {} };
+    });
+  });
+
   it("draws nothing for a hint the person turned off", async () => {
     states.set("guideHintsOff", ref(["zelle-name", "zelle-qr", "pay-to-fund"]));
     const w = mount(Page, { global });

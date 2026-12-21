@@ -41,7 +41,8 @@ const LATE = [
   "Interest is simple, up to 18% a year.",
 ];
 const VOTE = "Owners vote before reserves are used for something else.";
-const MEETING = "Add the meeting and date to the transfer.";
+/** Track T's transfer asks for "Date of the vote" and "Meeting and result" (FundTransfers.vue). */
+const MEETING = "Add the date of the vote, the meeting and the result to the transfer.";
 const LEND = "Lending from reserves: ask your association's attorney first.";
 const SAY = "Say what the money is for in the notice to owners.";
 const ONLY = "Use it only for that.";
