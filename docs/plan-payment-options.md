@@ -456,6 +456,9 @@ Track G (N4). Nothing was applied, sent or written to Directus.
 | G.1 | `87ded1d1` | 80 tests, audits | |
 | G.2 | `43152e50` | 867 tests, audits | |
 | G.3 | `73b5127f` | 2616 tests, audits; sheet previews in `docs/notes/handoff-previews/` | Transfers panel and hint placed after T.2. No typecheck (F.2) |
+| T.1 | `122f0e97` | Opus subagent, re-run | |
+| T.2 | `9111e0a3` | 61 files, 1726 tests with T.1 and T.3 | A manager with Projects can now read the transfer list (§7) |
+| T.3 | `422c990a` | as T.2 | Off until W.0 is applied and `PAYMENT_OPTIONS=1` |
 
 Morning walks, Track G (component and route tests only, `PAYMENT_OPTIONS=1`):
 1. Open each guide on its screen in setups A and D, then B and C with the sample company (`QUICKBOOKS_PUSH=1`), as admin, manager, treasurer and owner; light, dark, phone.
