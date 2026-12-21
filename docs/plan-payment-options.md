@@ -225,9 +225,9 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
-| T.1 | Opus | W.R | Pure "held for another fund" calculation and loan balance, in `core/shared/funds/` | Tests: sums to zero across accounts; a finished transfer clears the line | ☐ |
-| T.2 | Sonnet | T.1 | Transfers screen, proposal sheet, approval, mark done or bank-feed match; write to QuickBooks when Q.4 is in | Walk as treasurer, manager, second board seat | ☐ |
-| T.3 | Sonnet | T.2 | Florida fund rules (§3.7): vote reference required on transfers out of reserves, SIRS tag refuses other uses, shared-account floor warning, special assessment purpose and close-out | Tests for each rule, for a 718 and a 720 community | ☐ |
+| T.1 | Opus | W.R | Pure "held for another fund" calculation and loan balance, in `core/shared/funds/` | Tests: sums to zero across accounts; a finished transfer clears the line | ☑ |
+| T.2 | Sonnet | T.1 | Transfers screen, proposal sheet, approval, mark done or bank-feed match; write to QuickBooks when Q.4 is in | Walk as treasurer, manager, second board seat | ☑ |
+| T.3 | Sonnet | T.2 | Florida fund rules (§3.7): vote reference required on transfers out of reserves, SIRS tag refuses other uses, shared-account floor warning, special assessment purpose and close-out | Tests for each rule, for a 718 and a 720 community | ☑ |
 
 ### Final
 
