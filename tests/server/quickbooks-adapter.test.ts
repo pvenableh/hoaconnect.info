@@ -309,9 +309,16 @@ describe("writing", () => {
     expect((await refusal("2020")).code).toBe("2020");
   });
 
-  it("429 is RateLimited, 5xx is provider_down", async () => {
+  it("429 is RateLimited; a 5xx answer to a write may have been made: OutcomeUnknown, marked as QuickBooks' trouble", async () => {
     expect(await reason(writer(answering(429, {})).write(invoice, { requestId: "r" }))).toBe("rate_limited");
-    expect(await reason(writer(answering(503, {})).write(invoice, { requestId: "r" }))).toBe("provider_down");
+    for (const status of [500, 502, 503, 504]) {
+      const e = await writer(answering(status, {})).write(invoice, { requestId: "r" }).catch((x) => x);
+      expect(e, String(status)).toBeInstanceOf(OutcomeUnknown);
+      expect((e as OutcomeUnknown).serverError).toBe(true);
+    }
+    // A timeout is not QuickBooks saying it is in trouble.
+    state.hang = true;
+    expect(((await writer().write(invoice, { requestId: "r" }).catch((x) => x)) as OutcomeUnknown).serverError).toBe(false);
   });
 
   it("readOne and invoiceLink answer null for a record that is not there", async () => {

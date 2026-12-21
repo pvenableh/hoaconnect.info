@@ -27,10 +27,13 @@
  * `request_id`) only by a phase whose copy started after that: the copy
  * adopts it first if it met our marker (sync.ts, `adoptWritten`).
  *
- * Retries: 429 and 5xx wait 1, 5, 20, 60 minutes, then hourly; a refusal is
+ * Retries: 429, and a failure before the write was sent, wait 1, 5, 20, 60
+ * minutes, then hourly; a 5xx answer to a write is a lost answer (above) and
+ * stops the phase; a refusal is
  * `needs_person` (`closed_period` for Intuit's 6210, else `refused:<code>`:
  * Intuit's words are not stored, the outbox has no field for them); a stale
- * `SyncToken` reads the invoice once and tries once more, then holds
+ * `SyncToken` reads the invoice once and tries once more (a new request id:
+ * an update or void done twice changes nothing), then holds
  * `changed_in_quickbooks`; a 401 leaves every row as it was and the link
  * becomes `failing`.
  */
@@ -578,7 +581,7 @@ export async function storePlan(ctx: PushCtx, read: PushRead, plan: PushPlan, no
 
 export type SendAnswer<T> =
   | { ok: true; value: T }
-  | { ok: false; failure: "unknown" | "timeout" | "rate_limited" | "down" | "auth"; waitMs?: number }
+  | { ok: false; failure: "unknown" | "timeout" | "rate_limited" | "down" | "auth"; waitMs?: number; serverError?: boolean }
   | { ok: false; failure: "refused"; code: string; message: string };
 
 /** One adapter call. Never throws for QuickBooks' answers; each comes back as a failure. */
@@ -596,7 +599,7 @@ export function connectionSender(connection: SealedConnectionRow, opts: { now?: 
           try {
             return { ok: true, value: await fn(push) };
           } catch (e) {
-            if (e instanceof OutcomeUnknown) return { ok: false, failure: "unknown" };
+            if (e instanceof OutcomeUnknown) return { ok: false, failure: "unknown", ...(e.serverError ? { serverError: true } : {}) };
             if (e instanceof PushRefused) return { ok: false, failure: "refused", code: e.code, message: e.message };
             if (e instanceof RateLimited) return { ok: false, failure: "rate_limited", waitMs: e.waitMs };
             throw e;
@@ -739,7 +742,10 @@ export async function runPushPhase(ctx: PushCtx, deps: PushDeps): Promise<PushPh
       case "timeout":
         await back({ status: "unknown", next_try: at.toISOString() });
         result.unknown++;
-        continue;
+        // A 5xx on a write: it may have been made (adopted or sent again with the same request id after the next copy), and QuickBooks is struggling.
+        if (!("serverError" in outcome && outcome.serverError)) continue;
+        result.stopped = "down";
+        break;
       case "rate_limited":
         await back({ status: "waiting", reason: "rate_limited", next_try: retryAt(at, attempts + 1, outcome.waitMs) });
         result.stopped = "rate_limited";
@@ -775,7 +781,7 @@ export function refusalReason(code: string): string {
   return c ? `refused:${c}` : "refused";
 }
 
-type SendOutcome = { ok: true } | { ok: false; failure: "unknown" | "timeout" | "rate_limited" | "down" | "auth"; waitMs?: number } | { ok: false; failure: "refused"; code: string } | { ok: false; failure: "stale" };
+type SendOutcome = { ok: true } | { ok: false; failure: "unknown" | "timeout" | "rate_limited" | "down" | "auth"; waitMs?: number; serverError?: boolean } | { ok: false; failure: "refused"; code: string } | { ok: false; failure: "stale" };
 
 /** Send one claimed row and store what came back. */
 async function sendOne(
@@ -792,14 +798,14 @@ async function sendOne(
   let ref: AccountingRef | null = target?.qbo_id ? { id: String(target.qbo_id), syncToken: String(target.sync_token ?? "0") } : null;
   if ((intent.kind === "invoice_update" || intent.kind === "invoice_void") && !ref) return { ok: false, failure: "down" };
 
-  const call = (r: AccountingRef | null) =>
+  const call = (r: AccountingRef | null, o: { requestId: string } = opts) =>
     deps.send<AccountingRef | null>(async (p) => {
-      if (intent.kind === "invoice_update") return p.update(intent.record, r!, opts);
+      if (intent.kind === "invoice_update") return p.update(intent.record, r!, o);
       if (intent.kind === "invoice_void") {
-        await p.voidInvoice(r!, opts);
+        await p.voidInvoice(r!, o);
         return r;
       }
-      return p.write(intent.record, opts);
+      return p.write(intent.record, o);
     }, timeoutMs);
 
   let answer = await call(ref);
@@ -810,7 +816,9 @@ async function sendOne(
       ref = fresh.value;
       await req(updateItemsBatch("quickbooks_outbox", [{ id: target!.id, sync_token: ref.syncToken }]));
       target!.sync_token = ref.syncToken;
-      answer = await call(ref);
+      // A new request id: QuickBooks may answer a repeated one with the refusal it kept. Only
+      // updates and voids carry a token, and doing either twice changes nothing.
+      answer = await call(ref, { requestId: requestIdOf(`${String(row.dedupe_key)}:token:${ref.syncToken}`) });
     }
     if (!answer.ok && answer.failure === "refused" && answer.code === "stale_token") {
       await storeHolds(
@@ -825,7 +833,7 @@ async function sendOne(
   if (!answer.ok) {
     if (answer.failure === "refused") return { ok: false, failure: "refused", code: answer.code };
     // A read-only call cannot be lost; a write that timed out may have happened.
-    return { ok: false, failure: answer.failure, ...(answer.waitMs ? { waitMs: answer.waitMs } : {}) } as SendOutcome;
+    return { ok: false, failure: answer.failure, ...(answer.waitMs ? { waitMs: answer.waitMs } : {}), ...("serverError" in answer && answer.serverError ? { serverError: true } : {}) } as SendOutcome;
   }
 
   const made = answer.value ?? ref;

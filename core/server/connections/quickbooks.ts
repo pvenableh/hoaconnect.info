@@ -54,9 +54,12 @@ export class RateLimited extends Error {
 
 /** A write was sent and its answer never came: it may or may not have happened. */
 export class OutcomeUnknown extends Error {
-  constructor() {
+  /** QuickBooks answered a write with a 5xx: it may have made it, and it is struggling. */
+  readonly serverError: boolean;
+  constructor(serverError = false) {
     super("QuickBooks did not answer a write; it may or may not have been made");
     this.name = "OutcomeUnknown";
+    this.serverError = serverError;
   }
 }
 
@@ -186,6 +189,8 @@ export function quickbooksAdapter(credentials: ConnectionCredentials, opts: Quic
         if (wait !== null) throw new RateLimited(wait);
         if (res.status === 401 || res.status === 403) throw qboFailure("provider_auth");
         if (!res.ok) {
+          // A write answered 5xx may still have been made (a gateway timeout): never a plain failure.
+          if (res.status >= 500 && writing) throw new OutcomeUnknown(true);
           if (res.status >= 500 || (!writing && !o.missingIsNull)) throw qboFailure("provider_down");
           const fault = await faultOf(res);
           if (o.missingIsNull && (res.status === 404 || fault.code === NOT_FOUND_CODE)) return null;

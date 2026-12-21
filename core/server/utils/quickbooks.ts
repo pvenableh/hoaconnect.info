@@ -18,6 +18,10 @@ import type { OwnerViewInput } from "#core/shared/quickbooks/owner-view";
 
 const MISSING_FOR_MS = 60_000;
 let missingUntil = 0;
+/** QUICKBOOKS_PUSH=1 before the push fields exist: the lock falls back to the lead lock, remembered for a minute. */
+let pushMissingUntil = 0;
+/** Fields every applied `quickbooks_links` has (the lead lock's fallback reads these, never a push field). */
+const LEGACY_LINK_FIELDS = ["mode", "status"] as const;
 
 /** Directus answers FORBIDDEN for a collection that does not exist yet. */
 export function schemaMissing(e: unknown): boolean {
@@ -28,6 +32,7 @@ export function schemaMissing(e: unknown): boolean {
 /** Forget a remembered miss (tests). */
 export function resetAccountingLeadCache(): void {
   missingUntil = 0;
+  pushMissingUntil = 0;
 }
 
 /** Writing to QuickBooks (docs/spec-quickbooks-push.md §2): off until the schema is applied and `QUICKBOOKS_PUSH=1`. Off, nothing new is named in a read. */
@@ -191,12 +196,15 @@ export async function readBatchWithOwners<K extends string>(
   /** As readBatchWithLead's: flag off, the leading link's row is returned with these. */
   linkFields?: readonly string[]
 ): Promise<{ read: Record<K, any[]> } & OwnersRead> {
-  if (!quickbooksPushOn()) {
-    const r = await readBatchWithLead(batch, specs, orgId, linkFields);
+  const legacy = async (fields?: readonly string[]) => {
+    const r = await readBatchWithLead(batch, specs, orgId, fields);
     return { read: r.read, owners: legacyOwners(r.lead), lead: r.lead, link: r.link ?? null, setup: null };
-  }
+  };
+  if (!quickbooksPushOn()) return legacy(linkFields);
   const none = async () => ({ read: (await batch(specs)) as Record<K, any[]>, ...ownersFromRows(null, null) });
   if (!orgId || Date.now() < missingUntil) return none();
+  // The flag on before Q.1's fields exist: today's lead lock, never "no lock".
+  if (Date.now() < pushMissingUntil) return legacy(LEGACY_LINK_FIELDS);
   const withSetup = paymentOptionsOn();
   const extra = (setup: boolean) => ({
     [LEAD_KEY]: ownerLinkSpec(orgId, linkFields),
@@ -210,8 +218,11 @@ export async function readBatchWithOwners<K extends string>(
       if (!schemaMissing(e)) throw e;
     }
   }
-  missingUntil = Date.now() + MISSING_FOR_MS;
-  return none();
+  // Either `quickbooks_links` is missing (the legacy read says so and remembers
+  // it) or only the push fields are: then QuickBooks may still lead, and the
+  // lock must hold as it does today.
+  pushMissingUntil = Date.now() + MISSING_FOR_MS;
+  return legacy(LEGACY_LINK_FIELDS);
 }
 
 /** The owners of a community's records, for a route with no batch of its own. */
@@ -221,6 +232,11 @@ export async function ownersFor(orgId: string): Promise<OwnersRead> {
     return { owners: legacyOwners(lead), lead, link: null, setup: null };
   }
   if (!orgId || Date.now() < missingUntil) return ownersFromRows(null, null);
+  const legacy = async (): Promise<OwnersRead> => {
+    const lead = await accountingLead(orgId);
+    return { owners: legacyOwners(lead), lead, link: lead ? { mode: "quickbooks_leads", status: "live" } : null, setup: null };
+  };
+  if (Date.now() < pushMissingUntil) return legacy();
   let link: Record<string, any> | null;
   try {
     const spec = ownerLinkSpec(orgId);
@@ -228,8 +244,9 @@ export async function ownersFor(orgId: string): Promise<OwnersRead> {
     link = (Array.isArray(rows) ? (rows[0] as Record<string, any>) : null) ?? null;
   } catch (e) {
     if (!schemaMissing(e)) throw e;
-    missingUntil = Date.now() + MISSING_FOR_MS;
-    return ownersFromRows(null, null);
+    // Only the push fields may be missing: today's lead lock, never "no lock".
+    pushMissingUntil = Date.now() + MISSING_FOR_MS;
+    return legacy();
   }
   let setup: PaymentSetup | null = null;
   if (paymentOptionsOn()) {

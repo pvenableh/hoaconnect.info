@@ -121,9 +121,10 @@ const later = (ms = 3_600_000) => void (t += ms);
 
 // ---- a fake QuickBooks behind the demo connection --------------------------
 
-type Behaviour = "ok" | "unknown" | "429" | "5xx" | "400" | "6210" | "401" | "throw" | "slow";
+type Behaviour = "ok" | "unknown" | "429" | "5xx" | "5xx-answer" | "400" | "6210" | "401" | "throw" | "slow" | "stale";
 let behave: Behaviour[] = [];
 let writes: Array<{ entity: string; requestId: string }> = [];
+let updates: Array<{ requestId: string; syncToken: string }> = [];
 let cdc: Record<string, any[]> = {};
 let nextId = 900;
 const answers = new Map<string, string>();
@@ -144,6 +145,7 @@ function install() {
           if (b === "unknown") throw new OutcomeUnknown();
           if (b === "429") throw new RateLimited(90_000);
           if (b === "5xx") throw new ProviderFailure("provider_down");
+          if (b === "5xx-answer") throw new OutcomeUnknown(true);
           if (b === "401") throw new ProviderFailure("provider_auth");
           if (b === "400") throw new PushRefused("6000", "A business validation error has occurred");
           if (b === "6210") throw new PushRefused("closed_period", "The account period has closed");
@@ -153,7 +155,14 @@ function install() {
           answers.set(requestId, id);
           return { id, syncToken: "0" };
         },
-        update: async (_r: any, ref: any) => ({ id: ref.id, syncToken: String(Number(ref.syncToken) + 1) }),
+        async update(_r: any, ref: any, { requestId }: { requestId: string }) {
+          updates.push({ requestId, syncToken: String(ref.syncToken) });
+          if (behave[0] === "stale") {
+            behave.shift();
+            throw new PushRefused("stale_token", "Stale object");
+          }
+          return { id: ref.id, syncToken: String(Number(ref.syncToken) + 1) };
+        },
         voidInvoice: async () => undefined,
         readOne: async (_e: string, id: string) => ({ id, syncToken: "5" }),
         invoiceLink: async () => null,
@@ -171,6 +180,7 @@ function seed(over: { link?: Row } = {}) {
   nextId = 900;
   answers.clear();
   writes = [];
+  updates = [];
   behave = [];
   cdc = {};
   reads = [];
@@ -328,6 +338,32 @@ describe("QuickBooks' answers", () => {
     behave = ["5xx"];
     await runSyncPass({ id: LINK }, opts({ trigger: "manual" }));
     expect(Date.parse(outbox("inv:ch-1:cu-1")!.next_try) - now().getTime()).toBe(5 * 60_000);
+  });
+
+  it("a 5xx answer to a write is a lost answer: unknown, sending stops, and it goes again only with the same request id after a copy", async () => {
+    db.payment_requests!.push({ ...db.payment_requests![0]!, id: "ch-2", period_start: "2026-12-02", date_created: "2026-12-02T08:00:00.000Z", amount_paid: 0, status: "pending" });
+    behave = ["5xx-answer"];
+    const r = await runSyncPass({ id: LINK }, opts());
+    expect(r.push).toMatchObject({ unknown: 1, sent: 0, stopped: "down" });
+    expect(writes).toHaveLength(1); // the second invoice was not tried
+    const lost = outbox("inv:ch-1:cu-1")!;
+    expect(lost).toMatchObject({ status: "unknown", lease_until: null });
+    later();
+    await runSyncPass({ id: LINK }, opts());
+    expect(writes.filter((w) => w.requestId === lost.request_id)).toHaveLength(2);
+    expect(outbox("inv:ch-1:cu-1")).toMatchObject({ status: "sent" });
+  });
+
+  it("a stale SyncToken: read once, then try once more with a new request id (an answer kept for the old one is not taken again)", async () => {
+    await runSyncPass({ id: LINK }, opts());
+    db.payment_requests![0]!.title = "Dues, December";
+    later();
+    behave = ["stale"];
+    await runSyncPass({ id: LINK }, opts());
+    expect(updates).toHaveLength(2);
+    expect(updates[1]!.syncToken).toBe("5"); // as read back
+    expect(updates[1]!.requestId).not.toBe(updates[0]!.requestId);
+    expect(db.quickbooks_outbox!.find((r) => String(r.dedupe_key).startsWith("invu:"))).toMatchObject({ status: "sent" });
   });
 
   it("400: needs a person, with Intuit's code; it is not sent again by itself", async () => {
