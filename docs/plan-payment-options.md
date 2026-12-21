@@ -317,6 +317,12 @@ From `docs/spec-quickbooks-push.md`:
 - **Q8.** Connecting QuickBooks is its own grant for a manager or bookkeeper, off by default. Only an admin can disconnect or change company.
 - **Q9.** New behaviour sits behind `QUICKBOOKS_PUSH=1` until the apply.
 
+From `docs/spec-guides.md`:
+- **G1.** A hint is one line on the page, not a bubble; at most two show at once, and "Got it" turns one off for good.
+- **G2.** Every Florida guide says "ask your association's attorney" until counsel answers C1 to C5.
+- **G3.** The bookkeeper and board sheets are downloads only and carry no owner's name, balance or Zelle address.
+- **G4.** The setup checklist changes with the setup; a community billed by another system has no "first payment" step.
+
 Open, for Peter:
 - **P1.** Is QuickBooks a paid add-on, and at what price (open since `spec-quickbooks.md` Q11)? It is the clearest paid feature for managed and bookkeeper-led communities.
 - **P2.** Intuit developer account and the security questionnaire: when.
