@@ -80,3 +80,17 @@ describe("GuidePanel", () => {
     expect(showAgain).toHaveBeenCalled();
   });
 });
+
+const Buttons = (await import("../../app/components/Guide/HandoffButtons.vue")).default;
+
+describe("GuideHandoffButtons", () => {
+  const sheets = (who: GuideAudience[]) => {
+    audience.value = who;
+    return mount(Buttons, { global }).text();
+  };
+  it("offers the board sheet to the board, and no bookkeeper sheet outside QuickBooks", () => {
+    expect(sheets(["board"])).toContain("Sheet for the Board");
+    expect(sheets(["admin"])).not.toContain("Bookkeeper");
+    expect(sheets(["owner"])).toBe("");
+  });
+});

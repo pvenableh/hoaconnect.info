@@ -53,6 +53,7 @@ async function save() {
           <label class="flex items-center gap-2 text-sm"><input v-model="recordsBy" type="radio" name="qbo-records" value="app" />HOA Connect</label>
           <label class="flex items-center gap-2 text-sm"><input v-model="recordsBy" type="radio" name="qbo-records" value="bookkeeper" />Our bookkeeper, in QuickBooks</label>
         </fieldset>
+        <GuideHint id="qb-recorder" />
       </div>
       <ul class="space-y-2 self-center" data-testid="qbo-drawing">
         <li v-for="l in lines" :key="l.what">

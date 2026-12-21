@@ -63,6 +63,7 @@ async function copyQuestions() {
         <option value="">Choose…</option>
         <option v-for="o in q.options" :key="o.id" :value="o.id">{{ o.name }}</option>
       </select>
+      <GuideHint id="qb-clearing" v-if="q.key.startsWith('clearing:')" />
     </div>
     <AppButton v-if="questions.length" :saving="saving.is()" :disabled="!answers.length" data-testid="qbo-accounts-save" @click="save">Save Accounts</AppButton>
   </section>

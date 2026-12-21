@@ -4,11 +4,13 @@ import { COMMON_GUIDES } from "./common";
 import { FLORIDA_GUIDES } from "./florida";
 import { OTHER_SYSTEM_GUIDES } from "./other-system";
 import { OWNER_GUIDES } from "./owner";
+import { QUICKBOOKS_GUIDES } from "./quickbooks";
 import type { Guide, GuideScreen } from "./types";
 
 export const GUIDES: readonly Guide[] = [
   ...COMMON_GUIDES,
   ...APP_BOOKS_GUIDES,
+  ...QUICKBOOKS_GUIDES,
   ...OTHER_SYSTEM_GUIDES,
   ...OWNER_GUIDES,
   ...FLORIDA_GUIDES,

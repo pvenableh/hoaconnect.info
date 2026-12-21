@@ -170,6 +170,8 @@ async function disconnect() {
         <template #actions><GuidePanel screen="quickbooks" /></template>
       </AppPageHeader>
 
+      <GuideHandoffButtons />
+
       <p v-if="notice" :role="notice.kind === 'error' ? 'alert' : 'status'" class="rounded-xl border p-3 text-sm" :class="notice.kind === 'error' ? 'text-destructive' : 't-text'" data-testid="qbo-notice">{{ notice.text }}</p>
 
       <div v-if="pending" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading QuickBooks" /></div>

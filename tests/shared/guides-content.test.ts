@@ -17,8 +17,7 @@ const openers = (s: GuideScreen) => OPENERS[s] ?? (["admin", "treasurer", "manag
 
 /** Only communities on QuickBooks have these screens. */
 const QUICKBOOKS_ONLY: GuideScreen[] = ["quickbooks"];
-/** G.3 writes B and C. */
-const COVERED: SetupLetter[] = ["A", "D"];
+const COVERED: SetupLetter[] = ["A", "B", "C", "D"];
 
 const sources = (dir: string): string[] =>
   readdirSync(dir).flatMap((name) => {
@@ -41,7 +40,7 @@ describe("guide content", () => {
     for (const screen of screens) {
       if (PENDING_SCREENS.includes(screen)) continue;
       for (const setup of COVERED) {
-        if (QUICKBOOKS_ONLY.includes(screen)) continue;
+        if (QUICKBOOKS_ONLY.includes(screen) && (setup === "A" || setup === "D")) continue;
         const found = GUIDES.some(
           (g) => g.screens.includes(screen) && (g.setups === "all" || g.setups.includes(setup)) && g.audience.some((a) => openers(screen).includes(a)),
         );
@@ -49,7 +48,6 @@ describe("guide content", () => {
       }
     }
   });
-  it.todo("covers setups B and C (G.3)");
 
   it("links only to real pages", () => {
     for (const g of GUIDES) for (const s of g.steps) if (s.link) expect(route(s.link.path), `${g.id} ${s.link.path}`).toBe(true);
@@ -83,8 +81,8 @@ describe("guide content", () => {
   it("places every hint it has, and has every hint it places", () => {
     const used = [...app.matchAll(/<GuideHint\b[^>]*\bid="([^"]+)"/g)].map((m) => m[1]!);
     expect(used.filter((id) => !HINT_IDS.includes(id))).toEqual([]);
-    // qb-* are placed by G.3, transfer-bank by T.2 (spec-guides §9).
-    const later = (id: string) => id.startsWith("qb-") || id === "transfer-bank";
+    // transfer-bank is placed with the Transfers screen (spec-guides §9).
+    const later = (id: string) => id === "transfer-bank";
     expect(HINT_IDS.filter((id) => !later(id) && !used.includes(id))).toEqual([]);
   });
 

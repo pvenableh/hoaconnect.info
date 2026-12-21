@@ -54,6 +54,7 @@ watch(day, () => (preview.value = null));
       <div v-if="!from" class="space-y-1">
         <label for="qbo-from" class="text-sm font-medium">Start date</label>
         <DateInput id="qbo-from" v-model="day" class="max-w-48" />
+        <GuideHint id="qb-start" />
       </div>
       <template v-if="preview">
         <p class="text-sm" data-testid="qbo-preview">The first pass writes {{ planned || "nothing yet" }}.</p>

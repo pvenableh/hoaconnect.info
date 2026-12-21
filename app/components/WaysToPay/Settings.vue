@@ -191,6 +191,8 @@ const feeChoices = computed(() => {
           </AppButton>
         </section>
 
+        <GuideHandoffButtons />
+
         <WaysToPayFiles v-if="settings.access.admin" :key="settings.setup" :org-id="selectedOrgId ?? ''" :setup="settings.setup" />
 
         <WaysToPayCopySetup v-if="settings.access.admin && settings.chosen" :org-id="selectedOrgId ?? ''" />
