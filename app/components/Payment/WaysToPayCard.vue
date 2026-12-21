@@ -83,7 +83,7 @@ const qr = (s: SendTo) => (s.qr && props.qrUrl ? props.qrUrl(s.qr.payToId) : nul
 
       <div v-else-if="section === 'online' && ways.online && !hideOnline" class="space-y-1 text-sm">
         <p class="font-medium">Online, card or bank <span v-if="ways.online.feeWords" class="type-meta">{{ ways.online.feeWords }}</span></p>
-        <AppButton as="a" :href="ways.online.url" variant="outline" size="sm">Pay {{ dollars(ways.online.cents) }} Online</AppButton>
+        <AppButton as="a" type="button" :href="ways.online.url" variant="outline" size="sm">Pay {{ dollars(ways.online.cents) }} Online</AppButton>
       </div>
 
       <div v-else-if="section === 'quickbooks'" class="space-y-1 text-sm">
@@ -96,7 +96,7 @@ const qr = (s: SendTo) => (s.qr && props.qrUrl ? props.qrUrl(s.qr.payToId) : nul
       <div v-else-if="section === 'external' && ways.external" class="space-y-1 text-sm">
         <p class="font-medium">{{ ways.external.label }}</p>
         <p v-if="ways.external.instructions" class="whitespace-pre-line">{{ ways.external.instructions }}</p>
-        <AppButton v-if="ways.external.url" as="a" :href="ways.external.url" target="_blank" rel="noopener noreferrer" variant="outline" size="sm">Open {{ ways.external.label }}</AppButton>
+        <AppButton v-if="ways.external.url" as="a" type="button" :href="ways.external.url" target="_blank" rel="noopener noreferrer" variant="outline" size="sm">Open {{ ways.external.label }}</AppButton>
       </div>
     </template>
 
