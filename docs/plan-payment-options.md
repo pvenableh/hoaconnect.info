@@ -1,6 +1,6 @@
 # Plan — Payment options, QuickBooks both ways, and guides
 
-Status: **night run in progress 2026-12-20: specs written (N1).** Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
+Status: **night run in progress 2026-12-21: built and reviewed (N1–N6); close (N7) left.** Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
 
 Research behind this plan (read only the part a package names):
 - `docs/research/payments-options/market.md` — how HOA platforms, management firms and lockbox banks take payments. Its Georgia notes do not apply: the launch state is Florida.
@@ -465,6 +465,7 @@ Track G (N4). Nothing was applied, sent or written to Directus.
 | T.1 | `122f0e97` | Opus subagent, re-run | |
 | T.2 | `9111e0a3` | 61 files, 1726 tests with T.1 and T.3 | A manager with Projects can now read the transfer list (§7) |
 | T.3 | `422c990a` | as T.2 | Off until W.0 is applied and `PAYMENT_OPTIONS=1` |
+| W.R, Q.R, G, T review | `c4a574e2` `e349c634` `83daebe6` `4133f42d`, then `128889d0` `70c5d740` | full suite on main: 1111 files, 16540 tests | Two passes, the second on Opus; R1–R4 in §7 |
 
 Morning walks, Track G (component and route tests only, `PAYMENT_OPTIONS=1`):
 1. Open each guide on its screen in setups A and D, then B and C with the sample company (`QUICKBOOKS_PUSH=1`), as admin, manager, treasurer and owner; light, dark, phone.
