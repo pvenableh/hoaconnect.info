@@ -6,6 +6,7 @@
  * copied by name from a typed input, so nothing else about the household
  * (name, email, phone, address, member or user id) can leave the route.
  */
+import type { WaysToPay } from "../payments/ways";
 import { featureOn } from "../finance/levels";
 import { allBills, type BillBook, type BillState } from "./bills";
 import type { Quote } from "./quote";
@@ -63,6 +64,10 @@ export interface PayLinkBill {
   expiresAt: string;
   /** `?preview=1`: read only, payments turned off. */
   preview?: boolean;
+  /** The household's ways to pay (spec-payment-options §5); absent while the flag is off. */
+  ways?: WaysToPay;
+  /** Pay-to account id → its code, inline: never a public file address. */
+  waysQr?: Record<string, string>;
 }
 
 export const quoteSummary = (q: Quote | null): QuoteSummary | null =>
@@ -89,6 +94,7 @@ export interface PayLinkBillInput {
   receiptOnFile: boolean;
   hasAccount: boolean;
   expiresAt: string;
+  ways?: WaysToPay;
 }
 
 export function toPayLinkBill(i: PayLinkBillInput): PayLinkBill {
@@ -128,6 +134,7 @@ export function toPayLinkBill(i: PayLinkBillInput): PayLinkBill {
     receiptOnFile: i.receiptOnFile === true,
     hasAccount: i.hasAccount === true,
     expiresAt: i.expiresAt,
+    ...(i.ways ? { ways: i.ways } : {}),
   };
 }
 

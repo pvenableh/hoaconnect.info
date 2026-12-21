@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { WaysToPay } from "#core/shared/payments/ways";
+import type { MyNotice } from "~/components/Payment/MyWays.vue";
 import { useMediaQuery } from "@vueuse/core";
 import { toast } from "vue-sonner";
 import type { PaymentRequest, PaymentTransaction } from "#core/types/directus";
@@ -54,7 +56,7 @@ async function saveStatement() {
 // QuickBooks copies only), and the credit is QuickBooks' unapplied payments.
 // `on_its_way`: a bank payment on it is still clearing (spec-payments-exact §3): no second payment.
 type OwnCharge = PaymentRequest & { fundName?: string | null; payable?: boolean; counted?: boolean; on_its_way?: boolean; for_owner?: ChargeForOwner };
-type Statement = Omit<MyChargesResponse, "charges"> & { charges: OwnCharge[]; balance?: OwnerBalance };
+type Statement = Omit<MyChargesResponse, "charges"> & { charges: OwnCharge[]; balance?: OwnerBalance; ways?: WaysToPay; notices?: MyNotice[] };
 const { data: statement, status, error: statementError, refresh } = await useAsyncData(
   `member-payments-${selectedOrgId.value}`,
   async () => {
@@ -66,6 +68,7 @@ const { data: statement, status, error: statementError, refresh } = await useAsy
 const requests = computed(() => statement.value?.charges ?? []);
 // The three balance lines (§5A), from the same read: at the desk on the right, else after what's due.
 const balance = computed(() => statement.value?.balance ?? null);
+const toldCents = computed(() => (statement.value?.notices ?? []).reduce((s, n) => s + Math.round(n.amount * 100), 0));
 const wideQuery = useMediaQuery("(min-width: 1024px)");
 const mounted = ref(false);
 onMounted(() => (mounted.value = true));
@@ -386,6 +389,15 @@ const keptInLine = (k: KeptIn) => {
           />
         </section>
 
+        <PaymentMyWays
+          v-if="statement?.ways && selectedOrgId"
+          :org-id="selectedOrgId"
+          :ways="statement.ways"
+          :notices="statement.notices"
+          :demo="statement.demo"
+          @changed="refresh()"
+        />
+
         <section v-if="billSections.length" class="space-y-3" data-testid="whats-due">
           <h2 class="type-section">What's due</h2>
           <div v-for="s in billSections" :key="s.key" class="space-y-2" data-testid="bill-group">
@@ -434,7 +446,7 @@ const keptInLine = (k: KeptIn) => {
         <!-- Your balance (§5A): three lines, and My account under them. -->
         <section v-if="balance && requests.length && !wide" class="space-y-3" data-testid="your-balance">
           <h2 v-if="balance.everCharged" class="type-section">Your balance</h2>
-          <PaymentBalanceLines :balance="balance" :href="buildOrgPath('/payments/account')" compact>
+          <PaymentBalanceLines :told-cents="toldCents" :balance="balance" :href="buildOrgPath('/payments/account')" compact>
             <AppGroupedRow :to="buildOrgPath('/payments/account')" title="My account" meta="Statements and receipts" data-testid="payments-my-account" />
           </PaymentBalanceLines>
         </section>
@@ -491,7 +503,7 @@ const keptInLine = (k: KeptIn) => {
       <!-- Your balance (§5A): three lines, and My account under them. -->
       <section v-if="balance && requests.length && wide" class="space-y-3" data-testid="your-balance">
         <h2 v-if="balance.everCharged" class="type-section">Your balance</h2>
-        <PaymentBalanceLines :balance="balance" :href="buildOrgPath('/payments/account')" compact>
+        <PaymentBalanceLines :told-cents="toldCents" :balance="balance" :href="buildOrgPath('/payments/account')" compact>
           <AppGroupedRow :to="buildOrgPath('/payments/account')" title="My account" meta="Statements and receipts" data-testid="payments-my-account" />
         </PaymentBalanceLines>
       </section>

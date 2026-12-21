@@ -15,6 +15,8 @@
  *
  * Logs name the link by its row id. Never the token or the code (§1 rule 10).
  */
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
+import { waysSpecs } from "#core/server/utils/ways-to-pay";
 import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";
 import { createItems, updateItem } from "@directus/sdk";
@@ -395,10 +397,13 @@ export async function readLinkContext(link: OpenPayLink, opts: { now?: Date } = 
           fields: ["id", "name"],
           limit: 200,
         },
+        ...(paymentOptionsOn() ? waysSpecs(orgId, { _eq: memberId }) : {}),
       },
     });
   } catch (e: any) {
     if (e?.data?.reason === "quickbooks_leads") refusePayLink(link.log, { statusCode: 409, reason: "quickbooks_leads", data: refusalCommunity(link.org) });
+    // Online payment switched off: the same page as a community that isn't collecting, with its other ways.
+    if (e?.data?.reason === "online_off") refusePayLink(link.log, { statusCode: 409, reason: "not_collecting", data: refusalCommunity(link.org) });
     throw e;
   }
   if (link.org.isDemo) refusePayLink(link.log, { statusCode: 403, reason: "demo" });

@@ -14,6 +14,8 @@ const props = defineProps<{
   href?: string;
   /** Without the help line: the payments page. */
   compact?: boolean;
+  /** What the member says they sent ("I've Sent It"), in cents: apart from bank payments in flight. */
+  toldCents?: number;
 }>();
 
 const NuxtLink = resolveComponent("NuxtLink");
@@ -44,6 +46,10 @@ const tone = (key: BalanceLineKey) => (key === "left" ? "t-text font-semibold" :
         <p v-for="n in words.notes" :key="n.key" class="type-meta" :class="n.warn ? 'text-warning' : ''" :data-note="n.key">{{ n.text }}</p>
       </div>
     </template>
+    <div v-if="toldCents" class="flex min-h-11 items-center justify-between gap-4 px-4 py-3 text-sm" data-testid="balance-told">
+      <span class="t-text-muted">Payments on their way (you told us)</span>
+      <span class="shrink-0 tabular-nums t-text-secondary">{{ new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(toldCents / 100) }}</span>
+    </div>
     <slot />
   </AppGroupedList>
 </template>

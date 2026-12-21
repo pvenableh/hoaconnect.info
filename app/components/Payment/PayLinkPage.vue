@@ -228,6 +228,14 @@ async function goToCode() {
           </AppButton>
         </div>
 
+        <!-- The household's own bill, so it shows where to send money; no notice can be sent without signing in. -->
+        <div v-if="bill.ways && !bill.ways.empty" class="space-y-2" data-testid="paylink-ways">
+          <PaymentWaysToPayCard :ways="bill.ways" :qr-url="(id: string) => bill?.waysQr?.[id] ?? null" hide-online />
+          <p v-if="bill.ways.groups.length" class="type-meta">
+            Sent it already? <NuxtLink :to="signInHref" class="underline underline-offset-2">Sign in to tell the board</NuxtLink>.
+          </p>
+        </div>
+
         <footer class="space-y-2 pt-2 text-center">
           <p class="type-meta">
             Secure payment to {{ name }} through Stripe. This page shows only what this home owes. Link works until {{ expiresOn }}.

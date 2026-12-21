@@ -13,6 +13,8 @@
   second payment flow.
 -->
 <script setup lang="ts">
+import type { WaysToPay } from "#core/shared/payments/ways";
+import type { MyNotice } from "~/components/Payment/MyWays.vue";
 import type { PaymentRequest } from "#core/types/directus";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { num, owed } from "#core/shared/home/glances";
@@ -56,6 +58,9 @@ interface ChargeDetail {
   for_owner?: ChargeForOwner;
   /** QuickBooks leads this community: no charge is paid online (spec-quickbooks.md Decided 12). */
   quickbooks_leads?: boolean;
+  /** Ways to pay the household's bill (spec-payment-options §6.3); absent while the flag is off. */
+  ways?: WaysToPay;
+  notices?: MyNotice[];
 }
 
 const { data: detail, status, refresh } = await useAsyncData(
@@ -205,6 +210,16 @@ const paymentMeta = (p: DetailPayment) =>
             </AppButton>
           </div>
         </section>
+
+        <PaymentMyWays
+          v-if="open && !onItsWay && detail?.ways && selectedOrgId"
+          class="print:hidden"
+          :org-id="selectedOrgId"
+          :ways="detail.ways"
+          :notices="detail.notices"
+          :payer="detail.for_owner ? String((charge as any).member?.id ?? '') : null"
+          @changed="refresh()"
+        />
 
         <!-- Receipt: the one part that prints. -->
         <section v-if="receipt" class="space-y-3" data-receipt data-testid="charge-receipt">

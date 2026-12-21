@@ -34,6 +34,8 @@ import {
 import type { BillableLink, UnitFacts } from "#core/shared/billing/engine";
 import { DESK_SCHEDULE_FIELDS, INSTALLMENT_SCHEDULE_FIELDS } from "#core/shared/billing/desk-fields";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
+import { paymentOptionsOf } from "#core/shared/payments/options";
 
 const OPEN_STATUSES = ["active", "overdue", "partially_paid"];
 
@@ -171,7 +173,7 @@ export async function readPayContext(
       org: {
         collection: "hoa_organizations",
         filter: { id: { _eq: orgId } },
-        fields: [...ORG_FIELDS, ...FEE_FIELDS],
+        fields: [...ORG_FIELDS, ...FEE_FIELDS, ...(paymentOptionsOn() ? ["payment_options"] : [])],
         limit: 1,
       },
     },
@@ -180,6 +182,11 @@ export async function readPayContext(
   if (lead) refuseWhileQuickbooksLeads();
 
   const org = ((read.org ?? [])[0] ?? {}) as Record<string, unknown>;
+  // The one place online payment closes (spec-payment-options §5): intent, pay link, pay ahead and wallets.
+  if (paymentOptionsOn() && !paymentOptionsOf(org).methods.online) {
+    const message = "Online payment is off for this community. See Ways to pay on your bill.";
+    throw createError({ statusCode: 409, statusMessage: message, message, data: { reason: "online_off" } });
+  }
   const charges: QuoteCharge[] = ((read.charges ?? []) as any[]).map((c) => ({
     id: String(c.id),
     fundId: idOf(c.fund),

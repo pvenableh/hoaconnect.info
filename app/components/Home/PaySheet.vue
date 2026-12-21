@@ -13,6 +13,8 @@
 import { allBills, localDay, payerBooks, tickedOwesCents, type MyChargesResponse } from "#core/shared/billing/bills";
 import { planBillKeys, planOffers, type PlanOfferPlace } from "#core/shared/billing/payment-plan-view";
 import type { MyMethod } from "#core/shared/billing/saved-methods";
+import type { WaysToPay } from "#core/shared/payments/ways";
+import type { MyNotice } from "../Payment/MyWays.vue";
 import type { PayFoot } from "../Payment/Methods.vue";
 
 const props = defineProps<{
@@ -99,6 +101,24 @@ watch(
 function billKeyOf(book: ReturnType<typeof payerBooks>[number]["book"], chargeId: string): string | null {
   return allBills(book).find((b) => b.lines.some((l) => l.chargeId === String(chargeId)))?.key ?? null;
 }
+
+/** Ways to pay: the caller's own come with the bills; an owner's are read when picked. */
+type WaysAnswer = { ways?: WaysToPay; notices?: MyNotice[] };
+const theirs = ref<WaysAnswer | null>(null);
+const mine = computed(() => data.value as (MyChargesResponse & WaysAnswer & { online?: boolean }) | null);
+const shownWays = computed<WaysAnswer | null>(() => (payer.value === "self" ? mine.value : theirs.value));
+async function readWays() {
+  if (!mine.value?.ways || !orgId.value) return;
+  const who = payer.value;
+  const res = await $fetch<WaysAnswer>("/api/org/money/my-ways", { query: { orgId: orgId.value, ...(who === "self" ? {} : { payer: who }) } }).catch(() => null);
+  if (!res || payer.value !== who) return;
+  if (who === "self") data.value = { ...data.value!, ...res } as MyChargesResponse;
+  else theirs.value = res;
+}
+watch(payer, () => {
+  theirs.value = null;
+  if (payer.value !== "self") void readWays();
+});
 
 const books = computed(() => (data.value ? payerBooks(data.value, today.value) : []));
 const current = computed(() => books.value.find((b) => b.payerKey === payer.value) ?? books.value[0]);
@@ -188,6 +208,9 @@ const returnUrl = computed(() => {
       <p v-else-if="!payableBills.length && !paid && !aheadOnly" class="text-sm t-text-muted" data-testid="pay-sheet-on-its-way">
         On its way: your bank payment is clearing. It usually takes a few business days.
       </p>
+      <p v-else-if="mine?.online === false" class="text-sm t-text-muted" data-testid="pay-sheet-online-off">
+        Your community doesn't take payments online.<template v-if="!shownWays?.ways || shownWays.ways.empty"> Contact the association to pay.</template>
+      </p>
       <p v-else-if="data.demo" class="text-sm t-text-secondary" data-testid="pay-sheet-demo">
         Payments are disabled in the demo. In your community, this is where you pay {{ money(dueCents) }} by bank account or card.
       </p>
@@ -230,6 +253,17 @@ const returnUrl = computed(() => {
           @leave="emit('close')"
         />
       </template>
+
+      <PaymentMyWays
+        v-if="data && !failed && !paid && orgId && shownWays?.ways"
+        class="mt-4"
+        :org-id="orgId"
+        :ways="shownWays.ways"
+        :notices="shownWays.notices"
+        :payer="payer === 'self' ? null : payer"
+        :demo="data.demo"
+        @changed="readWays"
+      />
 
       <div v-if="data && !failed && !paid && (offers.length || (payable && !payOff && !data.demo))" class="mt-4 flex flex-col items-start gap-1" data-testid="pay-sheet-plan">
         <AppButton v-if="payable && !payOff && !data.demo" type="button" variant="link" class="h-auto min-h-11 whitespace-normal p-0 text-left" data-testid="pay-sheet-pay-off" @click="payOffPlan">

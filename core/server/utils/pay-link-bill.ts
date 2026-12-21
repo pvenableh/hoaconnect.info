@@ -10,6 +10,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { cardPausedFor, payLinkBalance, toPayLinkBill, type PayLinkBill } from "#core/shared/billing/pay-link";
 import { feeWaived, type PayMethod, type Quote } from "#core/shared/billing/quote";
 import { priceOrRefuse } from "#core/server/utils/pay-quote";
+import { householdWays } from "#core/shared/payments/household";
 import type { LinkContext, OpenPayLink } from "#core/server/utils/pay-links";
 
 const idOf = (v: unknown): string | null =>
@@ -56,6 +57,29 @@ export function linkBook(lc: LinkContext, today: string): { book: BillBook; fund
   return { book, fundOf };
 }
 
+/** The household's ways to pay from the link's one batch; no online section, this page is the online way. */
+function linkWays(link: OpenPayLink, lc: LinkContext, today: string) {
+  const extra = lc.ctx.extra as Record<string, any[]> | undefined;
+  const org = extra?.waysOrg?.[0];
+  if (!org) return undefined;
+  const { ctx } = lc;
+  return householdWays(
+    {
+      org,
+      payTo: extra!.waysPayTo ?? [],
+      funds: extra!.waysFunds ?? [],
+      charges: extra!.charges ?? [],
+      onTheirWay: ctx.onTheirWay,
+      covers: ctx.heldCreditCents > 0 ? creditCoverage(ctx.heldCreditCents, ctx.charges, ctx.order) : undefined,
+      order: ctx.order,
+      units: lc.units,
+      notices: extra!.waysNotices ?? [],
+      balances: extra!.waysBalances ?? [],
+    },
+    { today, billUrl: `/${link.org.slug}/payments`, onlineUrl: null },
+  );
+}
+
 /** The ticked charges priced with one method; null when nothing is ticked or the quote refuses. */
 function priceTicked(lc: LinkContext, chargeIds: string[], method: PayMethod): Quote | null {
   if (!chargeIds.length) return null;
@@ -82,6 +106,7 @@ export function payLinkBillOf(link: OpenPayLink, lc: LinkContext, opts: { today:
   const { ctx } = lc;
   const quotes = { us_bank_account: priceTicked(lc, chargeIds, "us_bank_account"), card: priceTicked(lc, chargeIds, "card") };
   return toPayLinkBill({
+    ways: linkWays(link, lc, opts.today),
     community: { name: link.org.name, logoUrl: opts.logoUrl, accent: link.org.accent, slug: link.org.slug },
     testMode: link.org.testMode,
     units: lc.units.map((u) => u.label),

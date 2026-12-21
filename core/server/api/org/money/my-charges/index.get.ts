@@ -56,6 +56,10 @@ import { heldByPlans, planRowOf, planViewOf, PLAN_FIELDS, type PlanRow } from "#
 import { lateFeeSettingsOf } from "#core/shared/billing/late-fee-defaults";
 import { dayInZone } from "#core/shared/billing/dues-plan";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
+import { noticeView, waysSpecs } from "#core/server/utils/ways-to-pay";
+import { householdWays } from "#core/shared/payments/household";
+import { paymentOptionsOf } from "#core/shared/payments/options";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "amount", "amount_paid", "amount_remaining",
@@ -120,6 +124,8 @@ export default defineEventHandler(async (event) => {
       limit: 1,
     },
     ...((memberId ? { managing: billingLinksSpec(orgId, memberId) } : {}) as { managing: ReadSpec }),
+    // Ways to pay (spec-payment-options §5), flag on only: no new field is named otherwise.
+    ...((memberId && paymentOptionsOn() ? waysSpecs(orgId, { _eq: memberId }) : {}) as Record<string, ReadSpec>),
   }, orgId, ["cdc_since", "status"]);
   const { charges, operating, allocations, org, pending } = read;
   const managing = (read.managing ?? []) as OwnLink[];
@@ -187,6 +193,7 @@ export default defineEventHandler(async (event) => {
   const ownHeld = heldByPlans(ownPlans);
   const managed = memberId && managing.length ? await managedCharges(String(memberId)) : null;
   return {
+    ...waysOf(),
     balance,
     charges: [...own.map((c) => view(c, covers, ownOnTheirWay, ownUnit(c), ownHeld)), ...(managed?.charges ?? [])],
     // Payment plans (docs/spec-payment-plans.md §8.1): the caller's own, and a managed owner's on the unit.
@@ -199,6 +206,23 @@ export default defineEventHandler(async (event) => {
     apply_order: order,
     autopay: { on: ((read.methods ?? []) as unknown[]).length > 0 },
   };
+
+  /** `ways`, `notices` and whether the app still takes payments online; nothing while the flag is off. */
+  function waysOf() {
+    const rows = read as unknown as Record<string, any[]>;
+    const waysOrg = rows.waysOrg?.[0];
+    if (!waysOrg) return {};
+    const billUrl = `/${waysOrg.slug ?? ""}/payments`;
+    const open = own.filter((c) => countsInBalance(lead, c));
+    return {
+      online: paymentOptionsOf(waysOrg).methods.online,
+      notices: (rows.waysNotices ?? []).map(noticeView),
+      ways: householdWays(
+        { org: waysOrg, payTo: rows.waysPayTo ?? [], funds: rows.waysFunds ?? [], charges: open, onTheirWay: ownOnTheirWay, covers, order, units, notices: rows.waysNotices ?? [], balances: rows.waysBalances ?? [] },
+        { today: new Date().toISOString().slice(0, 10), billUrl, onlineUrl: lead ? null : billUrl },
+      ),
+    };
+  }
 
   /** A household's plans, but not the asks taken back. */
   function plansSpec(member: Record<string, unknown>) {

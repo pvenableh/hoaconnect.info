@@ -5,6 +5,7 @@
   only where `canSend` says the caller is the household.
 -->
 <script setup lang="ts">
+import { formatCalendarDay } from "#core/shared/calendar-day";
 import { dollars, type PayGroup, type SendTo, type WaysToPay } from "#core/shared/payments/ways";
 
 const props = defineProps<{
@@ -12,6 +13,8 @@ const props = defineProps<{
   /** A pay-to account's code image, when the caller can load one. */
   qrUrl?: (payToId: string) => string | null;
   canSend?: boolean;
+  /** Where the page already takes the payment online, that section is not repeated. */
+  hideOnline?: boolean;
   /** "$350.00 by Zelle, sent Dec 18, on its way", per pay-to account, with an Undo. */
   sent?: Record<string, { id: string; words: string }[]>;
 }>();
@@ -20,6 +23,12 @@ const emit = defineEmits<{ send: [group: PayGroup]; undo: [noticeId: string] }>(
 const shown = ref<Record<string, boolean>>({});
 const METHOD: Record<SendTo["method"], string> = { zelle: "Zelle", check: "Check", bill_pay: "Bank bill pay" };
 const groupTitle = (g: PayGroup) => `${g.label} ${dollars(g.cents)}`;
+const importedWords = computed(() => {
+  const b = props.ways.importedBalance;
+  if (!b) return "";
+  const day = formatCalendarDay(b.day, { month: "short", day: "numeric" }, b.day);
+  return `Balance from ${b.from} as of ${day}: ${dollars(b.cents)}.`;
+});
 const qr = (s: SendTo) => (s.qr && props.qrUrl ? props.qrUrl(s.qr.payToId) : null);
 </script>
 
@@ -72,7 +81,7 @@ const qr = (s: SendTo) => (s.qr && props.qrUrl ? props.qrUrl(s.qr.payToId) : nul
         </div>
       </template>
 
-      <div v-else-if="section === 'online' && ways.online" class="space-y-1 text-sm">
+      <div v-else-if="section === 'online' && ways.online && !hideOnline" class="space-y-1 text-sm">
         <p class="font-medium">Online, card or bank <span v-if="ways.online.feeWords" class="type-meta">{{ ways.online.feeWords }}</span></p>
         <AppButton as="a" :href="ways.online.url" variant="outline" size="sm">Pay {{ dollars(ways.online.cents) }} Online</AppButton>
       </div>
@@ -91,6 +100,7 @@ const qr = (s: SendTo) => (s.qr && props.qrUrl ? props.qrUrl(s.qr.payToId) : nul
       </div>
     </template>
 
+    <p v-if="ways.importedBalance" class="text-sm" data-testid="ways-imported">{{ importedWords }}</p>
     <p v-if="ways.other" class="text-sm whitespace-pre-line">{{ ways.other }}</p>
     <p v-if="ways.orderNote" class="type-meta">{{ ways.orderNote }}</p>
   </section>

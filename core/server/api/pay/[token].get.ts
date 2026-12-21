@@ -15,6 +15,7 @@ import { dayInZone } from "#core/shared/billing/dues-plan";
 import { BILLING_TIMEZONE } from "#core/server/utils/dues-setup";
 import { countPayLinkOpen, isPreviewRequest, logPayLink, openPayLink, payLinkMode, readLinkContext } from "#core/server/utils/pay-links";
 import { payLinkBillOf } from "#core/server/utils/pay-link-bill";
+import { inlineQr } from "#core/server/utils/ways-qr";
 
 export default defineEventHandler(async (event) => {
   const now = new Date();
@@ -23,6 +24,7 @@ export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig() as { directus?: { url?: string } };
   const logoUrl = link.org.logoId && config.directus?.url ? `${config.directus.url}/assets/${link.org.logoId}?width=200&format=png&fit=inside&quality=80` : null;
   const bill = payLinkBillOf(link, lc, { today: dayInZone(BILLING_TIMEZONE()), now, logoUrl, livemode: payLinkMode(link) === "live" });
+  if (bill.ways) bill.waysQr = await inlineQr(bill.ways, lc.ctx.extra?.waysPayTo ?? []);
   // A board member reading a preview is not the household opening its link.
   if (isPreviewRequest(event)) {
     logPayLink(link.log, "previewed");

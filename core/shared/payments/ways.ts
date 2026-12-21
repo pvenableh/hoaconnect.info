@@ -64,6 +64,8 @@ export interface WaysToPay {
   order: Array<"groups" | "online" | "quickbooks" | "external">;
   empty: boolean;
   orderNote: string | null;
+  /** Setup D: what the other system said the household owed, and on which day. */
+  importedBalance?: { from: string; day: string; cents: number };
 }
 
 export const FLORIDA_ORDER_NOTE = "Payments go to interest and fees first, then the oldest dues (Florida law).";

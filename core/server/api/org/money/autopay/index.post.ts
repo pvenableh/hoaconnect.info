@@ -13,6 +13,8 @@
  */
 import { updateItem } from "@directus/sdk";
 import { z } from "zod";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
+import { paymentOptionsOf } from "#core/shared/payments/options";
 import { autopayEligible, readAutopay } from "#core/server/utils/autopay-read";
 import { emailAuthorizationCopy, recordAuthorization } from "#core/server/utils/autopay-authorization";
 import { refuseWhileQuickbooksLeads } from "#core/server/utils/quickbooks";
@@ -40,6 +42,9 @@ export default defineEventHandler(async (event) => {
   const account = r.org.stripe_connect_account_id;
   if (!account || !r.org.connect_charges_enabled) {
     throw createError({ statusCode: 409, message: "This association is not set up to take payments online yet.", data: { reason: "not_collecting" } });
+  }
+  if (paymentOptionsOn() && !paymentOptionsOf(r.org as never).methods.online) {
+    throw createError({ statusCode: 409, message: "Online payment is off for this community.", data: { reason: "online_off" } });
   }
   if (!autopayEligible(r)) throw createError({ statusCode: 403, message: "Autopay is for members the community bills." });
 

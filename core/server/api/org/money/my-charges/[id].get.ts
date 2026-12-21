@@ -53,6 +53,9 @@ import {
 import { forOwner, managedChargeFor, type ChargeForOwner, type OwnLink } from "#core/shared/billing/managed";
 import { billingLinksSpec, readManagedOwners } from "#core/server/utils/managed-billing";
 import { chargesOnTheirWay, PENDING_TX_FIELDS } from "#core/shared/billing/pending-payments";
+import { paymentOptionsOn } from "#core/server/utils/payment-options";
+import { readHousehold } from "#core/server/utils/ways-to-pay";
+import { paymentOptionsOf } from "#core/shared/payments/options";
 
 const CHARGE_FIELDS = [
   "id", "title", "description", "status", "request_type", "source", "source_id",
@@ -94,6 +97,8 @@ export default defineEventHandler(async (event) => {
     if (managed) ({ charge, lateFees, owner } = managed);
   }
   if (!charge) throw createError({ statusCode: 404, message: "No such charge of yours in this community." });
+  // The household's ways to pay (spec-payment-options §5): the owner's when the charge is one the caller manages.
+  const waysRead = paymentOptionsOn() && callerId ? await readHousehold(orgId, String(callerId), owner ? String(charge.member?.id ?? charge.member) : null) : null;
 
   const memberId = typeof charge.member === "object" && charge.member ? String(charge.member.id) : String(charge.member);
   const subjects = [String(charge.id), ...lateFees.map((f: any) => String(f.id))];
@@ -164,6 +169,7 @@ export default defineEventHandler(async (event) => {
   }
 
   return {
+    ...(waysRead ? { ways: waysRead.ways, notices: waysRead.notices, online: paymentOptionsOf(waysRead.org).methods.online } : {}),
     charge: { ...withFund(charge), installment: planInstallmentOf(charge, ((read as { planParts?: unknown[] }).planParts ?? []) as any[]), payable: payableOnline(lead, charge), on_its_way: chargesOnTheirWay((pending ?? []) as any[]).has(String(charge.id)) },
     credit: Math.min(Math.max(0, creditCents) / 100, owner ? Number(charge.amount_remaining ?? charge.amount) || 0 : Infinity),
     ...(owner ? { for_owner: owner } : {}),
