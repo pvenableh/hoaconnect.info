@@ -130,6 +130,10 @@ export interface YearView {
   accrued: Array<{ id: string; total_cents: number; made_by: string }>;
   accountantMayDoThis: boolean;
   months: Array<{ period: string; state: string }>;
+  /** The community's funds, for the pickers on the year-end screen. */
+  funds: Array<{ id: string; name: string; operating: boolean }>;
+  /** What the caller's grants let them do here, so the screen offers only that. */
+  can: { answer: boolean; adjust: boolean; approveBills: boolean; close: boolean };
 }
 
 export async function loadYearView(client: LedgerClient, ctx: CloseContext, date: string): Promise<YearView> {
@@ -159,6 +163,13 @@ export async function loadYearView(client: LedgerClient, ctx: CloseContext, date
     accrued: accrued.map((a) => ({ id: a.id, total_cents: total(a), made_by: "board" })),
     accountantMayDoThis: ctx.people.some((p) => p.boardTitles.length === 0 && holderIds(ctx).has(p.userId ?? p.memberId)),
     months: periodsOfYear(year).map((p) => ({ period: p, state: ctx.periods.find((x) => x.period === p)?.state ?? "open" })),
+    funds: facts.funds.map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund"), operating: f.kind === "operating" })),
+    can: {
+      answer: !!ctx.actor && (ctx.actor.grants.has("month_check") || ctx.actor.grants.has("adjust_approve")),
+      adjust: !!ctx.actor && ctx.actor.grants.has("adjust_approve"),
+      approveBills: !!ctx.actor && (ctx.actor.grants.has("adjust_approve") || ctx.actor.grants.has("month_signoff")),
+      close: !!ctx.actor && (ctx.actor.grants.has("month_signoff") || ctx.actor.grants.has("adjust_approve")),
+    },
   };
 }
 
