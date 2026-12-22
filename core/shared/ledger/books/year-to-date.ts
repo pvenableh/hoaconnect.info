@@ -7,7 +7,8 @@
  * account of each category by the table the ledger already uses (INCOME_ACCOUNT_BY_CHARGE_TYPE,
  * EXPENSE_ACCOUNT_BY_CATEGORY), and refuses what L28 refuses.
  */
-import { EXPENSE_ACCOUNT_BY_CATEGORY, INCOME_ACCOUNT_BY_CHARGE_TYPE, expenseAccountFor, type AccountCode, type ChargeType, type ExpenseCategory } from "../chart";
+import { EXPENSE_ACCOUNT_BY_CATEGORY, INCOME_ACCOUNT_BY_CHARGE_TYPE, expenseAccountFor, type AccountCode, type ChargeType } from "../chart";
+import type { ExpenseCategory } from "../../finance/categories";
 import type { OpeningInput } from "./rules-books";
 
 export interface YearToDateEntry {

@@ -54,7 +54,7 @@ export class CloseRefusal extends Error {
   }
 }
 const refuseUnless = (a: Answer): Answer => {
-  if (!a.ok) throw new CloseRefusal(a.message, a.forbidden ? 403 : 409);
+  if (a.ok === false) throw new CloseRefusal(a.message, a.forbidden ? 403 : 409);
   return a;
 };
 

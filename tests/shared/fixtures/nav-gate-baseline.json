@@ -1644,6 +1644,26 @@
     "president"
    ]
   },
+  "/finances/books-access": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/finances/statements": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
   "/finances/vendors/x": {
    "module": "expenses",
    "admits": [

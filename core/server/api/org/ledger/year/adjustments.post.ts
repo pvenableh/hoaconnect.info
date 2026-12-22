@@ -36,7 +36,7 @@ export default defineEventHandler(async (event) => {
   const client = getTypedDirectus();
   try {
     if (adjustment) {
-      const input: AdjustingInput = { ...adjustment, lines: adjustment.lines.map((l) => ({ fund: l.fund, account: l.account, counter_fund: l.counter_fund ?? null, debit_cents: Math.round((l.debit ?? 0) * 100), credit_cents: Math.round((l.credit ?? 0) * 100) })) };
+      const input: AdjustingInput = { ...adjustment, date: adjustment.date as string, lines: adjustment.lines.map((l) => ({ fund: l.fund, account: l.account, counter_fund: l.counter_fund ?? null, debit_cents: Math.round((l.debit ?? 0) * 100), credit_cents: Math.round((l.credit ?? 0) * 100) })) };
       return { approvals: [(await proposeAdjusting(client, ctx, input)).approval] };
     }
     const facts = await loadYearFacts(client, orgId);

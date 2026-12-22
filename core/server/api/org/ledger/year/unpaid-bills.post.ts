@@ -30,7 +30,7 @@ export default defineEventHandler(async (event) => {
       getTypedDirectus(),
       ctx,
       date,
-      none ? { kind: "none" } : { kind: "bills", bills: (bills ?? []).map((b) => ({ ...b, fund: b.fund ?? null, amount_cents: Math.round(b.dollars * 100) })) },
+      none ? { kind: "none" } : { kind: "bills", bills: (bills ?? []).map((b) => ({ ...b, category: b.category as string, bill_date: b.bill_date as string, fund: b.fund ?? null, amount_cents: Math.round(b.dollars * 100) })) },
     );
   } catch (e) {
     closeRefusalToHttp(e);
