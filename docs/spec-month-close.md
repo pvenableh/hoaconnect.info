@@ -372,6 +372,7 @@ grants (§7.3).
 - **Separation of duties, for everyone** (call 13): the person who checked a month never signs it off; the person
   who entered an adjusting entry never approves it; the person who proposed a transfer never approves it (as
   today). When only two people hold the grants a step needs, the second of them must be an officer or board member.
+- **Where officer titles live** (settled in L.0). "Officer" is a row in `hoa_board_members` whose `title` is `president`, `vice_president`, `treasurer` or `secretary`; `director` is a board member but not an officer. `boardTitleToActor` in `core/shared/permissions.ts` maps the title to `board_president`, `board_vp`, `board_treasurer`, `board_secretary` or `board_member`; the "second must be an officer" check reads that table, not `hoa_members`, and the actor in `Actor`.
 - **Members' private details.** Anyone whose grants are only `books_view`, and every outside accountant, sees
   owners by name, unit and balance (with their charges and payments as amounts and dates) and nothing more: no
   email, phone or mailing address, no payment methods, no full bank or routing numbers, no messages, documents

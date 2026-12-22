@@ -1,0 +1,141 @@
+[
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "condominium",
+    "rule": "report_tiers",
+    "effective_from": "2025-07-01",
+    "data": {
+      "tiers": [
+        { "code": "cash_report", "name": "Report of cash receipts and expenditures", "from": 0, "to": 15000000, "basis": "cash" },
+        { "code": "compiled", "name": "Compiled financial statements", "from": 15000000, "to": 30000000, "basis": "accrual_fund" },
+        { "code": "reviewed", "name": "Reviewed financial statements", "from": 30000000, "to": 50000000, "basis": "accrual_fund" },
+        { "code": "audited", "name": "Audited financial statements", "from": 50000000, "basis": "accrual_fund" }
+      ]
+    },
+    "citation": "s. 718.111(13), Fla. Stat. (2026); basis from Rule 61B-22.006",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/718.111",
+    "confirmed": "confirm_with_counsel",
+    "note": "Amounts in cents. effective_from is the reading of CS/CS/HB 913 (2025). Accrual basis for 720 not confirmed: see the hoa row."
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "hoa",
+    "rule": "report_tiers",
+    "effective_from": "2025-07-01",
+    "data": {
+      "tiers": [
+        { "code": "cash_report", "name": "Report of cash receipts and expenditures", "from": 0, "to": 15000000, "basis": "cash" },
+        { "code": "compiled", "name": "Compiled financial statements", "from": 15000000, "to": 30000000, "basis": "accrual_fund" },
+        { "code": "reviewed", "name": "Reviewed financial statements", "from": 30000000, "to": 50000000, "basis": "accrual_fund" },
+        { "code": "audited", "name": "Audited financial statements", "from": 50000000, "basis": "accrual_fund" }
+      ],
+      "note": "Accrual for 720 not confirmed; CPA to confirm (C17, O5)"
+    },
+    "citation": "s. 720.303(7), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/720.303",
+    "confirmed": "confirm_with_counsel",
+    "note": "Until the CPA answers, 720 communities at $150,000 or more get accrual statements as condominiums (C17, O5)."
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "hoa",
+    "rule": "parcel_override",
+    "effective_from": "2025-07-01",
+    "data": { "min_parcels": 1000, "code": "audited" },
+    "citation": "s. 720.303(7), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/720.303",
+    "confirmed": "confirm_with_counsel"
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "any",
+    "rule": "revenue_measure",
+    "effective_from": "2025-07-01",
+    "data": { "accounts_from": "4000", "accounts_to": "4300", "less": ["4900"] },
+    "citation": "s. 718.111(13), s. 720.303(7), Fla. Stat. (2026): \"total annual revenues\"",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/718.111",
+    "confirmed": "confirm_with_counsel",
+    "note": "Special assessments and interest included; CPA and counsel to confirm (C13)."
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "condominium",
+    "rule": "report_deadlines",
+    "effective_from": "2025-07-01",
+    "data": { "prepare_days": 90, "deliver_after_complete_days": 21, "deliver_latest_days": 180 },
+    "citation": "s. 718.111(13), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/718.111",
+    "confirmed": "confirm_with_counsel"
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "hoa",
+    "rule": "report_deadlines",
+    "effective_from": "2025-07-01",
+    "data": { "prepare_days": 90, "deliver_after_complete_days": 21, "deliver_latest_days": 120 },
+    "citation": "s. 720.303(7), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/720.303",
+    "confirmed": "confirm_with_counsel"
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "condominium",
+    "rule": "lower_level",
+    "effective_from": "2025-07-01",
+    "data": { "vote": "majority of all voting interests", "when": "before the fiscal year ends", "consecutive_years": false },
+    "citation": "s. 718.111(13), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/718.111",
+    "confirmed": "confirm_with_counsel"
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "hoa",
+    "rule": "lower_level",
+    "effective_from": "2025-07-01",
+    "data": { "vote": "majority of voting interests present at a properly called meeting", "consecutive_years": false, "petition_higher_pct": 20 },
+    "citation": "s. 720.303(7), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/720.303",
+    "confirmed": "confirm_with_counsel"
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "condominium",
+    "rule": "website_posting",
+    "effective_from": "2025-07-01",
+    "data": { "min_units": 25, "days": 30 },
+    "citation": "s. 718.111(12)(g), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/718.111",
+    "confirmed": "confirm_with_counsel"
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "hoa",
+    "rule": "website_posting",
+    "effective_from": "2025-07-01",
+    "data": { "min_parcels": 100 },
+    "citation": "s. 720.303(4)(b), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/720.303",
+    "confirmed": "confirm_with_counsel"
+  },
+  {
+    "jurisdiction": "US-FL",
+    "community_kind": "hoa",
+    "rule": "no_reserves_statement",
+    "effective_from": "2025-07-01",
+    "data": { "text": "THE BUDGET OF THE ASSOCIATION DOES NOT PROVIDE FOR FULLY FUNDED RESERVE ACCOUNTS…" },
+    "citation": "s. 720.303(6), Fla. Stat. (2026)",
+    "source_url": "https://www.flsenate.gov/Laws/Statutes/2026/720.303",
+    "confirmed": "confirm_with_counsel",
+    "note": "The wording is cut short here (as the research note quotes it). Copy the full statutory wording from s. 720.303(6) and have counsel confirm it before the app prints it."
+  },
+  {
+    "jurisdiction": "US",
+    "community_kind": "any",
+    "rule": "tax_return",
+    "effective_from": "2025-07-01",
+    "data": { "forms": ["1120-H", "1120"], "due": "15th day of the 4th month after year end" },
+    "citation": "IRS Instructions for Form 1120-H",
+    "source_url": "https://www.irs.gov/instructions/i1120h",
+    "confirmed": "confirm_with_counsel"
+  }
+]
