@@ -150,3 +150,14 @@ describe("planRebuild", () => {
     expect(plan.write.length).toBe(entries.length - may.length);
   });
 });
+
+describe("credit memos (L14)", () => {
+  it("posts Dr 4900 / Cr 1100 with no cash, even though a credit memo is not counted money", () => {
+    const i = base();
+    i.transactions.push({ id: "tm", status: "succeeded", method: "credit_memo", received_on: "2026-06-15" });
+    i.allocations.push({ id: "am", kind: "payment", amount: 40, date: "2026-06-15", transaction: "tm", payment_request: "c2", fund: "OP", member: "m1" });
+    const e = deriveLedger(i).entries.find((x) => x.source_key === "L14:payment_transactions:tm")!;
+    expect(e.lines.map((l) => [l.account, l.amount_cents])).toEqual([["4900", 4000], ["1100", -4000]]);
+    expectBalanced(e);
+  });
+});

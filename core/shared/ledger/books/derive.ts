@@ -7,9 +7,9 @@
  * to write: new entries, and for a source that changed, a reversal of the
  * stored entry and a re-post (spec §1 rule 5: entries are never edited).
  *
- * Covered here: L1–L3 (with G9), L4, L5, L7 (with L8, G9), L6, L18, L20, L21.
+  * Covered here: L1–L3 (with G9), L4, L5, L7 (with L8, G9), L6, L14, L18, L20, L21.
  * Events whose inputs the money rows do not carry on their own (refunds,
- * disputes, payouts, credit memos, unidentified money, loans, openings,
+ * disputes, payouts, unidentified money, loans, openings,
  * waivers, plans) are not derived yet; `skipped` counts them so a caller can
  * say so. A rule that hits a spec gap is listed in `gaps`, never guessed.
  *
@@ -17,7 +17,7 @@
  */
 import { isCountedMoney } from "../../money/summary";
 import { makeEntry, reverseEntry, type DraftEntry, type DraftLine, type LedgerContext, type PaymentMethod, type BankRef } from "./draft";
-import { postChargeDue, type ChargeRow } from "./rules-charges";
+import { postChargeDue, postL14CreditMemo, type ChargeRow } from "./rules-charges";
 import { postPaymentReceived, postL6Deposit, type OwnerAllocation, type ReceivedPayment, type FundShare } from "./rules-money";
 import { postL18ExpensePaid } from "./rules-spending";
 import { postL20FundMove, postL21BankMove } from "./rules-funds";
@@ -169,7 +169,28 @@ export function deriveLedger(input: DeriveInput): DeriveResult {
   for (const t of input.transactions) {
     const method = String(t.method ?? "");
     if (method === "credit_memo") {
-      skip("credit memos (L14)");
+      // L14: a credit given to a household; no cash. Dated the day it was given (its allocations' day).
+      const memo = (allocsByTx.get(t.id) ?? []).filter((a) => a.kind === "payment" || a.kind === "credit");
+      const on = day(t.received_on) ?? day(memo[0]?.date) ?? day(t.date_created);
+      if (!memo.length || !on || (t.origin ?? "app") !== "app") continue;
+      guarded("L14", `payment_transactions/${t.id}`, () =>
+        postL14CreditMemo(
+          { id: t.id, decided_on: on },
+          memo.map((a) => {
+            const c = chargeById.get(idOf(a.payment_request) ?? "");
+            return {
+              kind: a.kind as "payment" | "credit",
+              fund: idOf(a.fund),
+              amount_cents: toCents(a.amount),
+              member: idOf(a.member) ?? idOf(c?.member) ?? "",
+              charge: c?.id ?? null,
+              unit: idOf(c?.unit),
+              charge_due_posted: c?.due_date ? on >= day(c.due_date)! : undefined,
+            };
+          }),
+          ctx,
+        ),
+      );
       continue;
     }
     if (!METHODS.has(method)) continue;

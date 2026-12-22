@@ -20,6 +20,7 @@ import { deriveLedger, planPosting, type DeriveResult, type StoredEntry } from "
 import { applyLockedMonths, validateEntry, lockedPeriodProblem, type DraftEntry } from "../../shared/ledger/rules";
 import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
 import { modeOfOrg } from "../../shared/billing/stripe-mode";
+import { checkLedger, type LedgerCheckResult } from "../../shared/ledger/books/ledger-check";
 
 export type LedgerClient = { request: (op: any) => Promise<any> };
 
@@ -52,9 +53,9 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
   const [orgRow] = await readAll(client, "hoa_organizations", ["id", "slug", "modules", "payment_setup", "timezone", "payments_test_mode"], { id: { _eq: orgId } });
   return {
     org: orgRow ?? null,
-    funds: await readAll(client, "finance_funds", ["id", "kind", "status"], org),
+    funds: await readAll(client, "finance_funds", ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created"], org),
     bankAccounts: await readAll(client, "bank_accounts", ["id", "fund", "receives_payments", "status"], org),
-    charges: await readAll(client, "payment_requests", ["id", "status", "member", "unit", "fund", "amount", "due_date", "request_type", "origin", "source"], org),
+    charges: await readAll(client, "payment_requests", ["id", "status", "member", "unit", "fund", "amount", "amount_remaining", "due_date", "request_type", "origin", "source"], org),
     transactions: await readAll(client, "payment_transactions", ["id", "status", "method", "convenience_fee", "stripe_fee", "platform_fee", "livemode", "received_on", "date_created", "deposit", "unidentified", "origin", "metadata"], org),
     allocations: await readAll(client, "payment_allocations", ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member"], org),
     expenses: await readAll(client, "payment_expenses", ["id", "status", "category", "fund", "amount", "paid_date"], org),
@@ -184,4 +185,26 @@ export async function postLedger(client: LedgerClient, orgId: string, opts: { no
   const plan = planPosting(derived.entries, stored, { today: localIsoDate(orgTimeZone(src.org), now), place: (e) => applyLockedMonths(e, locked) });
   const written = await saveDrafts(client, orgId, plan.write, { locked, storedIds: new Map(stored.map((s) => [s.source_key, s.id])) });
   return { kept: true, written, gaps: derived.gaps, skipped: derived.skipped };
+}
+
+/**
+ * The ledger's books-check rules (R-L1 to R-L9) for one community, from its rows as they are now.
+ * Null when the community keeps no ledger. Read-only.
+ */
+export async function checkLedgerFor(client: LedgerClient, orgId: string, opts: { now?: Date; platformLive?: boolean } = {}): Promise<LedgerCheckResult[] | null> {
+  const src = await readLedgerSources(client, orgId);
+  if (!ledgerScope(src.org, "1").on) return null;
+  const now = opts.now ?? new Date();
+  const derived = derivedFrom(src, now, opts.platformLive ?? process.env.NODE_ENV === "production");
+  const methodOf = new Map(src.transactions.map((t) => [t.id, t.method ?? null]));
+  return checkLedger({
+    derived,
+    stored: await readStored(client, orgId),
+    today: localIsoDate(orgTimeZone(src.org), now),
+    charges: src.charges,
+    allocations: src.allocations.map((a) => ({ ...a, transaction: { id: idOf(a.transaction), method: methodOf.get(idOf(a.transaction) ?? "") ?? null } })),
+    funds: src.funds,
+    expenses: src.expenses,
+    transfers: src.transfers,
+  });
 }

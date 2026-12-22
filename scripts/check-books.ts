@@ -17,6 +17,7 @@ import { createDirectus, readItems, rest, staticToken } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
 import { booksReadSpecs, booksRowsFrom, checkBooks, type BooksCheck } from "../core/shared/money/books-check";
 import { modeOfOrg } from "../core/shared/billing/stripe-mode";
+import { checkLedgerFor } from "../core/server/utils/ledger-writer";
 import { readStripeForBooks } from "../core/server/utils/route-payouts";
 
 const { DIRECTUS_URL, DIRECTUS_STATIC_TOKEN } = process.env;
@@ -63,7 +64,16 @@ async function checkOrg(orgId: string): Promise<{ org: any; result: BooksCheck }
       ? await readStripeForBooks(new Stripe(key, { apiVersion: "2024-11-20.acacia" as unknown as Stripe.LatestApiVersion }), org, rows.transactions, rows.allocations as never)
       : { failed: `no ${mode} Stripe key` };
   }
-  return { org, result: checkBooks(rows, { mode }) };
+  const result = checkBooks(rows, { mode });
+  // The fund ledger's rules (docs/spec-fund-ledger.md §10): only for a community that keeps one, with FUND_LEDGER=1.
+  if (process.env.FUND_LEDGER === "1") {
+    const ledger = await checkLedgerFor(directus as never, orgId, { platformLive: PLATFORM_LIVE });
+    for (const r of ledger ?? []) {
+      result.rules.push({ rule: r.rule as never, title: r.title, ok: r.ok, checked: r.checked, failures: r.failures as never, ...(r.skipped ? { skipped: r.skipped } : {}) });
+      if (!r.ok) result.ok = false;
+    }
+  }
+  return { org, result };
 }
 
 async function main() {
