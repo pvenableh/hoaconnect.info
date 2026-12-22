@@ -32,13 +32,20 @@ ROADMAP's locked decisions say *"Simple reporting, NOT QuickBooks — 1033's
 fund-segregation/reconciliation engine is the cautionary tale"*, and Phase 2
 lists fund segregation under "Explicitly NOT".
 
+> **Superseded in part (2026-12-22).** `docs/plan-fund-ledger.md` replaces the
+> rows "No journal, no double entry, no chart of accounts" and "QuickBooks is
+> the general ledger for anyone who wants one" in the table below. HOA Connect
+> now keeps the books itself, with a journal, and QuickBooks is frozen behind
+> `QUICKBOOKS_PUSH`. Still true: the board never sees a journal, and there is no
+> reconciliation workspace.
+
 This plan reverses the fund half of that and keeps the rest:
 
 | Stays | Changes |
 |---|---|
-| No journal, no double entry, no chart of accounts | Every money row carries a **fund** |
+| ~~No journal, no double entry, no chart of accounts~~ (superseded: `docs/plan-fund-ledger.md`) | Every money row carries a **fund** |
 | No reconciliation state machine | Transfers between funds are first-class records |
-| QuickBooks is the general ledger for anyone who wants one | The app can **sync receivables** with QuickBooks Online |
+| ~~QuickBooks is the general ledger for anyone who wants one~~ (superseded: `docs/plan-fund-ledger.md`) | The app can **sync receivables** with QuickBooks Online |
 | The app records money; it does not move it | (unchanged) |
 
 The rule that keeps this from becoming the 1033 engine: **fund tagging, not fund

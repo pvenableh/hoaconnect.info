@@ -137,7 +137,7 @@ configurable public landing page (editorial *classic* or glassy *modern*).
 | Architecture | **Single multi-tenant SaaS**; 1033 becomes tenant #1 | Fastest path to revenue; no split codebases |
 | Custom/APEX domains | ~~Removed~~ → **BUILT** (2026-07): verify + serve org landing at the clean root (605lincolnroad.com live) | Sovereignty story needs the community on its own domain; host-first upgrade planned (VISION.md Pillar E) |
 | Custom bespoke frontends | **Standalone Nuxt projects** consuming a public site API — NOT in-monorepo apps | See [plan-bespoke-removal.md](plan-bespoke-removal.md); `apps/_bespoke-starter` to be removed |
-| Finances scope | **Simple reporting with fund tagging; QuickBooks stays the general ledger** — see [plan-funds-and-ar.md](plan-funds-and-ar.md) | Fund tagging, not fund accounting: no journal, no reconciliation engine. 1033's fund-segregation/reconciliation engine is the cautionary tale — do not port it |
+| Finances scope | **Simple reporting with fund tagging; HOA Connect keeps the books itself** (superseded 2026-12-22: QuickBooks is frozen behind `QUICKBOOKS_PUSH`) — see `docs/plan-fund-ledger.md` and [plan-funds-and-ar.md](plan-funds-and-ar.md) §0 | Fund tagging, not fund accounting: no journal, no reconciliation engine. 1033's fund-segregation/reconciliation engine is the cautionary tale — do not port it |
 | SaaS billing | Stripe Subscriptions (built) | Refactor to data-driven plan config (Earnest's `EARNEST_PLANS` pattern) |
 | Dues collection | **Stripe Connect (Express)** — to be built | Funds land in the association's bank; platform application fee = our cut |
 

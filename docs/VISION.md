@@ -275,7 +275,7 @@ August 2026; 6 is partly shipped; 7 is ongoing. Detail: [ROADMAP.md](ROADMAP.md)
 
 ## What NOT to build
 
-- **Not QuickBooks** — no double-entry GL, bank feeds, tax, budgeting engine.
+- **Not QuickBooks** — no double-entry GL, bank feeds, tax, budgeting engine. (Superseded in part 2026-12-22: HOA Connect keeps a journal itself and QuickBooks is frozen behind `QUICKBOOKS_PUSH`; see `docs/plan-fund-ledger.md`. Still out: bank feeds, tax, budgeting engine, and any board-facing journal.)
   `ledger.ts` stays pure; CPAs get clean CSVs.
 - **No accounting integrations** — export well, integrate never (until a
   customer pays for one).

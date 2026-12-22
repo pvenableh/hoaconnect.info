@@ -2,7 +2,7 @@
 
 Plan: `docs/plan-funds-and-ar.md` §1, §6, §8, §9 Phase 5, §10.2, §12 R2. House style and settled rules: `docs/spec-funds.md`, `docs/spec-receivables.md`, `docs/spec-connections.md`. Written 2026-12-04 from branch `claude/funds-ar-b51a1f` at `7e43bcee`. Every organization on the instance is test data: no migration or backfill.
 
-> QuickBooks is the general ledger. HOA Connect keeps a read-only copy of a community's receivables (customers, invoices, payments, credits) so balances, statements, aging and fund reports work. One source of truth per community; never both ways on the same object.
+> Superseded 2026-12-22 by `docs/plan-fund-ledger.md`: HOA Connect keeps the books itself, and QuickBooks is frozen (its push and write work sits behind `QUICKBOOKS_PUSH`, off). This mirror stays read-only. Original text: QuickBooks is the general ledger. HOA Connect keeps a read-only copy of a community's receivables (customers, invoices, payments, credits) so balances, statements, aging and fund reports work. One source of truth per community; never both ways on the same object.
 
 This spec's build order replaces the Phase 5 outline in plan §9. The operator has no Intuit developer app yet: everything up to step 12 is built and tested against hand-written fixtures and a no-network demo adapter; steps 13 and 15 wait on the operator's keys ("What the operator supplies").
 

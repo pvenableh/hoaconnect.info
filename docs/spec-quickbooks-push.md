@@ -1,5 +1,7 @@
 # Spec — QuickBooks both ways (Track Q)
 
+Status (2026-12-22): **frozen**, not deleted. HOA Connect keeps the books itself (`docs/plan-fund-ledger.md`); everything here runs only with `QUICKBOOKS_PUSH=1`, off by default.
+
 Plan: `docs/plan-payment-options.md` §3.3, §3.3a, §3.4, packages Q.0–Q.6. Research: `docs/research/payments-options/quickbooks.md`. Builds on `docs/spec-quickbooks.md` (the mirror, built) and amends its decisions 3, 6 and 12. Sister spec: `docs/spec-payment-options.md`. Written 2026-12-20.
 
 > One owner per record. What HOA Connect owns, it writes to QuickBooks once. What QuickBooks owns, HOA Connect copies. Neither edits the other's.

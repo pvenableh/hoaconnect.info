@@ -1,6 +1,6 @@
 # Plan — Payment options, QuickBooks both ways, and guides
 
-Status: **morning steps done 2026-12-21; a few walks and the QuickBooks sandbox run (Q.0, Q.6) open**. Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
+Status: **morning steps done 2026-12-21; a few walks open. Track Q (Q.0, Q.6) is FROZEN** — HOA Connect now keeps the books itself, so QuickBooks is no longer the ledger. Superseded by `docs/plan-fund-ledger.md`; unfrozen only with `QUICKBOOKS_PUSH=1`. Night run: §5a. Conductor prompt: `docs/prompts/payment-options-conductor.md`.
 
 Research behind this plan (read only the part a package names):
 - `docs/research/payments-options/market.md` — how HOA platforms, management firms and lockbox banks take payments. Its Georgia notes do not apply: the launch state is Florida.
@@ -209,6 +209,8 @@ Legend: ☐ not started · ◐ in progress · ☑ done · ✗ dropped. One fresh
 | G.3 | Sonnet | G.1, Q.5 | Guides for setups B and C; bookkeeper and board handoff sheets | Sheets render for a test community in each setup | ☑ |
 
 ### Track Q — QuickBooks both ways
+
+> **Frozen (2026-12-22).** HOA Connect keeps the books itself; the design is in `docs/plan-fund-ledger.md`. The QuickBooks push and write work is frozen, not deleted: it stays behind env flag `QUICKBOOKS_PUSH` (off). Setups B and C (QuickBooks with HOA Connect billing, or with bookkeeper billing) are not offered unless that flag is on. An accountant instead gets a monthly journal file that loads into QuickBooks or any ledger. The read-only mirror stays. Q.0 (sandbox run) and Q.6 (live run) do not run while frozen.
 
 | Id | Model | Depends | Package | Done when | Status |
 |---|---|---|---|---|---|
