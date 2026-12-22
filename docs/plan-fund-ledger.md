@@ -197,6 +197,8 @@ Added at gate A follow-up (Peter, 2026-12-22):
 
 ## 8. Progress
 
+Spec revision for calls 10 to 13 (S1, local main): d1966ce8 (spec-month-close), e0102d5e (spec-fund-ledger). New rule L37 (board's unpaid bills at year end, reversed next January) and C20; `jurisdiction_rules` collection with 12 Florida 718/720 rows (all "confirm with counsel", effective_from 2025-07-01 is S1's reading of HB 913); five grants (books_view, month_check, month_signoff, adjust_approve, transfer_approve) with collections oversight_groups, oversight_group_members, oversight_grants. Defaults: every board member view and sign-off; treasurer check and sign-off, never both in one month. Unpaid-bills step offered even when an accountant exists, with a warning. Rules version stays 1. Open for S3/Y.3: where officer titles live for "the second must be an officer" (permissions.ts has board_president and others). Shared page regenerated, same link.
+
 Run 1 (2026-12-22), local main, nothing pushed.
 
 | Session | Package | Commit | Result |
