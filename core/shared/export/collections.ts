@@ -143,6 +143,8 @@ function via(
  * to exclude" apart from "forgot".
  */
 export const PLATFORM_COLLECTIONS: Readonly<Record<string, string>> = {
+  jurisdiction_rules:
+    "Report tiers, limits and dates by state and community kind (docs/spec-month-close.md §10): the same rows for every community, no org column. A closed year keeps the tier it used on ledger_years.",
   hoa_statute_references:
     "The shared statute library: the same rows for every community, with no org column. A community's flags travel with the citation they were curated against (statute_citation).",
   hoa_data_exports:
@@ -456,6 +458,17 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("past_year_notes", "Owner notes on past years", FULL_ONLY),
   // PB.11: who was given time-limited access to Past Years, and their notes on rows.
   direct("past_helpers", "Past books helpers", FULL_ONLY),
+  // Fund ledger (docs/spec-fund-ledger.md, spec-month-close.md §8): the community's own books, full copy only.
+  direct("ledger_entries", "Ledger entries", FULL_ONLY),
+  direct("ledger_lines", "Ledger lines", FULL_ONLY),
+  direct("ledger_account_labels", "Ledger account labels", FULL_ONLY),
+  direct("ledger_rebuilds", "Ledger rebuilds", FULL_ONLY),
+  direct("ledger_periods", "Month checks and sign-offs", FULL_ONLY),
+  direct("ledger_bank_checks", "Monthly bank checks", FULL_ONLY),
+  direct("ledger_years", "Fiscal years", FULL_ONLY),
+  direct("oversight_groups", "Oversight groups", FULL_ONLY),
+  direct("oversight_group_members", "Oversight group members", FULL_ONLY),
+  direct("oversight_grants", "Oversight grants", FULL_ONLY),
   direct("past_row_notes", "Notes on past bank rows", FULL_ONLY),
   // Switching onto HOA Connect (docs/spec-payments-onboarding.md §9): what was
   // imported, with the old values of anything changed, and the launch letter

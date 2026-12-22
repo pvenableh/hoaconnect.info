@@ -742,6 +742,7 @@ const excludedBuckets = [
       "support_requests",
       "support_messages",
       "hoa_statute_references",
+      "jurisdiction_rules",
       "stripe_webhook_events",
       "phone_accounts",
       "payee_memory",

@@ -3649,6 +3649,35 @@ export interface HoaVendor {
 	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
 }
 
+export interface JurisdictionRule {
+	/** @primaryKey */
+	id: string;
+	/** @description US-FL; US for federal rows. @required */
+	jurisdiction: string;
+	/** @description Kind of community. @required */
+	community_kind: 'condominium' | 'hoa' | 'cooperative' | 'any';
+	/** @description Which rule (spec-month-close §10.2). @required */
+	rule: string;
+	/** @description First fiscal-year end it applies to. @required */
+	effective_from: string;
+	/** @description Last one; empty while current. */
+	effective_to?: string | null;
+	/** @description The rule's values, shaped per rule. */
+	data?: Record<string, any> | null;
+	/** @description e.g. s. 718.111(13), Fla. Stat. (2026). */
+	citation?: string | null;
+	/** @description Where the text was read. */
+	source_url?: string | null;
+	/** @description Who confirmed it. */
+	confirmed?: 'confirm_with_counsel' | 'counsel' | 'cpa';
+	/** @description Who confirmed. */
+	confirmed_by?: string | null;
+	/** @description When. */
+	confirmed_on?: string | null;
+	/** @description Open questions. */
+	note?: string | null;
+}
+
 export interface LaunchKit {
 	/** @primaryKey */
 	id: string;
@@ -3685,6 +3714,207 @@ export interface LaunchKit {
 	date_created?: string | null;
 }
 
+export interface LedgerAccountLabel {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description Chart code. @required */
+	account: string;
+	/** @description The accountant's name for the line. @required */
+	label: string;
+	/** @description Their grouping. */
+	group_label?: string | null;
+	/** @description Order in reports. */
+	sort?: number | null;
+}
+
+export interface LedgerBankCheck {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description YYYY-MM. @required */
+	period: string;
+	/** @description The account. @required */
+	bank_account: BankAccount | string;
+	/** @description <bank account>:<period>: one per account and month. @required */
+	scope_key: string;
+	/** @description The ledger's balance. */
+	ledger_balance_cents?: number | null;
+	/** @description The bank's balance. */
+	bank_balance_cents?: number | null;
+	/** @description Where the bank's balance came from. */
+	bank_balance_source?: 'statement' | 'feed' | 'typed' | null;
+	/** @description The uploaded statement. */
+	statement_import?: BankStatementImport | string | null;
+	/** @description The statement file. */
+	statement_file?: DirectusFile | string | null;
+	/** @description Who typed the balance. */
+	typed_by?: DirectusUser | string | null;
+	/** @description When. */
+	typed_at?: string | null;
+	/** @description Noted as on the way. */
+	on_the_way_cents?: number | null;
+	/** @description The items to look at and the noted ones, as they stood. */
+	items?: Record<string, any> | null;
+	/** @description The account agrees with the bank. */
+	agrees?: boolean;
+}
+
+export interface LedgerEntry {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description Community-local day. @required */
+	entry_date: string;
+	/** @description YYYY-MM of entry_date. @required */
+	period: string;
+	/** @description What sort of entry. @required */
+	kind: 'event' | 'reversal' | 'opening' | 'adjusting' | 'closing';
+	/** @description The posting rule, L1 to L37. @required */
+	rule: string;
+	/** @description The posting table's version. @required */
+	rules_version: number;
+	/** @description The source row's collection; empty for adjusting and closing. */
+	source_collection?: string | null;
+	/** @description The source row's id. */
+	source_id?: string | null;
+	/** @description Replay key: <organization>:<rule>:<source_collection>:<source_id>[:<part>]. @required */
+	source_key: string;
+	/** @description The entry this reverses. */
+	reverses?: LedgerEntry | string | null;
+	/** @description YYYY-MM the entry belongs to when that month is signed off. */
+	corrects_period?: string | null;
+	/** @description Short, plain; no contact details. */
+	memo?: string | null;
+	/** @description Who made it. @required */
+	made_by: 'app' | 'rebuild' | 'accountant' | 'board';
+	/** @description The second person's approval, where one was needed. */
+	approval?: MoneyApproval | string | null;
+	/** @description The person behind an adjusting entry; empty for app entries. */
+	author?: DirectusUser | string | null;
+	/** @description When it was written. */
+	created_at?: string | null;
+}
+
+export interface LedgerLine {
+	/** @primaryKey */
+	id: string;
+	/** @description The entry. @required */
+	entry: LedgerEntry | string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description From the entry. */
+	entry_date?: string | null;
+	/** @description From the entry. */
+	period?: string | null;
+	/** @description Order within the entry. */
+	line_no?: number | null;
+	/** @description The fund; never empty. @required */
+	fund: FinanceFund | string;
+	/** @description Chart code, e.g. 1100. @required */
+	account: string;
+	/** @description Signed whole cents; debit positive. @required */
+	amount_cents: number;
+	/** @description Required on 1000 lines. */
+	bank_account?: BankAccount | string | null;
+	/** @description Required on 1200, 1210, 2200, 2210. */
+	counter_fund?: FinanceFund | string | null;
+	/** @description Required on 1100 lines. */
+	charge?: PaymentRequest | string | null;
+	/** @description Required on 1100 and 2100 lines. */
+	member?: HoaMember | string | null;
+	/** @description From the charge. */
+	unit?: HoaUnit | string | null;
+}
+
+export interface LedgerPeriod {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description YYYY-MM. @required */
+	period: string;
+	/** @description <organization>:<period>: one per community and month. @required */
+	scope_key: string;
+	/** @description Where the month is. */
+	state?: 'open' | 'checked' | 'signed_off';
+	/** @description Who marked it checked. */
+	checked_by?: DirectusUser | string | null;
+	/** @description When. */
+	checked_at?: string | null;
+	/** @description Who signed it off. */
+	signed_by?: DirectusUser | string | null;
+	/** @description When. */
+	signed_at?: string | null;
+	/** @description List: who, who agreed, when, why. */
+	reopened?: Record<string, any> | null;
+	/** @description A note. */
+	note?: string | null;
+}
+
+export interface LedgerRebuild {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description When it started. */
+	started_at?: string | null;
+	/** @description When it finished. */
+	finished_at?: string | null;
+	/** @description The version it rebuilt to. */
+	rules_version?: number | null;
+	/** @description Nothing written. */
+	dry_run?: boolean;
+	/** @description Entries removed in open months. */
+	entries_removed?: number | null;
+	/** @description Entries written. */
+	entries_written?: number | null;
+	/** @description Months it would have changed but could not. */
+	refused?: Record<string, any> | null;
+	/** @description How it ended. */
+	result?: string | null;
+}
+
+export interface LedgerYear {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The year it ends in. @required */
+	fiscal_year: number;
+	/** @description <organization>:<fiscal_year>: one per community and year. @required */
+	scope_key: string;
+	/** @description First day. */
+	starts_on?: string | null;
+	/** @description Last day. */
+	ends_on?: string | null;
+	/** @description Open until closed. */
+	state?: 'open' | 'closed';
+	/** @description The closing entry. */
+	closing_entry?: LedgerEntry | string | null;
+	/** @description Who closed it. */
+	closed_by?: DirectusUser | string | null;
+	/** @description When. */
+	closed_at?: string | null;
+	/** @description Annual revenue that sets the tier. */
+	revenue_cents?: number | null;
+	/** @description The report_tiers row used. */
+	tier_rule?: JurisdictionRule | string | null;
+	/** @description The tier code, copied at close. */
+	tier?: string | null;
+	/** @description How unpaid bills were handled. */
+	unpaid_bills?: 'none' | 'entered' | 'left_to_accountant' | 'not_answered' | null;
+	/** @description Per reserve fund: amount needed, method, date, interest policy, waived, straight-line estimate. */
+	reserve_notes?: Record<string, any> | null;
+	/** @description The year-end pack. */
+	pack_file?: DirectusFile | string | null;
+	/** @description When the pack was made. */
+	pack_made_at?: string | null;
+}
+
 export interface MoneyApprovalDecision {
 	/** @primaryKey */
 	id: string;
@@ -3707,7 +3937,7 @@ export interface MoneyApproval {
 	/** @required */
 	organization: HoaOrganization | string;
 	/** @required */
-	kind: 'spend' | 'void' | 'waive' | 'move' | 'transfer' | 'credit' | 'refund' | 'opening' | 'plan';
+	kind: 'spend' | 'void' | 'waive' | 'move' | 'transfer' | 'credit' | 'refund' | 'opening' | 'plan' | 'adjust' | 'reopen';
 	/** @description The expense, for spend and void. */
 	expense?: PaymentExpense | string | null;
 	/** @description The owner charge, for waive. */
@@ -3890,6 +4120,65 @@ export interface OrgAuditLog {
 	/** @description Which payload shape this row holds. */
 	schema_version?: number;
 	date_created?: string | null;
+}
+
+export interface OversightGrant {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description A person holding it. */
+	holder_member?: HoaMember | string | null;
+	/** @description A group holding it. */
+	holder_group?: OversightGroup | string | null;
+	/** @description The grant. @required */
+	grant: 'books_view' | 'month_check' | 'month_signoff' | 'adjust_approve' | 'transfer_approve';
+	/** @description The named set it came from, for display. */
+	preset?: string | null;
+	/** @description Who gave it. */
+	given_by?: DirectusUser | string | null;
+	/** @description When it was written. */
+	given_at?: string | null;
+	/** @description Who ended it. */
+	ended_by?: DirectusUser | string | null;
+	/** @description When it ended. */
+	ended_at?: string | null;
+	/** @description A note. */
+	note?: string | null;
+}
+
+export interface OversightGroupMember {
+	/** @primaryKey */
+	id: string;
+	/** @description The group. @required */
+	group: OversightGroup | string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The member. @required */
+	member: HoaMember | string;
+	/** @description Who added them. */
+	added_by?: DirectusUser | string | null;
+	/** @description When it was written. */
+	added_at?: string | null;
+	/** @description When they left. */
+	ended_at?: string | null;
+}
+
+export interface OversightGroup {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description e.g. Finance committee. @required */
+	name: string;
+	/** @description What it is for. */
+	purpose?: string | null;
+	/** @description Who made it. */
+	created_by?: DirectusUser | string | null;
+	/** @description When it was written. */
+	created_at?: string | null;
+	/** @description When it ended. */
+	ended_at?: string | null;
 }
 
 export interface PastHelper {
@@ -5832,7 +6121,15 @@ export interface Schema {
 	hoa_units: HoaUnit[];
 	hoa_vehicles: HoaVehicle[];
 	hoa_vendors: HoaVendor[];
+	jurisdiction_rules: JurisdictionRule[];
 	launch_kits: LaunchKit[];
+	ledger_account_labels: LedgerAccountLabel[];
+	ledger_bank_checks: LedgerBankCheck[];
+	ledger_entries: LedgerEntry[];
+	ledger_lines: LedgerLine[];
+	ledger_periods: LedgerPeriod[];
+	ledger_rebuilds: LedgerRebuild[];
+	ledger_years: LedgerYear[];
 	money_approval_decisions: MoneyApprovalDecision[];
 	money_approvals: MoneyApproval[];
 	month_totals: MonthTotal[];
@@ -5840,6 +6137,9 @@ export interface Schema {
 	ops_audit_log: OpsAuditLog[];
 	ops_job_heartbeats: OpsJobHeartbeat[];
 	org_audit_log: OrgAuditLog[];
+	oversight_grants: OversightGrant[];
+	oversight_group_members: OversightGroupMember[];
+	oversight_groups: OversightGroup[];
 	past_helpers: PastHelper[];
 	past_rates: PastRate[];
 	past_reference_rows: PastReferenceRow[];
@@ -6050,7 +6350,15 @@ export enum CollectionNames {
 	hoa_units = 'hoa_units',
 	hoa_vehicles = 'hoa_vehicles',
 	hoa_vendors = 'hoa_vendors',
+	jurisdiction_rules = 'jurisdiction_rules',
 	launch_kits = 'launch_kits',
+	ledger_account_labels = 'ledger_account_labels',
+	ledger_bank_checks = 'ledger_bank_checks',
+	ledger_entries = 'ledger_entries',
+	ledger_lines = 'ledger_lines',
+	ledger_periods = 'ledger_periods',
+	ledger_rebuilds = 'ledger_rebuilds',
+	ledger_years = 'ledger_years',
 	money_approval_decisions = 'money_approval_decisions',
 	money_approvals = 'money_approvals',
 	month_totals = 'month_totals',
@@ -6058,6 +6366,9 @@ export enum CollectionNames {
 	ops_audit_log = 'ops_audit_log',
 	ops_job_heartbeats = 'ops_job_heartbeats',
 	org_audit_log = 'org_audit_log',
+	oversight_grants = 'oversight_grants',
+	oversight_group_members = 'oversight_group_members',
+	oversight_groups = 'oversight_groups',
 	past_helpers = 'past_helpers',
 	past_rates = 'past_rates',
 	past_reference_rows = 'past_reference_rows',
