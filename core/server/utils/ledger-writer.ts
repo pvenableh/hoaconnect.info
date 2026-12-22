@@ -88,7 +88,7 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
   const periods = await readAll(client, "ledger_periods", ["id", "period", "state"], org);
   const years = await readAll(client, "ledger_years", ["id", "fiscal_year", "starts_on", "ends_on", "state"], org);
   // The later groups' own rows.
-  const payouts = await readAll(client, "stripe_payouts", ["id", "status", "arrival_date", "bank_account", "amount", "livemode", "route_lines"], { ...org, status: { _eq: "paid" } });
+  const payouts = await readAll(client, "stripe_payouts", ["id", "status", "arrival_date", "bank_account", "amount", "livemode", "route_lines", "items", "items_read_at"], { ...org, status: { _eq: "paid" } });
   const bankFeed = await readAll(client, "bank_transactions", ["id", "account", "date", "amount", "match_kind", "removed_at", "pending", "source", "expense"], { ...org, removed_at: { _null: true } });
   const bankLines = await readAll(client, "bank_row_lines", ["id", "row", "amount", "kind", "fund", "category", "position", "suggested_from", "confirmed_at"], { row: { ...org } });
   const [opening] = await readAll(client, "books_openings", ["id", "state", "statement_lines", "fund_lines", "under_review_opening", "year_to_date"], org);
@@ -98,9 +98,10 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
   const memoPrefix = /^(opening_|interest_back_)/;
   const feedRows = bankFeed.filter((b) => b.source === "plaid" && b.pending === false && (b.match_kind === "none" || b.match_kind === "expense"));
   const feedIds = new Set(feedRows.map((b) => b.id));
+  const refunded = new Set(allocations.filter((a) => a.kind === "refund").map((a) => idOf(a.transaction)));
   const more: MoreRows = {
     payments: {
-      transactions: transactions.filter((t) => t.payout || ["open", "won", "lost"].includes(t.disputed) || Number(t.fee_refunded) > 0 || t.unidentified || t.assigned_at),
+      transactions: transactions.filter((t) => t.payout || ["open", "won", "lost"].includes(t.disputed) || Number(t.fee_refunded) > 0 || t.unidentified || t.assigned_at || refunded.has(t.id)),
       payouts,
       bankRows: bankFeed.filter((b) => b.date).map((b) => ({ id: b.id, account: b.account, date: b.date })),
     },

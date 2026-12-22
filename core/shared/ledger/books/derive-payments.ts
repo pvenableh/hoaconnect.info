@@ -46,6 +46,8 @@ export interface PaymentExtraRow {
   /** `bank_row:<bank row id>` on a payment recorded from a bank row. */
   dedupe_key?: string | null;
   date_updated?: string | null;
+  /** `ch_…`/`py_…`: a payout's refund item names it. */
+  stripe_charge_id?: string | null;
 }
 
 /** A `stripe_payouts` row. */
@@ -59,6 +61,9 @@ export interface PayoutRow {
   livemode?: boolean | null;
   /** A routed payout's `[{ fund, cents }]` (JSON, or a JSON string). */
   route_lines?: unknown;
+  /** What it carried besides payments, `[{ type, cents, ref, charge }]` (payout-items.ts); known once `items_read_at` is set. */
+  items?: unknown;
+  items_read_at?: string | null;
 }
 
 /** The `bank_transactions` rows unidentified money was recorded from. */
@@ -341,6 +346,41 @@ export function derivePayments(base: DeriveBase, rows: PaymentRows): void {
     const p = idOf(x.payout as Ref);
     if (p) txsOfPayout.set(p, [...(txsOfPayout.get(p) ?? []), x.id]);
   }
+  // Every refund posted against Stripe, with the payment it gave back. An L11 entry is keyed by its refund allocation,
+  // so the payment is read through that allocation's transaction (or is the source itself, for a fee-only refund).
+  const allocById = new Map(input.allocations.map((a) => [a.id, a]));
+  const stripeRefunds = base.entries
+    .filter((e) => e.rule === "L11" && e.kind === "event" && !!e.source_id)
+    .map((entry) => {
+      const alloc = entry.source_collection === "payment_allocations" ? allocById.get(entry.source_id!) : undefined;
+      return {
+        entry,
+        tx: alloc ? idOf(alloc.transaction as Ref) : entry.source_collection === "payment_transactions" ? entry.source_id : null,
+        ref: (alloc as { refund_ref?: string | null } | undefined)?.refund_ref ?? null,
+        cents: entry.lines.reduce((s, l) => s + (l.account === "1060" ? l.amount_cents : 0), 0),
+      };
+    })
+    .filter((r) => r.cents !== 0);
+  /**
+   * The refunds inside one payout. A refund leaves with the payout Stripe took it from, which is often a later one than
+   * its payment's: once the payout's items are read they name it (`refund:<re_…>`, or the charge and the same amount for
+   * one made in Stripe's dashboard). Before that, its own payments' refunds up to its arrival day; the total is checked either way.
+   */
+  const refundsIn = (p: PayoutRow, mine: ReadonlySet<string>, arrival: string): DraftEntry[] => {
+    if (!p.items_read_at) return stripeRefunds.filter((r) => r.tx && mine.has(r.tx) && r.entry.entry_date <= arrival).map((r) => r.entry);
+    const items = (asArray(p.items) as Array<{ type?: string; cents?: number; ref?: string | null; charge?: string | null }>).filter((i) => i && (i.type === "refund" || i.type === "payment_refund"));
+    const left = new Set(stripeRefunds);
+    const found: DraftEntry[] = [];
+    for (const i of items) {
+      const hit =
+        [...left].find((r) => !!i.ref && r.ref === `refund:${i.ref}`) ??
+        [...left].find((r) => !!i.charge && !!r.tx && extraById.get(r.tx)?.stripe_charge_id === i.charge && !r.ref?.startsWith("refund:") && r.cents === i.cents);
+      if (!hit) continue; // The total then differs, and the payout is a listed gap.
+      left.delete(hit);
+      found.push(hit.entry);
+    }
+    return found;
+  };
   for (const p of rows.payouts ?? []) {
     if (p.status !== "paid" || !p.arrival_date) continue;
     if (input.mode && p.livemode != null && (p.livemode ? "live" : "test") !== input.mode) continue;
@@ -354,14 +394,15 @@ export function derivePayments(base: DeriveBase, rows: PaymentRows): void {
       if (routed.length) {
         for (const l of routed) shares.set(l.fund ?? input.operatingFund, (shares.get(l.fund ?? input.operatingFund) ?? 0) + Math.round(Number(l.cents) || 0));
       } else {
-        // What it settles: the 1060 of its payments' entries, with refunds and disputes up to its arrival day.
+        // What it settles: the 1060 of its payments' entries, disputes up to its arrival day, and the refunds inside it.
         const mine = new Set(txsOfPayout.get(p.id) ?? []);
         for (const e of base.entries) {
           if (e.kind !== "event" || e.source_collection !== "payment_transactions" || !e.source_id || !mine.has(e.source_id)) continue;
-          if (!["L4", "L11", "L13"].includes(e.rule)) continue;
+          if (e.rule !== "L4" && e.rule !== "L13") continue;
           if (e.rule !== "L4" && e.entry_date > arrival) continue;
           for (const l of e.lines) if (l.account === "1060") shares.set(l.fund, (shares.get(l.fund) ?? 0) + l.amount_cents);
         }
+        for (const e of refundsIn(p, mine, arrival)) for (const l of e.lines) if (l.account === "1060") shares.set(l.fund, (shares.get(l.fund) ?? 0) + l.amount_cents);
       }
       const total = [...shares.values()].reduce((s, c) => s + c, 0);
       if (total !== amount) {

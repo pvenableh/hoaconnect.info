@@ -243,6 +243,52 @@ describe("L10 payouts, L31", () => {
   });
 });
 
+describe("L10 payouts with refunds inside (S10)", () => {
+  // t1 ($400) is paid out in p1, then $100 of it is refunded; t2 ($340) comes in p2, less the refund.
+  const t = (id: string, on: string) => online({ id, received_on: on, convenience_fee: 0, stripe_fee: 0 });
+  const allocs = (ref: string) => [
+    pay("a1", "payment", 340, "OP", "cOP", "2026-06-05", "t1"),
+    pay("a2", "payment", 60, "RS", "cRS", "2026-06-05", "t1"),
+    pay("a3", "payment", 340, "OP", "cOP", "2026-06-10", "t2"),
+    refundRow("r1", 40, "OP", "cOP", "2026-06-10", "t1", ref),
+    refundRow("r2", 60, "RS", "cRS", "2026-06-10", "t1", ref),
+  ];
+  const run = (ref: string, p2: Record<string, unknown> = {}) =>
+    derive(input({ transactions: [t("t1", "2026-06-05"), t("t2", "2026-06-10")], allocations: allocs(ref) }), {
+      transactions: [
+        { id: "t1", payout: "p1", stripe_charge_id: "ch_1" },
+        { id: "t2", payout: "p2", stripe_charge_id: "ch_2" },
+      ],
+      payouts: [
+        { id: "p1", status: "paid", arrival_date: "2026-06-08", bank_account: "OPB", amount: 400, livemode: false, items: [], items_read_at: "2026-06-08T10:00:00Z" },
+        { id: "p2", status: "paid", arrival_date: "2026-06-12", bank_account: "OPB", amount: 240, livemode: false, items_read_at: "2026-06-12T10:00:00Z", items: [{ type: "refund", cents: -10000, ref: "re_1", charge: "ch_1" }], ...p2 },
+      ],
+    });
+
+  it("a refund taken from a later payout than its payment's posts in that payout, and 1060 clears", () => {
+    for (const ref of ["refund:re_1", "ch_1:10000"]) {
+      const r = run(ref);
+      expect(r.gaps).toEqual([]);
+      expectTable(entry(r, "L10:stripe_payouts:p1"), [["OP", "1000", 400], ["OP", "1060", -340], ["OP", "2200", -60], ["RS", "1200", 60], ["RS", "1060", -60]]);
+      expectTable(entry(r, "L10:stripe_payouts:p2"), [["OP", "1000", 240], ["OP", "1060", -300], ["OP", "2200", 60], ["RS", "1200", -60], ["RS", "1060", 60]]);
+      expect(Object.keys(net(r.entries)).filter((k) => k.endsWith("1060"))).toEqual([]);
+      r.entries.forEach((e) => expectBalanced(e));
+    }
+  });
+
+  it("before the items are read, a refund of the payout's own payment is counted up to its arrival day", () => {
+    const i = input({ transactions: [online()], allocations: [...onlineAllocs, refundRow("r1", 40, "OP", "cOP", "2026-06-07", "to", "refund:re_1")] });
+    const r = derive(i, { transactions: [{ id: "to", payout: "p1" }], payouts: [{ id: "p1", status: "paid", arrival_date: "2026-06-08", bank_account: "OPB", amount: 360.7, livemode: false }] });
+    expect(r.gaps).toEqual([]);
+    expect(entry(r, "L10:stripe_payouts:p1").lines.find((l) => l.account === "1060" && l.fund === "OP")!.amount_cents).toBe(-30070);
+  });
+
+  it("a refund item no booked refund answers leaves the payout a listed gap", () => {
+    const r = run("refund:re_other", { items: [{ type: "refund", cents: -10000, ref: "re_1", charge: "ch_9" }] });
+    expect(r.gaps.map((g) => g.source)).toEqual(["stripe_payouts/p2"]);
+  });
+});
+
 describe("L23 unidentified money", () => {
   const bankRows = [{ id: "br1", account: "OPB", date: "2026-06-03" }];
   const tx = (extra = {}) => ({ id: "tu", status: "succeeded", method: "other", received_on: "2026-06-03", unidentified: true, ...extra });
