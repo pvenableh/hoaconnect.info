@@ -182,12 +182,12 @@ Taken by this plan; say at gate A if any is wrong:
 8. Vendor bills (accounts payable), 1099 lists and Form 1120-H tagging are not in this plan. Expenses post when paid; the accountant accrues unpaid bills at year end with adjusting entries.
 9. The build goes ahead on the draft posting table. Nothing is live, so a CPA's changes become a new rules version and a rebuild.
 
-Open, for gate A:
-- **O1** Who may check a month and who may sign it off. Proposed: treasurer or manager checks; a different board member signs.
-- **O2** A CPA to mark up `docs/notes/fund-ledger-cpa-questions.md`. Who, and by when.
-- **O3** 1033 Lenox's annual revenue and number of stories. They set its report tier and whether structural reserves apply.
-- **O4** 1033 Lenox's fiscal year and start date. Proposed: if the start is mid-year, the opening entry carries the year to date.
-- **O5** Whether Chapter 720 communities must report on accrual. Not confirmed in the research; ask the CPA (in 0.2).
+Answered at gate A (Peter, 2026-12-22: "yes to all proposals"):
+- **O1** Treasurer, a manager with the billing grant, or the accountant checks; a different board member signs off (warning, not block, if the signer paid bills that month); two people may reopen until the year closes.
+- **O2** Send the sheet to a Florida association CPA; who and when not yet named.
+- **O3, O4** Take 1033 Lenox's revenue, stories and fiscal year from its old books; a mid-year start carries the year to date (L28).
+- **O5** Until the CPA answers, 720 communities at $150,000 or more get accrual statements as condominiums (C17).
+- **G9, G10** (added by S1) accepted: payment before the due day held as paid ahead; late Stripe fees post as a separate line.
 
 ## 8. Progress
 
