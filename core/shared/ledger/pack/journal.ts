@@ -34,6 +34,8 @@ export interface JournalInput {
   fundNames: Readonly<Record<string, string>>;
   /** The accountant's own names (`ledger_account_labels`), by chart code. */
   labels?: Readonly<Record<string, string>>;
+  /** Every line of the community in the months this file covers, to number from; defaults to `lines`. */
+  numbering?: readonly JournalLine[];
 }
 
 export const QBO_HEADER = ["Journal No.", "Journal Date", "Account Name", "Journal/Description", "Debits", "Credits", "Name", "Class"] as const;
@@ -53,8 +55,10 @@ export interface Numbered extends JournalLine {
  * Journal numbers: YYYYMM then three digits, in date then entry-id order, so a month's numbers are stable
  * and a file for the whole year has no repeats. More than 999 entries in a month widens the number, never repeats it.
  */
-export function numberEntries(lines: readonly JournalLine[]): Numbered[] {
-  const entries = [...new Map(lines.map((l) => [l.entry, l])).values()].sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.entry.localeCompare(b.entry));
+export function numberEntries(lines: readonly JournalLine[], universe?: readonly JournalLine[]): Numbered[] {
+  // The numbers come from every entry of the community in the month (`universe`), not only the ones in this file, so a
+  // late entry or one left out of the QuickBooks file (the closing entry) never renumbers the others.
+  const entries = [...new Map((universe ?? lines).map((l) => [l.entry, l])).values()].sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.entry.localeCompare(b.entry));
   const seq = new Map<string, number>();
   const no = new Map<string, number>();
   for (const e of entries) {
@@ -71,7 +75,7 @@ const describe = (l: JournalLine) => l.memo?.trim() || `Rule ${l.rule}`;
 
 /** The file QuickBooks Online imports: Journal No., Journal Date, Account Name, Journal/Description, Debits, Credits, plus Name and Class. */
 export function qboJournalCsv(input: JournalInput): string {
-  const rows: Cell[][] = numberEntries(input.lines.filter((l) => l.amount_cents !== 0)).map((l) => {
+  const rows: Cell[][] = numberEntries(input.lines.filter((l) => l.amount_cents !== 0), input.numbering).map((l) => {
     const [dr, cr] = sides(l.amount_cents);
     const needsName = l.account === "1100" || l.account === "2100";
     return [l.no, usDate(l.entry_date), accountName(l.account, input.labels), describe(l), dr, cr, needsName ? (l.member_name ?? "") : "", input.fundNames[l.fund] ?? l.fund];
@@ -81,7 +85,7 @@ export function qboJournalCsv(input: JournalInput): string {
 
 /** Every ledger field, for any other ledger. Dates are ISO here. */
 export function fullJournalCsv(input: JournalInput): string {
-  const rows: Cell[][] = numberEntries(input.lines.filter((l) => l.amount_cents !== 0)).map((l) => {
+  const rows: Cell[][] = numberEntries(input.lines.filter((l) => l.amount_cents !== 0), input.numbering).map((l) => {
     const [dr, cr] = sides(l.amount_cents);
     return [l.no, l.entry_date, l.rule, l.kind, l.source ?? "", l.memo ?? "", input.fundNames[l.fund] ?? l.fund, l.account, label(l.account, input.labels), dr, cr, l.member_name ?? "", l.unit ?? "", l.made_by ?? "", l.entry];
   });

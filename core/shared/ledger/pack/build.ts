@@ -197,7 +197,7 @@ export function buildPack(i: PackInput): Pack {
 
   // 03 — ledger detail.
   const detailLines = [...inYear].sort((a, b) => a.entry_date.localeCompare(b.entry_date) || a.entry.localeCompare(b.entry));
-  const detailCsv = fullJournalCsv({ lines: detailLines, fundNames: i.fundNames, labels: i.labels });
+  const detailCsv = fullJournalCsv({ lines: detailLines, fundNames: i.fundNames, labels: i.labels, numbering: i.lines });
   const detDr = sum(detailLines.filter((l) => l.amount_cents > 0).map((l) => l.amount_cents));
   const detCr = sum(detailLines.filter((l) => l.amount_cents < 0).map((l) => -l.amount_cents));
   const tbDr = sum(tbRows.map((r) => r.dr)) + sum(closing.filter((l) => l.amount_cents > 0).map((l) => l.amount_cents));
@@ -307,7 +307,7 @@ export function buildPack(i: PackInput): Pack {
 
   // 15 — the year's journal file.
   const journalLines = inYear.filter((l) => l.kind !== "closing");
-  const journalCsv = qboJournalCsv({ lines: journalLines, fundNames: i.fundNames, labels: i.labels });
+  const journalCsv = qboJournalCsv({ lines: journalLines, fundNames: i.fundNames, labels: i.labels, numbering: i.lines });
   check("15", "Every journal number in the year's journal file balances, and each fund inside it", unbalanced(inYear).length === 0, `${new Set(inYear.map((l) => l.entry)).size} entries`);
 
   // 01 — the statements as one spreadsheet.

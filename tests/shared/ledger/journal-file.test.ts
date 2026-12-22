@@ -23,6 +23,28 @@ describe("journal numbers", () => {
   });
 });
 
+describe("journal numbers do not move with the file (R.1 f)", () => {
+  const closing = [L("e0", "2026-12-31", "OP", "4000", 100, { kind: "closing" }), L("e0", "2026-12-31", "OP", "3000", -100, { kind: "closing" })];
+  const universe = [...lines, ...closing];
+  const noOf = (ls: JournalLine[], numbering?: JournalLine[]) => Object.fromEntries(numberEntries(ls, numbering).map((l) => [l.entry, l.no]));
+  it("a file that leaves the closing entry out numbers the same as the full file", () => {
+    const withClosing = noOf(universe);
+    const without = noOf(lines, universe);
+    for (const e of ["e1", "e2", "e3"]) expect(without[e]).toBe(withClosing[e]);
+  });
+  it("a month's file numbers its entries as the year's file does", () => {
+    const november = lines.filter((l) => l.entry_date.startsWith("2026-11"));
+    expect(noOf(november, universe)).toEqual({ e1: 202611001, e2: 202611002 });
+  });
+  it("an entry added late in December leaves November alone", () => {
+    const late = [...universe, L("e9", "2026-12-15", "OP", "5000", 5), L("e9", "2026-12-15", "OP", "1000", -5)];
+    const before = noOf(lines, universe);
+    const after = noOf(lines, late);
+    expect(after.e1).toBe(before.e1);
+    expect(after.e2).toBe(before.e2);
+  });
+});
+
 describe("the QuickBooks Online file", () => {
   const csv = qboJournalCsv({ lines, fundNames: names });
   const rows = csv.replace(/^\uFEFF/, "").trim().split("\r\n");

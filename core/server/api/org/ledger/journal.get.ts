@@ -52,5 +52,5 @@ export default defineEventHandler(async (event) => {
   if (bad.length) throw createError({ statusCode: 409, message: "Some entries in this range do not balance, so no file was made. The books check says which." });
   setHeader(event, "content-type", "text/csv; charset=utf-8");
   setHeader(event, "content-disposition", `attachment; filename="${name}"`);
-  return (full ? fullJournalCsv : qboJournalCsv)({ lines, fundNames: j.fundNames, labels: j.labels });
+  return (full ? fullJournalCsv : qboJournalCsv)({ lines, fundNames: j.fundNames, labels: j.labels, numbering: j.lines });
 });
