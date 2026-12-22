@@ -35,7 +35,8 @@ async function load() {
     error.value = failureReason(e, "Couldn't load the month. Try again.");
   }
 }
-watch(open, (on) => on && load(), { immediate: true });
+// Reload when the month changes too: after a sign-off the line moves on to the next month while the sheet is open.
+watch([open, () => props.period], ([on]) => on && load(), { immediate: true });
 
 async function send(key: string, path: string, body: Record<string, unknown>, done?: string) {
   await saving.run(key, async () => {
