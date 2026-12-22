@@ -117,7 +117,7 @@ describe("the board's unpaid bills", () => {
     expect((await loadYearView(directus(db), await ctxFor(db, "tre"), "2026-12-31")).unpaidBills).toBe("none");
   });
   it("books bills in the year they belong to once a second person approves, and marks them to reverse", async () => {
-    const db = seed({ payment_expenses: [{ id: "x1", organization: ORG, status: "approved", category: "landscaping", fund: null, amount: 800, date: "2026-12-20", paid_date: null }] });
+    const db = seed({ payment_expenses: [{ id: "x1", organization: ORG, status: "approved", category: "landscaping", fund: null, amount: 800, expense_date: "2026-12-20", paid_date: null }] });
     const c = directus(db);
     const view = await loadYearView(c, await ctxFor(db, "tre"), "2026-12-31");
     expect(view.suggestions.map((s) => s.source)).toEqual(["x1"]);

@@ -140,11 +140,11 @@ export async function loadYearView(client: LedgerClient, ctx: CloseContext, date
   const mineIn = adjusts.filter((a) => a.lines?.date >= year.starts_on && a.lines?.date <= year.ends_on);
   const pending = mineIn.filter((a) => a.state === "pending");
   const total = (a: any) => (a.lines?.type === "unpaid_bills" ? (a.lines.bills as UnpaidBill[]).reduce((s, b) => s + b.amount_cents, 0) : (a.lines?.lines ?? []).reduce((s: number, l: any) => s + (l.debit_cents ?? 0), 0));
-  const expenses = await readAll(client, "payment_expenses", { fields: ["id", "status", "category", "fund", "amount", "date", "paid_date", "vendor"], filter: org });
+  const expenses = await readAll(client, "payment_expenses", { fields: ["id", "status", "category", "fund", "amount", "expense_date", "paid_date", "vendor"], filter: org });
   const suggestions = suggestUnpaidBills({
     yearStart: year.starts_on,
     yearEnd: year.ends_on,
-    expenses: expenses.map((e) => ({ id: e.id, status: e.status, category: e.category ?? null, fund: idOf(e.fund), amount_cents: Math.round(Number(e.amount) * 100), date: String(e.date ?? e.paid_date ?? "").slice(0, 10), paid_date: e.paid_date ? String(e.paid_date).slice(0, 10) : null, vendor_id: idOf(e.vendor), vendor: null })),
+    expenses: expenses.map((e) => ({ id: e.id, status: e.status, category: e.category ?? null, fund: idOf(e.fund), amount_cents: Math.round(Number(e.amount) * 100), date: String(e.expense_date ?? e.paid_date ?? "").slice(0, 10), paid_date: e.paid_date ? String(e.paid_date).slice(0, 10) : null, vendor_id: idOf(e.vendor), vendor: null })),
   });
   const signedOff = new Set(ctx.periods.filter((p) => p.state === "signed_off").map((p) => p.period));
   const accrued = mineIn.filter((a) => a.state === "approved" && a.lines?.type === "unpaid_bills");
