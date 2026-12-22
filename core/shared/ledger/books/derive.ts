@@ -84,6 +84,7 @@ export interface SrcTransfer {
   from_account?: Ref;
   to_account?: Ref;
   is_loan?: boolean | null;
+  repays?: Ref;
 }
 export interface SrcDeposit {
   id: string;
@@ -194,7 +195,7 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
               member: idOf(a.member) ?? idOf(c?.member) ?? "",
               charge: c?.id ?? null,
               unit: idOf(c?.unit),
-              charge_due_posted: c?.due_date ? on >= day(c.due_date)! : undefined,
+              charge_due_posted: c?.source === "plan" || c?.source === "opening" ? true : c?.due_date ? on >= day(c.due_date)! : undefined,
             };
           }),
           ctx,
@@ -217,6 +218,14 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
       const c = chargeById.get(idOf(a.payment_request) ?? "");
       if (a.kind === "payment" && c?.due_date && on < c.due_date) aheadByCharge.set(c.id, (aheadByCharge.get(c.id) ?? 0) + toCents(a.amount));
     }
+  }
+
+  // G9 also counts credit applied to a charge, and takes off a refund, dated before the charge fell due.
+  for (const a of input.allocations) {
+    if (a.kind !== "credit_applied" && a.kind !== "refund") continue;
+    const c = chargeById.get(idOf(a.payment_request) ?? "");
+    const d = day(a.date);
+    if (c?.due_date && d && d < day(c.due_date)!) aheadByCharge.set(c.id, (aheadByCharge.get(c.id) ?? 0) + toCents(a.amount));
   }
 
   // L1–L3
@@ -252,7 +261,7 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
         member: idOf(a.member) ?? idOf(c?.member) ?? "",
         charge: c?.id ?? null,
         unit: idOf(c?.unit),
-        charge_due_posted: c?.due_date ? on >= day(c.due_date)! : undefined,
+        charge_due_posted: c?.source === "plan" || c?.source === "opening" ? true : c?.due_date ? on >= day(c.due_date)! : undefined,
       };
     });
     const tx: ReceivedPayment = {
@@ -302,10 +311,7 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
   // L20 / L21
   for (const t of input.transfers) {
     if (t.status !== "done" || !t.date) continue;
-    if (t.is_loan) {
-      skip("loans between funds (L22)");
-      continue;
-    }
+    if (t.is_loan || t.repays) continue; // L22, derived by the bank group (derive-bank.ts)
     const from = bankRef(idOf(t.from_account));
     const to = bankRef(idOf(t.to_account));
     if (t.kind === "bank_move") {
@@ -333,6 +339,8 @@ export interface StoredEntry {
   source_key: string;
   kind: string;
   period: string;
+  /** `entry_date`, for the clearing-age rule (R-L8). */
+  entry_date?: string | null;
   reverses?: string | null;
   lines: Array<Pick<DraftLine, "account" | "fund" | "amount_cents" | "bank_account" | "counter_fund" | "charge" | "member">>;
 }
