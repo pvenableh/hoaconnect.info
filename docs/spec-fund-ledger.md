@@ -1,6 +1,7 @@
 # Spec — the fund ledger
 
-Package L.S of `docs/plan-fund-ledger.md`. Written 2026-12-22. Draft rules version **1**.
+Package L.S of `docs/plan-fund-ledger.md`. Written 2026-12-22; revised the same day for plan §7 calls 10 to 13
+(rule L37 added, adjusting entries and permissions follow the oversight grants). Draft rules version **1**.
 
 What this spec settles: the ledger collections and their fields (§2), the chart of accounts (§3), the posting
 rules with a worked example each (§4, **the posting table, for gate A**), what posts nothing and why (§5), how
@@ -49,7 +50,7 @@ Created by L.0's schema script. Only adds; no existing field changes. Month-chec
 | `entry_date` | date | community-local day |
 | `period` | string(7) | `YYYY-MM` of `entry_date`; indexed with `organization` |
 | `kind` | string | `event`, `reversal`, `opening`, `adjusting`, `closing` |
-| `rule` | string | the posting rule id, `L1` … `L36` (§4); `L33` adjusting, `L34` closing |
+| `rule` | string | the posting rule id, `L1` … `L37` (§4); `L33` and `L37` adjusting, `L34` closing |
 | `rules_version` | integer | §7 |
 | `source_collection` | string | e.g. `payment_allocations`; null for adjusting and closing |
 | `source_id` | string | id of the source row; for a rule that reads several rows, the row named in §4 |
@@ -57,8 +58,8 @@ Created by L.0's schema script. Only adds; no existing field changes. Month-chec
 | `reverses` | m2o `ledger_entries` | set on a reversal |
 | `corrects_period` | string(7) | set when the natural date fell in a signed-off month |
 | `memo` | string | short, plain; no member contact details |
-| `made_by` | string | `app`, `rebuild`, `accountant` |
-| `approval` | m2o `money_approvals` | adjusting entries (second seat), and events that went through an approval |
+| `made_by` | string | `app`, `rebuild`, `accountant` (an adjusting entry by someone holding the accountant set), `board` (any other adjusting entry, including L37) |
+| `approval` | m2o `money_approvals` | adjusting entries (the second person's approval), and events that went through an approval |
 | `author` | m2o `directus_users` | the person behind an adjusting entry; null for app entries (memory note "Directus user_created stamp": set it explicitly) |
 | `created_at` | timestamp | |
 
@@ -119,7 +120,7 @@ plan's screens).
 | 1200 | Due from *fund* | asset | counter fund | app | — | — |
 | 1210 | Loan to *fund* | asset | counter fund | app | — | — |
 | 1300 | Prepaid expenses | asset | — | adjusting only | — | — |
-| 2000 | Accounts payable | liability | — | adjusting only | — | — |
+| 2000 | Accounts payable | liability | — | adjusting only (L33, and the board's L37) | — | — |
 | 2010 | Accrued expenses | liability | — | adjusting only | — | — |
 | 2100 | Paid ahead (prepaid assessments) | liability | member | app | — | — |
 | 2110 | Unidentified money | liability | — | app | — | — |
@@ -831,10 +832,11 @@ Example: $60 posted to an OP charge belonged on an RS charge (payment was by Zel
 
 Check: OP 0; RS 0.
 
-### L33 — Adjusting entries (the accountant's)
+### L33 — Adjusting entries
 
-Typed or loaded by a seat with the "adjust" right, approved by a second seat, `kind` `adjusting`, `made_by`
-`accountant`. Any account except `1000`, `1050`, `1060`, `1100` and `2100` (bank-agreed months stay agreed and the
+Typed or loaded by someone holding the "approve adjusting entries" grant, approved by a different holder of it
+(never the author), `kind` `adjusting`, `made_by` `accountant` when the author holds the accountant set and `board`
+otherwise (spec-month-close §5, §7). Any account except `1000`, `1050`, `1060`, `1100` and `2100` (bank-agreed months stay agreed and the
 owners' sub-ledger stays tied; owner-level changes go through the app's own events). Must sum to zero per fund.
 Full rules in `spec-month-close.md` §5.
 
@@ -901,6 +903,48 @@ Example: the L7 Zelle payment was recorded against the wrong owner and is revers
 | RS | 1200 Due from OP | | 60.00 |
 
 Check: OP 0; RS 0. Recording it again against the right owner is a new L7, or L23 if the payer is not yet known.
+
+### L37 — Unpaid bills at year end, entered by the board (plan §7 call 10)
+
+Source: the year-close screen's unpaid-bills step (spec-month-close §5.1), one approved `money_approvals` row of
+kind `adjust` holding the bills. For a community that keeps its own books without an accountant. Dated: the fiscal
+year's last day (allowed in a signed-off December, as an adjusting entry). `kind` `adjusting`, `made_by` `board`,
+marked to reverse on the first day of the next fiscal year. Lines: per bill, Dr the bill's expense category
+(5000-series) in the bill's fund, Cr `2000` Accounts payable in the same fund. No bank line, so no due to / due
+from. The reversal (G7) is written when the year closes, dated the next year's first day; when the bill is paid
+in January its L18 posts the expense again, so the year it is paid shows nothing for it and the year it belongs to
+shows it once. **CPA to confirm (C20).**
+
+Example: at the December 31 year end the treasurer enters two bills not yet paid: $800 of December landscaping
+(OP) and a $3,000 roofer's invoice for reserve work finished in December (RS).
+
+| Fund | Account | Dr | Cr |
+|---|---|---|---|
+| OP | 5010 Landscaping and grounds | 800.00 | |
+| OP | 2000 Accounts payable | | 800.00 |
+| RS | 5090 Reserve projects | 3,000.00 | |
+| RS | 2000 Accounts payable | | 3,000.00 |
+
+Check: OP 800 − 800 = 0; RS 3,000 − 3,000 = 0.
+
+January 1, the reversal:
+
+| Fund | Account | Dr | Cr |
+|---|---|---|---|
+| OP | 2000 Accounts payable | 800.00 | |
+| OP | 5010 Landscaping and grounds | | 800.00 |
+| RS | 2000 Accounts payable | 3,000.00 | |
+| RS | 5090 Reserve projects | | 3,000.00 |
+
+Check: OP 0; RS 0. January 12, the roofer is paid from RSB (L18):
+
+| Fund | Account | Dr | Cr |
+|---|---|---|---|
+| RS | 5090 Reserve projects | 3,000.00 | |
+| RS | 1000 Cash — RSB | | 3,000.00 |
+
+Check: RS 0. In the new year, 5090 nets to 0 for this bill (Cr 3,000 reversal, Dr 3,000 payment); the old year
+carries the $3,000.
 
 ## 5. Events that post nothing, and why
 
@@ -987,12 +1031,14 @@ package L.2).
   app's server token writes them, through `core/server/utils/ledger-writer.ts` and the rebuild script. This
   narrows the 2026-12-15 decision that direct Directus writes stay open, for these collections alone (plan §7
   call 6).
-- Reading goes through app routes only, which check the caller: admins, treasurer, manager with a `billing` or
-  `bookkeeper` grant, and the accountant seat (spec-month-close §7). Owners never see ledger lines; their
-  statement stays as it is.
-- `ledger_account_labels`: written through an app route by the accountant seat or an admin.
-- Adjusting entries are written by the app on the accountant's request, after the second seat's approval
-  (spec-month-close §5); the seat never writes ledger rows itself.
+- Reading goes through app routes only, which check the caller: admins, and anyone holding an oversight grant
+  (`books_view` or any grant that includes it: `month_check`, `month_signoff`, `adjust_approve`,
+  `transfer_approve`), held in person or through a committee (spec-month-close §7). Anyone whose grants are only
+  `books_view`, and anyone holding the accountant set, sees owners by name, unit and balance only. Owners without a
+  grant never see ledger lines; their statement stays as it is.
+- `ledger_account_labels`: written through an app route by a holder of `adjust_approve` or an admin.
+- Adjusting entries (L33, L37) are written by the app after a second person's approval, never by the person who
+  entered them (spec-month-close §5, §5.1); no grant holder writes ledger rows directly.
 
 ## 10. Books-check rules added (package L.3)
 
@@ -1086,6 +1132,8 @@ and stops L.2 until this table has a row for it. "Nothing" rows cite §5 or say 
 | U1, U3, U4, U6 | Generic item writer, AI undo, file writer, batch helper | U4: nothing (files). U1 and U3: L.2 makes them refuse the ledger collections, and a money row they change posts through the writer like any other site; R-L4 catches any that slips past. U6: as its callers |
 | U7 | Routes that only call helpers | Covered by the helper's rows |
 | U10 | Stripe Connect account events | Nothing: not money |
+| (new, C.3) | The board's unpaid-bills step at year end (spec-month-close §5.1), not yet built | L37 |
+| (new, C.3) | Adjusting entries entered and approved (spec-month-close §5) | L33 |
 
 ## 12. Rules marked "CPA to confirm"
 
@@ -1103,7 +1151,10 @@ and stops L.2 until this table has a row for it. "Nothing" rows cite §5 or say 
 | C10 | A disputed payment is an asset (1150) until the dispute is decided | L13 |
 | C11 | Moving charges into a payment plan restructures the receivable with no income effect | L27 |
 | C12 | One reserve fund equals one reserve account for the Rule 61B-22.006 schedule | §3 |
+| C20 | A board without an accountant may accrue its unpaid year-end bills (Dr expense, Cr 2000, reversed the next year's first day); listed with the month-close rules | L37 |
 
 ## 13. Change log
 
 - Version 1 (2026-12-22): this draft.
+- Version 1, revised (2026-12-22): L37 added (board's unpaid bills at year end); L33 and §9 follow the oversight
+  grants (spec-month-close §7). No existing rule's lines changed, so the version number stays 1 (nothing is built).
