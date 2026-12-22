@@ -65,6 +65,22 @@ export function checkAdjustingInput(input: AdjustingInput, ctx: { fundIds: Reado
   for (const [fund, sum] of perFund) {
     if (sum !== 0) out.push({ message: `The ${fund} fund is off by ${usd(sum)}: each fund's lines must add up on their own.` });
   }
+  // Due to / due from pairs (spec-fund-ledger §2 invariants): what fund F owes G on its lines must be matched by G's lines naming F.
+  for (const pair of [["1200", "2200"], ["1210", "2210"]] as const) {
+    const net = new Map<string, number>();
+    for (const l of input.lines) {
+      if (!pair.includes(l.account as never) || !l.counter_fund) continue;
+      const amt = (l.debit_cents ?? 0) - (l.credit_cents ?? 0);
+      net.set(`${l.fund}>${l.counter_fund}`, (net.get(`${l.fund}>${l.counter_fund}`) ?? 0) + amt);
+    }
+    for (const [k, v] of net) {
+      const [a, b] = k.split(">") as [string, string];
+      if (v + (net.get(`${b}>${a}`) ?? 0) !== 0) {
+        out.push({ message: `The money one fund owes another (${a} and ${b}) must be entered on both funds, for the same amount, one as "due to" and one as "due from".` });
+        break;
+      }
+    }
+  }
   return out;
 }
 

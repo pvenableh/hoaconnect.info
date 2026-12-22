@@ -453,7 +453,9 @@ export interface RebuildPlan {
  * plans nothing (same keys, same lines).
  */
 export function planRebuild(derived: readonly DraftEntry[], stored: readonly StoredEntry[], locked: ReadonlySet<string>): RebuildPlan {
-  const rebuildable = (s: StoredEntry) => s.kind === "event" || s.kind === "reversal" || s.kind === "opening";
+  // A reversal of an adjusting or closing entry (the year close's next-year reversals) is never derived again: leave it.
+  const protectedIds = new Set(stored.filter((s) => s.kind === "adjusting" || s.kind === "closing").map((s) => s.id));
+  const rebuildable = (s: StoredEntry) => s.kind === "event" || s.kind === "opening" || (s.kind === "reversal" && !(s.reverses && protectedIds.has(s.reverses)));
   const lockedStored = stored.filter((s) => rebuildable(s) && locked.has(s.period));
   const openStored = stored.filter((s) => rebuildable(s) && !locked.has(s.period));
   const refused: RebuildPlan["refused"] = [];

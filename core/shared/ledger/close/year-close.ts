@@ -7,7 +7,7 @@
  */
 import { accountOf, isAccountCode, type AccountCode } from "../chart";
 import { postL34Closing, postNextYearReversal } from "../books/rules-books";
-import { makeEntry, type DraftEntry, type DraftLine } from "../books/draft";
+import { dayAfter, makeEntry, type DraftEntry, type DraftLine } from "../books/draft";
 import { trialBalance, type TbLine } from "../books/trial-balance";
 
 export interface YearBounds {
@@ -97,6 +97,9 @@ export function planYearClose(input: { year: YearBounds; lines: readonly YearLin
         { rule: a.rule, kind: "adjusting", source_collection: null, source_id: null, source_key: a.source_key, entry_date: a.entry_date, made_by: a.made_by, approval: a.approval ?? null, author: a.author ?? null, reverse_next_year: true },
         a.lines,
       ),
+      1,
+      // First day of the next fiscal year, whatever day in the year the entry is dated (an entry dated 11-30 must not reverse in December).
+      dayAfter(input.year.ends_on),
     ),
   );
   return { closing, reversals };

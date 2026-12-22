@@ -269,7 +269,7 @@ export function postL37UnpaidBills(
  * next year (L37, or an L33 so marked): G7, dated the next fiscal year's first
  * day (the day after the entry's year-end date).
  */
-export function postNextYearReversal(adjusting: DraftEntry, n = 1): DraftEntry {
+export function postNextYearReversal(adjusting: DraftEntry, n = 1, date?: string): DraftEntry {
   if (adjusting.kind !== "adjusting" || !adjusting.reverse_next_year) throw new Error("Only adjusting entries marked to reverse next year");
-  return assertValidEntry(reverseEntry(adjusting, dayAfter(adjusting.entry_date), n));
+  return assertValidEntry(reverseEntry(adjusting, date ?? dayAfter(adjusting.entry_date), n));
 }
