@@ -6,10 +6,11 @@
  *   R-L3 `2100` with no charge, by member, equals unapplied credit
  *   R-L4 stored equals derived: re-deriving every source gives the stored entries
  *   R-L5 each fund's cash-like accounts equal `fundBalances` (movement since its opening)
+ *   R-L6 a payment's fund equals its charge's fund, or a due to / due from pair ties them
+ *   R-L7 each fund's opening balance equals its cash in the opening entry
+ *   R-L8 nothing waits in 1050 or 1060 for more than ten days
  *   R-L9 the trial balance sums to zero, in each fund and together
  *   R-L10 each number in spec-one-set-of-books equals its ledger figure (one-set-of-books.ts)
- * R-L6 to R-L8 need the opening entry (L28), payouts (L10) and clearing ages, which are not
- * built yet; they are reported as "Not checked" so the gap shows.
  */
 import { cents } from "../../money/charge-corrections";
 import { fundBalances, unappliedCredit, type AllocRow, type ExpenseRow, type FundRow, type TransferRow } from "../../funds/balances";
@@ -32,7 +33,12 @@ export interface LedgerCheckInput {
   derived: DeriveResult;
   stored: readonly StoredEntry[];
   today: string;
-  charges: Array<{ id: string; status?: string | null; amount?: unknown; amount_remaining?: unknown }>;
+  charges: Array<{ id: string; status?: string | null; fund?: unknown; amount?: unknown; amount_remaining?: unknown }>;
+  operatingFund?: string | null;
+  /** R-L7 runs only when the opening rows are read (the opening entry is derived). */
+  opening?: boolean;
+  /** The fees the community covered (what the screens count as spending); R-L5 needs them for fund balances. */
+  coveredFees?: ReadonlyArray<never> | any[];
   allocations: AllocRow[];
   funds: FundRow[];
   expenses: ExpenseRow[];
@@ -41,6 +47,7 @@ export interface LedgerCheckInput {
   oneSet?: Omit<OneSetOfBooksInput, "stored">;
 }
 
+const idOf = (v: unknown): string | null => (v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null);
 const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
 
 export function checkLedger(input: LedgerCheckInput): LedgerCheckResult[] {
@@ -114,19 +121,21 @@ export function checkLedger(input: LedgerCheckInput): LedgerCheckResult[] {
   // R-L5
   {
     const failures: LedgerCheckResult["failures"] = [];
-    const balances = fundBalances({ funds: input.funds, allocations: input.allocations, expenses: input.expenses, transfers: input.transfers, coveredFees: [], asOf: input.today });
+    const balances = fundBalances({ funds: input.funds, allocations: input.allocations, expenses: input.expenses, transfers: input.transfers, coveredFees: input.coveredFees ?? [], asOf: input.today });
     const cash = new Set(["1000", "1050", "1060", "1200", "2200"]);
     const byFund = new Map<string, number>();
     for (const l of allLines) if (cash.has(l.account)) byFund.set(l.fund, (byFund.get(l.fund) ?? 0) + l.amount_cents);
     let checked = 0;
     let withOpening = 0;
     for (const b of balances) {
-      if (input.funds.find((x) => x.id === b.fundId)?.opening_balance_date) {
+      const dated = !!input.funds.find((x) => x.id === b.fundId)?.opening_balance_date;
+      if (dated && !input.opening) {
         withOpening++;
         continue;
       }
       checked++;
-      const expected = cents(b.balance) - cents(b.opening);
+      // With the opening entry (L28) in the ledger, a dated fund's cash starts from its opening balance.
+      const expected = dated ? cents(b.balance) : cents(b.balance) - cents(b.opening);
       const got = byFund.get(b.fundId) ?? 0;
       if (got !== expected) failures.push({ message: `${b.name ?? b.fundId}: ledger cash ${usd(got)}, fund balance ${usd(expected)}`, rows: [`finance_funds/${b.fundId}`] });
     }
@@ -148,11 +157,69 @@ export function checkLedger(input: LedgerCheckInput): LedgerCheckResult[] {
     add("R-L10", "Every number in One Set of Books equals its ledger figure", r.checked, r.failures, r.left.length ? `Left out until the ledger carries them: ${r.left.join("; ")}` : undefined);
   } else add("R-L10", "Every number in One Set of Books equals its ledger figure", 0, [], "Not checked: no screen rows given");
 
-  for (const [rule, title, why] of [
-    ["R-L6", "A payment's fund equals its charge's fund", "the per-allocation rule is not built yet; R-L1's pairing covers the money crossing funds"],
-    ["R-L7", "Opening balances equal the opening entry", "the opening entry (L28) is not built yet"],
-    ["R-L8", "No money left on the way past ten days", "payouts (L10) are not derived yet"],
-  ] as const)
-    add(rule, title, 0, [], `Not checked: ${why}`);
+  // R-L6: a payment allocation's fund equals its charge's fund, or the funds are tied by a due to / due from pair.
+  {
+    const failures: LedgerCheckResult["failures"] = [];
+    const chargeFund = new Map(input.charges.map((c) => [c.id, c.fund ? idOf(c.fund) : null]));
+    // The pairs that sit in a transaction's own entries.
+    const pairsOf = (tx: string | null) => {
+      const set = new Set<string>();
+      for (const e of input.stored)
+        if (tx && e.source_key.includes(`:payment_transactions:${tx}`))
+          for (const l of e.lines) if ((l.account === "1200" || l.account === "2200") && l.counter_fund) set.add([l.fund, l.counter_fund].sort().join("|"));
+      return set;
+    };
+    const operating = input.operatingFund ?? null;
+    let checked = 0;
+    for (const a of input.allocations) {
+      const charge = idOf(a.payment_request);
+      if (!charge || a.kind !== "payment") continue;
+      const cf = chargeFund.get(charge) ?? operating;
+      const af = idOf(a.fund) ?? operating;
+      if (!cf || !af) continue;
+      checked++;
+      if (cf !== af && !pairsOf(idOf(a.transaction)).has([cf, af].sort().join("|")))
+        failures.push({ message: `A payment of ${usd(cents(a.amount))} sits in fund ${af.slice(0, 8)} but its charge is in fund ${cf.slice(0, 8)}, and no due to / due from line ties them`, rows: [`payment_requests/${charge}`] });
+    }
+    add("R-L6", "A payment's fund equals its charge's fund, or a due to / due from pair ties them", checked, failures);
+  }
+
+  // R-L7: each fund's opening balance equals its cash in the opening entry.
+  if (input.opening) {
+    const failures: LedgerCheckResult["failures"] = [];
+    let checked = 0;
+    const cash = new Map<string, number>();
+    for (const e of input.stored) if (e.kind === "opening") for (const l of e.lines) if (l.account === "1000") cash.set(l.fund, (cash.get(l.fund) ?? 0) + l.amount_cents);
+    for (const f of input.funds) {
+      if (!f.opening_balance_date && !cents(f.opening_balance)) continue;
+      checked++;
+      const want = cents(f.opening_balance);
+      const got = cash.get(f.id) ?? 0;
+      if (got !== want) failures.push({ message: `${f.name ?? f.id}: opening balance ${usd(want)}, opening entry holds ${usd(got)} in cash`, rows: [`finance_funds/${f.id}`] });
+    }
+    add("R-L7", "Opening balances equal the opening entry", checked, failures);
+  } else add("R-L7", "Opening balances equal the opening entry", 0, [], "Not checked: no opening rows given");
+
+  // R-L8: nothing waits in "payments not yet deposited" or "Stripe in transit" for more than ten days.
+  {
+    const failures: LedgerCheckResult["failures"] = [];
+    const cut = new Date(`${input.today}T00:00:00Z`);
+    cut.setUTCDate(cut.getUTCDate() - 10);
+    const cutoff = cut.toISOString().slice(0, 10);
+    const dated = input.stored.flatMap((e) => e.lines.map((l) => ({ ...l, date: e.entry_date ?? `${e.period}-01` })));
+    let checked = 0;
+    for (const account of ["1050", "1060"]) {
+      for (const fund of new Set(dated.filter((l) => l.account === account).map((l) => l.fund))) {
+        checked++;
+        const mine = dated.filter((l) => l.account === account && l.fund === fund);
+        const now = mine.reduce((s, l) => s + l.amount_cents, 0);
+        const then = mine.filter((l) => l.date <= cutoff).reduce((s, l) => s + l.amount_cents, 0);
+        const stuck = Math.min(now, then);
+        if (stuck > 0) failures.push({ message: `${usd(stuck)} has waited in ${account === "1050" ? "payments not yet deposited" : "Stripe in transit"} since before ${cutoff} (fund ${fund.slice(0, 8)})`, rows: [`finance_funds/${fund}`] });
+      }
+    }
+    add("R-L8", "No money waits past ten days without a deposit or payout", checked, failures);
+  }
+
   return out;
 }

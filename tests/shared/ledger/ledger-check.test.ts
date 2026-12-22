@@ -54,7 +54,7 @@ describe("checkLedger", () => {
     const r = run();
     expect(failing(r)).toEqual([]);
     expect(r.find((x) => x.rule === "R-L4")!.checked).toBe(5);
-    expect(r.filter((x) => x.skipped?.startsWith("Not checked")).map((x) => x.rule)).toEqual(["R-L6", "R-L7", "R-L8"]);
+    expect(r.filter((x) => x.skipped?.startsWith("Not checked")).map((x) => x.rule)).toEqual(["R-L7"]);
   });
 
   it("R-L10 proves outstanding, collected and income against the ledger, and catches a missing payment", () => {
@@ -101,6 +101,29 @@ describe("checkLedger", () => {
   it("R-L5 catches ledger cash that disagrees with fund balances", () => {
     const r = run((s) => s.filter((e) => !e.source_key.startsWith("L18")));
     expect(failing(r)).toContain("R-L5");
+  });
+});
+
+describe("R-L6 and R-L8", () => {
+  it("R-L6 flags a payment whose fund is not its charge's fund unless a pair ties them", () => {
+    const i = input();
+    i.charges[0]!.fund = "RS";
+    const derived = deriveLedger(i);
+    const stored = planPosting(derived.entries, [], { today: i.today }).write.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, entry_date: e.entry_date, lines: e.lines }));
+    const r = checkLedger({ derived, stored, today: i.today, operatingFund: "OP", charges: i.charges, allocations: i.allocations, funds, expenses: [], transfers: [] });
+    expect(r.find((x) => x.rule === "R-L6")!.failures).toHaveLength(1);
+  });
+
+  it("R-L8 flags money left in 1050 for more than ten days", () => {
+    const i = input();
+    i.transactions = [{ id: "tc", status: "succeeded", method: "check", received_on: "2026-05-10" } as never];
+    i.allocations = [{ id: "ac", kind: "payment", amount: 340, date: "2026-05-10", transaction: "tc", payment_request: "c1", fund: "OP", member: "m1" }];
+    const derived = deriveLedger(i);
+    const stored = planPosting(derived.entries, [], { today: i.today }).write.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, entry_date: e.entry_date, lines: e.lines }));
+    const r = checkLedger({ derived, stored, today: i.today, charges: i.charges, allocations: [], funds, expenses: [], transfers: [] });
+    expect(r.find((x) => x.rule === "R-L8")!.failures).toHaveLength(1);
+    const fresh = checkLedger({ derived, stored, today: "2026-05-15", charges: i.charges, allocations: [], funds, expenses: [], transfers: [] });
+    expect(fresh.find((x) => x.rule === "R-L8")!.failures).toHaveLength(0);
   });
 });
 
