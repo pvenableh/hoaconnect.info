@@ -20,6 +20,7 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const flag = process.env.FUND_LEDGER;
   if (flag !== "1") throw createError({ statusCode: 404, message: "Not found" });
+  await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);
   const first = await readItemsBatch<string>({
     members: orgMembersSpec(orgId),
     org: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "slug", "modules", "payment_setup", "timezone", "fiscal_year_start_month"], limit: 1 },

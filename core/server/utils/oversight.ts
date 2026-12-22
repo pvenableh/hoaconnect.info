@@ -109,7 +109,14 @@ export async function createGroup(client: LedgerClient, ctx: CloseContext, userI
   return String(g.id);
 }
 
+/** A group id from the client must belong to this community and still be running (R.1: no cross-community write). */
+async function requireOwnGroup(client: LedgerClient, ctx: CloseContext, group: string): Promise<void> {
+  const rows = await readAll(client, "oversight_groups", { fields: ["id"], filter: { id: { _eq: group }, organization: { _eq: ctx.orgId }, ended_at: { _null: true } } });
+  if (!rows.length) throw new CloseRefusal("That group is not part of this community.", 404);
+}
+
 export async function setGroupMembers(client: LedgerClient, ctx: CloseContext, userId: string, group: string, memberIds: readonly string[]): Promise<void> {
+  await requireOwnGroup(client, ctx, group);
   const valid = new Set(ctx.people.map((p) => p.memberId));
   const wanted = new Set(memberIds.filter((m) => valid.has(m)));
   const current = await readAll(client, "oversight_group_members", { fields: ["id", "member"], filter: { organization: { _eq: ctx.orgId }, group: { _eq: group }, ended_at: { _null: true } } });
@@ -120,6 +127,7 @@ export async function setGroupMembers(client: LedgerClient, ctx: CloseContext, u
 }
 
 export async function endGroup(client: LedgerClient, ctx: CloseContext, userId: string, group: string): Promise<void> {
+  await requireOwnGroup(client, ctx, group);
   const now = new Date().toISOString();
   const grants = await readAll(client, "oversight_grants", { fields: ["id"], filter: { organization: { _eq: ctx.orgId }, holder_group: { _eq: group }, ended_at: { _null: true } } });
   for (const r of grants) await client.request(updateItem("oversight_grants", r.id, { ended_by: userId, ended_at: now }));

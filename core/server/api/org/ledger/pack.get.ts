@@ -28,6 +28,7 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const flag = process.env.FUND_LEDGER;
   if (flag !== "1") throw createError({ statusCode: 404, message: "Not found" });
+  await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);
   if (!/^\d{4}$/.test(String(q.year ?? ""))) throw createError({ statusCode: 400, message: "Say which year (year=YYYY)." });
   const year = Number(q.year);
 

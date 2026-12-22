@@ -12,6 +12,8 @@ export async function requireCloseContext(event: H3Event, orgId: string): Promis
   const session = await requireUserSession(event);
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
+  // The same finance-module check the statements route makes (R.1): a community with every money toggle off keeps no books screens.
+  await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);
   const ctx = await loadCloseContext(getTypedDirectus(), orgId, userId, { pmRoleId: (useRuntimeConfig().public as Record<string, any>).directusRolePropertyManager ?? null });
   if (!ctx) throw createError({ statusCode: 404, message: "This community does not keep its books here." });
   return ctx;
