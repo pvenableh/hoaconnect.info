@@ -3781,7 +3781,7 @@ export interface LedgerEntry {
 	source_collection?: string | null;
 	/** @description The source row's id. */
 	source_id?: string | null;
-	/** @description Replay key: <organization>:<rule>:<source_collection>:<source_id>[:<part>]. @required */
+	/** @description Replay key: <rule>:<source_collection>:<source_id>[:<part>] (no organization prefix; unique per organization). A re-post after a change is <key>~<n>; a reversal is rev:<key of the entry it reverses>:<n>. @required */
 	source_key: string;
 	/** @description The entry this reverses. */
 	reverses?: LedgerEntry | string | null;
