@@ -1,0 +1,167 @@
+/**
+ * Year-end adjustments and closing the year, the server half (docs/spec-month-close.md §5, §5.1, §6.1; package C.3).
+ * An in-memory Directus stands in; made-up ids only.
+ */
+import { describe, it, expect, vi } from "vitest";
+
+vi.mock("@directus/sdk", () => ({
+  readItems: (collection: string, query: any) => ({ op: "read", collection, query }),
+  createItem: (collection: string, row: any) => ({ op: "create", collection, row }),
+  createItems: (collection: string, rows: any[]) => ({ op: "createMany", collection, rows }),
+  updateItem: (collection: string, id: string, patch: any) => ({ op: "update", collection, id, patch }),
+}));
+
+import { answerUnpaidBills, closeYear, decideAdjusting, loadYearView, proposeAdjusting } from "#core/server/utils/year-close";
+import { CloseRefusal, loadCloseContext } from "#core/server/utils/month-close";
+import { ACCOUNTING_WORDS } from "#core/shared/ledger/close/period";
+
+type Db = Record<string, any[]>;
+function directus(db: Db) {
+  let n = 0;
+  const ok = (row: any, filter: Record<string, any>): boolean =>
+    Object.entries(filter).every(([k, v]) => {
+      if (!v || typeof v !== "object") return true;
+      const val = row[k] && typeof row[k] === "object" && "id" in row[k] ? row[k].id : row[k];
+      if ("_eq" in v) return String(val) === String(v._eq);
+      if ("_in" in v) return v._in.map(String).includes(String(val));
+      if ("_null" in v) return v._null ? val == null : val != null;
+      if ("_gte" in v || "_lte" in v) return (!("_gte" in v) || String(val) >= v._gte) && (!("_lte" in v) || String(val) <= v._lte);
+      return true;
+    });
+  return {
+    request: async (op: any) => {
+      const rows = (db[op.collection] ??= []);
+      if (op.op === "read") {
+        const out = rows.filter((r) => ok(r, op.query.filter ?? {}));
+        return op.query.limit > 0 ? out.slice(0, op.query.limit) : out;
+      }
+      if (op.op === "create") {
+        const row = { id: `gen-${++n}`, ...op.row };
+        rows.push(row);
+        return row;
+      }
+      if (op.op === "update") {
+        const row = rows.find((r) => r.id === op.id);
+        Object.assign(row, op.patch);
+        return row;
+      }
+      for (const r of op.rows) rows.push({ id: `gen-${++n}`, ...r });
+      return [];
+    },
+  };
+}
+
+const ORG = "org-1";
+const term = (title: string) => ({ title, status: "published", term_start: "2026-01-01", term_end: null });
+const member = (id: string, titles: string[] = []) => ({ id, organization: ORG, user: `u-${id}`, status: "active", role: "r-owner", manager_permissions: null, board_member_terms: titles.map(term) });
+const grant = (m: string, g: string) => ({ organization: ORG, holder_member: m, grant: g, ended_at: null });
+const months = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
+const seed = (over: Partial<Db> = {}): Db => ({
+  hoa_organizations: [{ id: ORG, slug: "test-condo", modules: { finance_level: "track" }, payment_setup: "hoa_connect", timezone: "America/New_York", books_start_date: "2026-01-01", fiscal_year_start_month: 1 }],
+  hoa_members: [member("tre", ["treasurer"]), member("pres", ["president"]), member("dir", ["director"]), member("acct")],
+  oversight_grants: [grant("tre", "adjust_approve"), grant("tre", "month_check"), grant("pres", "adjust_approve"), grant("pres", "month_signoff"), grant("dir", "adjust_approve"), grant("acct", "adjust_approve")],
+  finance_funds: [{ id: "OP", organization: ORG, name: "Operating", kind: "operating" }, { id: "RS", organization: ORG, name: "Reserve", kind: "reserve" }],
+  ledger_periods: months.slice(0, 11).map((p) => ({ id: `p-${p}`, organization: ORG, period: p, state: "signed_off", reopened: [] })),
+  ledger_years: [],
+  ledger_entries: [],
+  ledger_lines: [],
+  money_approvals: [],
+  payment_expenses: [],
+  ...over,
+});
+const NOW = new Date("2027-01-05T16:00:00Z");
+const ctxFor = async (db: Db, user: string) => (await loadCloseContext(directus(db), ORG, `u-${user}`, { flag: "1", now: NOW }))!;
+const refusal = async (p: Promise<unknown>) => {
+  const e = await p.then(() => null, (x) => x);
+  expect(e).toBeInstanceOf(CloseRefusal);
+  expect(e.message).not.toMatch(ACCOUNTING_WORDS);
+  return e as CloseRefusal;
+};
+const prepaid = { date: "2026-12-31", memo: "Insurance paid ahead", lines: [{ fund: "OP", account: "1300", debit_cents: 500000 }, { fund: "OP", account: "5000", credit_cents: 500000 }] };
+
+describe("adjusting entries", () => {
+  it("waits for a second person, never the author, then writes a balanced entry in a signed-off month, marked the board's", async () => {
+    const db = seed();
+    const c = directus(db);
+    const { approval } = await proposeAdjusting(c, await ctxFor(db, "tre"), prepaid);
+    expect(db.ledger_entries).toHaveLength(0);
+    expect((await refusal(decideAdjusting(c, await ctxFor(db, "tre"), approval, "approve"))).message).toMatch(/different person/);
+    expect((await decideAdjusting(c, await ctxFor(db, "pres"), approval, "approve")).state).toBe("approved");
+    const [e] = db.ledger_entries!;
+    expect(e).toMatchObject({ kind: "adjusting", rule: "L33", entry_date: "2026-12-31", made_by: "board", approval });
+    expect(db.ledger_lines!.reduce((s, l) => s + l.amount_cents, 0)).toBe(0);
+    expect(db.money_approvals![0]).toMatchObject({ state: "approved" });
+    await refusal(decideAdjusting(c, await ctxFor(db, "dir"), approval, "approve")); // already settled
+  });
+  it("marks an outsider's entry as the accountant's", async () => {
+    const db = seed();
+    const c = directus(db);
+    const { approval } = await proposeAdjusting(c, await ctxFor(db, "acct"), prepaid);
+    await decideAdjusting(c, await ctxFor(db, "pres"), approval, "approve");
+    expect(db.ledger_entries![0]!.made_by).toBe("accountant");
+  });
+  it("refuses a bank account, a member without the right, and a closed year", async () => {
+    const db = seed();
+    const c = directus(db);
+    await refusal(proposeAdjusting(c, await ctxFor(db, "tre"), { ...prepaid, lines: [{ fund: "OP", account: "1000", debit_cents: 1 }, { fund: "OP", account: "5000", credit_cents: 1 }] }));
+    expect((await refusal(proposeAdjusting(c, await ctxFor(db, "pres").then((x) => ({ ...x, actor: { ...x.actor!, grants: new Set<never>() } })), prepaid))).statusCode).toBe(403);
+    db.ledger_years = [{ id: "y", organization: ORG, fiscal_year: 2026, starts_on: "2026-01-01", ends_on: "2026-12-31", state: "closed" }];
+    await refusal(proposeAdjusting(c, await ctxFor(db, "tre"), prepaid));
+  });
+});
+
+describe("the board's unpaid bills", () => {
+  it("records 'none' at once and lets the year close", async () => {
+    const db = seed();
+    await answerUnpaidBills(directus(db), await ctxFor(db, "tre"), "2026-12-31", { kind: "none" });
+    expect((await loadYearView(directus(db), await ctxFor(db, "tre"), "2026-12-31")).unpaidBills).toBe("none");
+  });
+  it("books bills in the year they belong to once a second person approves, and marks them to reverse", async () => {
+    const db = seed({ payment_expenses: [{ id: "x1", organization: ORG, status: "approved", category: "landscaping", fund: null, amount: 800, date: "2026-12-20", paid_date: null }] });
+    const c = directus(db);
+    const view = await loadYearView(c, await ctxFor(db, "tre"), "2026-12-31");
+    expect(view.suggestions.map((s) => s.source)).toEqual(["x1"]);
+    const { approval } = await answerUnpaidBills(c, await ctxFor(db, "tre"), "2026-12-31", { kind: "bills", bills: [{ category: "landscaping", fund: null, amount_cents: 80000, bill_date: "2026-12-20" }] });
+    await decideAdjusting(c, await ctxFor(db, "pres"), approval!, "approve");
+    expect(db.ledger_entries![0]).toMatchObject({ rule: "L37", kind: "adjusting", made_by: "board", entry_date: "2026-12-31" });
+    expect(db.ledger_lines!.map((l) => `${l.account}:${l.amount_cents}`).sort()).toEqual(["2000:-80000", "5010:80000"]);
+    expect(db.ledger_years![0]!.unpaid_bills).toBe("entered");
+  });
+});
+
+describe("closing the year", () => {
+  it("is refused while a month is open, an adjustment waits or the bills question is unanswered", async () => {
+    const db = seed();
+    const c = directus(db);
+    const e = await refusal(closeYear(c, await ctxFor(db, "pres"), "2026-12-31"));
+    expect(e.message).toMatch(/not signed off/);
+    expect(e.message).toMatch(/unpaid-bills/);
+  });
+  it("writes the closing entry and the next-year reversal, then closes; nothing more is accepted for that year", async () => {
+    const db = seed({
+      ledger_periods: months.map((p) => ({ id: `p-${p}`, organization: ORG, period: p, state: "signed_off", reopened: [] })),
+      ledger_entries: [{ id: "e1", organization: ORG, kind: "event", source_key: "L1:x:1", entry_date: "2026-03-01", period: "2026-03" }],
+      ledger_lines: [
+        { entry: "e1", organization: ORG, entry_date: "2026-03-01", fund: "OP", account: "1100", amount_cents: 100000, charge: "c", member: "m" },
+        { entry: "e1", organization: ORG, entry_date: "2026-03-01", fund: "OP", account: "4000", amount_cents: -100000 },
+      ],
+    });
+    const c = directus(db);
+    const { approval } = await answerUnpaidBills(c, await ctxFor(db, "tre"), "2026-12-31", { kind: "bills", bills: [{ category: "landscaping", fund: null, amount_cents: 80000, bill_date: "2026-12-20" }] });
+    await decideAdjusting(c, await ctxFor(db, "pres"), approval!, "approve");
+    const out = await closeYear(c, await ctxFor(db, "pres"), "2026-12-31");
+    expect(out).toEqual({ closing: true, reversals: 1 });
+    expect(db.ledger_years![0]).toMatchObject({ state: "closed", closed_by: "u-pres" });
+    const closing = db.ledger_entries!.find((e) => e.kind === "closing")!;
+    expect(closing.entry_date).toBe("2026-12-31");
+    const rev = db.ledger_entries!.find((e) => e.kind === "reversal")!;
+    expect(rev.entry_date).toBe("2027-01-01");
+    // After the close, the year's trial balance carries only balance-sheet accounts.
+    const inYear = db.ledger_lines!.filter((l) => l.entry_date >= "2026-01-01" && l.entry_date <= "2026-12-31");
+    const bal = new Map<string, number>();
+    for (const l of inYear) bal.set(l.account, (bal.get(l.account) ?? 0) + l.amount_cents);
+    for (const [a, v] of bal) if (v) expect(Number(a) < 4000 && a !== "3100" && a !== "3200").toBe(true);
+    await refusal(proposeAdjusting(c, await ctxFor(db, "tre"), prepaid));
+    await refusal(closeYear(c, await ctxFor(db, "pres"), "2026-12-31"));
+  });
+});

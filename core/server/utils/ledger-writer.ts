@@ -218,6 +218,8 @@ export async function saveDrafts(
         reverses: d.reverses_key ? (ids.get(d.reverses_key) ?? null) : null,
         corrects_period: d.corrects_period ?? null,
         memo: d.memo ?? null,
+        approval: d.approval ?? null,
+        author: d.author ?? null,
         made_by: opts.made_by ?? d.made_by ?? "app",
         created_at: new Date().toISOString(),
       }),

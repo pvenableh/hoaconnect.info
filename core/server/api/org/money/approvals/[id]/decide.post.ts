@@ -47,6 +47,8 @@ export default defineEventHandler(async (event) => {
   const approval = await loadApproval(orgId, String(getRouterParam(event, "id") || ""));
   // Each kind under its own modules (approval-modules.ts): an opening adjustment under Payments or Funds.
   await requireApprovalModule(event, orgId, approval.kind);
+  // Year-end adjustments are decided on the year-close screen, by holders of their own grant (C.3).
+  if ((approval.kind as string) === "adjust" || (approval.kind as string) === "reopen") throw createError({ statusCode: 409, message: "This is decided on the year-end screen." });
   if (!isOpen(approval.state)) throw createError({ statusCode: 409, message: "This approval is already settled." });
   const onCharge = approval.kind === "waive" || approval.kind === "move";
   // Settling a waiver or a move writes the charge: refused while QuickBooks leads

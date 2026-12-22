@@ -1,0 +1,118 @@
+/**
+ * Closing the year (docs/spec-month-close.md §6.1; package C.3; rules L34 and the next-year reversals). Pure.
+ *
+ * Allowed when all twelve months are signed off and no adjusting entry waits for approval. Closing writes the
+ * closing entry (L34), the reversals of adjustments marked "reverse on the first day of next year", and sets the
+ * year closed. After it the year's trial balance carries only balance-sheet accounts.
+ */
+import { accountOf, isAccountCode, type AccountCode } from "../chart";
+import { postL34Closing, postNextYearReversal } from "../books/rules-books";
+import { makeEntry, type DraftEntry, type DraftLine } from "../books/draft";
+import { trialBalance, type TbLine } from "../books/trial-balance";
+
+export interface YearBounds {
+  id: string;
+  fiscal_year: number;
+  starts_on: string;
+  ends_on: string;
+}
+
+/** The twelve `YYYY-MM` periods of a fiscal year. */
+export function periodsOfYear(year: Pick<YearBounds, "starts_on">): string[] {
+  const [y, m] = year.starts_on.split("-").map(Number);
+  return Array.from({ length: 12 }, (_, i) => {
+    const t = (m! - 1 + i);
+    return `${y! + Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+  });
+}
+
+export interface CloseReadiness {
+  ok: boolean;
+  /** Plain words, one per thing in the way. */
+  problems: string[];
+}
+
+export function yearCloseReadiness(input: {
+  year: YearBounds;
+  signedOff: ReadonlySet<string>;
+  pendingAdjustments: number;
+  /** Unpaid bills answered (none or entered), or an accountant has the step. */
+  unpaidBills: "none" | "entered" | "left_to_accountant" | "not_answered";
+  alreadyClosed: boolean;
+}): CloseReadiness {
+  const problems: string[] = [];
+  if (input.alreadyClosed) problems.push("This year is already closed.");
+  const open = periodsOfYear(input.year).filter((p) => !input.signedOff.has(p));
+  if (open.length) problems.push(`${open.length === 1 ? "A month is" : `${open.length} months are`} not signed off yet.`);
+  if (input.pendingAdjustments) problems.push(`${input.pendingAdjustments === 1 ? "A year-end adjustment is" : `${input.pendingAdjustments} year-end adjustments are`} waiting for approval.`);
+  if (input.unpaidBills === "not_answered") problems.push("Answer the unpaid-bills question first, or leave it to your accountant.");
+  return { ok: problems.length === 0, problems };
+}
+
+/** One stored line with its entry's kind, for a year's balances. */
+export interface YearLine extends TbLine {
+  kind: string;
+  date: string;
+}
+
+/** The year's balances by fund and account, before closing (closing entries are left out). */
+export function yearBalances(lines: readonly YearLine[], year: Pick<YearBounds, "starts_on" | "ends_on">): Array<{ fund: string; account: AccountCode; balance_cents: number }> {
+  const sums = new Map<string, number>();
+  for (const l of lines) {
+    if (l.kind === "closing" || l.date < year.starts_on || l.date > year.ends_on || !isAccountCode(l.account)) continue;
+    const k = `${l.fund}\u0000${l.account}`;
+    sums.set(k, (sums.get(k) ?? 0) + l.amount_cents);
+  }
+  return [...sums].map(([k, balance_cents]) => {
+    const [fund, account] = k.split("\u0000") as [string, AccountCode];
+    return { fund, account, balance_cents };
+  });
+}
+
+/** A stored adjusting entry marked to reverse next year, as the year close reads it. */
+export interface ReversibleAdjustment {
+  source_key: string;
+  rule: "L33" | "L37";
+  entry_date: string;
+  made_by: "accountant" | "board";
+  approval?: string | null;
+  author?: string | null;
+  lines: DraftLine[];
+}
+
+export interface YearClosePlan {
+  closing: DraftEntry | null;
+  reversals: DraftEntry[];
+}
+
+/**
+ * What closing writes. `reversible` are the year's approved adjustments marked "reverse on the first day of next
+ * year"; their reversals are dated the next year's first day (the day after the year's last).
+ */
+export function planYearClose(input: { year: YearBounds; lines: readonly YearLine[]; reversible: readonly ReversibleAdjustment[] }): YearClosePlan {
+  const closing = postL34Closing({ id: input.year.id, year_end: input.year.ends_on }, yearBalances(input.lines, input.year));
+  const reversals = input.reversible.map((a) =>
+    postNextYearReversal(
+      makeEntry(
+        { rule: a.rule, kind: "adjusting", source_collection: null, source_id: null, source_key: a.source_key, entry_date: a.entry_date, made_by: a.made_by, approval: a.approval ?? null, author: a.author ?? null, reverse_next_year: true },
+        a.lines,
+      ),
+    ),
+  );
+  return { closing, reversals };
+}
+
+/** The year's trial balance after closing: only balance-sheet accounts may carry a balance. */
+export function balanceSheetOnly(lines: readonly TbLine[]): { ok: boolean; offenders: Array<{ fund: string; account: string; cents: number }> } {
+  const tb = trialBalance(lines);
+  const offenders: Array<{ fund: string; account: string; cents: number }> = [];
+  for (const [fund, accounts] of tb.byFund) {
+    for (const [account, cents] of accounts) {
+      if (!cents) continue;
+      const t = isAccountCode(account) ? accountOf(account).type : "unknown";
+      const keeps = t === "asset" || t === "contra-asset" || t === "liability" || (t === "fund balance" && account === "3000");
+      if (!keeps) offenders.push({ fund, account, cents });
+    }
+  }
+  return { ok: offenders.length === 0, offenders };
+}

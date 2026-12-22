@@ -5,6 +5,9 @@
  * `boardSeat`, whether the caller holds one.
  * docs/spec-money-approvals.md.
  */
+/** Year-end adjustments and reopenings are decided on the year-close and month screens, by their own grants. */
+const YEAR_END_KINDS = ["adjust", "reopen"];
+
 export default defineEventHandler(async (event) => {
   const view = String(getQuery(event).view || "open");
   if (!["open", "awaiting-me", "all"].includes(view)) {
@@ -28,7 +31,7 @@ export default defineEventHandler(async (event) => {
   // Each kind under its own modules (approval-modules.ts): a Funds-only community sees its opening adjustments.
   const visible = await visibleApprovalKinds(event, queryOrg);
 
-  const items = await describeApprovals(queryOrg, list.rows.filter((r) => visible(r.kind)).slice(0, moneyLimit(event, 200)), userId, list.seats, list);
+  const items = await describeApprovals(queryOrg, list.rows.filter((r) => !YEAR_END_KINDS.includes(String(r.kind)) && visible(r.kind)).slice(0, moneyLimit(event, 200)), userId, list.seats, list);
   const failed = (i: (typeof items)[number]) => i.state === "approved" && !!(i.subject as any)?.execution?.error && !(i.subject as any).execution.executedAt;
   const open = items.filter((i) => i.state === "pending" || i.state === "cannot_approve" || failed(i));
   return {

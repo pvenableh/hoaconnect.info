@@ -1,0 +1,23 @@
+/**
+ * POST /api/org/ledger/year/close — { orgId, date }
+ *
+ * Close the fiscal year holding `date` (docs/spec-month-close.md §6.1; package C.3). Every month signed off, no
+ * adjustment waiting, the unpaid-bills question answered. Writes the closing entry and the reversals marked for
+ * next year. A closed year is never reopened.
+ */
+import { z } from "zod";
+import { closeYear } from "#core/server/utils/year-close";
+import { closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+
+const body = z.object({ orgId: z.string().min(1, "orgId is required"), date: z.string().date() }).strict();
+
+export default defineEventHandler(async (event) => {
+  const parsed = body.safeParse(await readBody(event).catch(() => null));
+  if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
+  const ctx = await requireCloseContext(event, parsed.data.orgId);
+  try {
+    return await closeYear(getTypedDirectus(), ctx, parsed.data.date);
+  } catch (e) {
+    closeRefusalToHttp(e);
+  }
+});
