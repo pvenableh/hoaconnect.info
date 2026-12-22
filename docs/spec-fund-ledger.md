@@ -183,8 +183,10 @@ component collection is added. **CPA to confirm (C12).**
   2026-12-22 (plan call 14): L18's example had used `2200` in the spending fund.
 - **G4 Receiving account of a payment.** By `payment_transactions.method`: `online` → `1060`; `check`, `cash`,
   `money_order` → `1050`; `zelle`, `ach`, `wire`, `other` → `1000` for the bank account it landed in
-  (`core/shared/quickbooks/landed.ts` already works this out; else the pay-to account's bank account; else
-  Operating's first bank account); a transaction first posted as unidentified (L23) → `2110`; `credit_memo` → L14.
+  (`core/shared/ledger/books/landed-bank.ts`: the bank row it was recorded from, else its deposit's bank account,
+  else the pay-to account's bank account (the notice it answered, then its charges' funds, the evidence order of
+  `core/shared/quickbooks/landed.ts`), else Operating's first bank account; never the account set to receive
+  payments today); a transaction first posted as unidentified (L23) → `2110`; `credit_memo` → L14.
 - **G5 Settled money only.** A transaction posts when it is counted money under `isCountedMoney(a, mode)`
   (spec-one-set-of-books): settled, not a credit memo, this community's Stripe mode. Pending, failed and
   other-mode rows post nothing until they settle.
@@ -330,7 +332,8 @@ Source: `payment_deposits` when it closes with a `bank_account`. Dated: the day 
 links the bank row and does not move the date, so a rebuild gives the same entry; the month check reads the gap
 as money on the way.) If the deposit's bank account is changed after it posted, the writer posts the reversal
 and a new L6. Lines: Dr `1000` the deposit's bank account (its fund), Cr `1050` per fund
-of the payments in it; G3 for funds other than the bank's.
+of the payments in it that were received into `1050` (a direct payment recorded from a bank row also has a deposit,
+and its L7 already debited the bank); G3 for funds other than the bank's.
 
 Example: the L5 check deposited to OPB.
 

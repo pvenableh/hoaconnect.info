@@ -16,11 +16,12 @@
  * Pure: no I/O, no clock.
  */
 import { isCountedMoney } from "../../money/summary";
-import { applyLockedMonths, makeEntry, reverseEntry, type DraftEntry, type DraftLine, type LedgerContext, type PaymentMethod, type BankRef } from "./draft";
+import { applyLockedMonths, makeEntry, paymentRuleFor, reverseEntry, type DraftEntry, type DraftLine, type LedgerContext, type PaymentMethod, type BankRef } from "./draft";
 import { postChargeDue, postL14CreditMemo, type ChargeRow } from "./rules-charges";
 import { postPaymentReceived, postL6Deposit, type OwnerAllocation, type ReceivedPayment, type FundShare } from "./rules-money";
 import { postL18ExpensePaid } from "./rules-spending";
 import { postL20FundMove, postL21BankMove } from "./rules-funds";
+import { makeLandedBank, type LandedRows } from "./landed-bank";
 
 type Ref = string | { id?: unknown } | null | undefined;
 const idOf = (v: unknown): string | null => (v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null);
@@ -54,6 +55,8 @@ export interface SrcTransaction {
   unidentified?: boolean | null;
   origin?: string | null;
   metadata?: unknown;
+  /** `bank_row:<bank row id>:<n>` on a payment recorded from a bank row (G4). */
+  dedupe_key?: string | null;
 }
 export interface SrcAllocation {
   id: string;
@@ -103,6 +106,7 @@ export interface DeriveInput {
   today: string;
   /** The community's Stripe mode, for `isCountedMoney`. */
   mode: "test" | "live" | null;
+  /** `receives_payments` is a setting for today, never read to post (G4): changing it must not move history. */
   bankAccounts: ReadonlyArray<{ id: string; fund?: Ref; receives_payments?: boolean | null }>;
   charges: readonly SrcCharge[];
   transactions: readonly SrcTransaction[];
@@ -110,6 +114,8 @@ export interface DeriveInput {
   expenses: readonly SrcExpense[];
   transfers: readonly SrcTransfer[];
   deposits: readonly SrcDeposit[];
+  /** What says where each Zelle, ACH or wire landed (G4, landed-bank.ts). */
+  landed?: LandedRows;
 }
 
 export interface DeriveResult {
@@ -150,10 +156,6 @@ export function makeDeriveBase(input: DeriveInput) {
     const op = banks.find((b) => (idOf(b.fund) ?? input.operatingFund) === input.operatingFund);
     return op ? { id: op.id, fund: idOf(op.fund) } : null;
   };
-  const landing = (): BankRef | null => {
-    const r = banks.find((b) => b.receives_payments);
-    return r ? { id: r.id, fund: idOf(r.fund) } : ownBank(input.operatingFund);
-  };
 
   const chargeById = new Map(input.charges.map((c) => [c.id, c]));
   const allocsByTx = new Map<string, SrcAllocation[]>();
@@ -161,14 +163,21 @@ export function makeDeriveBase(input: DeriveInput) {
     const t = idOf(a.transaction);
     if (t) allocsByTx.set(t, [...(allocsByTx.get(t) ?? []), a]);
   }
+  const landedOf = makeLandedBank({ operatingFund: input.operatingFund, bankAccounts: banks, deposits: input.deposits, landed: input.landed, bankRef, ownBank });
+  /** G4: the bank account a direct payment landed in. Throws (a gap) when its record names one the ledger cannot use. */
+  const landedBank = (t: SrcTransaction): BankRef =>
+    landedOf(t, (allocsByTx.get(t.id) ?? []).flatMap((a) => {
+      const c = chargeById.get(idOf(a.payment_request) ?? "");
+      return c ? [idOf(c.fund)] : [];
+    }));
   /** The settled payments the core pass posted, with their counted allocations and received day (filled by `deriveLedger`). */
   const paymentEntries: Array<{ t: SrcTransaction; allocs: SrcAllocation[]; on: string }> = [];
-  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landing, chargeById, allocsByTx, paymentEntries };
+  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries };
 }
 export type DeriveBase = ReturnType<typeof makeDeriveBase>;
 
 export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBase(input)): DeriveResult {
-  const { ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landing, chargeById, allocsByTx, paymentEntries } = base;
+  const { ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries } = base;
 
   /** Counted payment/credit allocations of a transaction. */
   const countedAllocs = (t: SrcTransaction) =>
@@ -286,19 +295,17 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
       platform_fee_cents: toCents(t.platform_fee),
     };
     const direct = method === "zelle" || method === "ach" || method === "wire" || method === "other";
-    guarded(method === "online" ? "L4" : direct ? "L7" : "L5", `payment_transactions/${t.id}`, () => {
-      if (direct && !landing()) throw new Error("no bank account to land the payment in");
-      return postPaymentReceived(tx, owner, ctx, { landedBank: direct ? landing() : null });
-    });
+    guarded(method === "online" ? "L4" : direct ? "L7" : "L5", `payment_transactions/${t.id}`, () => postPaymentReceived(tx, owner, ctx, { landedBank: direct ? landedBank(t) : null }));
   }
 
-  // L6: a closed deposit goes to its bank, by the funds of the payments in it.
+  // L6: a closed deposit goes to its bank, by the funds of the payments in it that waited in 1050 (check, cash, money
+  // order). A Zelle, ACH or wire recorded from a bank row also sits in a deposit, but its L7 already put it in the bank.
   for (const d of input.deposits) {
     const bank = bankRef(idOf(d.bank_account));
     if (d.status !== "closed" || !bank) continue;
     const byFund = new Map<string, number>();
     for (const { t, allocs } of paymentEntries) {
-      if (idOf(t.deposit) !== d.id) continue;
+      if (idOf(t.deposit) !== d.id || paymentRuleFor(String(t.method ?? "online") as PaymentMethod) !== "L5") continue;
       for (const a of allocs) {
         const f = idOf(a.fund) ?? input.operatingFund;
         byFund.set(f, (byFund.get(f) ?? 0) + toCents(a.amount));

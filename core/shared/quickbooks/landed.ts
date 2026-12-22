@@ -11,7 +11,7 @@
  * Evidence that names no fund gives way to the next; a pay-to linked to
  * another bank account than the one the money reached is never taken.
  */
-import { payToOfFund, type PayToAccount } from "#core/shared/payments/pay-to";
+import { payToOfFund, type PayToAccount } from "../payments/pay-to";
 
 export interface LandedInput {
   operatingFundId: string;

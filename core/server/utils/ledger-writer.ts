@@ -25,6 +25,7 @@ import { coveredFeeEntries } from "../../shared/reporting/covered-fees";
 import { yearToDateLines } from "../../shared/ledger/books/year-to-date";
 import { checkLedger, type LedgerCheckResult } from "../../shared/ledger/books/ledger-check";
 import { nextPeriod } from "../../shared/ledger/books/draft";
+import type { LandedRows } from "../../shared/ledger/books/landed-bank";
 import { backToOpen, backToOpenNote } from "../../shared/ledger/close/period";
 
 export type LedgerClient = { request: (op: any) => Promise<any> };
@@ -46,6 +47,8 @@ export interface LedgerSources {
   expenses: any[];
   transfers: any[];
   deposits: any[];
+  /** What says where each direct payment landed (G4). */
+  landed: LandedRows;
   periods: any[];
   /** `ledger_years` rows: a closed year takes no entry at all (C.2). */
   years: any[];
@@ -72,7 +75,7 @@ function yearToDateOf(raw: unknown): { yearToDate?: ReturnType<typeof yearToDate
 export async function readLedgerSources(client: LedgerClient, orgId: string): Promise<LedgerSources> {
   const org = { organization: { _eq: orgId } };
   const [orgRow] = await readAll(client, "hoa_organizations", ["id", "slug", "modules", "payment_setup", "timezone", "payments_test_mode", "books_start_date"], { id: { _eq: orgId } });
-  const funds = await readAll(client, "finance_funds", ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created", "close_out"], org);
+  const funds = await readAll(client, "finance_funds", ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created", "close_out", "pay_to"], org);
   const bankAccounts = await readAll(client, "bank_accounts", ["id", "fund", "receives_payments", "status"], org);
   const charges = await readAll(client, "payment_requests", ["id", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "request_type", "origin", "source", "source_id", "metadata"], org);
   const transactions = await readAll(
@@ -89,12 +92,17 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
   const years = await readAll(client, "ledger_years", ["id", "fiscal_year", "starts_on", "ends_on", "state"], org);
   // The later groups' own rows.
   const payouts = await readAll(client, "stripe_payouts", ["id", "status", "arrival_date", "bank_account", "amount", "livemode", "route_lines", "items", "items_read_at"], { ...org, status: { _eq: "paid" } });
-  const bankFeed = await readAll(client, "bank_transactions", ["id", "account", "date", "amount", "match_kind", "removed_at", "pending", "source", "expense"], { ...org, removed_at: { _null: true } });
+  const bankFeed = await readAll(client, "bank_transactions", ["id", "account", "date", "amount", "match_kind", "removed_at", "pending", "source", "expense", "deposit"], { ...org, removed_at: { _null: true } });
   const bankLines = await readAll(client, "bank_row_lines", ["id", "row", "amount", "kind", "fund", "category", "position", "suggested_from", "confirmed_at"], { row: { ...org } });
   const [opening] = await readAll(client, "books_openings", ["id", "state", "statement_lines", "fund_lines", "under_review_opening", "year_to_date"], org);
   const adjustments = await readAll(client, "opening_adjustments", ["id", "kind", "fund", "amount", "fees_amount", "member", "unit", "status", "approval", "posted_at"], { ...org, status: { _eq: "posted" } });
   const approvals = await readAll(client, "money_approvals", ["id", "kind", "state", "charge", "amount", "decided_at"], { ...org, kind: { _in: ["waive", "plan", "opening"] }, state: { _eq: "approved" } });
   const plans = await readAll(client, "payment_plans", ["id", "member", "unit", "approval", "approved_at", "moved"], org);
+  // Where a Zelle, ACH or wire landed (G4): its pay-to and the notice it answered. Read only when there is such a payment.
+  const direct = transactions.some((t) => ["zelle", "ach", "wire", "other"].includes(String(t.method)));
+  const payTos = direct ? await readAll(client, "pay_to_accounts", ["id", "bank_account", "is_default", "status"], org) : [];
+  const notices = direct ? await readAll(client, "payment_notices", ["id", "transaction", "pay_to"], { ...org, status: { _eq: "matched" }, transaction: { _nnull: true } }) : [];
+  const landed: LandedRows = { funds, payTos, notices, bankRows: bankFeed };
   const memoPrefix = /^(opening_|interest_back_)/;
   const feedRows = bankFeed.filter((b) => b.source === "plaid" && b.pending === false && (b.match_kind === "none" || b.match_kind === "expense"));
   const feedIds = new Set(feedRows.map((b) => b.id));
@@ -119,7 +127,7 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
       memos: transactions.filter((t) => memoPrefix.test(String(t.stripe_payment_intent_id ?? ""))),
     },
   };
-  return { org: orgRow ?? null, funds, bankAccounts, charges, transactions, allocations, expenses, transfers, deposits, periods, years, more };
+  return { org: orgRow ?? null, funds, bankAccounts, charges, transactions, allocations, expenses, transfers, deposits, landed, periods, years, more };
 }
 
 export function derivedFrom(src: LedgerSources, now: Date, platformLive: boolean): DeriveResult {
@@ -137,6 +145,7 @@ export function derivedFrom(src: LedgerSources, now: Date, platformLive: boolean
     expenses: src.expenses,
     transfers: src.transfers,
     deposits: src.deposits,
+    landed: src.landed,
     },
     src.more,
   );

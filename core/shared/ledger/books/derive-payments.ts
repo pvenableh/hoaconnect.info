@@ -108,7 +108,7 @@ const byWritten = (a: { date?: string | null; id: string }, b: { date?: string |
   (day(a.date) ?? "").localeCompare(day(b.date) ?? "") || a.id.localeCompare(b.id);
 
 export function derivePayments(base: DeriveBase, rows: PaymentRows): void {
-  const { input, ctx, guarded, skip, bankRef, landing, chargeById } = base;
+  const { input, ctx, guarded, skip, bankRef, landedBank, chargeById } = base;
   const txById = new Map(input.transactions.map((t) => [t.id, t]));
   const extraById = new Map((rows.transactions ?? []).map((x) => [x.id, x]));
   const bankRowById = new Map((rows.bankRows ?? []).map((b) => [b.id, b]));
@@ -238,9 +238,7 @@ export function derivePayments(base: DeriveBase, rows: PaymentRows): void {
     const method = methodOf(t);
     if (method === "online") return { account: "1060" };
     if (method === "zelle" || method === "ach" || method === "wire" || method === "other") {
-      const bank = landing();
-      if (!bank) throw new Error("no bank account the refunded payment landed in");
-      return { account: "1000", bank };
+      return { account: "1000", bank: landedBank(t) };
     }
     const dep = input.deposits.find((d) => d.id === idOf(t.deposit as Ref) && d.status === "closed");
     const bank = dep ? bankRef(idOf(dep.bank_account as Ref)) : null;
