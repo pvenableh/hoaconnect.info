@@ -24,13 +24,11 @@ describe("fields read by the ledger loaders exist", () => {
     it(file, () => {
       const src = readFileSync(file, "utf8");
       const bad: string[] = [];
-      let seen = 0;
       const calls = [
         ...src.matchAll(/readAll\(\s*client,\s*"([a-z0-9_]+)",\s*\{\s*fields:\s*\[([^\]]*)\]/g),
         ...src.matchAll(/readAll\(\s*client,\s*"([a-z0-9_]+)",\s*\[([^\]]*)\]/g),
       ];
       for (const m of calls) {
-        seen++;
         const iface = collections.get(m[1]);
         if (!iface) { bad.push(`${m[1]}: not a collection`); continue; }
         const have = fieldsOf(iface);
