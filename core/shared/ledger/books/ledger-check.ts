@@ -7,6 +7,7 @@
  *   R-L4 stored equals derived: re-deriving every source gives the stored entries
  *   R-L5 each fund's cash-like accounts equal `fundBalances` (movement since its opening)
  *   R-L9 the trial balance sums to zero, in each fund and together
+ *   R-L10 each number in spec-one-set-of-books equals its ledger figure (one-set-of-books.ts)
  * R-L6 to R-L8 need the opening entry (L28), payouts (L10) and clearing ages, which are not
  * built yet; they are reported as "Not checked" so the gap shows.
  */
@@ -16,6 +17,7 @@ import { validateEntry } from "./validate";
 import { trialBalance } from "./trial-balance";
 import { lineSignature, type DeriveResult, type StoredEntry } from "./derive";
 import type { DraftEntry } from "./draft";
+import { checkOneSetOfBooks, type OneSetOfBooksInput } from "./one-set-of-books";
 
 export interface LedgerCheckResult {
   rule: string;
@@ -35,6 +37,8 @@ export interface LedgerCheckInput {
   funds: FundRow[];
   expenses: ExpenseRow[];
   transfers: TransferRow[];
+  /** R-L10, when the caller has the rows the screens read (omitted: not checked). */
+  oneSet?: Omit<OneSetOfBooksInput, "stored">;
 }
 
 const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
@@ -137,6 +141,12 @@ export function checkLedger(input: LedgerCheckInput): LedgerCheckResult[] {
     if (tb.total !== 0) failures.push({ message: `All funds together sum to ${usd(tb.total)}`, rows: [] });
     add("R-L9", "The trial balance sums to zero", tb.byFund.size, failures);
   }
+
+  // R-L10 (package L.4)
+  if (input.oneSet) {
+    const r = checkOneSetOfBooks({ ...input.oneSet, stored: input.stored });
+    add("R-L10", "Every number in One Set of Books equals its ledger figure", r.checked, r.failures, r.left.length ? `Left out until the ledger carries them: ${r.left.join("; ")}` : undefined);
+  } else add("R-L10", "Every number in One Set of Books equals its ledger figure", 0, [], "Not checked: no screen rows given");
 
   for (const [rule, title, why] of [
     ["R-L6", "A payment's fund equals its charge's fund", "the per-allocation rule is not built yet; R-L1's pairing covers the money crossing funds"],

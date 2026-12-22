@@ -161,3 +161,14 @@ describe("credit memos (L14)", () => {
     expectBalanced(e);
   });
 });
+
+describe("old online payments with no method", () => {
+  it("read as online (Stripe), posting L4 with the fee lines", () => {
+    const i = base();
+    i.transactions = [{ id: "t9", status: "succeeded", method: null, received_on: "2026-06-05", convenience_fee: 3, stripe_fee: 1 }];
+    i.allocations = [{ id: "a9", kind: "payment", amount: 340, date: "2026-06-05", transaction: "t9", payment_request: "c2", fund: "OP", member: "m1" }];
+    const r = deriveLedger(i);
+    expect(r.gaps).toEqual([]);
+    expect(r.entries.map((e) => e.source_key)).toContain("L4:payment_transactions:t9");
+  });
+});

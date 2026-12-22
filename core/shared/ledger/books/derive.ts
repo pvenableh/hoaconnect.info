@@ -167,7 +167,8 @@ export function deriveLedger(input: DeriveInput): DeriveResult {
   const aheadByCharge = new Map<string, number>();
   const paymentEntries: Array<{ t: SrcTransaction; allocs: SrcAllocation[]; on: string }> = [];
   for (const t of input.transactions) {
-    const method = String(t.method ?? "");
+    // An old online payment carries no method: Stripe took it (`method` was added later).
+    const method = String(t.method ?? "online");
     if (method === "credit_memo") {
       // L14: a credit given to a household; no cash. Dated the day it was given (its allocations' day).
       const memo = (allocsByTx.get(t.id) ?? []).filter((a) => a.kind === "payment" || a.kind === "credit");
@@ -232,7 +233,7 @@ export function deriveLedger(input: DeriveInput): DeriveResult {
 
   // L4 / L5 / L7 (+ L8, G9)
   for (const { t, allocs, on } of paymentEntries) {
-    const method = String(t.method) as PaymentMethod;
+    const method = String(t.method ?? "online") as PaymentMethod;
     const owner: OwnerAllocation[] = allocs.map((a) => {
       const c = chargeById.get(idOf(a.payment_request) ?? "");
       return {

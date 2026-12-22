@@ -37,6 +37,14 @@ function run(mutate?: (stored: StoredEntry[]) => StoredEntry[]) {
     funds,
     expenses: i.expenses,
     transfers: i.transfers,
+    oneSet: {
+      today: i.today,
+      mode: "test",
+      operatingFund: "OP",
+      charges: i.charges,
+      allocations: i.allocations.map((a) => ({ ...a, transaction: { id: a.transaction, status: "succeeded", livemode: false, method: "zelle" } })) as never,
+      funds,
+    },
   });
 }
 const failing = (r: ReturnType<typeof run>) => r.filter((x) => !x.ok).map((x) => x.rule);
@@ -47,6 +55,25 @@ describe("checkLedger", () => {
     expect(failing(r)).toEqual([]);
     expect(r.find((x) => x.rule === "R-L4")!.checked).toBe(5);
     expect(r.filter((x) => x.skipped?.startsWith("Not checked")).map((x) => x.rule)).toEqual(["R-L6", "R-L7", "R-L8"]);
+  });
+
+  it("R-L10 proves outstanding, collected and income against the ledger, and catches a missing payment", () => {
+    const ok = run().find((x) => x.rule === "R-L10")!;
+    expect(ok).toMatchObject({ ok: true });
+    expect(ok.checked).toBeGreaterThanOrEqual(6);
+    const r = run((s) => s.filter((e) => !e.source_key.startsWith("L7:")));
+    const bad = r.find((x) => x.rule === "R-L10")!;
+    expect(bad.ok).toBe(false);
+    expect(bad.failures.map((f) => f.message.split(":")[0])).toEqual(expect.arrayContaining(["Dues owed", "Collected, all time", "Income, all time"]));
+  });
+
+  it("R-L10 catches a screen figure that moved without the ledger (a charge paid down outside it)", () => {
+    const i = input();
+    i.charges[1]!.amount_remaining = 100;
+    const derived = deriveLedger(i);
+    const stored = planPosting(derived.entries, [], { today: i.today }).write.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, lines: e.lines }));
+    const r = checkLedger({ derived, stored, today: i.today, charges: i.charges, allocations: [], funds, expenses: [], transfers: [], oneSet: { today: i.today, mode: "test", operatingFund: "OP", charges: i.charges, allocations: [], funds } });
+    expect(r.find((x) => x.rule === "R-L10")!.failures.map((f) => f.message)).toEqual(expect.arrayContaining([expect.stringContaining("Dues owed")]));
   });
 
   it("R-L4 catches an entry whose lines were changed, a missing entry and a stray one", () => {

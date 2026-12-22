@@ -17,3 +17,4 @@ export * from "./books/derive";
 export * from "./books/scope";
 export * from "./books/trial-balance";
 export * from "./books/ledger-check";
+export * from "./books/one-set-of-books";
