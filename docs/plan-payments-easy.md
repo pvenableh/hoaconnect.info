@@ -985,7 +985,7 @@ after it; Phase 3 depends only on Phase 2.
 
 ### Not adopted, and why
 
-- **QuickBooks as the only ledger for every community.** Self-managed boards
+- **QuickBooks as the only ledger for every community.** (2026-12-22: `docs/plan-fund-ledger.md` supersedes this. HOA Connect keeps the books itself and QuickBooks is frozen behind `QUICKBOOKS_PUSH`.) Self-managed boards
   have no bookkeeper; for them the app's own rows are the record. Where
   QuickBooks leads, the mirror already defers to it.
 - **Never apply a payment oldest-first.** Owners pay round amounts. The quote

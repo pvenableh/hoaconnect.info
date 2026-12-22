@@ -9,6 +9,8 @@ except money.
 
 ## The rule
 
+> **Superseded in part (2026-12-22).** `docs/plan-fund-ledger.md`: HOA Connect now keeps the books itself, with a journal underneath, and QuickBooks is frozen behind `QUICKBOOKS_PUSH`. 1033 Lenox starts on setup A. The legacy engine is still not ported; its history still arrives as reports and opening balances.
+
 HOA Connect is a **reporting system for communities, not a replacement for QuickBooks**
 (ROADMAP: "Simple reporting, NOT QuickBooks — 1033's fund-segregation/reconciliation engine is the
 cautionary tale"). So the legacy finance engine is **not** ported. Its history arrives as
