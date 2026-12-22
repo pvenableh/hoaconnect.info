@@ -95,6 +95,9 @@ month alone. When the signer recorded or paid an expense in that month, the scre
   the earliest open month with `corrects_period` = the locked month (ledger §1 rule 6). Before saving, a form whose
   date falls in a locked month says: "November is signed off. This will be booked on December 1 as a November
   correction."
+- A correction to an entry in a locked month (an edit to its source row) is dated the same way: the reversal and the
+  new entry both on the first day of the earliest open month, both with `corrects_period`, so no later month counts
+  the source twice. A source undone altogether (a void, a return) is reversed on the day of the undoing (ledger G7).
 - Writes that come from outside (Stripe webhooks, the bank feed, crons) are never refused for this; they are
   re-dated the same way.
 - The only entries dated in a locked month are adjusting entries in a fiscal year that is not closed (§5).

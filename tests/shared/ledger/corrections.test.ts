@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { deriveLedger, planPosting, planRebuild, type DeriveInput, type StoredEntry } from "#core/shared/ledger/books/derive";
+import { trialBalance } from "#core/shared/ledger/books/trial-balance";
 import { applyLockedMonths, type DraftEntry } from "#core/shared/ledger/books/draft";
 import { expectBalanced } from "./helpers";
 
@@ -136,5 +137,53 @@ describe("the rebuild and a correction", () => {
     const { stored } = post(post([], before, "2026-01-16").stored, input(), "2026-02-10");
     const r = rebuild(stored, input(), new Set(["2026-01"]));
     expect(balance(r.stored, "5040", "2026-12-31")).toBe(0);
+  });
+});
+
+describe("a paid bill tagged again after its month is signed off (walk finding 9)", () => {
+  const january = new Set(["2026-01"]);
+  const tagged = (category: string) => input({ expenses: [bill({ category })] });
+  const monthEnds = ["02-28", "03-31", "04-30", "05-31", "06-30", "07-31", "08-31", "09-30", "10-31", "11-30", "12-31"].map((d) => `2026-${d}`);
+  const signedOff = () => post(post([], tagged("management"), "2026-01-16").stored, tagged(), "2026-12-22", january);
+
+  it("both halves are dated the first day of the open month, name January, and carry the bill as their source", () => {
+    expect(signedOff().write.map((w) => [w.kind, w.entry_date, w.corrects_period, w.source_collection, w.source_id])).toEqual([
+      ["reversal", "2026-02-01", "2026-01", "payment_expenses", "e1"],
+      ["event", "2026-02-01", "2026-01", "payment_expenses", "e1"],
+    ]);
+  });
+
+  it("the trial balance of every month from February counts the bill once; January is untouched", () => {
+    const { stored } = signedOff();
+    const at = (asOf: string) => {
+      const tb = trialBalance(stored.filter((s) => s.entry_date! <= asOf).flatMap((s) => s.lines));
+      expect(tb.total).toBe(0);
+      return ["5040", "5050", "1000"].map((a) => balance(stored, a, asOf));
+    };
+    expect(at("2026-01-31")).toEqual([900, 0, -900]);
+    for (const end of monthEnds) expect(at(end)).toEqual([0, 900, -900]);
+  });
+
+  it("the rebuild keeps it, and does not refuse because January differs", () => {
+    const { stored } = signedOff();
+    expect(rebuild(stored, tagged(), january).plan).toEqual({ remove: [], write: [], refused: [] });
+    // February signed off too: nothing changes either.
+    expect(rebuild(stored, tagged(), new Set(["2026-01", "2026-02"])).plan).toEqual({ remove: [], write: [], refused: [] });
+  });
+
+  it("the rebuild repairs one booked the old way (reversal dated today), leaving January alone", () => {
+    const { stored } = signedOff();
+    const old = stored.map((s) => (s.kind === "reversal" ? { ...s, entry_date: "2026-12-22", period: "2026-12" } : s));
+    expect(balance(old, "1000", "2026-06-30")).toBe(-1800);
+    const r = rebuild(old, tagged(), january);
+    expect(r.plan.refused).toEqual([]);
+    for (const end of monthEnds) expect(["5040", "5050", "1000"].map((a) => balance(r.stored, a, end))).toEqual([0, 900, -900]);
+    expect(balance(r.stored, "5040", "2026-01-31")).toBe(900);
+  });
+
+  it("a bill voided after its month is signed off is undone on the day of the undoing (G7)", () => {
+    const { write } = post(post([], tagged("management"), "2026-01-16").stored, input(), "2026-12-22", january);
+    expect(days(write)).toEqual([["rev:L18:payment_expenses:e1:1", "2026-12-22"]]);
+    expect(write[0]).toMatchObject({ source_collection: "payment_expenses", source_id: "e1" });
   });
 });

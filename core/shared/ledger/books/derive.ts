@@ -421,8 +421,10 @@ export interface PostingPlan {
  * - They differ (or another rule now posts the same event): a correction. The
  *   stored entry is reversed and the derived one written under the next
  *   revision key (`<key>~n`), BOTH dated the edit day (spec L17, L19, L36), so
- *   the months before it keep what they said and no month counts both. Two
- *   exceptions: Stripe's fee learned late is dated the payment's date (G10),
+ *   the months before it keep what they said and no month counts both. When the
+ *   stored entry is in a signed-off month, both are dated the first day of the
+ *   earliest open month and name the month they correct (spec-month-close
+ *   §3.2). Two exceptions: Stripe's fee learned late is dated the payment's date (G10),
  *   and the opening entry keeps the books start date (L28).
  * - A stored entry whose source no longer derives (not in `derived`) is
  *   reversed on the edit day when `reverseMissing` is set.
@@ -456,8 +458,9 @@ export function planPosting(
       .sort((a, b) => revisionNo(b.source_key) - revisionNo(a.source_key))[0] ?? null;
   const nextRevision = (base: string) => Math.max(0, ...(groups.get(base) ?? []).map((s) => revisionNo(s.source_key))) + 1;
   const ruleOf = (key: string) => key.split(":")[0] as DraftEntry["rule"];
+  /** The stored entry as a draft, with the source its key names (G6), so its reversal points at the same row. */
   const asDraftOf = (s: StoredEntry): DraftEntry =>
-    makeEntry({ rule: ruleOf(s.source_key), source_collection: null, source_id: null, source_key: s.source_key, entry_date: dayOf(s) }, s.lines as DraftLine[]);
+    makeEntry({ rule: ruleOf(s.source_key), source_collection: s.source_key.split(":")[1] ?? null, source_id: baseKeyOf(s.source_key).split(":")[2] ?? null, source_key: s.source_key, entry_date: dayOf(s) }, s.lines as DraftLine[]);
   const dated = (d: DraftEntry, date: string): DraftEntry => ({ ...d, entry_date: date, period: date.slice(0, 7) });
 
   const undone = new Set<string>();
@@ -465,6 +468,8 @@ export function planPosting(
     undone.add(active.id);
     write.push(place(reverseEntry(asDraftOf(active), date, nextRevision(baseKeyOf(active.source_key)))));
   };
+  /** Is the stored entry in a signed-off month? Then `place` moves its own day. */
+  const inLockedMonth = (s: StoredEntry) => place(asDraftOf(s)).entry_date !== dayOf(s);
   /** The edit day; never before the entry it corrects. */
   const editDay = (active: StoredEntry) => laterDay(opts.today, dayOf(active));
 
@@ -488,7 +493,8 @@ export function planPosting(
       write.push(place({ ...d, source_key: key }));
       continue;
     }
-    const date = onlyFeeDiffers(d.rule, active.lines, d.lines) ? dayOf(active) : editDay(active);
+    // Dated in the signed-off month, both halves are placed on the first day of the earliest open month, naming the month (G8).
+    const date = inLockedMonth(active) || onlyFeeDiffers(d.rule, active.lines, d.lines) ? dayOf(active) : editDay(active);
     undo(active, date);
     write.push(place({ ...dated(d, date), source_key: key }));
   }
