@@ -1,12 +1,14 @@
 # Spec — month check, close and year-end handoff
 
 Package C.S of `docs/plan-fund-ledger.md`. Written 2026-12-22. Builds on `docs/spec-fund-ledger.md` (the ledger,
-its chart and posting rules, cited as "ledger §n" and by rule id L1–L36).
+its chart and posting rules, cited as "ledger §n" and by rule id L1–L37). Revised 2026-12-22 for plan §7 calls
+10 to 13: self-managed year end (§5.1), oversight grants (§7), thresholds as data (§10).
 
 What this spec settles: the monthly bank check (§2), checked, sign-off and lock (§3), the one line on Finances
-(§4), the accountant's adjusting entries (§5), year close and the statements by tier, each line naming the
-accounts it sums (§6), the accountant's seat (§7), the collections (§8), the year-end pack, each file naming its
-source (§9), report-tier and deadline reminders (§10), and the monthly journal file (§11). Rules marked **CPA to
+(§4), adjusting entries and the board's unpaid-bills step (§5), year close and the statements by tier, each line
+naming the accounts it sums (§6), the oversight grants that say who may see and do what (§7), the collections
+(§8), the year-end pack, each file naming its source (§9), the jurisdiction rules table that holds every
+threshold, report name and date (§10), and the monthly journal file (§11). Rules marked **CPA to
 confirm** continue the ledger spec's numbering (C13 on) and are collected in §12.
 
 Everything here sits behind `FUND_LEDGER=1` and the ledger's scope (ledger §1). Nothing here sends email.
@@ -75,10 +77,14 @@ note "Finance views stay simple").
   checks and **locks** the month.
 - A checked month that changes (a new entry dated in it) goes back to `open`, and the checker is told why.
 
-**Who (call O1, proposed):** the checker is the treasurer, a manager with the `billing` grant, or an accountant
-seat (§7). The signer is a board member (admin or director role) other than the checker. When the signer recorded
-or paid an expense in that month, the screen says so before they sign (CAI's "the person who reconciles does not
-pay"); it does not block, since small boards may have no one else.
+**Who (call O1 as answered at gate A, now expressed as grants, §7):** the checker holds the **check a month**
+grant; by default the treasurer and any manager with the `billing` grant hold it, and the board may give it to
+anyone, including an accountant, an adviser or a finance committee. The signer holds the **sign off a month**
+grant; by default every board member holds it, the president included (call 13). The person who checked a month
+can never sign it off, whatever grants they hold. When only two people hold these grants between them, the
+signer must be an officer or board member (call 13), so an outside accountant and an adviser cannot close a
+month alone. When the signer recorded or paid an expense in that month, the screen says so before they sign (CAI's
+"the person who reconciles does not pay"); it does not block, since small boards may have no one else.
 
 ### 3.2 The lock
 
@@ -96,7 +102,8 @@ pay"); it does not block, since small boards may have no one else.
 ### 3.3 Reopening a month (recommended)
 
 Before the fiscal year closes, a signed-off month (and every later signed-off month) may be reopened by two
-people: an admin who gives a reason, and a second board member who agrees. The reopening is logged in
+people who hold the sign-off grant: one who asks and gives a reason, and a different one who agrees; at least one
+of them is an officer or board member. The reopening is logged in
 `ledger_periods.reopened` and in the Community Ledger (`org_audit_log`). After the fiscal year closes, months are
 never reopened; a correction posts in the open month and names the month it corrects. This is part of call O1.
 
@@ -119,11 +126,13 @@ it (through the existing bank-matching routes). Owners never see the line. No ac
 
 ## 5. Adjusting entries (package C.3)
 
-- **Who.** A seat with the "adjust" right (§7) types an entry, or loads a CSV with columns `date, fund, account,
-  debit, credit, memo, reference` (one entry per `reference`). The entry waits as a `money_approvals` row of kind
-  `adjust` until a second seat approves it: another accountant seat with the "adjust" right, or the treasurer or an
-  admin. On approval the app writes it (ledger L33): `kind` `adjusting`, `made_by` `accountant`, `author` the
-  person who typed it, `approval` the decision.
+- **Who.** Someone holding the **approve adjusting entries** grant (§7) types an entry, or loads a CSV with
+  columns `date, fund, account, debit, credit, memo, reference` (one entry per `reference`). The entry waits as a
+  `money_approvals` row of kind `adjust` until a different holder of that grant approves it; the person who
+  entered an entry can never approve it (call 13), and when only two people hold the grant the approver must be an
+  officer or board member. On approval the app writes it (ledger L33): `kind` `adjusting`, `made_by` `accountant`
+  when the author holds the accountant grant set (§7.3) and `board` otherwise, `author` the person who typed it,
+  `approval` the decision.
 - **Dates.** Any day in a fiscal year that is not closed, including a signed-off month: this is the one exception
   to the lock, because year-end adjustments are dated the last day of the year.
 - **Accounts.** Any account except `1000`, `1050`, `1060`, `1100` and `2100`. Bank and clearing accounts stay as the
@@ -134,6 +143,34 @@ it (through the existing bank-matching routes). Owners never see the line. No ac
 - **Reversing next year.** An adjusting entry may be marked "reverse on the first day of next year"; the year close
   then writes its reversal dated the first day of the next fiscal year (for accruals that the next year's payment
   will post again).
+
+### 5.1 Unpaid bills at year end, for a community without an accountant (call 10)
+
+An accountant is optional. Expenses post when paid (ledger C6), so a bill received in December and paid in January
+would land in the wrong year. A community that keeps its own books gets one guided step to put those bills in the
+year they belong to, entered by the board and marked as the board's.
+
+- **When it shows.** On the year-close screen, once December (the year's last month) is checked, before the year
+  can close. It is offered to every community; when someone holds the accountant grant set, it says "Your
+  accountant may do this instead; ask them first", and it lists any accrual already entered by anyone so a bill is
+  not entered twice.
+- **Who.** Entered by someone holding **check a month** or **approve adjusting entries** (by default the treasurer);
+  approved by a different holder of **approve adjusting entries** or **sign off a month**, at least one of the two an
+  officer or board member. The person who entered it never approves it.
+- **The questions, in plain words.** "Did any bills arrive for work done or goods received by *December 31* that
+  you had not paid by then?" For each bill: who sent it (a vendor from `hoa_vendors`, or a new name), what it was
+  for (one of the twelve expense categories), which fund pays it (Operating unless chosen), the amount, the bill's
+  date (on or before the year's last day), and the bill itself (optional upload). A "None" answer is recorded too.
+  The screen suggests bills it can see: expenses in `draft`, `submitted` or `approved` with a date in the year and
+  not paid, and January payments to vendors who were also paid in December; each suggestion must be confirmed.
+- **What it posts.** One entry, ledger rule **L37** (new): per bill, Dr the category's expense account, Cr `2000`
+  Accounts payable, in the bill's fund, dated the year's last day, `kind` `adjusting`, `made_by` `board`, marked
+  "reverse on the first day of next year" (§5), so the January payment posts its expense once (ledger L18) against
+  the reversal. Allowed in a signed-off December as any adjusting entry is. **CPA to confirm (C20).**
+- **Bills paid later.** Nothing else changes: when the bill is paid, the expense row is recorded as usual. The
+  pack lists each accrued bill and, after the next year opens, whether it has been paid.
+- **What it does not do.** No prepaid expenses, depreciation, allowance for uncollectible dues or reserve contract
+  liability (ASC 606): those stay with an accountant (§5). The pack cover says so (§9).
 
 ## 6. Year close and statements (packages C.3, Y.1)
 
@@ -148,18 +185,27 @@ changes an earlier year's fund balance, as an L29-style prior-period line on `30
 ### 6.2 Which statements, by tier
 
 The tier comes from **total annual revenue** of the fiscal year: the credit balance of accounts `4000` to `4300`,
-less `4900`, all funds, before closing. **CPA to confirm (C13):** special assessments and interest count toward
-the tier; waivers come off. (Research gap: whether special assessments count was not confirmed; also a question
-for counsel.)
+less `4900`, all funds, before closing (the `revenue_measure` rule, §10). **CPA to confirm (C13):** special
+assessments and interest count toward the tier; waivers come off. (Research gap: whether special assessments count
+was not confirmed; also a question for counsel.)
 
-| Tier (s. 718.111(13), s. 720.303(7)) | The app prepares |
+The tier, its report name, and whether it needs the cash set or the accrual set come from the jurisdiction rules
+table (§10): the `report_tiers` row (and `parcel_override` where there is one) for the community's jurisdiction
+and kind, in effect on the year's last day. The app prepares:
+
+| The row's `basis` | The app prepares |
 |---|---|
-| Under $150,000 | Report of cash receipts and expenditures, by fund (§6.3); reserve schedule (§6.8); special assessments (§6.9) |
-| $150,000 and over (compiled, reviewed, audited), and any 720 association with 1,000 parcels or more | Balance sheet by fund (§6.4); revenues and expenses by fund (§6.5); changes in fund balances (§6.6); cash flows (§6.7); reserve schedule (§6.8); special assessments (§6.9) |
+| `cash` | Report of cash receipts and expenditures, by fund (§6.3); reserve schedule (§6.8); special assessments (§6.9) |
+| `accrual_fund` | Balance sheet by fund (§6.4); revenues and expenses by fund (§6.5); changes in fund balances (§6.6); cash flows (§6.7); reserve schedule (§6.8); special assessments (§6.9) |
 
 Every pack carries both sets, the tier's set first, because a board may vote a level up without a meeting and the
-accountant may want the other. For Chapter 720 associations at $150,000 and over the app prepares the same accrual
-set as for condominiums until the CPA answers call O5 (**CPA to confirm, C17**).
+accountant may want the other. When no row covers the community (a state not yet in the table), the pack carries
+both sets, names no tier, and the cover says "No reporting rules for this state yet; ask your accountant which
+report the law requires."
+
+The Florida rows (§10.2) set `accrual_fund` from the compiled tier up for Chapter 718, from Rule 61B-22.006. For
+Chapter 720 the same basis is set until the CPA answers call O5 (**CPA to confirm, C17**); the row carries that
+note, and changing it is a new row, not a release.
 
 Every statement carries, under its title: "Prepared from the association's records. Not compiled, reviewed or
 audited." The accountant issues the statements; these are the association's records for them. Account names use
@@ -169,7 +215,7 @@ year (all kinds except `closing`), including approved adjusting entries.
 Notation below: **Bal(a)** is the balance of account(s) a at a date (debits less credits); **Mvt(a)** the sum of
 the year's lines on a; "Cr" figures are shown positive. Columns are one per fund plus a total, unless said.
 
-### 6.3 Report of cash receipts and expenditures (under $150,000), by fund
+### 6.3 Report of cash receipts and expenditures (the `cash` basis), by fund
 
 Cash here is `1000` + `1050` + `1060` (money the association holds, including money on its way to the bank).
 
@@ -287,9 +333,9 @@ Each reserve fund is one reserve account (ledger C12). Required even when reserv
 | Ending balance | the fund's fund balance at year end; equals the sum across |
 | Fully funded annual amount, how it was estimated and when, interest allocation policy, whether waived, SIRS | Not in the ledger: typed for the year on the year-close screen into `ledger_years.reserve_notes` (§8), with `finance_funds.sirs` and the reserve study's date from `hoa_financial_reports` (`report_type` reserve_study). Straight-line good-faith estimate (s. 718.111(13)) is typed with it |
 
-For a Chapter 720 association with no reserve fund, the pack's statements carry the conspicuous statement of
-s. 720.303(6): "THE BUDGET OF THE ASSOCIATION DOES NOT PROVIDE FOR FULLY FUNDED RESERVE ACCOUNTS…" (full wording
-from the statute in Y.1).
+For an association with no reserve fund, when its jurisdiction rules have a `no_reserves_statement` row (Florida
+720: s. 720.303(6), "THE BUDGET OF THE ASSOCIATION DOES NOT PROVIDE FOR FULLY FUNDED RESERVE ACCOUNTS…"), the pack's
+statements carry that row's wording in conspicuous type. The full wording is stored in the row, not in code.
 
 ### 6.9 Special assessments, one row per special assessment fund
 
@@ -304,23 +350,58 @@ from the statute in Y.1).
 | Left at year end | the fund's fund balance |
 | Disposal | `finance_funds.close_out` when closed |
 
-## 7. The accountant's seat (package Y.3)
+## 7. Oversight grants (package Y.3; calls 7, 12, 13)
 
-- **What it is.** A new manager grant, `accountant` ("Accountant, read-only"), in `core/shared/transition/grants.ts`,
-  given on purpose like `bookkeeper` (`GRANTED_ON_PURPOSE`). Free, any number of seats per community (plan §7 call 7).
-  A second switch on the seat, **adjust**, allows proposing and approving adjusting entries (§5) and editing
-  account labels.
-- **Sees.** The ledger (trial balance by fund, ledger detail, entries with their source rows), every month's bank
-  check, the statements and the year-end pack; bank rows (date, amount, description), bank accounts by name and
-  last four digits; expenses with their receipts and approvals; transfers with their approvals and votes; budgets;
-  uploaded financial reports; owners by name and unit, with their charges, payments and balance.
-- **Does not see.** Owners' email, phone and mailing address; payment methods; full bank account and routing
-  numbers; messages, documents other than financial reports, violations, members' private profile fields; the AI
-  assistant's data. The seat's routes read through a field allow-list, not the member routes.
-- **Cannot.** Record, bill, waive, refund, approve spending or transfers, change settings, send anything to
-  anyone, or check or sign off a month unless the community makes the accountant the checker (§3.1).
-- **The existing `bookkeeper` grant** keeps its monthly pack and gains read of the month checks; it does not see
-  the ledger unless the `accountant` grant is also given.
+Oversight is a set of grants, not a fixed role. The accountant's seat of the first draft is now one named set of
+grants (§7.3).
+
+### 7.1 The grants
+
+| Grant | Plain words on the settings screen | Lets the holder |
+|---|---|---|
+| `books_view` | See the books | Read the ledger (trial balance by fund, ledger detail, entries with their source rows), every month's bank check, the statements and the year-end pack, budgets, transfers and their approvals, expenses with receipts, uploaded financial reports |
+| `month_check` | Check a month | Everything in "see the books", type a bank's statement balance, note an "on the way" item, mark a month checked (§3.1), enter the board's unpaid bills (§5.1) |
+| `month_signoff` | Sign off a month | Everything in "see the books", sign off a checked month, ask for or agree to a reopening (§3.3), approve the board's unpaid bills (§5.1) |
+| `adjust_approve` | Approve adjusting entries | Everything in "see the books", enter adjusting entries and approve someone else's (§5), edit account labels (`ledger_account_labels`) |
+| `transfer_approve` | Approve transfers | Everything in "see the books", approve a transfer, bank move or loan between funds as one of the two seats `money_approvals` needs; the Florida vote and SIRS rules still run first (ledger L20–L22) |
+
+- **Who may hold one.** Any member: a board member, an officer, an owner, a committee member, a manager, an outside
+  accountant or bookkeeper invited as a member. A grant is held by a person or by a group (§7.2).
+- **Free and unlimited** (call 7). No grant lets anyone record, bill, waive, refund, change settings or send
+  anything; those stay with the roles that have them today.
+- **Separation of duties, for everyone** (call 13): the person who checked a month never signs it off; the person
+  who entered an adjusting entry never approves it; the person who proposed a transfer never approves it (as
+  today). When only two people hold the grants a step needs, the second of them must be an officer or board member.
+- **Members' private details.** Anyone whose grants are only `books_view`, and every outside accountant, sees
+  owners by name, unit and balance (with their charges and payments as amounts and dates) and nothing more: no
+  email, phone or mailing address, no payment methods, no full bank or routing numbers, no messages, documents
+  other than financial reports, violations or private profile fields, and none of the AI assistant's data. Their
+  routes read through a field allow-list, not the member routes. A board member who holds `books_view` keeps
+  whatever their board role already shows them.
+- **Set on one screen.** Settings → Finance → "Who can see and check the books": a list of people and groups, each
+  with the five grants as plain switches. Changes are logged in the Community Ledger (`org_audit_log`).
+
+### 7.2 Committees
+
+A finance committee is a named group that holds grants together: every current member of the group holds the
+group's grants. Separation of duties is judged per person, not per group: two members of the same committee may
+check and sign off the same month, but one person may not do both.
+
+### 7.3 Named sets
+
+The settings screen offers these as starting points; each is only a set of the grants above.
+
+| Set | Grants | Notes |
+|---|---|---|
+| **Board member** (default for every board member) | `books_view`, `month_signoff` | The president holds these by default (call 13); the board may change any board member's grants |
+| **Treasurer** (default) | `books_view`, `month_check`, `month_signoff`, `adjust_approve` | May check or sign off a month, never both for the same month |
+| **Manager with the `billing` grant** (default) | `books_view`, `month_check` | |
+| **Accountant** | `books_view`, `adjust_approve`; `month_check` if the board chooses | Replaces the first draft's seat. Adjusting entries it authors are marked `made_by` `accountant`. Private details hidden as in §7.1 |
+| **Financial adviser** (an owner or board member the board appoints) | `books_view`; `month_check` if the board chooses | No other board power. An owner adviser sees only name, unit and balance for other owners |
+| **Finance committee** | Chosen by the board, usually `books_view` and `month_check` | A group (§7.2) |
+
+The existing `bookkeeper` manager grant keeps its monthly pack and gains `books_view` of the month checks only; it
+does not see the ledger unless `books_view` is also given.
 
 ## 8. Collections (added by L.0 with the ledger's)
 
@@ -341,17 +422,41 @@ One row per bank account per signed-off month (frozen at sign-off; computed on r
 ### `ledger_years`
 
 `organization`, `fiscal_year` (the year it ends in), `starts_on`, `ends_on`, `state` (`open`, `closed`),
-`closing_entry` (m2o `ledger_entries`), `closed_by`, `closed_at`, `revenue_cents` (§6.2), `tier`
-(`cash_report`, `compiled`, `reviewed`, `audited`), `reserve_notes` (json per reserve fund: annual amount needed,
+`closing_entry` (m2o `ledger_entries`), `closed_by`, `closed_at`, `revenue_cents` (§6.2), `tier_rule` (m2o
+`jurisdiction_rules`, the `report_tiers` row used), `tier` (the row's tier `code`, copied when the year closes so a
+later row cannot change a closed year), `unpaid_bills` (`none`, `entered`, `left_to_accountant`, `not_answered`;
+§5.1), `reserve_notes` (json per reserve fund: annual amount needed,
 method and date of estimate, interest policy, waived, straight-line estimate), `pack_file` (m2o `directus_files`),
 `pack_made_at`.
 
 ### Options added to existing fields
 
-`money_approvals.kind`: add `adjust` (§5) and `reopen` (§3.3). Grants: `accountant` and its `adjust` switch (§7),
-in code and in whatever field stores manager grants today.
+`money_approvals.kind`: add `adjust` (§5, §5.1) and `reopen` (§3.3). `ledger_entries.made_by`: add `board`
+(ledger §2).
 
-Permissions as the ledger's (ledger §9): only the app's token writes these three collections.
+### `oversight_groups`
+
+`organization`, `name` (e.g. "Finance committee"), `purpose`, `created_by`, `created_at`, `ended_at`.
+
+### `oversight_group_members`
+
+`group` (m2o `oversight_groups`), `member` (m2o the member collection), `added_by`, `added_at`, `ended_at`.
+
+### `oversight_grants`
+
+One row per holder per grant: `organization`, `holder_member` (m2o the member collection) or `holder_group` (m2o
+`oversight_groups`), exactly one of the two; `grant` (`books_view`, `month_check`, `month_signoff`,
+`adjust_approve`, `transfer_approve`); `preset` (the §7.3 set it came from, for display); `given_by`, `given_at`,
+`ended_by`, `ended_at`; `note`. Ending a grant sets `ended_at`; rows are not deleted, so who could do what on any
+day can be shown. Default rows (§7.3) are written when the ledger is first turned on for a community.
+
+### `jurisdiction_rules`
+
+The rules table of §10. Not per community: one table for the platform.
+
+Permissions: only the app's token writes `ledger_periods`, `ledger_bank_checks` and `ledger_years` (ledger §9).
+`oversight_*` rows are written through one settings route by an admin or a board member. `jurisdiction_rules` rows
+are written only by HOA Connect staff through a seed script reviewed like code (§10.1); communities read them.
 
 ## 9. The year-end pack (package Y.2)
 
@@ -360,7 +465,7 @@ made before). Files and their sources:
 
 | # | File | What it holds | Source |
 |---|---|---|---|
-| 00 | `00-cover.pdf` | Community, fiscal year, tier and revenue, who made the pack and when, the rules version, one line per file saying how it was made, the books-check result at the time, and the "prepared from records" statement | This list; `ledger_years`; `pnpm check:books` rules run at pack time |
+| 00 | `00-cover.pdf` | Community, fiscal year, tier and revenue (with the jurisdiction rule row and its effective date), who made the pack and when, the rules version, one line per file saying how it was made, the books-check result at the time, the "prepared from records" statement, and the year-end accruals line (below) | This list; `ledger_years`; `jurisdiction_rules`; `oversight_grants`; `pnpm check:books` rules run at pack time |
 | 01 | `01-statements.pdf` | The tier's statements, then the other tier's (§6) | `ledger_lines` of the year (no `closing`), `budgets`, `budget_lines`, `finance_funds`, `ledger_years.reserve_notes` |
 | 02 | `02-trial-balance-by-fund.csv` | Per fund and account: opening balance, debits, credits, closing, before and after the closing entry | `ledger_lines` |
 | 03 | `03-ledger-detail.csv` | Every line of the year: entry id, date, rule, kind, source, memo, fund, account, label, debit, credit, member and unit for 1100/2100 lines, made by, approval | `ledger_lines` joined to `ledger_entries` |
@@ -373,30 +478,96 @@ made before). Files and their sources:
 | 10 | `10-reserve-schedule.csv` | §6.8 | as §6.8 |
 | 11 | `11-special-assessments.csv` | §6.9 | as §6.9 |
 | 12 | `12-budget.csv` | The adopted budget by fund and line, with adoption date | `budgets`, `budget_lines` |
-| 13 | `13-adjusting-entries.csv` | Every adjusting entry with author, approver and dates | `ledger_entries` of kind `adjusting` and their lines |
+| 13 | `13-adjusting-entries.csv` | Every adjusting entry with author, approver, dates and whose it is (`accountant` or `board`), including the board's unpaid bills (L37) and whether each has since been paid | `ledger_entries` of kind `adjusting` and their lines; `payment_expenses` for later payment |
 | 14 | `14-source-documents.csv` | One row per paid expense (vendor, amount, date, receipt file name and link), per deposit (slip), per uploaded report | `payment_expenses` (`receipt`), `payment_deposits`, `hoa_financial_reports`. A list with links, not the files |
 | 15 | `15-journal-<year>.csv` | The year's journal file (§11) | `ledger_lines` |
 | 16 | `16-books-check.txt` | Every books-check rule with pass or fail at pack time | `core/shared/money/books-check.ts` |
 
+**The year-end accruals line (call 10).** The cover says plainly what was and was not accrued, and whether an
+accountant reviewed the books, chosen from what the year holds:
+
+| The year holds | The cover says |
+|---|---|
+| L37 bills entered, no adjusting entry by an accountant | "Unpaid bills at year end: *n* bills, *$x*, entered by the board on *date* and approved by *name*. No accountant reviewed these books. Not accrued: prepaid expenses, depreciation, an allowance for unpaid dues, or reserve assessments received in advance." |
+| The board answered "None" | "The board reported no bills unpaid at year end. No accountant reviewed these books. Expenses are recorded when paid; nothing else was accrued." |
+| The step was not answered | "No one answered the unpaid-bills question. Expenses are recorded when paid, so bills received but unpaid at year end are not in these statements. No accountant reviewed these books." |
+| Adjusting entries by someone holding the accountant set | "Year-end adjusting entries by *name*, accountant (*n* entries, file 13)." plus the board's line above if it also entered L37 bills |
+
+"No accountant reviewed these books" appears whenever no adjusting entry of the year was made by someone holding
+the accountant set. File 13 lists L37 entries with the board's mark.
+
 A test (Y.2) ties every file's totals to the trial balance: 02 sums to zero per fund; 04, 05, 06, 09, 10, 11 tie as
 the table says; 01 foots to 02.
 
-## 10. Report tier and deadlines (package Y.4)
+## 10. The jurisdiction rules table, and the reminders it drives (packages Y.1, Y.4; call 11)
 
-Shown on Finances (admins and treasurer) and in the year-close screen. Not legal advice; the guide says to confirm
-with counsel. Revenue during the year is the adopted budget's income; after the year ends, the ledger's (§6.2).
+Report tiers, dollar limits, report names, due dates and the accrual rule are data, not code. They live in one
+table keyed by jurisdiction (state) and community kind, each row with an effective date. **Code never contains a
+threshold, a report name, a day count or a statute's wording**: the statements (Y.1), the reminders (Y.4) and the
+pack cover read the row in effect. A new state or a changed statute is a new row, not a release. Every row below is
+marked **confirm with counsel**; the app shows "Not legal advice; confirm with your association's attorney" beside
+anything it draws from the table.
 
-| | Chapter 718 (condominium) | Chapter 720 (homeowners) |
+### 10.1 The table
+
+Collection `jurisdiction_rules` (§8), seeded by `scripts/seed-jurisdiction-rules.ts` from the data file
+`data/jurisdiction-rules.json`; the seed script and the data file are reviewed like code, but the app's code reads
+only the collection. Unit tests use their own fixture rows, not Florida's numbers.
+
+| Field | Type | Meaning |
 |---|---|---|
-| Tier by total annual revenue | Under $150,000 cash report; $150,000–$299,999 compiled; $300,000–$499,999 reviewed; $500,000 and over audited (s. 718.111(13)) | Same thresholds (s. 720.303(7)); audited at 1,000 parcels or more regardless of revenue |
-| Prepared by | 90 days after year end | 90 days after year end |
-| To owners (copy, or notice that it is available) | 21 days after it is completed or received, and no later than 180 days after year end | 21 days after it is completed or received, and no later than 120 days after year end |
-| Lower level | Majority of all voting interests, before year end, not for consecutive years | Majority of voting interests at a meeting, not for consecutive years |
-| Posted online | Within 30 days, when the association has 25 or more units (s. 718.111(12)(g)) | When it has 100 or more parcels (s. 720.303(4)(b)) |
-| Tax return | Form 1120-H or 1120, the 15th day of the 4th month after year end (IRS instructions) | Same |
+| `id` | uuid | |
+| `jurisdiction` | string | `US-FL` (ISO 3166-2); `US` for federal rows |
+| `community_kind` | string | `condominium`, `hoa`, `cooperative`, or `any`. A community's kind comes from `hoa_organizations.governing_law` (`fl_718` → `US-FL` + `condominium`, `fl_720` → `US-FL` + `hoa`, `fl_719` → `US-FL` + `cooperative`); `jurisdiction` stays in the model for other states |
+| `rule` | string | which rule, from the list in §10.2 |
+| `effective_from` | date | first fiscal-year end the row applies to |
+| `effective_to` | date | last one, or null while current |
+| `data` | json | the rule's values, shaped per `rule` (§10.2) |
+| `citation` | string | e.g. `s. 718.111(13), Fla. Stat. (2026)` |
+| `source_url` | string | where the text was read |
+| `confirmed` | string | `confirm_with_counsel` until an attorney (or, for basis and revenue, a CPA) confirms; then `counsel`, `cpa` |
+| `confirmed_by`, `confirmed_on` | string, date | who confirmed and when |
+| `note` | text | open questions (C13, C17, O5) |
 
-The reminder says how near revenue is to the next threshold (for 1033 Lenox's 28 units: $150,000 is about $446 per
-unit per month), and that the board may always choose a higher level.
+The row in effect for a year is the one whose `effective_from` ≤ the year's last day < `effective_to` (or
+`effective_to` null), for the community's jurisdiction and kind, falling back to kind `any`. A year keeps the row
+it closed under (`ledger_years.tier_rule`).
+
+### 10.2 The first rows: Florida, Chapter 718 and Chapter 720
+
+All `effective_from` 2025-07-01 (CS/CS/HB 913 (2025), the latest change found; the 2026 statute text is the source
+read), all `confirmed` = confirm with counsel. Dollar amounts are stored in cents; shown here in dollars.
+
+| Rule | `community_kind` | `data` | Citation |
+|---|---|---|---|
+| `report_tiers` | condominium | `[{code: cash_report, name: "Report of cash receipts and expenditures", from: 0, to: 150000, basis: cash}, {code: compiled, name: "Compiled financial statements", from: 150000, to: 300000, basis: accrual_fund}, {code: reviewed, name: "Reviewed financial statements", from: 300000, to: 500000, basis: accrual_fund}, {code: audited, name: "Audited financial statements", from: 500000, basis: accrual_fund}]` | s. 718.111(13); basis from Rule 61B-22.006 (accrual with fund accounting for compiled, reviewed and audited; cash basis for the cash report, with reserve and special-assessment disclosures) |
+| `report_tiers` | hoa | same tiers and names; `basis` as condominium, `note`: "Accrual for 720 not confirmed; CPA to confirm (C17, O5)" | s. 720.303(7) |
+| `parcel_override` | hoa | `{min_parcels: 1000, code: audited}` | s. 720.303(7) |
+| `revenue_measure` | any | `{accounts: ["4000".."4300"], less: ["4900"], note: "special assessments and interest included; CPA and counsel to confirm (C13)"}` | s. 718.111(13), s. 720.303(7): "total annual revenues" |
+| `report_deadlines` | condominium | `{prepare_days: 90, deliver_after_complete_days: 21, deliver_latest_days: 180}` | s. 718.111(13) |
+| `report_deadlines` | hoa | `{prepare_days: 90, deliver_after_complete_days: 21, deliver_latest_days: 120}` | s. 720.303(7) |
+| `lower_level` | condominium | `{vote: "majority of all voting interests", when: "before the fiscal year ends", consecutive_years: false}` | s. 718.111(13) |
+| `lower_level` | hoa | `{vote: "majority of voting interests present at a properly called meeting", consecutive_years: false, petition_higher_pct: 20}` | s. 720.303(7) |
+| `website_posting` | condominium | `{min_units: 25, days: 30}` | s. 718.111(12)(g) |
+| `website_posting` | hoa | `{min_parcels: 100}` | s. 720.303(4)(b) |
+| `no_reserves_statement` | hoa | `{text: "THE BUDGET OF THE ASSOCIATION DOES NOT PROVIDE FOR FULLY FUNDED RESERVE ACCOUNTS…" (full wording copied from the statute when the row is seeded)}` | s. 720.303(6) |
+| `tax_return` | any, jurisdiction `US` | `{forms: ["1120-H", "1120"], due: "15th day of the 4th month after year end"}` | IRS Instructions for Form 1120-H |
+
+### 10.3 What the app shows from it
+
+On Finances (people holding `books_view`) and on the year-close screen:
+
+- The tier for the year: its `name`, the revenue that sets it (the adopted budget's income during the year, the
+  ledger's after it, §6.2), and how far revenue is from the next row's `from`, as a dollar figure and per unit per
+  month. The board may always choose a higher level.
+- The dates, computed from the year's last day and the `report_deadlines` row: prepared by, and given to owners
+  no later than; once the report is marked received, 21 days (from the row) after that.
+- The website-posting reminder when the community's units or parcels reach the row's minimum.
+- The tax-return date from the federal row.
+- Beside each, the citation and "Not legal advice; confirm with your association's attorney."
+
+A community whose jurisdiction has no rows sees none of this, and the line "No reporting rules for your state
+yet."
 
 ## 11. The monthly journal file (package Y.5)
 
@@ -422,6 +593,9 @@ file opens in a spreadsheet.
 | C14 | In the cash report, money paid ahead is a receipt when it arrives; bank and processing fees are administration; no security class | §6.3 |
 | C15 | The balance sheet's total column leaves out due to / due from and loans between funds | §6.4 |
 | C16 | The cash flow statement is total-only, indirect, with cash = bank accounts | §6.7 |
-| C17 | Chapter 720 associations at $150,000 and over get the same accrual set as condominiums (call O5) | §6.2 |
+| C17 | Chapter 720 associations get the same basis per tier as condominiums: the accrual set from the compiled tier up (call O5; held in the 720 `report_tiers` row) | §6.2, §10.2 |
 | C18 | Adjusting entries may not touch bank, clearing, receivable or paid-ahead accounts | §5 |
 | C19 | The pack in §9 is what a Florida CPA needs for a compilation, review or audit of a small association | §9 |
+| C20 | A board without an accountant may accrue its unpaid year-end bills itself (ledger L37: Dr expense, Cr 2000, reversed on the next year's first day), and the pack's cover line in §9 is enough disclosure that no accountant reviewed them | §5.1, §9 |
+
+Separately, every row of the jurisdiction rules table (§10.2) is marked **confirm with counsel**.
