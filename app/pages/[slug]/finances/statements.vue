@@ -11,6 +11,7 @@ import { failureReason } from "#core/shared/failure-reason";
 import { fiscalYearLabel } from "#core/shared/reporting/finances";
 import { formatDay } from "#core/shared/ledger/entries";
 import { NOT_LEGAL_ADVICE, type Statement } from "#core/shared/ledger/statements/common";
+import type { ReportReminders } from "#core/shared/ledger/rules/reminders";
 import { cellText, centsText, statementsDoc } from "#core/shared/ledger/statements/view";
 
 definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
@@ -37,6 +38,7 @@ interface Answer {
   noReservesText: string | null;
   noReservesRule: RuleShown | null;
   tierCount: number;
+  reminders: ReportReminders;
   statements: Statement[];
 }
 
@@ -120,6 +122,24 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
             <p class="type-body" data-testid="statements-no-rules">{{ data.cover }}</p>
             <p class="type-meta">Both sets of statements are below.</p>
           </template>
+        </section>
+
+        <section v-if="data.reminders.covered" class="ios-card p-4 space-y-2" aria-label="Dates and reminders" data-testid="statements-reminders">
+          <p class="type-micro">Dates to keep in mind</p>
+          <p v-if="data.reminders.nextTier" class="type-body" data-testid="reminder-next-tier">
+            Revenue is <span class="tabular-nums">{{ centsText(data.reminders.nextTier.gap_cents) }}</span> below the level for “{{ data.reminders.nextTier.name }}”<template v-if="data.reminders.nextTier.per_unit_month_cents != null"> (about <span class="tabular-nums">{{ centsText(data.reminders.nextTier.per_unit_month_cents) }}</span> per unit per month)</template>.
+          </p>
+          <p v-if="data.reminders.deadlines?.prepare_by" class="type-body" data-testid="reminder-prepare">Report ready by {{ formatDay(data.reminders.deadlines.prepare_by) }}.</p>
+          <p v-if="data.reminders.deadlines?.give_owners_by" class="type-body" data-testid="reminder-deliver">
+            Give it to owners no later than {{ formatDay(data.reminders.deadlines.give_owners_by) }}<template v-if="data.reminders.deadlines.after_complete_days != null">, and within {{ data.reminders.deadlines.after_complete_days }} days of finishing it</template>.
+          </p>
+          <p v-if="data.reminders.website?.applies" class="type-body" data-testid="reminder-website">
+            At {{ data.reminders.website.threshold }} {{ data.reminders.website.unit }} or more, the association needs a website for posting<template v-if="data.reminders.website.days != null"> (documents within {{ data.reminders.website.days }} days)</template>.
+          </p>
+          <p v-if="data.reminders.tax" class="type-body" data-testid="reminder-tax">Tax return ({{ data.reminders.tax.forms.join(" or ") }}): {{ data.reminders.tax.due }}.</p>
+          <p class="type-meta">
+            <span v-if="data.reminders.deadlines?.source.citation">{{ data.reminders.deadlines.source.citation }}. </span>{{ NOT_LEGAL_ADVICE }}
+          </p>
         </section>
 
         <section v-if="data.noReservesText" class="ios-card p-4 space-y-1" aria-label="Reserves" data-testid="statements-no-reserves">

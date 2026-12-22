@@ -18,6 +18,7 @@ import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { requireFinancesViewer } from "#core/server/utils/finances-viewer";
 import { buildStatements, linesOfYear } from "#core/shared/ledger/statements/build";
+import { reportReminders } from "#core/shared/ledger/rules/reminders";
 import { statementSetFor } from "#core/shared/ledger/statements/select";
 import type { ReserveNote, StatementBudgetLine, StatementFund, StatementLineIn } from "#core/shared/ledger/statements/common";
 
@@ -140,6 +141,7 @@ export default defineEventHandler(async (event) => {
     noReservesText: set.noReservesText,
     noReservesRule: ruleShown(set.noReservesRule),
     tierCount: set.tierCount,
+    reminders: reportReminders({ rows: (read.rules ?? []) as any[], governingLaw: orgRow?.governing_law ?? null, yearEnd: range.end, revenueCents: set.revenueCents, units: Number(read.parcels?.[0]?.count ?? 0) }),
     statements: buildStatements(input, set.order, { noReservesText: set.noReservesText }),
   };
 });
