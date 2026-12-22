@@ -106,7 +106,7 @@ Models: **O** Opus 5.5, **S** Sonnet 5.5, **H** Haiku 5.5. Never Fable. "Walk" m
 |---|---|---|---|
 | C.1 | Bank check per account: ledger balance, bank balance, the rows that explain the gap, one suggested answer each | S | Unit tests; walk on a test community with a seeded gap |
 | C.2 | Checked, signed off, locked; entries dated in a locked month are refused everywhere; corrections post in the open month | O | Tests for every write site against a locked month |
-| C.3 | Adjusting entries: type or load, second-seat approval, marked as the accountant's; year close | S | Trial balance after close carries only balance-sheet accounts |
+| C.3 | Adjusting entries: type or load, second-seat approval, marked as the accountant's or the board's; the guided self-managed unpaid-bills step (call 10); year close | S | Trial balance after close carries only balance-sheet accounts |
 | C.4 | The one line on Finances and its sheet | S | Walk as treasurer and as board member |
 
 ### Track Y — Year end
@@ -115,8 +115,8 @@ Models: **O** Opus 5.5, **S** Sonnet 5.5, **H** Haiku 5.5. Never Fable. "Walk" m
 |---|---|---|---|
 | Y.1 | Statements by tier, on screen and PDF, from ledger lines only | O | Each statement foots to the trial balance in tests |
 | Y.2 | Year-end pack download with its cover page | S | Every file's totals tie to the trial balance in a test |
-| Y.3 | Accountant seat: read-only grant, "adjust" right, what it may not see | S | Permission tests; walk as accountant |
-| Y.4 | Report tier and deadlines for 718 and 720, shown in the app | S | Table tests against the statute thresholds and dates |
+| Y.3 | Oversight grants (call 12, 13): view, check, sign off, approve adjusting entries; committees as groups; president default; accountant seat as one grant set | S | Permission tests incl. checker is not signer; walk as accountant, as adviser owner and as president |
+| Y.4 | Report tier and deadlines read from the jurisdiction rules table (call 11), Florida 718 and 720 as first rows; shown in the app | S | Table tests against the statute thresholds and dates; a test row for another state changes the tier with no code change |
 | Y.5 | Monthly journal file; first check QuickBooks Online's journal import format from Intuit's own help pages and say what was confirmed | S | File loads in a spreadsheet and balances; the format note is in the spec |
 
 ### Track M — 1033 Lenox
@@ -188,6 +188,12 @@ Answered at gate A (Peter, 2026-12-22: "yes to all proposals"):
 - **O3, O4** Take 1033 Lenox's revenue, stories and fiscal year from its old books; a mid-year start carries the year to date (L28).
 - **O5** Until the CPA answers, 720 communities at $150,000 or more get accrual statements as condominiums (C17).
 - **G9, G10** (added by S1) accepted: payment before the due day held as paid ahead; late Stripe fees post as a separate line.
+
+Added at gate A follow-up (Peter, 2026-12-22):
+10. **Self-managed year end.** An accountant is optional. A community with none gets a guided "unpaid bills at year end" step for the treasurer (bills received and not yet paid, entered as the year's closing accruals, marked as the board's, not an accountant's), and the year-end pack says plainly what was and was not accrued and that no accountant reviewed it. Built in C.3 (the step) and Y.2 (the cover-page line).
+11. **Thresholds are data, not code.** Report tiers, dollar limits, report names, due dates and the accrual rule live in one rules table keyed by jurisdiction (state) and community kind, with an effective date on each row. Florida 718 and 720 are the first rows. Code never contains 150,000. The reminders (Y.4) and the statements (Y.1) read the table; a new state or a changed statute is a new row, not a release. The table is printed in the spec for review and marked "confirm with counsel".
+12. **Oversight is a set of grants, not a fixed role.** Any member (board member, officer, owner, committee member, manager, accountant) may be granted any of: view the books, check a month, sign off a month, approve adjusting entries, approve transfers. A finance committee is a named group that holds grants together. An owner or board member appointed financial adviser gets view-the-books (and, if the board chooses, check) without any other board power. Members' private details stay hidden from anyone whose grant is view-the-books only, as for the accountant seat (Y.3). Boards set grants on one settings screen in plain words.
+13. **President by default.** The president holds view-the-books and sign-off by default, changeable by the board. Separation of duties is enforced for everyone: the person who checked a month cannot also sign it off, and the person who entered an adjusting entry cannot approve it. Where a community has only two eligible people, the rule still holds and the second must be another officer or board member.
 
 ## 8. Progress
 
