@@ -1,7 +1,8 @@
 /** A CSV a spreadsheet opens: UTF-8 with a byte-order mark, CRLF rows, quotes where needed, no formula injection. Pure. */
 const needsQuote = /[",\r\n]/;
-/** A cell that starts with = + - @ is read as a formula by a spreadsheet; a leading apostrophe stops that (text cells only). */
-const safe = (s: string) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
+/** A cell that starts with = + - @ is read as a formula by a spreadsheet; a leading apostrophe stops that (text cells only; a plain number such as -12.50 is left alone). */
+const PLAIN_NUMBER = /^-?\d+(\.\d+)?$/;
+const safe = (s: string) => (/^[=+\-@\t\r]/.test(s) && !PLAIN_NUMBER.test(s) ? `'${s}` : s);
 
 export type Cell = string | number | null | undefined;
 

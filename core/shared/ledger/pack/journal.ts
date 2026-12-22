@@ -22,6 +22,11 @@ export interface JournalLine {
   /** Owner's name on 1100 and 2100 lines, as the ledger holds it. */
   member_name?: string | null;
   unit?: string | null;
+  /** `hoa_members` id and `payment_requests` id, for the files that group by owner or charge. */
+  member?: string | null;
+  charge?: string | null;
+  /** The entry's approval, when one was needed. */
+  approved?: boolean;
 }
 
 export interface JournalInput {

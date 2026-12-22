@@ -497,6 +497,8 @@ accountant reviewed the books, chosen from what the year holds:
 "No accountant reviewed these books" appears whenever no adjusting entry of the year was made by someone holding
 the accountant set. File 13 lists L37 entries with the board's mark.
 
+*As built (Y.2, `GET /api/org/ledger/pack?orgId=&year=`):* the cover and statements are text and CSV, not PDF; file 07 is a CSV; file 08 is named on the cover, not copied in; file 13 has no "since paid" column; 16 holds the ledger's R-L rules. See plan §7 call 38.
+
 A test (Y.2) ties every file's totals to the trial balance: 02 sums to zero per fund; 04, 05, 06, 09, 10, 11 tie as
 the table says; 01 foots to 02.
 

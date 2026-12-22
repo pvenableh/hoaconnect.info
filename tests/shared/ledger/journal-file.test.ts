@@ -71,6 +71,7 @@ describe("balance check", () => {
 describe("csv safety", () => {
   it("a text cell that starts like a formula is made harmless; numbers are untouched", () => {
     expect(toCsv(["a"], [["=SUM(A1)"], [-5]])).toBe("\uFEFFa\r\n'=SUM(A1)\r\n-5\r\n");
+    expect(toCsv(["a"], [["-12.50"], ["-x"]])).toBe("\uFEFFa\r\n-12.50\r\n'-x\r\n");
     expect(dollars(5)).toBe("0.05");
     expect(dollars(-123456)).toBe("-1234.56");
   });

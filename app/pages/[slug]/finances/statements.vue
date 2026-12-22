@@ -94,6 +94,7 @@ const monthsOfYear = computed(() => {
   }
   return out;
 });
+const packHref = computed(() => (data.value && selectedOrgId.value ? `/api/org/ledger/pack?orgId=${encodeURIComponent(selectedOrgId.value)}&year=${data.value.year}` : "#"));
 const journalHref = (full: boolean) => {
   const d = data.value;
   if (!d || !selectedOrgId.value) return "#";
@@ -139,6 +140,8 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
             <a :href="journalHref(false)" download class="underline text-sm" data-testid="journal-qbo">For QuickBooks Online</a>
             <a :href="journalHref(true)" download class="underline text-sm" data-testid="journal-full">Every detail</a>
           </div>
+          <p class="type-meta">The whole year in one download, with a cover page that says how each file was made and which checks passed:</p>
+          <a :href="packHref" download class="underline text-sm" data-testid="year-end-pack">Year-end pack{{ data.closed ? "" : " (draft: the year isn't closed)" }}</a>
         </section>
 
         <section class="ios-card p-4 space-y-1" aria-label="Which report" data-testid="statements-tier">

@@ -19,7 +19,7 @@ export async function loadJournal(orgId: string, range: ExportRange): Promise<{ 
     lines: {
       collection: "ledger_lines",
       filter: { ...org, entry_date: { _gte: range.from, _lte: range.to } },
-      fields: ["entry.id", "entry.rule", "entry.kind", "entry.memo", "entry.made_by", "entry.source_collection", "entry.source_id", "entry_date", "fund", "account", "amount_cents", "member.first_name", "member.last_name", "unit.unit_number"],
+      fields: ["entry.id", "entry.rule", "entry.kind", "entry.memo", "entry.made_by", "entry.approval", "entry.source_collection", "entry.source_id", "entry_date", "fund", "account", "amount_cents", "member.id", "member.first_name", "member.last_name", "unit.unit_number", "charge"],
       sort: ["entry_date", "id"],
       limit: -1,
     },
@@ -44,6 +44,9 @@ export async function loadJournal(orgId: string, range: ExportRange): Promise<{ 
       account: String(l.account),
       amount_cents: Number(l.amount_cents) || 0,
       member_name: m ? [m.first_name, m.last_name].filter(Boolean).join(" ").trim() || null : null,
+      member: m ? String(m.id ?? "") || null : null,
+      charge: idOf(l.charge),
+      approved: !!idOf(e.approval),
       unit: l.unit && typeof l.unit === "object" ? ((l.unit as any).unit_number ?? null) : null,
     };
   });
