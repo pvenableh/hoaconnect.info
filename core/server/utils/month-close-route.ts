@@ -10,6 +10,7 @@ export const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 export async function requireCloseContext(event: H3Event, orgId: string): Promise<CloseContext> {
   const session = await requireUserSession(event);
+  if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
   const ctx = await loadCloseContext(getTypedDirectus(), orgId, userId, { pmRoleId: (useRuntimeConfig().public as Record<string, any>).directusRolePropertyManager ?? null });
   if (!ctx) throw createError({ statusCode: 404, message: "This community does not keep its books here." });

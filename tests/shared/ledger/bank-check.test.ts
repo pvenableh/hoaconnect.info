@@ -77,6 +77,7 @@ describe("bankCheck", () => {
     // 10000 on the way, bank is -2000, so 12000 less 10000 is unexplained... L-B-way = 10000+2000-10000 = 2000
     expect(c.toLookAt.at(-1)!.kind).toBe("not_explained");
     expect(c.toLookAt.at(-1)!.cents).toBe(2000);
+    expect(c.toLookAt.at(-1)!.text).toBe("Your books are $20.00 more than the bank, and no row explains it");
   });
 
   it("asks for a balance when none exists, and never says it agrees", () => {

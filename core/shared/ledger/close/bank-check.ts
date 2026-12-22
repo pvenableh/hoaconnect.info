@@ -169,7 +169,7 @@ export function bankCheck(input: BankCheckInput): BankCheck {
     if (notExplained !== 0) {
       toLookAt.push({
         kind: "not_explained",
-        text: `${money(notExplained)} is not explained by any row`,
+        text: `Your books are ${money(Math.abs(notExplained))} ${notExplained > 0 ? "more" : "less"} than the bank, and no row explains it`,
         cents: notExplained,
         suggestion: { kind: "check_opening", text: "Check the opening balance, or a row recorded twice" },
       });

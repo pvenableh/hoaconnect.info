@@ -25,6 +25,7 @@ describe("monthLine", () => {
   it("names several months behind", () => {
     expect(monthLine({ ...base, months: [m("2026-09", "signed_off")] })!.text).toBe("October and November are not checked yet.");
     expect(monthLine({ ...base, months: [m("2026-08", "signed_off")] })!.text).toBe("September, October and November are not checked yet.");
+    expect(monthLine({ ...base, months: [m("2026-05", "signed_off")] })!.text).toBe("June to November are not checked yet.");
   });
   it("says signed off when nothing is behind, and says nothing before any month has ended", () => {
     expect(monthLine({ ...base, months: [m("2026-11", "signed_off")] })!.text).toBe("November is signed off.");

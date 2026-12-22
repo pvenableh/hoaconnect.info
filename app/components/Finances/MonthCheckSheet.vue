@@ -21,6 +21,9 @@ const error = ref("");
 const typed = ref<Record<string, string>>({});
 // The route name reads like a CSS class to the dead-class audit; built here so it is not mistaken for one.
 const BALANCE_ROUTE = ["type", "balance"].join("-");
+// Five at a time: the sheet lists what does not match, it is not a grid of every row.
+const SHOWN = 5;
+const all = ref<Record<string, boolean>>({});
 const dollars = (cents: number) => money(cents / 100);
 
 async function load() {
@@ -83,12 +86,13 @@ const name = computed(() => monthName(props.period));
           </form>
           <p v-else-if="a.needsBalance" class="type-meta t-text-muted">The person checking the month types the bank's closing balance.</p>
           <ul v-if="a.toLookAt.length" class="divide-y" aria-label="Things to look at">
-            <li v-for="(it, i) in a.toLookAt" :key="i" class="py-2 space-y-1" data-testid="month-look-item">
+            <li v-for="(it, i) in (all[a.account] ? a.toLookAt : a.toLookAt.slice(0, SHOWN))" :key="i" class="py-2 space-y-1" data-testid="month-look-item">
               <p class="text-sm">{{ it.text }}</p>
               <p class="type-meta t-text-muted">Suggested: {{ it.suggestion.text }}</p>
               <NuxtLink v-if="it.row" :to="bankLink" class="type-meta underline">Open the bank page</NuxtLink>
             </li>
           </ul>
+          <ActionButton v-if="a.toLookAt.length > SHOWN && !all[a.account]" @click="all[a.account] = true">Show All {{ a.toLookAt.length }}</ActionButton>
         </section>
         <p v-if="view.state === 'signed_off'" class="type-body">{{ name }} is signed off. Nothing can be dated in it now.</p>
       </template>

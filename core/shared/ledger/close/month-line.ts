@@ -46,7 +46,7 @@ export function monthLine(input: { today: string; months: readonly MonthLineMont
   if (!unsigned.length) return { text: `${monthName(lastEnded)} is signed off.`, period: lastEnded, tone: "signed", canMarkChecked: false };
   const latest = unsigned.at(-1)!;
   if (unsigned.length > 1) {
-    const names = unsigned.map((m) => monthName(m.period));
+    const names = unsigned.length > 3 ? [`${monthName(unsigned[0]!.period)} to ${monthName(latest.period)}`] : unsigned.map((m) => monthName(m.period));
     return { text: `${list(names)} are not checked yet.`, period: unsigned[0]!.period, tone: "behind", canMarkChecked: false };
   }
   const name = monthName(latest.period);
