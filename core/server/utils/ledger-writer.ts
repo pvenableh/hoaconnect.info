@@ -23,12 +23,15 @@ import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
 import { modeOfOrg } from "../../shared/billing/stripe-mode";
 import { coveredFeeEntries } from "../../shared/reporting/covered-fees";
 import { checkLedger, type LedgerCheckResult } from "../../shared/ledger/books/ledger-check";
+import { nextPeriod } from "../../shared/ledger/books/draft";
+import { backToOpen, backToOpenNote } from "../../shared/ledger/close/period";
 
 export type LedgerClient = { request: (op: any) => Promise<any> };
 
 const readItems = (...a: unknown[]) => (sdk as any).readItems(...a);
 const createItem = (...a: unknown[]) => (sdk as any).createItem(...a);
 const createItems = (...a: unknown[]) => (sdk as any).createItems(...a);
+const updateItem = (...a: unknown[]) => (sdk as any).updateItem(...a);
 
 const idOf = (v: unknown): string | null => (v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null);
 
@@ -43,6 +46,8 @@ export interface LedgerSources {
   transfers: any[];
   deposits: any[];
   periods: any[];
+  /** `ledger_years` rows: a closed year takes no entry at all (C.2). */
+  years: any[];
   /** Rows only the later groups read (payments, bank, opening). */
   more: MoreRows;
 }
@@ -68,7 +73,8 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
   const expenses = await readAll(client, "payment_expenses", ["id", "status", "category", "fund", "amount", "paid_date"], org);
   const transfers = await readAll(client, "fund_transfers", ["id", "status", "kind", "from_fund", "to_fund", "amount", "date", "from_account", "to_account", "is_loan", "repays"], org);
   const deposits = await readAll(client, "payment_deposits", ["id", "status", "deposit_date", "closed_at", "bank_account"], org);
-  const periods = await readAll(client, "ledger_periods", ["period", "state"], org);
+  const periods = await readAll(client, "ledger_periods", ["id", "period", "state"], org);
+  const years = await readAll(client, "ledger_years", ["id", "fiscal_year", "starts_on", "ends_on", "state"], org);
   // The later groups' own rows.
   const payouts = await readAll(client, "stripe_payouts", ["id", "status", "arrival_date", "bank_account", "amount", "livemode", "route_lines"], { ...org, status: { _eq: "paid" } });
   const bankFeed = await readAll(client, "bank_transactions", ["id", "account", "date", "amount", "match_kind", "removed_at", "pending", "source", "expense"], { ...org, removed_at: { _null: true } });
@@ -99,7 +105,7 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
       memos: transactions.filter((t) => memoPrefix.test(String(t.stripe_payment_intent_id ?? ""))),
     },
   };
-  return { org: orgRow ?? null, funds, bankAccounts, charges, transactions, allocations, expenses, transfers, deposits, periods, more };
+  return { org: orgRow ?? null, funds, bankAccounts, charges, transactions, allocations, expenses, transfers, deposits, periods, years, more };
 }
 
 export function derivedFrom(src: LedgerSources, now: Date, platformLive: boolean): DeriveResult {
@@ -122,8 +128,52 @@ export function derivedFrom(src: LedgerSources, now: Date, platformLive: boolean
   );
 }
 
-export const lockedPeriodsOf = (periods: Array<{ period: string; state?: string | null }>): Set<string> =>
-  new Set(periods.filter((p) => p.state === "signed_off").map((p) => p.period));
+export interface YearRow {
+  fiscal_year?: number | null;
+  starts_on?: string | null;
+  ends_on?: string | null;
+  state?: string | null;
+}
+
+/** The `YYYY-MM` months from one day's month to another's, both included. */
+function monthsBetween(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let p = from.slice(0, 7), guard = 0; p <= to.slice(0, 7) && guard < 240; p = nextPeriod(p), guard++) out.push(p);
+  return out;
+}
+
+/**
+ * The months no entry may be dated in: every signed-off month, and every month of
+ * a closed fiscal year (after a year closes its months are never reopened, spec-month-close §3.3).
+ */
+export const lockedPeriodsOf = (periods: ReadonlyArray<{ period: string; state?: string | null }>, years: readonly YearRow[] = []): Set<string> => {
+  const out = new Set(periods.filter((p) => p.state === "signed_off").map((p) => p.period));
+  for (const y of years) if (y.state === "closed" && y.starts_on && y.ends_on) for (const p of monthsBetween(String(y.starts_on), String(y.ends_on))) out.add(p);
+  return out;
+};
+
+/**
+ * Is the fiscal year holding this day open? False only when a `ledger_years` row
+ * covering it is closed; true when no row covers it (no year has been set up yet).
+ */
+export function fiscalYearOpenOn(date: string, years: readonly YearRow[] = []): boolean {
+  const d = date.slice(0, 10);
+  const row = years.find((y) => y.starts_on && y.ends_on && String(y.starts_on).slice(0, 10) <= d && d <= String(y.ends_on).slice(0, 10));
+  return row ? row.state !== "closed" : true;
+}
+
+/**
+ * Every draft must pass the §2 invariants and the lock before anything is saved
+ * or removed. Throws with the first refused entry's problems.
+ */
+export function assertDraftsMaySave(drafts: readonly DraftEntry[], locked: ReadonlySet<string>, years: readonly YearRow[] = []): void {
+  for (const d of drafts) {
+    const lock = lockedPeriodProblem(d, locked, { fiscalYearOpen: fiscalYearOpenOn(d.entry_date, years) });
+    const mismatch = d.period !== String(d.entry_date).slice(0, 7) ? [{ message: `period ${d.period} does not match ${d.entry_date}` }] : [];
+    const problems = [...validateEntry(d), ...mismatch, ...(lock ? [lock] : [])];
+    if (problems.length) throw new Error(`Ledger entry ${d.source_key} refused: ${problems.map((p) => p.message).join("; ")}`);
+  }
+}
 
 /** Stored entries and their lines. */
 export async function readStored(client: LedgerClient, orgId: string): Promise<StoredEntry[]> {
@@ -146,14 +196,11 @@ export async function saveDrafts(
   client: LedgerClient,
   orgId: string,
   drafts: readonly DraftEntry[],
-  opts: { made_by?: "app" | "rebuild"; locked?: ReadonlySet<string>; storedIds?: ReadonlyMap<string, string> } = {},
+  opts: { made_by?: "app" | "rebuild"; locked?: ReadonlySet<string>; years?: readonly YearRow[]; storedIds?: ReadonlyMap<string, string> } = {},
 ): Promise<number> {
-  const locked = opts.locked ?? new Set<string>();
-  for (const d of drafts) {
-    const lock = lockedPeriodProblem(d, locked, { fiscalYearOpen: true });
-    const problems = [...validateEntry(d), ...(lock ? [lock] : [])];
-    if (problems.length) throw new Error(`Ledger entry ${d.source_key} refused: ${problems.map((p) => p.message).join("; ")}`);
-  }
+  // The one place ledger rows are created: nothing dated in a signed-off month or a closed year
+  // gets past here, whoever calls (spec-fund-ledger §2 invariants; spec-month-close §3.2).
+  assertDraftsMaySave(drafts, opts.locked ?? new Set<string>(), opts.years ?? []);
   const ids = new Map(opts.storedIds ?? []);
   let written = 0;
   for (const d of drafts) {
@@ -206,6 +253,8 @@ export interface PostResult {
   written: number;
   gaps: DeriveResult["gaps"];
   skipped: DeriveResult["skipped"];
+  /** Checked months that took a new entry and went back to open. */
+  backToOpen?: string[];
 }
 
 /**
@@ -221,10 +270,16 @@ export async function postLedger(client: LedgerClient, orgId: string, opts: { no
   const now = opts.now ?? new Date();
   const derived = derivedFrom(src, now, opts.platformLive ?? process.env.NODE_ENV === "production");
   const stored = await readStored(client, orgId);
-  const locked = lockedPeriodsOf(src.periods);
+  const locked = lockedPeriodsOf(src.periods, src.years);
   const plan = planPosting(derived.entries, stored, { today: localIsoDate(orgTimeZone(src.org), now), reverseMissing: true, place: (e) => applyLockedMonths(e, locked) });
-  const written = await saveDrafts(client, orgId, plan.write, { locked, storedIds: new Map(stored.map((s) => [s.source_key, s.id])) });
-  return { kept: true, written, gaps: derived.gaps, skipped: derived.skipped };
+  const written = await saveDrafts(client, orgId, plan.write, { locked, years: src.years, storedIds: new Map(stored.map((s) => [s.source_key, s.id])) });
+  // A checked month that takes a new entry goes back to open, and says why (spec-month-close §3.1).
+  const reopened = backToOpen(src.periods, plan.write.map((d) => d.period));
+  for (const period of reopened) {
+    const row = src.periods.find((p) => p.period === period);
+    if (row?.id) await client.request(updateItem("ledger_periods", row.id, { state: "open", note: backToOpenNote(period) }));
+  }
+  return { kept: true, written, gaps: derived.gaps, skipped: derived.skipped, backToOpen: reopened };
 }
 
 /**

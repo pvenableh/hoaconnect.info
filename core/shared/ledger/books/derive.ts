@@ -16,7 +16,7 @@
  * Pure: no I/O, no clock.
  */
 import { isCountedMoney } from "../../money/summary";
-import { makeEntry, reverseEntry, type DraftEntry, type DraftLine, type LedgerContext, type PaymentMethod, type BankRef } from "./draft";
+import { applyLockedMonths, makeEntry, reverseEntry, type DraftEntry, type DraftLine, type LedgerContext, type PaymentMethod, type BankRef } from "./draft";
 import { postChargeDue, postL14CreditMemo, type ChargeRow } from "./rules-charges";
 import { postPaymentReceived, postL6Deposit, type OwnerAllocation, type ReceivedPayment, type FundShare } from "./rules-money";
 import { postL18ExpensePaid } from "./rules-spending";
@@ -478,7 +478,9 @@ export function planRebuild(derived: readonly DraftEntry[], stored: readonly Sto
 
   return {
     remove: openStored.map((s) => s.id),
-    write: derived.filter((d) => !lockedByKey.has(d.source_key)).map((d) => ({ ...d, made_by: "rebuild" as const })),
+    // A source whose natural month is signed off (its correction already stored in an open month) is
+    // written again in the earliest open month, naming the month it corrects: never into the locked one (C.2).
+    write: derived.filter((d) => !lockedByKey.has(d.source_key)).map((d) => ({ ...applyLockedMonths(d, locked), made_by: "rebuild" as const })),
     refused,
   };
 }

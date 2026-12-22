@@ -10,7 +10,7 @@
  * DIRECTUS_STATIC_TOKEN. `--from` and `--catch-up` are not built yet and are refused.
  */
 import { createDirectus, rest, staticToken, createItem, deleteItems, readItems } from "@directus/sdk";
-import { derivedFrom, lockedPeriodsOf, readLedgerSources, readStored, saveDrafts } from "../core/server/utils/ledger-writer";
+import { assertDraftsMaySave, derivedFrom, lockedPeriodsOf, readLedgerSources, readStored, saveDrafts } from "../core/server/utils/ledger-writer";
 import { planRebuild } from "../core/shared/ledger/books/derive";
 import { ledgerScope } from "../core/shared/ledger/books/scope";
 import { RULES_VERSION } from "../core/shared/ledger/rules";
@@ -39,7 +39,7 @@ async function main() {
   const startedAt = new Date().toISOString();
   const derived = derivedFrom(src, new Date(), process.env.NODE_ENV === "production");
   const stored = await readStored(client, orgId);
-  const locked = lockedPeriodsOf(src.periods);
+  const locked = lockedPeriodsOf(src.periods, src.years);
   const plan = planRebuild(derived.entries, stored, locked);
 
   console.log(`${slug}: ${derived.entries.length} derived, ${stored.length} stored, ${plan.remove.length} to remove, ${plan.write.length} to write.`);
@@ -69,12 +69,22 @@ async function main() {
     process.exitCode = 1;
     return;
   }
+  // Refuse before removing anything: a write that would land in a signed-off month or a closed
+  // year must not leave the open months emptied (spec-month-close §3.2, "refuses to touch a closed month").
+  try {
+    assertDraftsMaySave(plan.write, locked, src.years);
+  } catch (e) {
+    console.log(`  refused: ${(e as Error).message}`);
+    await log("refused: an entry would be dated in a signed-off month", 0, 0);
+    process.exitCode = 1;
+    return;
+  }
   if (!dry && plan.remove.length) {
     // Lines first, then entries.
     await client.request(deleteItems("ledger_lines" as never, { filter: { entry: { _in: plan.remove } } } as never));
     await client.request(deleteItems("ledger_entries" as never, plan.remove as never));
   }
-  if (!dry) await saveDrafts(client, orgId, plan.write, { made_by: "rebuild", locked });
+  if (!dry) await saveDrafts(client, orgId, plan.write, { made_by: "rebuild", locked, years: src.years });
   await log(dry ? "dry run" : "rebuilt", plan.remove.length, plan.write.length);
   console.log(dry ? "Dry run: nothing written." : "Done.");
 }

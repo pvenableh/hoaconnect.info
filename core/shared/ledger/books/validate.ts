@@ -117,10 +117,14 @@ export function lockedPeriodProblem(
   lockedPeriods: ReadonlySet<string>,
   opts: { fiscalYearOpen?: boolean } = {},
 ): LedgerProblem | null {
-  if (!lockedPeriods.has(entry.period)) return null;
+  // Judged on the date itself too, so a draft whose `period` disagrees with its date cannot slip past (C.2).
+  const month = String(entry.entry_date ?? "").slice(0, 7);
+  if (!lockedPeriods.has(entry.period) && !lockedPeriods.has(month)) return null;
   // The caller says whether the entry's fiscal year is open; unknown is refused.
   if (entry.kind === "adjusting" && opts.fiscalYearOpen === true) return null;
   // The year-end closing entry is dated the last day of the year, in a month already signed off; it is written only by the year close (spec §4 L34).
-  if (entry.kind === "closing") return null;
-  return { code: "locked_period", message: `${entry.period} is signed off; ${entry.entry_date} cannot take a ${entry.kind} entry` };
+  // Never into a year that is already closed (C.2: ledger_years.state).
+  if (entry.kind === "closing" && opts.fiscalYearOpen !== false) return null;
+  const which = lockedPeriods.has(entry.period) ? entry.period : month;
+  return { code: "locked_period", message: `${which} is signed off; ${entry.entry_date} cannot take a ${entry.kind} entry` };
 }

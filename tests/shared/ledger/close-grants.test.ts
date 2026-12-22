@@ -1,0 +1,69 @@
+/**
+ * Oversight grants, read (docs/spec-month-close.md §7). Made-up ids only.
+ */
+import { describe, it, expect } from "vitest";
+import { canDo, defaultGrants, grantsOf, holdersOf, isOfficerOrBoard, type OversightPerson } from "#core/shared/ledger/close/grants";
+
+const person = (memberId: string, boardTitles: string[] = [], managerWithBilling = false): OversightPerson => ({ memberId, userId: `u-${memberId}`, boardTitles, managerWithBilling });
+const sorted = (s: Set<string>) => [...s].sort();
+
+describe("§7.3 defaults, when the community has no grant rows", () => {
+  it("every board member, the president included, sees the books and signs off", () => {
+    expect(sorted(grantsOf(person("p", ["president"]), { grants: [] }))).toEqual(["books_view", "month_signoff"]);
+    expect(sorted(grantsOf(person("d", ["director"]), { grants: [] }))).toEqual(["books_view", "month_signoff"]);
+  });
+  it("the treasurer adds check a month and approve adjusting entries", () => {
+    expect(sorted(defaultGrants(person("t", ["treasurer"])))).toEqual(["adjust_approve", "books_view", "month_check", "month_signoff"]);
+  });
+  it("a manager with the billing grant sees the books and checks; a plain owner gets nothing", () => {
+    expect(sorted(grantsOf(person("m", [], true), { grants: [] }))).toEqual(["books_view", "month_check"]);
+    expect(grantsOf(person("o"), { grants: [] }).size).toBe(0);
+  });
+});
+
+describe("grant rows", () => {
+  const rows = {
+    grants: [
+      { holder_member: "acct", grant: "books_view" },
+      { holder_member: "acct", grant: "month_check" },
+      { holder_member: "acct", grant: "adjust_approve", ended_at: "2026-10-01T00:00:00Z" },
+      { holder_group: "fc", grant: "month_check" },
+      { holder_group: "old", grant: "month_signoff" },
+      { holder_member: "x", grant: "not_a_grant" },
+    ],
+    groupMembers: [
+      { group: "fc", member: "c1" },
+      { group: "fc", member: "c2", ended_at: "2026-09-01T00:00:00Z" },
+      { group: "old", member: "c1" },
+    ],
+    groups: [{ id: "fc" }, { id: "old", ended_at: "2026-01-01T00:00:00Z" }],
+  };
+
+  it("a person holds their own rows; ended rows count for nothing", () => {
+    expect(sorted(grantsOf(person("acct"), rows))).toEqual(["books_view", "month_check"]);
+  });
+  it("a group's current members hold its grants; ended memberships and ended groups do not", () => {
+    expect(sorted(grantsOf(person("c1"), rows))).toEqual(["month_check"]);
+    expect(grantsOf(person("c2"), rows).size).toBe(0);
+  });
+  it("once any row exists the defaults stop: a board member without rows holds nothing", () => {
+    expect(grantsOf(person("p", ["president"]), rows).size).toBe(0);
+  });
+  it("every grant includes seeing the books", () => {
+    expect(canDo(grantsOf(person("c1"), rows), "books_view")).toBe(true);
+    expect(canDo(new Set(), "books_view")).toBe(false);
+    expect(canDo(new Set(["month_check"] as const), "month_signoff")).toBe(false);
+  });
+  it("holders are counted per person, never per group", () => {
+    const people = [person("acct"), person("c1"), person("c2"), person("p", ["president"])];
+    expect(holdersOf(people, rows, ["month_check", "month_signoff"]).map((p) => p.memberId)).toEqual(["acct", "c1"]);
+  });
+});
+
+describe("isOfficerOrBoard", () => {
+  it("reads hoa_board_members titles through boardTitleToActor; a director is a board member", () => {
+    for (const t of ["president", "vice_president", "treasurer", "secretary", "director"]) expect(isOfficerOrBoard(person("a", [t]))).toBe(true);
+    expect(isOfficerOrBoard(person("a", []))).toBe(false);
+    expect(isOfficerOrBoard(person("a", [null as never]))).toBe(false);
+  });
+});
