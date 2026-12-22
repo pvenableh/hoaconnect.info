@@ -22,6 +22,7 @@ import { applyLockedMonths, validateEntry, lockedPeriodProblem, type DraftEntry 
 import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
 import { modeOfOrg } from "../../shared/billing/stripe-mode";
 import { coveredFeeEntries } from "../../shared/reporting/covered-fees";
+import { yearToDateLines } from "../../shared/ledger/books/year-to-date";
 import { checkLedger, type LedgerCheckResult } from "../../shared/ledger/books/ledger-check";
 import { nextPeriod } from "../../shared/ledger/books/draft";
 import { backToOpen, backToOpenNote } from "../../shared/ledger/close/period";
@@ -57,6 +58,17 @@ async function readAll(client: LedgerClient, collection: string, fields: string[
 }
 
 /** One serial read per collection, as check-books does. */
+/** `books_openings.year_to_date` as the opening entry carries it; a bad entry is reported by L28 as a gap, not dropped. */
+function yearToDateOf(raw: unknown): { yearToDate?: ReturnType<typeof yearToDateLines>; yearToDateError?: string } {
+  const list = typeof raw === "string" ? (() => { try { return JSON.parse(raw); } catch { return null; } })() : raw;
+  if (!Array.isArray(list) || !list.length) return {};
+  try {
+    return { yearToDate: yearToDateLines(list.map((e: any) => ({ fund: e.fund ? String(e.fund) : null, kind: e.kind, category: String(e.category ?? ""), cents: Number(e.cents) }))) };
+  } catch (e) {
+    return { yearToDateError: e instanceof Error ? e.message : String(e) };
+  }
+}
+
 export async function readLedgerSources(client: LedgerClient, orgId: string): Promise<LedgerSources> {
   const org = { organization: { _eq: orgId } };
   const [orgRow] = await readAll(client, "hoa_organizations", ["id", "slug", "modules", "payment_setup", "timezone", "payments_test_mode", "books_start_date"], { id: { _eq: orgId } });
@@ -79,7 +91,7 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
   const payouts = await readAll(client, "stripe_payouts", ["id", "status", "arrival_date", "bank_account", "amount", "livemode", "route_lines"], { ...org, status: { _eq: "paid" } });
   const bankFeed = await readAll(client, "bank_transactions", ["id", "account", "date", "amount", "match_kind", "removed_at", "pending", "source", "expense"], { ...org, removed_at: { _null: true } });
   const bankLines = await readAll(client, "bank_row_lines", ["id", "row", "amount", "kind", "fund", "category", "position", "suggested_from", "confirmed_at"], { row: { ...org } });
-  const [opening] = await readAll(client, "books_openings", ["id", "state", "statement_lines", "fund_lines", "under_review_opening"], org);
+  const [opening] = await readAll(client, "books_openings", ["id", "state", "statement_lines", "fund_lines", "under_review_opening", "year_to_date"], org);
   const adjustments = await readAll(client, "opening_adjustments", ["id", "kind", "fund", "amount", "fees_amount", "member", "unit", "status", "approval", "posted_at"], { ...org, status: { _eq: "posted" } });
   const approvals = await readAll(client, "money_approvals", ["id", "kind", "state", "charge", "amount", "decided_at"], { ...org, kind: { _in: ["waive", "plan", "opening"] }, state: { _eq: "approved" } });
   const plans = await readAll(client, "payment_plans", ["id", "member", "unit", "approval", "approved_at", "moved"], org);
@@ -97,6 +109,7 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
       timezone: orgRow?.timezone ?? null,
       booksStartDate: orgRow?.books_start_date ?? null,
       opening: opening ?? null,
+      ...yearToDateOf(opening?.year_to_date),
       funds,
       adjustments,
       approvals,

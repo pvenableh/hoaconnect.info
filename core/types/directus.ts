@@ -735,6 +735,8 @@ export interface BooksOpening {
 	/** @description Who started it. */
 	created_by?: DirectusUser | string | null;
 	date_created?: string | null;
+	/** @description Mid-year start: the year's income and expense to date from the old books, [{ fund, kind: income|expense|waived, category, cents }] (ledger rule L28). */
+	year_to_date?: Record<string, any> | null;
 }
 
 export interface BudgetLine {

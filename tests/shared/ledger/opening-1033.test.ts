@@ -128,3 +128,11 @@ describe("M.1 — the opening entry of a 28-unit condominium starting 1 July", (
     expect(r.gaps.length).toBe(1);
   });
 });
+
+describe("a stored year to date that cannot be read", () => {
+  it("is a gap on L28, never an opening entry without it", () => {
+    const r = deriveAll(input, { opening: { ...rows(), yearToDateError: "income: an amount must be whole cents, not negative (it is -5)." } });
+    expect(r.entries.some((x) => x.rule === "L28")).toBe(false);
+    expect(r.gaps).toEqual([expect.objectContaining({ rule: "L28", message: expect.stringContaining("year to date") })]);
+  });
+});

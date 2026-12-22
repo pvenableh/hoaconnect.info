@@ -60,6 +60,8 @@ export interface OpeningRows {
   }>;
   /** Mid-year start: the year to date from the old books (no stored source yet), signed, debit positive. */
   yearToDate?: OpeningInput["year_to_date"];
+  /** The stored year to date could not be read (`books_openings.year_to_date`); L28 is then a gap, not an entry without it. */
+  yearToDateError?: string;
 }
 
 interface Cut {
@@ -276,6 +278,7 @@ export function deriveOpening(base: DeriveBase, rows: OpeningRows): void {
 
   guarded("L28", `books_openings/${rec.id ?? "opening"}`, () => {
     if (!rec.id) throw new Error("the opening has no id");
+    if (rows.yearToDateError) throw new Error(`the year to date on the opening cannot be read: ${rows.yearToDateError}`);
     if (early.some((a) => a.kind === "statement")) throw new Error("a statement correction posted before the start: spec silent on which bank it changes");
     const banks = rec.statementLines.map((l) => {
       const bank = base.bankRef(l.bankAccountId);
