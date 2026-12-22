@@ -35,3 +35,53 @@ describe("R.1 year close", () => {
     expect(both).toEqual([]);
   });
 });
+
+describe("R.1 G9, writer gaps and L18 bank", async () => {
+  const { deriveLedger, planPosting } = await import("../../../core/shared/ledger/books/derive");
+  const baseIn = (): any => ({
+    operatingFund: OP, today: "2026-06-20", mode: "test",
+    bankAccounts: [{ id: "OPB", fund: OP, receives_payments: true }, { id: "RSB", fund: RS }],
+    charges: [{ id: "c2", status: "open", member: "m1", unit: "u1", fund: OP, amount: 340, due_date: "2026-06-01", request_type: "monthly_dues" }],
+    transactions: [], allocations: [], expenses: [], transfers: [], deposits: [],
+  });
+  const sum = (entries: any[], account: string) => entries.flatMap((e) => e.lines).filter((l: any) => l.account === account).reduce((s: number, l: any) => s + l.amount_cents, 0);
+
+  it("G9 ignores a returned payment's fail: refund row", () => {
+    const input = baseIn();
+    input.transactions = [{ id: "t1", status: "failed", method: "ach", received_on: "2026-05-20" }];
+    input.allocations = [{ id: "r1", kind: "refund", refund_ref: "fail:t1", amount: -340, date: "2026-05-25", transaction: "t1", payment_request: "c2", fund: OP, member: "m1" }];
+    const { entries } = deriveLedger(input);
+    expect(sum(entries, "1100")).toBe(34000);
+    expect(sum(entries, "2100")).toBe(0);
+  });
+
+  it("G9 counts a credit memo given before the due day, so the June charge nets to 290", () => {
+    const input = baseIn();
+    input.transactions = [{ id: "m1t", status: "succeeded", method: "credit_memo", received_on: "2026-05-20", origin: "app" }];
+    input.allocations = [{ id: "a1", kind: "payment", amount: 50, date: "2026-05-20", transaction: "m1t", payment_request: "c2", fund: OP, member: "m1" }];
+    const { entries } = deriveLedger(input);
+    expect(sum(entries, "1100")).toBe(29000);
+    expect(sum(entries, "2100")).toBe(0);
+  });
+
+  it("an expense paid from another fund's bank carries the due-to/due-from pair", () => {
+    const input = baseIn();
+    input.expenses = [{ id: "e1", status: "paid", category: "insurance", fund: RS, amount: 5000, paid_date: "2026-06-02", paid_at_bank: "OPB" }];
+    const { entries } = deriveLedger(input);
+    const e = entries.find((x: any) => x.rule === "L18")!;
+    expect(e.lines.some((l: any) => l.account === "1000" && l.bank_account === "OPB" && l.amount_cents === -500000)).toBe(true);
+    expect(e.lines.some((l: any) => l.account === "1200" && l.fund === RS)).toBe(true);
+  });
+
+  it("a source that threw is not reversed as missing", () => {
+    const input = baseIn();
+    input.expenses = [{ id: "e1", status: "paid", category: "insurance", fund: OP, amount: 500, paid_date: "2026-06-02" }];
+    const ok = deriveLedger(input).entries;
+    const stored = ok.map((e: any, i: number) => ({ id: `s${i}`, source_key: e.source_key, kind: e.kind, period: e.period, lines: e.lines }));
+    const gone = { ...input, bankAccounts: [] };
+    const d = deriveLedger(gone);
+    expect(d.gaps.length).toBeGreaterThan(0);
+    expect(planPosting(d.entries, stored as never, { today: "2026-06-21", reverseMissing: true }).write.length).toBeGreaterThan(0);
+    expect(planPosting(d.entries, stored as never, { today: "2026-06-21", reverseMissing: true, gapSources: d.gaps.map((g: any) => g.source) }).write).toEqual([]);
+  });
+});

@@ -81,8 +81,8 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
     ["id", "status", "method", "convenience_fee", "stripe_fee", "platform_fee", "livemode", "received_on", "date_created", "deposit", "unidentified", "origin", "metadata", "amount", "member", "payout", "disputed", "fee_refunded", "assigned_at", "dedupe_key", "date_updated", "stripe_payment_intent_id", "net_amount", "stripe_charge_id", "qbo_id"],
     org,
   );
-  const allocations = await readAll(client, "payment_allocations", ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member"], org);
-  const expenses = await readAll(client, "payment_expenses", ["id", "status", "category", "fund", "amount", "paid_date"], org);
+  const allocations = await readAll(client, "payment_allocations", ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member", "refund_ref"], org);
+  const expenses = await readAll(client, "payment_expenses", ["id", "status", "category", "fund", "amount", "paid_date", "paid_at_bank"], org);
   const transfers = await readAll(client, "fund_transfers", ["id", "status", "kind", "from_fund", "to_fund", "amount", "date", "from_account", "to_account", "is_loan", "repays"], org);
   const deposits = await readAll(client, "payment_deposits", ["id", "status", "deposit_date", "closed_at", "bank_account"], org);
   const periods = await readAll(client, "ledger_periods", ["id", "period", "state"], org);
@@ -286,7 +286,7 @@ export async function postLedger(client: LedgerClient, orgId: string, opts: { no
   const derived = derivedFrom(src, now, opts.platformLive ?? process.env.NODE_ENV === "production");
   const stored = await readStored(client, orgId);
   const locked = lockedPeriodsOf(src.periods, src.years);
-  const plan = planPosting(derived.entries, stored, { today: localIsoDate(orgTimeZone(src.org), now), reverseMissing: true, place: (e) => applyLockedMonths(e, locked) });
+  const plan = planPosting(derived.entries, stored, { today: localIsoDate(orgTimeZone(src.org), now), reverseMissing: true, gapSources: derived.gaps.map((g) => g.source), place: (e) => applyLockedMonths(e, locked) });
   const written = await saveDrafts(client, orgId, plan.write, { locked, years: src.years, storedIds: new Map(stored.map((s) => [s.source_key, s.id])) });
   // A checked month that takes a new entry goes back to open, and says why (spec-month-close §3.1).
   const reopened = backToOpen(src.periods, plan.write.map((d) => d.period));

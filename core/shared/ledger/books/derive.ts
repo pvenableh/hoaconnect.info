@@ -72,6 +72,8 @@ export interface SrcExpense {
   fund?: Ref;
   amount?: unknown;
   paid_date?: string | null;
+  /** The bank account it was paid from, when not the fund's own (L18, L19). */
+  paid_at_bank?: Ref;
 }
 export interface SrcTransfer {
   id: string;
@@ -183,6 +185,11 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
       const memo = (allocsByTx.get(t.id) ?? []).filter((a) => a.kind === "payment" || a.kind === "credit");
       const on = day(t.received_on) ?? day(memo[0]?.date) ?? day(t.date_created);
       if (!memo.length || !on || (t.origin ?? "app") !== "app") continue;
+      // G9: a memo given before the charge falls due credits 2100 with the charge (L14), so L1 must move it.
+      for (const a of memo) {
+        const c = chargeById.get(idOf(a.payment_request) ?? "");
+        if (a.kind === "payment" && c?.due_date && on < day(c.due_date)!) aheadByCharge.set(c.id, (aheadByCharge.get(c.id) ?? 0) + toCents(a.amount));
+      }
       guarded("L14", `payment_transactions/${t.id}`, () =>
         postL14CreditMemo(
           { id: t.id, decided_on: on },
@@ -223,6 +230,12 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
   // G9 also counts credit applied to a charge, and takes off a refund, dated before the charge fell due.
   for (const a of input.allocations) {
     if (a.kind !== "credit_applied" && a.kind !== "refund") continue;
+    // A returned payment (`fail:`) or a lost dispute (`dispute:`) is not money that was ever held ahead (L12, L13); a row of a
+    // payment the ledger does not count or did not make (QuickBooks mirror) is not either.
+    const ref = (a as { refund_ref?: string | null }).refund_ref ?? "";
+    if (ref.startsWith("fail:") || ref.startsWith("dispute:")) continue;
+    const owner = input.transactions.find((t) => t.id === idOf(a.transaction as Ref));
+    if (owner && (owner.origin ?? "app") !== "app") continue;
     const c = chargeById.get(idOf(a.payment_request) ?? "");
     const d = day(a.date);
     if (c?.due_date && d && d < day(c.due_date)!) aheadByCharge.set(c.id, (aheadByCharge.get(c.id) ?? 0) + toCents(a.amount));
@@ -302,7 +315,7 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
     if (e.status !== "paid" || !e.paid_date) continue;
     const fund = idOf(e.fund) ?? input.operatingFund;
     guarded("L18", `payment_expenses/${e.id}`, () => {
-      const bank = ownBank(fund);
+      const bank = bankRef(idOf(e.paid_at_bank) ?? null) ?? ownBank(fund);
       if (!bank) throw new Error("no bank account to pay the expense from");
       return postL18ExpensePaid({ id: e.id, paid_date: day(e.paid_date)!, category: e.category ?? null, fund, amount_cents: toCents(e.amount) }, bank, ctx);
     });
@@ -379,7 +392,7 @@ export interface PostingPlan {
 export function planPosting(
   derived: readonly DraftEntry[],
   stored: readonly StoredEntry[],
-  opts: { today: string; reverseMissing?: boolean; place?: (e: DraftEntry) => DraftEntry },
+  opts: { today: string; reverseMissing?: boolean; gapSources?: readonly string[]; place?: (e: DraftEntry) => DraftEntry },
 ): PostingPlan {
   const place = opts.place ?? ((e: DraftEntry) => e);
   const write: DraftEntry[] = [];
@@ -425,8 +438,11 @@ export function planPosting(
     write.push(place({ ...d, source_key: `${base}~${n}` }));
   }
   if (opts.reverseMissing) {
+    // A source whose derivation threw (a gap) is not a source that stopped deriving: its stored entry stays (R.1).
+    const gapped = (opts.gapSources ?? []).map((g) => `:${g.replace("/", ":")}`);
     for (const [base] of groups) {
       if (seen.has(base)) continue;
+      if (gapped.some((g) => base.includes(g))) continue;
       const active = activeOf(base);
       if (active) undo(active, base, nextRevision(base));
     }
