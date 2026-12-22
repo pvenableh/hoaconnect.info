@@ -126,7 +126,7 @@ export const APP_BOOKS_GUIDES: readonly Guide[] = [
       { text: "Download the year-end pack on Statements. Until the year is closed, it is marked as a draft.", link: { label: "Open Statements", path: "/finances/statements" } },
       { text: "It holds the statements, every month check, transfers, the budget and a list of source documents." },
       { text: "Under For your accountant, download the journal file. Your accountant can load it into their own books." },
-      { text: "No accountant? At year end the treasurer answers the unpaid bills step." },
+      { text: "No accountant? At year end the treasurer answers the unpaid bills step.", link: { label: "Open Year End", path: "/finances/year-end" } },
       { text: "Taxes and payroll are your accountant's work, not HOA Connect's." },
     ],
   },
