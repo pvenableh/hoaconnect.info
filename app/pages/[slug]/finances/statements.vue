@@ -80,6 +80,26 @@ async function downloadPdf() {
     toast.error(failureReason(e, "Couldn't make the PDF. Try again."));
   }
 }
+// The journal file (spec §11): a month at a time, or the year; QuickBooks Online's shape, or every field.
+const journalMonth = ref("");
+const monthsOfYear = computed(() => {
+  const r = data.value?.range;
+  if (!r) return [] as { value: string; label: string }[];
+  const out: { value: string; label: string }[] = [];
+  let [y, m] = [Number(r.start.slice(0, 4)), Number(r.start.slice(5, 7))];
+  while (`${y}-${String(m).padStart(2, "0")}` <= r.end.slice(0, 7)) {
+    const value = `${y}-${String(m).padStart(2, "0")}`;
+    out.push({ value, label: new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }) });
+    [y, m] = m === 12 ? [y + 1, 1] : [y, m + 1];
+  }
+  return out;
+});
+const journalHref = (full: boolean) => {
+  const d = data.value;
+  if (!d || !selectedOrgId.value) return "#";
+  const which = journalMonth.value ? `period=${journalMonth.value}` : `year=${d.year}`;
+  return `/api/org/ledger/journal?orgId=${encodeURIComponent(selectedOrgId.value)}&${which}${full ? "&full=1" : ""}`;
+};
 const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 </script>
 
@@ -107,6 +127,19 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </label>
           <AppButton variant="outline" :disabled="pdfBusy" data-testid="statements-pdf" @click="downloadPdf">Download PDF</AppButton>
         </div>
+
+        <section class="ios-card p-4 space-y-2" aria-label="Journal file" data-testid="statements-journal">
+          <p class="type-micro">For your accountant</p>
+          <p class="type-meta">Every entry as a spreadsheet file, to load into QuickBooks or any other books. Nothing is sent anywhere.</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <select v-model="journalMonth" :class="selectClass" aria-label="Which part of the year" data-testid="journal-month">
+              <option value="">The whole year</option>
+              <option v-for="m in monthsOfYear" :key="m.value" :value="m.value">{{ m.label }}</option>
+            </select>
+            <a :href="journalHref(false)" download class="underline text-sm" data-testid="journal-qbo">For QuickBooks Online</a>
+            <a :href="journalHref(true)" download class="underline text-sm" data-testid="journal-full">Every detail</a>
+          </div>
+        </section>
 
         <section class="ios-card p-4 space-y-1" aria-label="Which report" data-testid="statements-tier">
           <template v-if="data.tier">

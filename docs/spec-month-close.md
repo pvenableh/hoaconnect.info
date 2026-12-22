@@ -575,13 +575,18 @@ yet."
 One CSV per month (and one per year in the pack), one row per ledger line, so an accountant can load it into
 QuickBooks Online or any ledger. No keys, no sync.
 
-Proposed columns, in QuickBooks Online's journal-entry import shape: `JournalNo` (a number per entry, stable),
-`JournalDate` (MM/DD/YYYY), `AccountName` (code and label, e.g. `1100 Owners' receivable`), `Debits`, `Credits`,
-`Description` (the entry's memo), `Name` (owner name on `1100`/`2100` lines), `Location` or `Class` (the fund's
-name). **Not yet confirmed:** Y.5 first reads Intuit's own help pages for the journal-entry import (columns, date
-format, whether accounts receivable lines need a customer name, row limits) and writes here what it confirmed and
-what it could not. A second file, `journal-<month>-full.csv`, carries every ledger field for ledgers other than
-QuickBooks.
+**What was confirmed (Y.5, 2026-12-22, from Intuit's own help page "Import journal entries in QuickBooks Online", en-us, updated 8/4/2026; nothing about this project was sent).**
+
+- The file is a CSV. Step 1 of the page lists six items the file must include, named exactly: `Journal No.`, `Journal Date`, `Account Name`, `Journal/Description`, `Debits`, `Credits`. Debits and Credits are separate columns.
+- A mapping step ("Map your information") pairs the file's headers with QuickBooks fields by drop-down, so the header text is not fixed; the file uses Intuit's names so the mapping suggests itself.
+- For lines on Accounts Payable or Accounts Receivable, the import asks for a name column ("the system will request the Name column"). The page speaks of a vendor and does not say what an Accounts Receivable line takes. The file carries the owner's name in `Name` on `1100` and `2100` lines.
+- Account numbers must be turned off in QuickBooks before the import. Subaccounts must be written "Parent: Sub". Accounts new to the file must already exist in the chart of accounts.
+- If QuickBooks' "warn if duplicate journal number" preference is on, entries whose numbers already exist fail to upload.
+- Class and location tracking must be turned on to import classes and locations.
+
+**What was not confirmed.** The page does not state: which of the six are required; the date format; how a line with both or neither side is read; a row or file limit (a general "common questions" page, seen only as a search snippet and not read, says fewer than 1,000 rows; treat as unconfirmed); the header for class or location; what the sample file holds. So the file is a best fit, not a tested import: dates are `MM/DD/YYYY` (QuickBooks Online's US display order, an assumption); a line has one of `Debits` or `Credits` filled and the other empty; `Class` carries the fund's name; `Account Name` is the chart code and its label (`1100 Owners' receivable`, the accountant's relabelling where they made one), which an accountant maps in the mapping step because QuickBooks wants account numbers off. `Journal No.` is `YYYYMM` and three digits, in date then entry order (for example `202611001`); a month's numbers do not change when later months are added. The year's closing entry is left out of this file (QuickBooks closes its own books) and kept in the full file. A year's file over 1,000 rows should be split by month; the app offers each month. **To confirm by one real import** into a QuickBooks Online test company before an accountant relies on it.
+
+**The files.** `journal-<YYYY-MM>.csv` and `journal-<YYYY>.csv` (QuickBooks shape: `Journal No.`, `Journal Date`, `Account Name`, `Journal/Description`, `Debits`, `Credits`, `Name`, `Class`), and the same with `-full` for every field (rule, kind, source, memo, fund, account, label, debit, credit, owner, unit, made by, entry id; ISO dates). Both open in a spreadsheet (UTF-8 with a byte-order mark; a text cell that begins `=`, `+`, `-` or `@` is written with a leading apostrophe). Served by `GET /api/org/ledger/journal` to anyone who can see the books; owners appear by name and unit only. Code: `core/shared/ledger/pack/journal.ts`.
 
 Each `JournalNo` balances (debits equal credits), and within it each fund balances; a test checks both, and that the
 file opens in a spreadsheet.
