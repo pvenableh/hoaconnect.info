@@ -151,7 +151,14 @@ function fundAccounts(funds: BoardInput["funds"]): string {
 export function boardSheet(i: BoardInput): MoneyPdfDoc {
   const on = PAY_METHODS.filter((k) => i.options.methods[k]).map((k) => METHOD_NAMES[k]);
   const system = i.options.external?.label || "The other system";
-  const recorder = i.setup === "other_system" ? system : i.options.offline_recorder === "bookkeeper" ? "Our bookkeeper, in QuickBooks" : "HOA Connect";
+  const recorder = i.setup === "other_system" ? system : i.options.offline_recorder === "bookkeeper" ? "Our bookkeeper" : "HOA Connect";
+  // Who checks and signs off a month is set by grants on Finances (see Who Can See the Books); this sheet names where to look, not who.
+  const books = i.setup === "hoa_connect"
+    ? [
+        ["Who checks and signs off each month", "Set under Who Can See the Books on Finances"],
+        ["Who does year end", "Your accountant if you have one, otherwise the treasurer"],
+      ]
+    : [];
   const rows: string[][] = [
     ["How the community takes payments", i.chosen ? SETUP_NAMES[i.setup] : NOT_DECIDED],
     ["Which ways to pay", i.chosen && on.length ? on.join(", ") : NOT_DECIDED],
@@ -160,6 +167,7 @@ export function boardSheet(i: BoardInput): MoneyPdfDoc {
     ["Does each fund have its own bank account", fundAccounts(i.funds)],
     ["Late fee and interest", lateWords(i)],
     ["Who approves transfers", "Two of the President, Treasurer and Secretary, or a majority of the board"],
+    ...books,
     ["Start date", i.startDate ? inWords(i.startDate) : NOT_DECIDED],
   ];
   const florida = i.law ? GUIDES.filter((g) => g.law?.laws.includes(i.law!)) : [];

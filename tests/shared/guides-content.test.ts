@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { GUIDES, PENDING_SCREENS, SCREEN_NAMES } from "../../core/shared/guides/index";
 import { HINT_IDS, HINTS } from "../../core/shared/guides/hints";
-import type { GuideAudience, GuideScreen, SetupLetter } from "../../core/shared/guides/types";
+import type { Guide, GuideAudience, GuideScreen, SetupLetter } from "../../core/shared/guides/types";
 
 const screens = Object.keys(SCREEN_NAMES) as GuideScreen[];
 const OPENERS: Partial<Record<GuideScreen, GuideAudience[]>> = {
@@ -54,7 +54,7 @@ describe("guide content", () => {
   });
 
   it("is written plainly", () => {
-    const banned = /[—–]|\b(allocation|reconcile|reconciled|ledger|remit|payee|accrual|A\/R|sync|outbox|webhook|realm|API)\b|you must by law/i;
+    const banned = /[—–]|\b(allocation|reconcile|reconciled|ledger|remit|payee|accrual|A\/R|sync|outbox|webhook|realm|API|debit|trial balance)\b|journal entry|you must by law/i;
     for (const g of GUIDES) {
       expect(g.steps.length, g.id).toBeGreaterThanOrEqual(2);
       expect(g.steps.length, g.id).toBeLessThanOrEqual(6);
@@ -67,6 +67,21 @@ describe("guide content", () => {
       expect(h.text, h.id).not.toMatch(banned);
       expect(h.text.length, h.id).toBeLessThanOrEqual(140);
     }
+  });
+
+  it("keeps QuickBooks words out of guides and hints that show without it", () => {
+    const always = (setups: Guide["setups"]) => setups === "all" || setups.some((s) => s === "A" || s === "D");
+    for (const g of GUIDES.filter((x) => always(x.setups))) expect(JSON.stringify(g), g.id).not.toMatch(/quickbooks/i);
+    for (const h of HINTS.filter((x) => always(x.setups))) expect(h.text, h.id).not.toMatch(/quickbooks/i);
+  });
+
+  it("describes the month check and the year-end pack for HOA Connect's own books", () => {
+    const month = GUIDES.find((g) => g.id === "month-check")!;
+    expect(month.setups).toEqual(["A"]);
+    expect(month.steps.map((s) => s.text)).toContain("A different person signs the month off. The person who checked it can't.");
+    const year = GUIDES.find((g) => g.id === "year-end-a")!;
+    expect(year.steps.map((s) => s.link?.path)).toContain("/finances/statements");
+    expect(year.steps.map((s) => s.text).join(" ")).toContain("unpaid bills");
   });
 
   it("cites every law with a page and a date, unconfirmed until counsel answers", () => {

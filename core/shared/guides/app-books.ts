@@ -57,7 +57,22 @@ export const APP_BOOKS_GUIDES: readonly Guide[] = [
     steps: [
       { text: "Each line from the bank is a payment, an expense, a transfer or still open.", link: { label: "Open Bank", path: "/admin/bank" } },
       { text: "Match the open ones. A line can be used once." },
-      { text: "The month is done when nothing is open." },
+      { text: "When nothing is open, the month is ready to check." },
+    ],
+  },
+  {
+    id: "month-check",
+    title: "Checking the month",
+    summary: "One person checks the month. A different person signs it off.",
+    screens: ["reports", "bank"],
+    audience: ["admin", "treasurer", "manager", "board"],
+    setups: ["A"],
+    steps: [
+      { text: "Open Finances. The line at the top says whether the month agrees with the bank.", link: { label: "Open Finances", path: "/finances" } },
+      { text: "The person checking types the bank's closing balance for that month's statement." },
+      { text: "Go through the things listed. Mark the month checked once it agrees." },
+      { text: "A different person signs the month off. The person who checked it can't." },
+      { text: "Once signed off, the month is locked. A late correction goes in the open month." },
     ],
   },
   {
@@ -103,13 +118,15 @@ export const APP_BOOKS_GUIDES: readonly Guide[] = [
   {
     id: "year-end-a",
     title: "Giving your accountant the year",
-    summary: "Download a pack for each month.",
+    summary: "One year-end pack has the year's books in one download.",
     screens: ["bookkeeping", "reports"],
-    audience: ["admin", "bookkeeper"],
+    audience: ["admin", "treasurer", "bookkeeper"],
     setups: ["A"],
     steps: [
-      { text: "Download the Bookkeeper's Pack for each month of the year.", link: { label: "Open Bookkeeping", path: "/manage/bookkeeping" } },
-      { text: "It has the bills, payments, deposits and expenses by fund." },
+      { text: "Download the year-end pack on Statements. Until the year is closed, it is marked as a draft.", link: { label: "Open Statements", path: "/finances/statements" } },
+      { text: "It holds the statements, every month check, transfers, the budget and a list of source documents." },
+      { text: "Under For your accountant, download the journal file. Your accountant can load it into their own books." },
+      { text: "No accountant? At year end the treasurer answers the unpaid bills step." },
       { text: "Taxes and payroll are your accountant's work, not HOA Connect's." },
     ],
   },

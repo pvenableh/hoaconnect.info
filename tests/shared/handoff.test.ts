@@ -53,6 +53,14 @@ describe("decisions for the board", () => {
     expect(text(d)).toContain("attorney");
   });
 
+  it("says who checks the month and does year end, for HOA Connect's own books only", () => {
+    expect(row(boardSheet(board), "Who checks and signs off each month")![1]).toBe("Set under Who Can See the Books on Finances");
+    expect(row(boardSheet(board), "Who does year end")![1]).toBe("Your accountant if you have one, otherwise the treasurer");
+    const other = boardSheet({ ...board, setup: "quickbooks_app_bills", chosen: true, options: { ...defaultOptions(), offline_recorder: "bookkeeper" } });
+    expect(row(other, "Who checks and signs off each month")).toBeUndefined();
+    expect(row(other, "Who records Zelle and checks")![1]).toBe("Our bookkeeper");
+  });
+
   it("carries nothing private", () => {
     const options = { ...defaultOptions(), external: { label: "Coastal", url: "https://pay.example.com", instructions: "Account 123456789" } };
     for (const d of [boardSheet({ ...board, options, setup: "other_system", chosen: true }), bookkeeperSheet(book)]) {
