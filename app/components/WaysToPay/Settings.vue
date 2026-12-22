@@ -31,6 +31,7 @@ const instructions = ref("");
 watch(settings, (s) => (instructions.value = s?.instructions ?? ""), { immediate: true });
 useUnsavedWork().guardUnsaved(computed(() => !!settings.value && instructions.value !== (settings.value.instructions ?? "")));
 
+const qbOn = useQuickbooksPush();
 const METHODS = computed<Array<{ key: PayMethodKey; sentence: string; fee: string; editable?: boolean }>>(() => [
   { key: "zelle", sentence: "Members send it from their bank's app.", fee: "No fee", editable: true },
   { key: "check", sentence: "Mailed or dropped off.", fee: "No fee", editable: true },
@@ -38,7 +39,7 @@ const METHODS = computed<Array<{ key: PayMethodKey; sentence: string; fee: strin
   { key: "online", sentence: "Card or bank, on the bill.", fee: settings.value ? onlineFeeLine(settings.value.feeExamples, settings.value.feePayer) : "" },
   { key: "quickbooks_link", sentence: "The link on a QuickBooks invoice.", fee: "Set in QuickBooks" },
   { key: "external", sentence: "A lockbox or your management company's site.", fee: "Set by them", editable: true },
-]);
+].filter((m) => qbOn || m.key !== "quickbooks_link"));
 
 const sheet = ref(false);
 const account = ref<PayToView | null>(null);

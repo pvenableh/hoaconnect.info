@@ -12,6 +12,7 @@ const props = defineProps<{ open: boolean; orgId: string }>();
 const emit = defineEmits<{ "update:open": [open: boolean]; saved: [] }>();
 
 const saving = useSaving();
+const qbOn = useQuickbooksPush();
 const books = ref<SetupAnswers["books"] | "">("");
 const bills = ref<SetupAnswers["bills"] | "">("");
 const paysToday = ref<PayMethodKey[]>([]);
@@ -40,7 +41,14 @@ const boxes = computed(() => {
     { title: "Money", who: s === "other_system" ? "Their payment site" : "Your bank account" },
   ];
 });
-const PAY_CHOICES: PayMethodKey[] = ["zelle", "check", "bill_pay", "online", "quickbooks_link", "external"];
+const ALL_PAY_CHOICES: PayMethodKey[] = ["zelle", "check", "bill_pay", "online", "quickbooks_link", "external"];
+const PAY_CHOICES = ALL_PAY_CHOICES.filter((k) => qbOn || k !== "quickbooks_link");
+// Frozen QuickBooks: only "HOA Connect keeps the books" and "Another system keeps the books" without the flag.
+const bookChoices = [
+  ["hoa_connect", qbOn ? "HOA Connect" : "HOA Connect keeps the books"],
+  ...(qbOn ? [["quickbooks", "QuickBooks"]] : []),
+  ["other", qbOn ? "Another system" : "Another system keeps the books"],
+];
 
 async function save() {
   if (!answers.value) return;
@@ -61,15 +69,15 @@ async function save() {
     <form :ref="saving.root" class="space-y-5" data-testid="setup-wizard" @submit.prevent="save">
       <fieldset class="space-y-2">
         <legend class="font-medium">Who keeps the books?</legend>
-        <label v-for="o in [['hoa_connect', 'HOA Connect'], ['quickbooks', 'QuickBooks'], ['other', 'Another system']]" :key="o[0]" class="flex items-center gap-2 text-sm">
+        <label v-for="o in bookChoices" :key="o[0]" class="flex items-center gap-2 text-sm">
           <input v-model="books" type="radio" name="books" :value="o[0]" />{{ o[1] }}
         </label>
-        <p v-if="books === 'quickbooks'" class="type-meta" data-testid="wizard-qb-note">
+        <p v-if="qbOn && books === 'quickbooks'" class="type-meta" data-testid="wizard-qb-note">
           Each association needs its own QuickBooks company, owned by the association. Your bookkeeper is invited to it. If your books are inside a shared company, choose Another system for now. Connect QuickBooks next, under Setup › QuickBooks.
         </p>
       </fieldset>
 
-      <fieldset v-if="books === 'quickbooks'" class="space-y-2">
+      <fieldset v-if="qbOn && books === 'quickbooks'" class="space-y-2">
         <legend class="font-medium">Who sends the bills?</legend>
         <label v-for="o in [['hoa_connect', 'HOA Connect'], ['bookkeeper', 'Our bookkeeper'], ['other', 'Another system']]" :key="o[0]" class="flex items-center gap-2 text-sm">
           <input v-model="bills" type="radio" name="bills" :value="o[0]" />{{ o[1] }}

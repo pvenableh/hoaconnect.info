@@ -36,7 +36,10 @@ watch(
   },
 );
 
-const choices = computed(() => (Object.keys(SETUP_NAMES) as PaymentSetup[]).filter((s) => s !== props.current));
+const qbOn = useQuickbooksPush();
+const choices = computed(() =>
+  (Object.keys(SETUP_NAMES) as PaymentSetup[]).filter((s) => s !== props.current && (qbOn || !s.startsWith("quickbooks"))),
+);
 const tooEarly = computed(() => start.value > today());
 
 async function loadPlan() {

@@ -386,6 +386,8 @@ export default defineNuxtConfig({
       // Surfaced so the UI can show an unmistakable "Stripe test mode" badge when
       // the instance is transacting against test Stripe (esp. on the prod URL).
       stripeTestMode: !stripeLiveMode,
+      // QuickBooks is frozen (docs/plan-fund-ledger.md §3.4): its setups and wording show only with QUICKBOOKS_PUSH=1.
+      quickbooksPush: process.env.QUICKBOOKS_PUSH === "1",
       // Both publishable keys (public by design): a community in test mode
       // (hoa_organizations.payments_test_mode, spec-payments-exact §7) loads
       // Stripe.js with the test key even when the platform is live.

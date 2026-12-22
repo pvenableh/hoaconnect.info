@@ -9,6 +9,8 @@ vi.stubGlobal("failureReason", (_e: unknown, fallback: string) => fallback);
 const fetchMock = vi.fn(async () => ({}));
 vi.stubGlobal("$fetch", fetchMock);
 
+const qbFlag = { on: true };
+vi.stubGlobal("useQuickbooksPush", () => qbFlag.on);
 const Wizard = (await import("../../app/components/WaysToPay/SetupWizard.vue")).default;
 const Sheet = defineComponent({ setup: (_, { slots }) => () => h("div", slots.default?.()) });
 const Button = defineComponent({ props: ["disabled", "type"], setup: (p, { slots }) => () => h("button", { type: p.type, disabled: p.disabled }, slots.default?.()) });
@@ -17,7 +19,10 @@ const global = { components: { AppBottomSheet: Sheet, AppButton: Button } };
 const mountIt = () => mount(Wizard, { props: { open: true, orgId: "org-1" }, global });
 const pick = (w: ReturnType<typeof mountIt>, name: string, value: string) => w.find(`input[name="${name}"][value="${value}"]`).setValue(true);
 
-beforeEach(() => fetchMock.mockClear());
+beforeEach(() => {
+  fetchMock.mockClear();
+  qbFlag.on = true;
+});
 
 describe("SetupWizard", () => {
   it("skips the billing question when HOA Connect keeps the books", async () => {
@@ -57,5 +62,18 @@ describe("SetupWizard", () => {
     await flushPromises();
     expect(fetchMock).toHaveBeenCalledWith("/api/org/money/setup", { method: "POST", body: { orgId: "org-1", answers: { books: "other", bills: "other", paysToday: [] } } });
     expect(w.emitted("saved")).toBeTruthy();
+  });
+});
+
+describe("SetupWizard with QuickBooks frozen (QUICKBOOKS_PUSH off)", () => {
+  it("offers only the two setups and no QuickBooks wording", async () => {
+    qbFlag.on = false;
+    const w = mountIt();
+    expect(w.findAll('input[name="books"]').map((i) => (i.element as HTMLInputElement).value)).toEqual(["hoa_connect", "other"]);
+    expect(w.text()).toContain("HOA Connect keeps the books");
+    expect(w.text()).toContain("Another system keeps the books");
+    expect(w.text()).not.toMatch(/quickbooks/i);
+    await pick(w, "books", "hoa_connect");
+    expect(w.text()).not.toMatch(/quickbooks/i);
   });
 });
