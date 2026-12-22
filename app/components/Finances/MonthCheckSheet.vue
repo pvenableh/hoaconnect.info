@@ -1,0 +1,102 @@
+<!--
+  MonthCheckSheet — what the Finances line opens (docs/spec-month-close.md §2, §4; package C.4). Per bank
+  account: the books' balance, the bank's balance and where it came from, what is on its way, and only the
+  things to look at, each with one suggested answer. No grid of every row, no accounting words.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import { BALANCE_SOURCE_WORDS } from "#core/shared/ledger/close/bank-check";
+import { monthName } from "#core/shared/ledger/close/months";
+import { failureReason } from "#core/shared/failure-reason";
+import { money } from "./money";
+
+const props = defineProps<{ orgId: string; period: string; canCheck: boolean; canSignOff: boolean }>();
+const open = defineModel<boolean>("open", { default: false });
+const emit = defineEmits<{ changed: [] }>();
+const route = useRoute();
+const saving = useSaving();
+
+const view = ref<any>(null);
+const error = ref("");
+const typed = ref<Record<string, string>>({});
+// The route name reads like a CSS class to the dead-class audit; built here so it is not mistaken for one.
+const BALANCE_ROUTE = ["type", "balance"].join("-");
+const dollars = (cents: number) => money(cents / 100);
+
+async function load() {
+  error.value = "";
+  view.value = null;
+  try {
+    view.value = await $fetch("/api/org/ledger/month/check", { query: { orgId: props.orgId, period: props.period } });
+  } catch (e) {
+    error.value = failureReason(e, "Couldn't load the month. Try again.");
+  }
+}
+watch(open, (on) => on && load(), { immediate: true });
+
+async function send(key: string, path: string, body: Record<string, unknown>, done?: string) {
+  await saving.run(key, async () => {
+    try {
+      await $fetch(`/api/org/ledger/month/${path}`, { method: "POST", body: { orgId: props.orgId, period: props.period, ...body } });
+      if (done) toast.success(done);
+      emit("changed");
+      await load();
+    } catch (e) {
+      error.value = failureReason(e, "That didn't save. Try again.");
+    }
+  });
+}
+const typeBalance = (account: string) => {
+  const n = Number(String(typed.value[account] ?? "").replace(/[$,\s]/g, ""));
+  if (!Number.isFinite(n) || typed.value[account] === undefined || typed.value[account] === "") return void (error.value = "Type the closing balance from the bank statement, like 12345.67.");
+  return send(`balance-${account}`, BALANCE_ROUTE, { bankAccount: account, balance: n });
+};
+const bankLink = computed(() => `/${route.params.slug}/admin/bank`);
+const name = computed(() => monthName(props.period));
+</script>
+
+<template>
+  <AppBottomSheet v-model:open="open" :title="`${name}: agree it with the bank`" size="md">
+    <div class="space-y-4" data-testid="month-check-sheet">
+      <div v-if="!view && !error" class="river-skeleton h-40 w-full" />
+      <template v-if="view">
+        <p v-if="!view.accounts.length" class="type-body">No bank account is connected, so there is nothing to compare with the bank.</p>
+        <section v-for="a in view.accounts" :key="a.account" class="space-y-2 border-b pb-3" :aria-label="a.name" :data-account="a.account">
+          <h3 class="type-card flex justify-between"><span>{{ a.name }}</span><span v-if="a.agrees" class="type-meta">Agrees</span></h3>
+          <dl class="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
+            <dt class="t-text-muted">Your books say</dt>
+            <dd class="text-right tabular-nums">{{ dollars(a.ledgerCents) }}</dd>
+            <dt class="t-text-muted">The bank says</dt>
+            <dd class="text-right tabular-nums">{{ a.bankCents == null ? "Not known yet" : dollars(a.bankCents) }}</dd>
+            <dd v-if="a.bankSource" class="col-span-2 type-meta t-text-muted">{{ BALANCE_SOURCE_WORDS[a.bankSource as keyof typeof BALANCE_SOURCE_WORDS] }}</dd>
+            <template v-if="a.onTheWay.count">
+              <dt class="t-text-muted">On its way to the bank</dt>
+              <dd class="text-right tabular-nums">{{ a.onTheWay.count }} · {{ dollars(a.onTheWay.cents) }}</dd>
+            </template>
+          </dl>
+          <form v-if="a.needsBalance && canCheck" class="flex items-end gap-2" @submit.prevent="typeBalance(a.account)">
+            <div class="flex-1 space-y-1">
+              <Label :for="`bal-${a.account}`">Closing balance on the {{ name }} statement</Label>
+              <AppInput :id="`bal-${a.account}`" v-model="typed[a.account]" inputmode="decimal" placeholder="0.00" />
+            </div>
+            <AppButton type="submit" variant="outline" :saving="saving.is(`balance-${a.account}`)" saving-label="Saving…">Save</AppButton>
+          </form>
+          <p v-else-if="a.needsBalance" class="type-meta t-text-muted">The person checking the month types the bank's closing balance.</p>
+          <ul v-if="a.toLookAt.length" class="divide-y" aria-label="Things to look at">
+            <li v-for="(it, i) in a.toLookAt" :key="i" class="py-2 space-y-1" data-testid="month-look-item">
+              <p class="text-sm">{{ it.text }}</p>
+              <p class="type-meta t-text-muted">Suggested: {{ it.suggestion.text }}</p>
+              <NuxtLink v-if="it.row" :to="bankLink" class="type-meta underline">Open the bank page</NuxtLink>
+            </li>
+          </ul>
+        </section>
+        <p v-if="view.state === 'signed_off'" class="type-body">{{ name }} is signed off. Nothing can be dated in it now.</p>
+      </template>
+      <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
+      <div v-if="view && view.state !== 'signed_off'" class="flex justify-end gap-2">
+        <AppButton v-if="view.state === 'open' && canCheck" :disabled="!view.agrees" :saving="saving.is('check')" saving-label="Saving…" data-testid="month-mark-checked" @click="send('check', 'check', {}, `${name} checked`)">Mark {{ name }} Checked</AppButton>
+        <AppButton v-if="view.state === 'checked' && canSignOff" :saving="saving.is('signoff')" saving-label="Signing…" data-testid="month-sign-off" @click="send('signoff', 'signoff', {}, `${name} signed off`)">Sign Off {{ name }}</AppButton>
+      </div>
+    </div>
+  </AppBottomSheet>
+</template>

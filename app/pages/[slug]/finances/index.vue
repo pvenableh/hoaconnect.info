@@ -12,6 +12,7 @@ import { fiscalYearLabel, yearSourceTag, type FinancesAnswer } from "#core/share
 import { formatDay } from "#core/shared/ledger/entries";
 import { failureReason } from "#core/shared/failure-reason";
 import ExpenseList from "~/components/Finances/ExpenseList.vue";
+import MonthCheckLine from "~/components/Finances/MonthCheckLine.vue";
 import MonthSheet from "~/components/Finances/MonthSheet.vue";
 import WhereItWent from "~/components/Finances/WhereItWent.vue";
 import YearCompare from "~/components/Finances/YearCompare.vue";
@@ -179,6 +180,8 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </label>
           <AppButton v-if="data.canTypeMonths && data.totalsOnly && !data.pastYears.includes(data.year)" variant="outline" @click="typing = true">Type Monthly Totals</AppButton>
         </div>
+
+        <MonthCheckLine v-if="board && selectedOrgId" :org-id="selectedOrgId" />
 
         <section v-if="data.position" class="ios-card p-4 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Where things stand today" data-testid="finances-position">
           <div>
