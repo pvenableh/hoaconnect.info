@@ -321,6 +321,36 @@ describe("L23 unidentified money", () => {
     expect(net(r.entries.filter((e) => e.rule === "L23"))).toEqual({ "OP 1000": 250, "OP 1100": -250 });
   });
 
+  // $250 arrived May 20 and is named June 10; the charge fell due June 1 (named after) or falls due June 15 (named before).
+  const lateNamed = (due: string, over: Partial<DeriveInput> = {}, txOver = {}) =>
+    derive(
+      input({
+        transactions: [tx({ unidentified: false, received_on: "2026-05-20", ...txOver })],
+        charges: [{ id: "c250", status: "paid", member: "m1", unit: "u1", fund: "OP", amount: 250, due_date: due, request_type: "monthly_dues" }],
+        allocations: [pay("n1", "payment", 250, "OP", "c250", "2026-05-20", "tu")],
+        ...over,
+      }),
+      { transactions: [ex({ assigned_at: "2026-06-10T14:00:00Z" })], bankRows: [{ id: "br1", account: "OPB", date: "2026-05-20" }] },
+    );
+
+  it("named after the charge's due day, the charge is paid once (S10: G9 no longer counts it as paid ahead too)", () => {
+    const r = lateNamed("2026-06-01");
+    expect(r.gaps).toEqual([]);
+    expect(entry(r, "L1:payment_requests:c250").lines.map((l) => l.account)).toEqual(["1100", "4000"]);
+    expect(net(r.entries)).toEqual({ "OP 1000": 250, "OP 4000": -250 });
+  });
+
+  it("named before the due day, it is held as paid ahead until then", () => {
+    const r = lateNamed("2026-06-15");
+    expect(entry(r, "L23:payment_transactions:tu:named").lines.map((l) => l.account).sort()).toEqual(["2100", "2110"]);
+    expect(net(r.entries)).toEqual({ "OP 1000": 250, "OP 4000": -250 });
+  });
+
+  it("a named check that also sits in the bank row's deposit reaches the bank once", () => {
+    const r = lateNamed("2026-06-01", { deposits: [{ id: "d1", status: "closed", closed_at: "2026-05-20", bank_account: "OPB" }] }, { method: "check", deposit: "d1" });
+    expect(net(r.entries)).toEqual({ "OP 1000": 250, "OP 4000": -250 });
+  });
+
   it("returned to the sender: Dr 2110, Cr 1000", () => {
     const r = derive(input({ transactions: [tx({ status: "refunded" })] }), { transactions: [ex({ date_updated: "2026-06-12T10:00:00Z" })], bankRows });
     expectTable(entry(r, "L23:payment_transactions:tu:returned"), [

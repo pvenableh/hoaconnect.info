@@ -15,6 +15,7 @@
 import { isCountedMoney } from "../../money/summary";
 import { toCents, type DeriveBase, type SrcAllocation, type SrcTransaction } from "./derive";
 import { paymentRuleFor, type BankRef, type DraftEntry, type PaymentMethod } from "./draft";
+import { bankRowIdOf } from "./landed-bank";
 import {
   postL9CreditApplied,
   postL10Payout,
@@ -107,6 +108,31 @@ const asArray = (raw: unknown): unknown[] => {
 const byWritten = (a: { date?: string | null; id: string }, b: { date?: string | null; id: string }) =>
   (day(a.date) ?? "").localeCompare(day(b.date) ?? "") || a.id.localeCompare(b.id);
 
+/** The bank row unidentified money was recorded from and its account, when both are known (L23). */
+function unidentifiedRow(base: DeriveBase, rowById: ReadonlyMap<string, BankRowRef>, x: PaymentExtraRow): { row: BankRowRef; bank: BankRef } | null {
+  const row = rowById.get(bankRowIdOf(x.dedupe_key) ?? "");
+  const bank = row ? base.bankRef(idOf(row.account)) : null;
+  return row && bank ? { row, bank } : null;
+}
+
+/**
+ * The payments that post as L23 and were named later, each with the day it was named. The same tests as the L23 pass
+ * below, so the charge's G9 line (derive.ts) and the naming entry always agree on which day the money reached the charge.
+ */
+export function namedLaterDays(base: DeriveBase, rows: PaymentRows): Map<string, string> {
+  const out = new Map<string, string>();
+  const rowById = new Map((rows.bankRows ?? []).map((b) => [b.id, b]));
+  const txById = new Map(base.input.transactions.map((t) => [t.id, t]));
+  for (const x of rows.transactions ?? []) {
+    const t = txById.get(x.id);
+    const on = day(x.assigned_at);
+    if (!t || !on || t.unidentified || (t.origin ?? "app") !== "app" || t.method === "credit_memo") continue;
+    if (!isCountedMoney({ transaction: t as never }, base.input.mode) || toCents(x.amount) <= 0) continue;
+    if (unidentifiedRow(base, rowById, x)) out.set(t.id, on);
+  }
+  return out;
+}
+
 export function derivePayments(base: DeriveBase, rows: PaymentRows): void {
   const { input, ctx, guarded, skip, bankRef, landedBank, chargeById } = base;
   const txById = new Map(input.transactions.map((t) => [t.id, t]));
@@ -136,14 +162,13 @@ export function derivePayments(base: DeriveBase, rows: PaymentRows): void {
     const unnamed = !!t.unidentified;
     const named = !unnamed && !!x.assigned_at;
     if (!unnamed && !named) continue;
-    const rowId = /^bank_row:([^:]+)/.exec(x.dedupe_key ?? "")?.[1];
-    const row = rowId ? bankRowById.get(rowId) : undefined;
-    const bank = row ? bankRef(idOf(row.account)) : null;
-    if (!row || !bank) {
+    const from = unidentifiedRow(base, bankRowById, x);
+    if (!from) {
       // A payment named later with no bank row posts as an ordinary L5/L7 (the core pass).
       if (unnamed) skip("unidentified money with no bank row (L23)");
       continue;
     }
+    const { row, bank } = from;
     const cents = toCents(x.amount);
     if (cents <= 0) continue;
     const before = base.entries.length;

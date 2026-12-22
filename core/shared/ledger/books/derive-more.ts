@@ -7,7 +7,7 @@
  * never reads anything but `base` and its own rows. Pure.
  */
 import { deriveLedger, makeDeriveBase, type DeriveInput, type DeriveResult } from "./derive";
-import { derivePayments, type PaymentRows } from "./derive-payments";
+import { derivePayments, namedLaterDays, type PaymentRows } from "./derive-payments";
 import { deriveBank, type BankRows } from "./derive-bank";
 import { deriveOpening, type OpeningRows } from "./derive-opening";
 
@@ -22,6 +22,8 @@ export interface MoreRows {
 
 export function deriveAll(input: DeriveInput, more: MoreRows = {}): DeriveResult {
   const base = makeDeriveBase(input);
+  // Before the core pass: G9 counts money named later (L23) from the day it was named.
+  if (more.payments) for (const [tx, on] of namedLaterDays(base, more.payments)) base.namedLater.set(tx, on);
   deriveLedger(input, base);
   if (more.payments) derivePayments(base, more.payments);
   if (more.bank) deriveBank(base, more.bank);

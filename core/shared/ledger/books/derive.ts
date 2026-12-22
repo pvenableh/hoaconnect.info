@@ -172,12 +172,17 @@ export function makeDeriveBase(input: DeriveInput) {
     }));
   /** The settled payments the core pass posted, with their counted allocations and received day (filled by `deriveLedger`). */
   const paymentEntries: Array<{ t: SrcTransaction; allocs: SrcAllocation[]; on: string }> = [];
-  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries };
+  /**
+   * Money first posted as unidentified and named later (L23), with the day it was named: from then on it credits its
+   * charges, not from the day it was received. Filled by `deriveAll` before the core pass (`namedLaterDays`).
+   */
+  const namedLater = new Map<string, string>();
+  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries, namedLater };
 }
 export type DeriveBase = ReturnType<typeof makeDeriveBase>;
 
 export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBase(input)): DeriveResult {
-  const { ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries } = base;
+  const { ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries, namedLater } = base;
 
   /** Counted payment/credit allocations of a transaction. */
   const countedAllocs = (t: SrcTransaction) =>
@@ -230,9 +235,11 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
     const on = receivedOn(t, allocs);
     if (!on) continue;
     paymentEntries.push({ t, allocs, on });
+    // Named after the due day (L23), it was never held ahead on the charge: the naming itself credits 1100.
+    const creditedOn = namedLater.get(t.id) ?? on;
     for (const a of allocs) {
       const c = chargeById.get(idOf(a.payment_request) ?? "");
-      if (a.kind === "payment" && c?.due_date && on < c.due_date) aheadByCharge.set(c.id, (aheadByCharge.get(c.id) ?? 0) + toCents(a.amount));
+      if (a.kind === "payment" && c?.due_date && creditedOn < day(c.due_date)!) aheadByCharge.set(c.id, (aheadByCharge.get(c.id) ?? 0) + toCents(a.amount));
     }
   }
 
@@ -299,13 +306,14 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
   }
 
   // L6: a closed deposit goes to its bank, by the funds of the payments in it that waited in 1050 (check, cash, money
-  // order). A Zelle, ACH or wire recorded from a bank row also sits in a deposit, but its L7 already put it in the bank.
+  // order). A Zelle, ACH or wire recorded from a bank row also sits in a deposit, but its L7 already put it in the bank;
+  // so did the L23 of money named later.
   for (const d of input.deposits) {
     const bank = bankRef(idOf(d.bank_account));
     if (d.status !== "closed" || !bank) continue;
     const byFund = new Map<string, number>();
     for (const { t, allocs } of paymentEntries) {
-      if (idOf(t.deposit) !== d.id || paymentRuleFor(String(t.method ?? "online") as PaymentMethod) !== "L5") continue;
+      if (idOf(t.deposit) !== d.id || namedLater.has(t.id) || paymentRuleFor(String(t.method ?? "online") as PaymentMethod) !== "L5") continue;
       for (const a of allocs) {
         const f = idOf(a.fund) ?? input.operatingFund;
         byFund.set(f, (byFund.get(f) ?? 0) + toCents(a.amount));
