@@ -119,7 +119,8 @@ export interface DeriveResult {
 
 const METHODS = new Set<string>(["online", "check", "cash", "money_order", "zelle", "ach", "wire", "other"]);
 
-export function deriveLedger(input: DeriveInput): DeriveResult {
+/** What every derivation shares: the collector for entries, gaps and skips, and the lookups by id. */
+export function makeDeriveBase(input: DeriveInput) {
   const ctx: LedgerContext = { operatingFund: input.operatingFund };
   const entries: DraftEntry[] = [];
   const gaps: DeriveResult["gaps"] = [];
@@ -157,6 +158,14 @@ export function deriveLedger(input: DeriveInput): DeriveResult {
     const t = idOf(a.transaction);
     if (t) allocsByTx.set(t, [...(allocsByTx.get(t) ?? []), a]);
   }
+  /** The settled payments the core pass posted, with their counted allocations and received day (filled by `deriveLedger`). */
+  const paymentEntries: Array<{ t: SrcTransaction; allocs: SrcAllocation[]; on: string }> = [];
+  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landing, chargeById, allocsByTx, paymentEntries };
+}
+export type DeriveBase = ReturnType<typeof makeDeriveBase>;
+
+export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBase(input)): DeriveResult {
+  const { ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landing, chargeById, allocsByTx, paymentEntries } = base;
 
   /** Counted payment/credit allocations of a transaction. */
   const countedAllocs = (t: SrcTransaction) =>
@@ -165,7 +174,6 @@ export function deriveLedger(input: DeriveInput): DeriveResult {
 
   // G9: what was paid on a charge before its due day.
   const aheadByCharge = new Map<string, number>();
-  const paymentEntries: Array<{ t: SrcTransaction; allocs: SrcAllocation[]; on: string }> = [];
   for (const t of input.transactions) {
     // An old online payment carries no method: Stripe took it (`method` was added later).
     const method = String(t.method ?? "online");
