@@ -184,6 +184,7 @@ export default defineEventHandler(async (event) => {
   await withdrawItemNotifications("money_approvals", approval.id, [], noLongerAsked(userId, view, after));
   const origin = await safeRequestOrigin(event).catch(() => null);
   const result = await settleApproval({ orgId, approval, view: after, decisions, seats, actor, now, origin });
+  await postLedgerFor(orgId);
 
   // Each decision: whoever asked for it. The outcome notice, if any, came from settleApproval.
   if (result.state === "pending" && approval.requested_by && (expense || charge || transfer || opening || asked)) {

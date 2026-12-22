@@ -38,5 +38,6 @@ export default defineEventHandler(async (event) => {
       await guardBank(() => d.request(updateItem("payment_deposits" as any, depositId, { bank_account: null } as any, { fields: ["id"] } as any)));
     }
   }
+  await postLedgerFor(orgId);
   return { transaction: transactionOut({ ...row, ...patch }), unmatched: true };
 });

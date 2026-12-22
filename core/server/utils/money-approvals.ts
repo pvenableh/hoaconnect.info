@@ -1644,6 +1644,7 @@ export async function resettleCommunity(
     const own = decisions.get(approval.id) ?? [];
     const view = viewOf(approval, seats, own, standIns);
     const result = await settleApproval({ orgId, approval, view, decisions: own, seats, actor, now, origin });
+    await postLedgerFor(orgId);
     if (result.state === "approved" || result.state === "rejected") settled++;
     if (approval.state === "cannot_approve" && result.state === "pending") {
       if (approval.expense) {

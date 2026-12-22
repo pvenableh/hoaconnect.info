@@ -212,6 +212,7 @@ export async function bookRowExpenses(input: {
       console.error("[bank/record-expense] ledger write failed:", e);
     }
   }
+  await postLedgerFor(orgId);
   return results;
 }
 

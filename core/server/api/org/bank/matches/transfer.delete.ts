@@ -74,5 +74,6 @@ export default defineEventHandler(async (event) => {
     const mine = rows.filter((r) => r.id === id || bankRefId(r.pair) === id).map((r) => String(r.id));
     if (mine.length) await guardBank(() => getTypedDirectus().request(updateItems("bank_transactions" as any, mine, clear as any, { fields: ["id"] } as any)));
   }
+  await postLedgerFor(orgId);
   return { transaction: transactionOut({ ...row, ...clear }), unpaired: true, voided };
 });

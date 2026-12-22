@@ -80,6 +80,7 @@ export default defineEventHandler(async (event) => {
   if (action === "void") {
     if (!canVoidDeposit(deposit, payments.length)) throw createError({ statusCode: 409, message: "Only an empty deposit can be voided." });
     await directus.request(updateItem("payment_deposits" as never, id, { status: "void" } as never));
+    await postLedgerFor(orgId);
     return { deposit: { id, status: "void" } };
   }
 
@@ -132,6 +133,7 @@ export default defineEventHandler(async (event) => {
     recordError = e?.message || "The deposit was closed but could not be recorded in the ledger.";
   }
 
+  await postLedgerFor(orgId);
   return {
     deposit: {
       id,

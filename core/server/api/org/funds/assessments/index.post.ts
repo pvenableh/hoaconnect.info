@@ -159,5 +159,6 @@ export default defineEventHandler(async (event) => {
   } catch (e) {
     console.error("[funds] ledger write failed:", e);
   }
+  await postLedgerFor(orgId);
   return { replayed: false, fund: fundOut(fund), plan, created: plan.charges.length, recorded };
 });

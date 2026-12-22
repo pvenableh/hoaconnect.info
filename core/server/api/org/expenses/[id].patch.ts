@@ -77,6 +77,7 @@ export default defineEventHandler(async (event) => {
 
   const changes = Object.fromEntries(plan.changed.map((k) => [k, tagged[k]]));
   const updated = await getTypedDirectus().request(updateItem("payment_expenses" as never, id, changes as never));
+  await postLedgerFor(orgId);
 
   if (row.status === "paid" && plan.changed.some((k) => (RETAG_FIELDS as readonly string[]).includes(k))) {
     // Labels, not money: one Ledger line, no new round (docs/plan-finance-dashboard.md §4a).

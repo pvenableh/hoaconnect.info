@@ -120,5 +120,6 @@ export default defineEventHandler(async (event) => {
   }
   // One notice per bill (spec-payments-owner §6.3). Never fails the run.
   await notifyChargesPosted(getTypedDirectus() as never, { organizationId: orgId, charges: created as never });
+  await postLedgerFor(orgId);
   return { ...summary, created: created.length, replayed: !created.length };
 });

@@ -120,6 +120,7 @@ export default defineEventHandler(async (event) => {
     transfer: await transferSubject(orgId, row),
     origin: await safeRequestOrigin(event).catch(() => null),
   });
+  await postLedgerFor(orgId);
   return {
     transfer: { id: transferId, approval: opened.approval.id, from_fund: fromId, to_fund: toId, amount, status: "proposed", date: movedOn },
     already: false,

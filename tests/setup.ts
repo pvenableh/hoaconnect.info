@@ -48,3 +48,7 @@ vi.stubGlobal("createError", (input: { statusCode?: number; message?: string }) 
 // them beside getManagerGrants. Fail-closed by default; a test that needs a
 // helper stubs its own.
 vi.stubGlobal("getHelperAreas", async () => []);
+
+// The fund ledger's post (core/server/utils/ledger-post.ts) is a Nitro auto-import that routes call after
+// a money write. Off by default here; tests/server/ledger-writer.test.ts exercises the real writer.
+vi.stubGlobal("postLedgerFor", async () => null);

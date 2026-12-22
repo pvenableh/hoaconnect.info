@@ -261,6 +261,7 @@ export default defineEventHandler(async (event) => {
     transfer: await transferSubject(orgId, row),
     origin: await safeRequestOrigin(event).catch(() => null),
   });
+  await postLedgerFor(orgId);
   return {
     out: transactionOut(afterOut),
     in: transactionOut(afterIn),

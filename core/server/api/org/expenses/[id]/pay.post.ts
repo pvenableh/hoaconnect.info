@@ -47,6 +47,8 @@ export default defineEventHandler(async (event) => {
     } as any)
   );
 
+  await postLedgerFor(orgId);
+
   const entry = buildExpenseRecordedEntry({
     organizationId: orgId,
     organizationName: await orgName(orgId),

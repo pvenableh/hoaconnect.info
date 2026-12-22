@@ -122,5 +122,6 @@ export async function closeAndMatch(input: {
       occurredAt: now,
     }),
   );
+  await postLedgerFor(orgId);
   return transactionOut({ ...row, ...patch });
 }

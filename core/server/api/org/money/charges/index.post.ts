@@ -96,5 +96,6 @@ export default defineEventHandler(async (event) => {
   );
   // The owner hears of the new bill (spec-payments-owner §6.3). Never fails the create.
   await notifyChargesPosted(getTypedDirectus() as never, { organizationId: orgId, charges: [row as never] });
+  await postLedgerFor(orgId);
   return numericMoney([row as object], ["amount", "amount_paid", "amount_remaining"])[0];
 });

@@ -143,5 +143,6 @@ export default defineEventHandler(async (event) => {
     });
   }
 
+  await postLedgerFor(orgId);
   return { changes };
 });

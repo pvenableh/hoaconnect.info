@@ -101,5 +101,6 @@ export default defineEventHandler(async (event) => {
       occurredAt: now,
     })
   );
+  await postLedgerFor(orgId);
   return { transaction: transactionOut({ ...row, ...patch }), deposit: { id: depositId, bank_account: onAccount ?? accountId }, recorded, already: false };
 });

@@ -78,5 +78,6 @@ export default defineEventHandler(async (event) => {
     excludeUserId: actor.userId,
   });
 
+  await postLedgerFor(orgId);
   return { charge: { id, status: "canceled", withdrawn_at: now } };
 });

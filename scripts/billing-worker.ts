@@ -56,6 +56,7 @@
 
 import { paymentOptionsOn } from "../core/server/utils/payment-options";
 import * as sdk from "@directus/sdk";
+import { postLedger } from "../core/server/utils/ledger-writer";
 import { createDirectus, rest, staticToken, readItems, createItem, createItems, createNotification, updateItem, updateUser, readUsers, deleteItem } from "@directus/sdk";
 import Stripe from "stripe";
 import webpush from "web-push";
@@ -1500,6 +1501,8 @@ async function main() {
   for (const org of billable) {
     try {
       const c = await runOrg(org);
+      // Charges fall due on a day nothing else writes: post them (docs/spec-fund-ledger.md §8). No-op unless FUND_LEDGER=1.
+      if (!DRY_RUN) await postLedger(directus as never, org.id);
       for (const k of Object.keys(totals) as (keyof RunCounts)[]) totals[k] += c[k];
     } catch (e) {
       console.error(`   ❌ ${org.slug}: ${(e as Error).message}`);

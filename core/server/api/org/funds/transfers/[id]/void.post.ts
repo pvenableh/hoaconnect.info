@@ -36,6 +36,7 @@ export default defineEventHandler(async (event) => {
     updateItems("fund_transfers" as never, { filter: { organization: { _eq: orgId }, id: { _eq: transfer.id }, status: { _eq: transfer.status } }, limit: 1 } as never, { status: "void" } as never, { fields: ["id"] } as never)
   )) as unknown[] | null;
   if (Array.isArray(voided) && !voided.length) throw createError({ statusCode: 409, message: "This transfer has changed. Load the page again." });
+  await postLedgerFor(orgId);
   await supersede(approval, now);
   // A voided bank-pair transfer gives its feed rows back (docs/spec-bank-accounts.md §4); a manual one has none.
   await releaseBankPair(orgId, String(transfer.id));

@@ -11,6 +11,7 @@
  */
 import { planLineOf } from "#core/shared/billing/payment-plan";
 import { createItems, readItems, updateItem } from "@directus/sdk";
+import { postLedger } from "#core/server/utils/ledger-writer";
 import { operatingFundId } from "#core/server/utils/funds";
 import {
   DEFAULT_APPLY_ORDER,
@@ -448,6 +449,8 @@ export async function allocateTransaction(
     trim: { ctx: input, operatingFundId: fundId },
   });
   const excessCredit = excessLines.filter((l) => l.kind === "credit").reduce((s, l) => s + l.amountCents, 0);
+  // Fund ledger (spec-fund-ledger §8): the payment and its allocations are in; post them in this request.
+  await postLedger(directus as never, input.orgId);
   return { lines: [...lines, ...excessLines], creditCents: creditCents + excessCredit, paidChargeIds, replayed: false };
 }
 

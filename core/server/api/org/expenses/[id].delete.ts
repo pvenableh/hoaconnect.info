@@ -14,5 +14,6 @@ export default defineEventHandler(async (event) => {
   const row = await loadExpense(orgId, id);
   await requireExpenseAction(orgId, row, viewer, "delete");
   await getTypedDirectus().request(deleteItem("payment_expenses", id));
+  await postLedgerFor(orgId);
   return { deleted: true };
 });

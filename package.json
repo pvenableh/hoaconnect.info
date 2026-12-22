@@ -233,6 +233,7 @@
     "backfill:payee-keys": "dotenv -- tsx scripts/backfill-payee-keys.ts",
     "backfill:allocations": "dotenv -- tsx scripts/backfill-payment-allocations.ts",
     "check:books": "dotenv -- tsx scripts/check-books.ts",
+    "ledger:rebuild": "dotenv -- tsx scripts/ledger-rebuild.ts",
     "route:payouts": "dotenv -- tsx scripts/route-payouts.ts",
     "reclassify:ai-notice-bells": "dotenv -- tsx scripts/reclassify-ai-notice-bells.ts",
     "export:worker": "dotenv -- tsx --import ./scripts/lib/worker-loader.mjs scripts/data-export-worker.ts",

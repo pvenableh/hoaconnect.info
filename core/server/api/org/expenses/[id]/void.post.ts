@@ -35,6 +35,7 @@ export default defineEventHandler(async (event) => {
   if (voidsAtOnce(row.status, decided)) {
     await requireExpenseAction(orgId, row, viewer, "void");
     await getTypedDirectus().request(updateItem("payment_expenses", id, { status: "void", void_reason: reason } as any));
+    await postLedgerFor(orgId);
     await supersede(spend, now);
     // A draft was never record; a submission or a rejection was, for the board.
     if (row.status !== "draft") {

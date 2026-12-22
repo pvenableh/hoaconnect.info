@@ -63,6 +63,7 @@ export default defineEventHandler(async (event) => {
     )
   )) as unknown[] | null;
   if (Array.isArray(changed) && !changed.length) throw createError({ statusCode: 409, message: "This transfer has changed. Load the page again." });
+  await postLedgerFor(orgId);
 
   const approvalId = transfer.approval ? String(transfer.approval?.id ?? transfer.approval) : null;
   const decisions = approvalId ? (await loadDecisions([approvalId])).get(approvalId) ?? [] : [];
