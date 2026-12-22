@@ -27,6 +27,7 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
   const flag = process.env.FUND_LEDGER;
   if (flag !== "1") throw createError({ statusCode: 404, message: "Not found" });
+  await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);
 
   const org = { organization: { _eq: orgId } };
   const first = await readItemsBatch<string>({
