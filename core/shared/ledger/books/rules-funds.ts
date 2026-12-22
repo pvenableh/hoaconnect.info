@@ -65,11 +65,14 @@ export function postL20FundMove(t: FundMove, ctx: LedgerContext): DraftEntry {
   ];
   if (t.money_moved) {
     if (!t.from_bank || !t.to_bank) throw new Error("L20: money moved between banks needs both bank accounts");
-    // SPEC GAP: L20 does not say what posts when a named bank account is not its fund's own (e.g. SA's money kept
-    // in OPB moving to RSB). The two bank lines would sit in other funds than the 3100 lines. Refused until the spec says.
-    if (bankFund(t.from_bank, ctx) !== giver || bankFund(t.to_bank, ctx) !== receiver)
-      throw new Error("SPEC GAP: L20 with a bank account that is not the giving or receiving fund's own");
-    lines.push(bankLine(t.from_bank, -cents, ctx), bankLine(t.to_bank, cents, ctx));
+    // A bank that belongs to another fund carries the money as G3 says: the giver's money leaves from, and the
+    // receiver's arrives in, a bank of any fund (plan call 18).
+    lines.push(
+      bankLine(t.from_bank, -cents, ctx),
+      ...crossFund(giver, bankFund(t.from_bank, ctx), -cents),
+      bankLine(t.to_bank, cents, ctx),
+      ...crossFund(receiver, bankFund(t.to_bank, ctx), cents),
+    );
   } else {
     lines.push(
       { account: "2200", fund: giver, amount_cents: -cents, counter_fund: receiver },
@@ -106,17 +109,13 @@ export function postL21BankMove(t: BankMove, ctx: LedgerContext): DraftEntry {
   const left = bankFund(t.from_bank, ctx);
   const reached = bankFund(t.to_bank, ctx);
   const cents = t.amount_cents;
-  const lines: DraftLine[] = [bankLine(t.from_bank, -cents, ctx), bankLine(t.to_bank, cents, ctx)];
-  if (left !== reached) {
-    // SPEC GAP: L21 writes only the case where the money reaches the owning fund's bank (its example: RS's money
-    // leaves OPB for RSB). A fund's money moving out of its own bank into another fund's bank, or between two banks
-    // neither of which is the owner's, is not written. Refused until the spec says.
-    if (owner !== reached || owner === left) throw new Error("SPEC GAP: L21 bank move that does not reach the owning fund's bank");
-    lines.push(
-      { account: "2200", fund: left, amount_cents: cents, counter_fund: owner },
-      { account: "1200", fund: owner, amount_cents: -cents, counter_fund: left },
-    );
-  }
+  // The owning fund's money leaves one bank and arrives in another; each bank that is not the owner's own carries it as G3 says.
+  const lines: DraftLine[] = [
+    bankLine(t.from_bank, -cents, ctx),
+    ...crossFund(owner, left, -cents),
+    bankLine(t.to_bank, cents, ctx),
+    ...crossFund(owner, reached, cents),
+  ];
   return transferEntry("L21", t, lines);
 }
 
@@ -157,10 +156,13 @@ export function postL22Loan(t: FundLoan, ctx: LedgerContext): DraftEntry {
     );
   } else {
     if (!t.lender_bank || !t.borrower_bank) throw new Error("L22: a loan moved between banks needs both bank accounts");
-    // "Cr 1000 its bank" / "Dr 1000 its bank": each fund's own bank. Another fund's bank is not written.
-    if (bankFund(t.lender_bank, ctx) !== lender || bankFund(t.borrower_bank, ctx) !== borrower)
-      throw new Error("SPEC GAP: L22 with a bank account that is not the lender's or borrower's own");
-    lines.push(bankLine(t.lender_bank, -cents, ctx), bankLine(t.borrower_bank, cents, ctx));
+    // A bank of some other fund carries the money as G3 says (plan call 18).
+    lines.push(
+      bankLine(t.lender_bank, -cents, ctx),
+      ...crossFund(lender, bankFund(t.lender_bank, ctx), -cents),
+      bankLine(t.borrower_bank, cents, ctx),
+      ...crossFund(borrower, bankFund(t.borrower_bank, ctx), cents),
+    );
   }
   return transferEntry("L22", t, lines);
 }
@@ -170,12 +172,7 @@ export function postL22Loan(t: FundLoan, ctx: LedgerContext): DraftEntry {
  * surplus returned in cash: Dr `3200` in the fund, Cr `1000` the bank it is
  * paid from; G3 when the money sits in another fund's bank.
  *
- * SPEC GAP: "Surplus credited to owners for future assessments: Dr 3200, Cr
- * 2100 per owner (the credit then moves with L9)" is not built. Read with the
- * line "Dr 3200 in the fund", the 2100 lines sit in the closing fund, but L9
- * spends credit as "Dr 2100 (Operating, member)", so the credit would never
- * move; the spec does not say which fund the 2100 lines take or whether G3
- * applies. Surplus moved to another fund is L20 (`postL20FundMove`).
+ * Surplus credited to owners is `postL30CreditToOwners`.
  */
 export function postL30CloseOutCash(
   /** The fund being closed (its `finance_funds.close_out` record is the source) and the close-out day. */
@@ -195,6 +192,45 @@ export function postL30CloseOutCash(
         entry_date: closeOut.date,
       },
       [{ account: "3200", fund, amount_cents: cents }, bankLine(bank, -cents, ctx), ...crossFund(fund, bankFund(bank, ctx), -cents)],
+    ),
+  );
+}
+
+/**
+ * L30 — a special assessment fund closes and its surplus is credited to owners for future assessments: Dr `3200`
+ * in the closing fund F, Cr `2100` per owner in Operating (credit held is Operating's, G1; L9 spends it there).
+ * The cash stays where it is, so the claim moves between F and Operating (plan call 19, resolving the spec gap):
+ * cash in Operating's bank, F Cr `1200` / Operating Dr `2200` (F's claim on Operating becomes the owners' credit);
+ * cash in F's own bank, F Cr `2200` / Operating Dr `1200` (F now holds Operating's money).
+ * Cash in a third fund's bank is not written.
+ */
+export function postL30CreditToOwners(
+  closeOut: { fund: string; date: string },
+  bank: BankRef,
+  credits: ReadonlyArray<{ member: string; amount_cents: number }>,
+  ctx: LedgerContext,
+): DraftEntry {
+  const fund = closeOut.fund;
+  const op = ctx.operatingFund;
+  const home = bankFund(bank, ctx);
+  const total = credits.reduce((s, c) => s + c.amount_cents, 0);
+  const lines: DraftLine[] = [{ account: "3200", fund, amount_cents: total }];
+  for (const c of credits) lines.push({ account: "2100", fund: op, amount_cents: -c.amount_cents, member: c.member });
+  if (fund !== op) {
+    if (home === op) lines.push(...crossFund(fund, op, -total));
+    else if (home === fund) lines.push({ account: "2200", fund, amount_cents: -total, counter_fund: op }, { account: "1200", fund: op, amount_cents: total, counter_fund: fund });
+    else throw new Error("L30: surplus credited to owners from a third fund's bank is not written");
+  } else if (home !== op) throw new Error("L30: surplus credited to owners from a third fund's bank is not written");
+  return assertValidEntry(
+    makeEntry(
+      {
+        rule: "L30",
+        source_collection: "finance_funds",
+        source_id: fund,
+        source_key: sourceKey("L30", "finance_funds", fund, "close_out_credit"),
+        entry_date: closeOut.date,
+      },
+      lines,
     ),
   );
 }

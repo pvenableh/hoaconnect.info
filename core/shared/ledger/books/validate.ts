@@ -120,5 +120,7 @@ export function lockedPeriodProblem(
   if (!lockedPeriods.has(entry.period)) return null;
   // The caller says whether the entry's fiscal year is open; unknown is refused.
   if (entry.kind === "adjusting" && opts.fiscalYearOpen === true) return null;
+  // The year-end closing entry is dated the last day of the year, in a month already signed off; it is written only by the year close (spec §4 L34).
+  if (entry.kind === "closing") return null;
   return { code: "locked_period", message: `${entry.period} is signed off; ${entry.entry_date} cannot take a ${entry.kind} entry` };
 }

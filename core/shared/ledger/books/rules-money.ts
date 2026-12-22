@@ -329,11 +329,9 @@ export function postL11Refund(
     if (p.refunded_kind === "credit") {
       lines.push({ account: "2100", fund, amount_cents: p.amount_cents, member: p.member });
     } else {
-      // SPEC GAP: L11 says Dr 1100 for a refunded payment allocation; it does not say what a refund of a
-      // payment on a charge not yet due (G9, held in 2100 with the charge) debits. Refused until the spec says.
-      if (p.charge_due_posted === false) throw new Error("SPEC GAP: refund of a payment on a charge not yet due (L11 × G9)");
+      // A payment on a charge not yet due is held in 2100 with the charge (G9): the refund takes it from there.
       if (!p.charge) throw new Error("A refunded payment allocation needs its charge");
-      lines.push({ account: "1100", fund, amount_cents: p.amount_cents, charge: p.charge, member: p.member, unit: p.unit ?? null });
+      lines.push({ account: p.charge_due_posted === false ? "2100" : "1100", fund, amount_cents: p.amount_cents, charge: p.charge, member: p.member, unit: p.unit ?? null });
     }
     if (paidFrom.account === "1060") {
       lines.push({ account: "1060", fund, amount_cents: -p.amount_cents });
@@ -516,15 +514,14 @@ export function postL13DisputeWon(
 export function postL13DisputeLost(tx: { id: string }, lostOn: string, allocations: readonly OwnerAllocation[], ctx: LedgerContext): DraftEntry {
   const lines: DraftLine[] = [];
   for (const a of allocations) {
-    // SPEC GAP: L13 "Lost: Dr 1100 (the charges open again)" names only charges; what a lost dispute debits for an
-    // allocation of kind `credit` (held in 2100), or a payment on a charge not yet due (G9), is not written.
-    if (a.kind !== "payment" || a.charge_due_posted === false) throw new Error("SPEC GAP: lost dispute of credit or paid-ahead money (L13)");
     const fund = fundOf(a.fund, ctx);
-    if (!a.charge) throw new Error("A payment allocation needs its charge");
-    lines.push(
-      { account: "1100", fund, amount_cents: a.amount_cents, charge: a.charge, member: a.member, unit: a.unit ?? null },
-      { account: "1150", fund, amount_cents: -a.amount_cents },
-    );
+    // The money goes back to where it was held: credit and paid-ahead money (G9) in 2100, a payment on a due charge in 1100.
+    if (a.kind === "credit") lines.push({ account: "2100", fund, amount_cents: a.amount_cents, member: a.member });
+    else {
+      if (!a.charge) throw new Error("A payment allocation needs its charge");
+      lines.push({ account: a.charge_due_posted === false ? "2100" : "1100", fund, amount_cents: a.amount_cents, charge: a.charge, member: a.member, unit: a.unit ?? null });
+    }
+    lines.push({ account: "1150", fund, amount_cents: -a.amount_cents });
   }
   return disputeEntry(tx.id, "lost", lostOn, lines);
 }

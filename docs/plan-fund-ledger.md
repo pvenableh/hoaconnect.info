@@ -196,10 +196,14 @@ Added at gate A follow-up (Peter, 2026-12-22):
 13. **President by default.** The president holds view-the-books and sign-off by default, changeable by the board. Separation of duties is enforced for everyone: the person who checked a month cannot also sign it off, and the person who entered an adjusting entry cannot approve it. Where a community has only two eligible people, the rule still holds and the second must be another officer or board member.
 
 Taken by the run (S4, 2026-12-22):
-14. **L18 vs G3.** The posting table contradicts itself on which fund carries Due to and Due from when an expense is paid from another fund's bank: G3 says Due from in the spending fund, L18's example says Due to there. The run followed L18's own example for L18 and L26 and G3's text elsewhere; both net the same. Spec to pick one.
+14. **L18 vs G3 (resolved).** G3's due-to/due-from pair follows the sign of the bank line; L12, L21 and L30 already did, L18's example did not. All rules now use G3's form (a spend from another fund's bank: Cr `1200` in the spending fund, Dr `2200` in the bank's fund); the L18 example and G3 text are corrected. Same net, so no change in meaning; **CPA to confirm** the presentation.
 15. **A payment or entry in a signed-off month** is dated the first day of the earliest open month with `corrects_period` set (spec §1 rule 6), by `placeInOpenMonth`.
 16. **One writer call per site, not one per rule.** Every money write site calls `postLedgerFor(orgId)` after its own write; it derives all events from the money rows and saves only what differs (`planPosting`). A source that changed after posting is reversed and posted again under `<key>~n` (spec §1 rule 5). This replaces "each site builds its own entry" and covers L17, L19 and L36 by comparison.
 17. **R-L10 compares outstanding over charges already due** (the ledger posts on the due day; the screens also count later ones), and leaves a figure out, saying why, while the ledger cannot carry its inputs (opening charges wait for L28; refunds and credit applied wait for L9 and L11).
+18. **A bank that belongs to neither fund (L20, L21, L22).** Each bank line carries the fund's money by G3 (a pair per bank that is not the fund's own). Balanced per fund; no change in meaning.
+19. **L30 surplus credited to owners.** The `2100` lines are Operating's (G1); the cash stays put, so the claim moves between the closing fund and Operating (Cr `1200` / Dr `2200` when the cash is in Operating's bank; Cr `2200` / Dr `1200` when it is in the closing fund's own). Cash in a third fund's bank is not written. **CPA to confirm** (C9).
+20. **L11 and L13 for paid-ahead money.** A refund or a lost dispute gives money held as paid ahead (G9) or as credit back to `2100` (with the charge, or with the member), not `1100`. **CPA to confirm.**
+21. **L34 and the lock.** The lock refuses everything dated in a signed-off month except an adjusting entry in an open fiscal year and the closing entry, which only the year close writes.
 
 ## 8. Progress
 

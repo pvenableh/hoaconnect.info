@@ -176,7 +176,11 @@ component collection is added. **CPA to confirm (C12).**
   fund (G1). Only a real bank account has a home fund.
 - **G3 Crossing funds.** When a line's money belongs to fund F but the bank line sits in fund H (F ≠ H), the
   writer adds in F a `1200` *Due from H* line and in H a `2200` *Due to F* line of the same size, so each fund
-  balances. Examples L6, L7, L10, L18 show it.
+  balances. The sign follows the bank line: money arriving in H's bank is a debit to `1200` in F and a credit to
+  `2200` in H (L6, L7, L10); money leaving H's bank is a credit to `1200` in F and a debit to `2200` in H (L12, L18,
+  L21, L30). Every rule that moves money through a bank uses this one form, whichever fund the bank belongs to
+  (L20, L21 and L22 apply it once per bank, so a bank that is neither fund's own needs no special case). Revised
+  2026-12-22 (plan call 14): L18's example had used `2200` in the spending fund.
 - **G4 Receiving account of a payment.** By `payment_transactions.method`: `online` → `1060`; `check`, `cash`,
   `money_order` → `1050`; `zelle`, `ach`, `wire`, `other` → `1000` for the bank account it landed in
   (`core/shared/quickbooks/landed.ts` already works this out; else the pay-to account's bank account; else
@@ -418,7 +422,7 @@ Cr 1060 60, as two entries.
 
 Source: `payment_allocations` of kind `refund` (negative, with `refund_ref`), and the transaction's
 `fee_refunded`. Dated: the refund's date. Lines: for each refund allocation, Dr `1100` (if the refunded allocation
-was a payment: the charge opens again) or Dr `2100` (if it was credit), Cr the paying account: `1060` for Stripe,
+was a payment: the charge opens again; Dr `2100` with the charge when that payment was held as paid ahead, G9) or Dr `2100` (if it was credit), Cr the paying account: `1060` for Stripe,
 the `1000` account it was paid from for a check or bank transfer (G3). The owner's fee comes back last
 (`fee-booking.ts`): Dr `4150`, Cr `1060`. A platform fee Stripe returns: Dr `1060`, Cr `5080`.
 
@@ -459,7 +463,7 @@ Check: OP 340 + 60 − 400 = 0; RS 0. If the community then charges a returned-p
 Source: the transaction's `disputed` change and Stripe's dispute events. Opened: Stripe takes the amount and its
 dispute fee from the balance: Dr `1150` per allocation fund, Dr `5080` the fee (Operating), Cr `1060`. Won: Dr
 `1060`, Cr `1150` (and the fee back, Dr `1060` Cr `5080`, if Stripe returns it). Lost: Dr `1100` (the charges
-open again), Cr `1150`. **CPA to confirm (C10):** money under dispute is an asset until decided.
+open again; Dr `2100` with the charge for paid-ahead money, G9, and Dr `2100` with the member for credit), Cr `1150`. **CPA to confirm (C10):** money under dispute is an asset until decided.
 
 Example: a $400 card payment (community absorbed fees) disputed, $15 fee, then lost.
 
@@ -562,8 +566,8 @@ Example: $1,200 insurance paid from OPB; and a $5,000 reserve roof repair (fund 
 | Fund | Account | Dr | Cr |
 |---|---|---|---|
 | RS | 5090 Reserve projects | 5,000.00 | |
-| RS | 2200 Due to OP | | 5,000.00 |
-| OP | 1200 Due from RS | 5,000.00 | |
+| RS | 1200 Due from OP | | 5,000.00 |
+| OP | 2200 Due to RS | 5,000.00 | |
 | OP | 1000 Cash — OPB | | 5,000.00 |
 
 Check: each fund 0 in each entry.
@@ -784,7 +788,7 @@ Check: OP 0.
 
 Source: the fund's `close_out` record. Surplus returned in cash: Dr `3200` in the fund, Cr `1000` (G3 when the
 money sits in another fund's bank). Surplus credited to owners for future assessments: Dr `3200`, Cr `2100` per
-owner (the credit then moves with L9). Surplus moved to another fund: L20. **CPA to confirm (C9).**
+owner, in Operating (credit held is Operating's, G1; L9 then spends it there). The cash stays where it is, so the claim moves between the closing fund F and Operating: cash in Operating's bank, F Cr `1200` and Operating Dr `2200`; cash in F's own bank, F Cr `2200` and Operating Dr `1200`. Cash in a third fund's bank is not written. Surplus moved to another fund: L20. **CPA to confirm (C9).** (Revised 2026-12-22, plan call 19.)
 
 Example: SA's $400 surplus returned by check from OPB (SA's money is kept there).
 
@@ -852,7 +856,7 @@ Check: OP 0.
 
 ### L34 — The year-end closing entry
 
-Dated the last day of the fiscal year, `kind` `closing`, written when the year closes (spec-month-close §6). Per
+Dated the last day of the fiscal year, `kind` `closing`, written when the year closes (spec-month-close §6). The lock refuses every entry dated in a signed-off month except an adjusting entry in an open fiscal year and this one: the closing entry is allowed in a signed-off month, by the year close only. Per
 fund: every income, contra-income and expense account, `3100` and `3200` brought to zero against `3000`.
 
 Example: OP's year: $50,000 regular assessments, $1,000 late fees, $200 waived, $45,000 of expenses (shown as one

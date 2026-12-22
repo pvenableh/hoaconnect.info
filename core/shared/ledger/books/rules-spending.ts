@@ -32,21 +32,12 @@ export interface PaidExpense {
 }
 
 /**
- * An expense paid from another fund's bank, as L18's worked example writes
- * it: the spending fund F takes a `2200` *Due to H*, the bank's fund H a
- * `1200` *Due from F*.
- *
- * NOTE: this is not G3's literal text ("in F a 1200 Due from H line and in H a
- * 2200 Due to F line"), which L30's example follows for money leaving. The two
- * net the same; L18's own example is followed here. Reported as a spec
- * inconsistency for the parent to settle.
+ * An expense paid from another fund's bank: G3 with the sign of an outflow. The spending fund F owes the
+ * bank's fund H: F takes Cr `1200` (Due from H, reduced below what H owed it, so the pair nets), H takes
+ * Dr `2200` (Due to F). Spec gap resolved 2026-12-22 (plan call 14): the L18 and L12 examples now read as G3.
  */
 function expenseCrossFund(expenseFund: string, bankFundId: string, cents: number): DraftLine[] {
-  if (expenseFund === bankFundId || cents === 0) return [];
-  return [
-    { account: "2200", fund: expenseFund, amount_cents: -cents, counter_fund: bankFundId },
-    { account: "1200", fund: bankFundId, amount_cents: cents, counter_fund: expenseFund },
-  ];
+  return crossFund(expenseFund, bankFundId, -cents);
 }
 
 function expensePaidLines(category: string | null, fund: string, bank: BankRef, cents: number, ctx: LedgerContext): DraftLine[] {
