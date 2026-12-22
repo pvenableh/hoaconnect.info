@@ -1,6 +1,6 @@
 # Plan — One set of books: fund ledger, month check, year-end handoff
 
-Status: **written 2026-12-22; run 1 done (S1, S2 in); waiting at gate A**. Conductor prompt: `docs/prompts/fund-ledger-conductor.md`.
+Status: **run 2 done (S1 to S9, 2026-12-22), nothing pushed; NOT ready to launch.** Left: R.3 findings #2, #5, #6, #9, #15 (see §8, "R.3 walk list (S9)"), the R.1 launch blockers (a) to (g), and the CPA answers (19 "CPA to confirm" rules). Conductor prompt: `docs/prompts/fund-ledger-conductor.md`.
 
 Behind this plan (a session reads only the part its row names):
 - `reports/HOA fund accounting strategy.md` — the market and law research, and why HOA Connect keeps the books itself.
@@ -232,6 +232,8 @@ Taken by the run (S7, 2026-12-22):
 40. **M.1 year to date is stored on `books_openings.year_to_date`** (json, nullable; added on Peter's yes 2026-12-22 with `scripts/add-opening-year-to-date.ts`, types and layout snapshot regenerated, no row touched). The rule (L28) already carried `year_to_date`; `core/shared/ledger/books/year-to-date.ts` turns typed old-books lines `[{ fund, kind: income|expense|waived, category, cents }]` into chart lines; the writer reads the field and an unreadable one is a gap on L28. Typed by `scripts/set-opening-year-to-date.ts --org <slug> --file ytd.json [--apply]`, then `pnpm ledger:rebuild`. Not yet typed for any community.
 
 ## 8. Progress
+
+S9 (R.2, R.3, R.4, 2026-12-22): R.2 seed `pnpm seed:books-test` (books-test-small: Chapter 720, 8 units, about $35k a year; books-test-large: Chapter 718, 20 units, about $176k; sign-ins in gitignored `.env.test-books`, shape in `.env.test-books.example`), both pass `pnpm check:books` and rebuild; full suite once: 2 failures from this plan's work (typeless month-check buttons, nav gate baseline for the two new Finances pages) fixed, then 7999 related tests and typecheck clean; no pre-existing failure appeared (rule 23 passes on these seeds, which hold no uploaded statement rows). R.4 guides 7d00c4c2. R.3 walks: see the walk list below; #11 (duplicate bank account) was a stale row from the seed's first run, deleted in both test communities (ledger not rebuilt after; run `pnpm ledger:rebuild --org <slug>` before the next walk). Seed commits abe33099, 4912910d, dc72d500.
 
 ### R.3 walk list (S9)
 
