@@ -24,7 +24,7 @@ const BALANCE_ROUTE = ["type", "balance"].join("-");
 // Five at a time: the sheet lists what does not match, it is not a grid of every row.
 const SHOWN = 5;
 const all = ref<Record<string, boolean>>({});
-const dollars = (cents: number) => money(cents / 100);
+const dollars = (cents: number) => money(cents / 100).replace("-", "−");
 
 async function load() {
   error.value = "";
@@ -78,14 +78,14 @@ const name = computed(() => monthName(props.period));
               <dd class="text-right tabular-nums">{{ a.onTheWay.count }} · {{ dollars(a.onTheWay.cents) }}</dd>
             </template>
           </dl>
-          <form v-if="a.needsBalance && canCheck" class="flex items-end gap-2" @submit.prevent="typeBalance(a.account)">
+          <form v-if="(a.needsBalance || a.bankSource === 'typed') && canCheck && view.state !== 'signed_off'" class="flex items-end gap-2" :data-testid="`balance-form-${a.account}`" @submit.prevent="typeBalance(a.account)">
             <div class="flex-1 space-y-1">
-              <Label :for="`bal-${a.account}`">Closing balance on the {{ name }} statement</Label>
+              <Label :for="`bal-${a.account}`">{{ a.needsBalance ? "Closing balance on the" : "Change the balance from the" }} {{ name }} statement</Label>
               <AppInput :id="`bal-${a.account}`" v-model="typed[a.account]" inputmode="decimal" placeholder="0.00" />
             </div>
             <AppButton type="submit" variant="outline" :saving="saving.is(`balance-${a.account}`)" saving-label="Saving…">Save</AppButton>
           </form>
-          <p v-else-if="a.needsBalance" class="type-meta t-text-muted">The person checking the month types the bank's closing balance.</p>
+          <p v-else-if="a.needsBalance && view.state !== 'signed_off'" class="type-meta t-text-muted">The person checking the month types the bank's closing balance.</p>
           <ul v-if="a.toLookAt.length" class="divide-y" aria-label="Things to look at">
             <li v-for="(it, i) in (all[a.account] ? a.toLookAt : a.toLookAt.slice(0, SHOWN))" :key="i" class="py-2 space-y-1" data-testid="month-look-item">
               <p class="text-sm">{{ it.text }}</p>
