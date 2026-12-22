@@ -83,6 +83,12 @@ export interface BankCheck {
 }
 
 const ON_THE_WAY_DAYS = 30;
+/**
+ * With only a typed balance and no bank row at all, nothing shows what the bank has, so a line can only be "on the
+ * way" when it is recent (a check or deposit usually clears within a week). Older lines are not waited for: the
+ * gap they leave shows as one difference. Taken by the run, plan §7 call 41; the spec is silent on this case.
+ */
+export const TYPED_ONLY_ON_THE_WAY_DAYS = 7;
 
 export function bankCheck(input: BankCheckInput): BankCheck {
   const stale = input.staleDays ?? ON_THE_WAY_DAYS;
@@ -107,7 +113,9 @@ export function bankCheck(input: BankCheckInput): BankCheck {
   // On the way: ledger lines the bank has not got by the month end.
   let wayCents = 0;
   let wayCount = 0;
+  const typedOnly = input.bank?.source === "typed" && rows.length === 0;
   for (const l of loose) {
+    if (typedOnly && daysBetween(l.date, input.monthEnd) > TYPED_ONLY_ON_THE_WAY_DAYS && !(l.ref && input.notedRefs?.has(l.ref))) continue;
     const old = daysBetween(l.date, input.monthEnd) > stale;
     const isNoted = !!l.ref && !!input.notedRefs?.has(l.ref);
     wayCents += l.cents;
@@ -171,7 +179,9 @@ export function bankCheck(input: BankCheckInput): BankCheck {
         kind: "not_explained",
         text: `Your books are ${money(Math.abs(notExplained))} ${notExplained > 0 ? "more" : "less"} than the bank, and no row explains it`,
         cents: notExplained,
-        suggestion: { kind: "check_opening", text: "Check the opening balance, or a row recorded twice" },
+        suggestion: typedOnly
+          ? { kind: "check_opening", text: "Check the balance you typed against the bank's statement, then look for a payment or bill that was not recorded" }
+          : { kind: "check_opening", text: "Check the opening balance, or a row recorded twice" },
       });
     }
   }

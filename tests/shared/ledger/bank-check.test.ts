@@ -32,7 +32,7 @@ describe("bankCheck", () => {
   });
 
   it("moves an on-the-way item older than 30 days to things to look at", () => {
-    const c = bankCheck({ account: "a", monthEnd: END, ledgerLines: [line(null, "2026-10-01", 10000, "A check")], bankRows: [], bank: { cents: 0, source: "typed" } });
+    const c = bankCheck({ account: "a", monthEnd: END, ledgerLines: [line(null, "2026-10-01", 10000, "A check")], bankRows: [], bank: { cents: 0, source: "feed" } });
     expect(c.agrees).toBe(false);
     expect(c.toLookAt).toHaveLength(1);
     expect(c.toLookAt[0]!.suggestion.text).toBe("Check whether this reached the bank");
@@ -73,11 +73,26 @@ describe("bankCheck", () => {
   });
 
   it("names what is left over as not explained", () => {
-    const c = bankCheck({ account: "a", monthEnd: END, ledgerLines: [line(null, "2026-11-20", 10000)], bankRows: [], bank: { cents: -2000, source: "typed" } });
+    const c = bankCheck({ account: "a", monthEnd: END, ledgerLines: [line(null, "2026-11-20", 10000)], bankRows: [], bank: { cents: -2000, source: "feed" } });
     // 10000 on the way, bank is -2000, so 12000 less 10000 is unexplained... L-B-way = 10000+2000-10000 = 2000
     expect(c.toLookAt.at(-1)!.kind).toBe("not_explained");
     expect(c.toLookAt.at(-1)!.cents).toBe(2000);
     expect(c.toLookAt.at(-1)!.text).toBe("Your books are $20.00 more than the bank, and no row explains it");
+  });
+
+  it("with only a typed balance, a $0 balance does not agree with books that hold money (walk finding 2)", () => {
+    const c = bankCheck({ account: "a", monthEnd: END, ledgerLines: [line(null, "2026-11-01", 6000000, "Opening balance")], bankRows: [], bank: { cents: 0, source: "typed" } });
+    expect(c.agrees).toBe(false);
+    expect(c.toLookAt).toHaveLength(1);
+    expect(c.toLookAt[0]!.kind).toBe("not_explained");
+    expect(c.toLookAt[0]!.text).toBe("Your books are $60,000.00 more than the bank, and no row explains it");
+    expect(c.toLookAt[0]!.suggestion.text).toContain("balance you typed");
+  });
+
+  it("with only a typed balance, a deposit from the last week is still on the way", () => {
+    const c = bankCheck({ account: "a", monthEnd: END, ledgerLines: [line(null, "2026-11-01", 100000, "Opening"), line("payment_deposits:d1", "2026-11-27", 30000)], bankRows: [], bank: { cents: 100000, source: "typed" } });
+    expect(c.agrees).toBe(true);
+    expect(c.onTheWay).toEqual({ count: 1, cents: 30000 });
   });
 
   it("asks for a balance when none exists, and never says it agrees", () => {
