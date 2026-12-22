@@ -1026,8 +1026,12 @@ package L.2).
    start date.
 2. Refuses (and changes nothing) when a derived entry differs from a stored one in a signed-off month, unless
    `--catch-up` (§7). The refusal lists the months and sources.
-3. Otherwise deletes the stored `event`, `reversal` and `opening` entries in open months (never `adjusting` or
-   `closing`), writes the derived ones, and logs the run in `ledger_rebuilds`.
+3. Otherwise, source by source: where what stands already equals the derived entry, keeps it with its corrections (a
+   correction stays on its edit day, L17, L19, L36; the money rows do not say that day, so it cannot be derived
+   again). Where it differs, or a reversal is dated after the entry that replaced it, deletes the source's stored
+   `event`, `reversal` and `opening` entries in open months (never `adjusting` or `closing`) and writes the derived
+   one on its own date. The opening entry's corrections always fold into one entry on the books start date (L28).
+   Logs the run in `ledger_rebuilds`.
 4. Running it twice gives the same ledger (same `source_key`s, same lines, same order).
 5. Refuses communities not in scope (§1) and 605 Lincoln by name.
 6. `--dry-run` writes nothing and prints the differences and the run row it would write.

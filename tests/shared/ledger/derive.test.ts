@@ -117,16 +117,18 @@ describe("planRebuild", () => {
     expect(again).toEqual({ remove: [], write: [], refused: [] });
   });
 
-  it("replaces revisions and reversals in open months with the plain derivation", async () => {
+  it("keeps a correction on its edit day, and writes a source once when it changed again since", async () => {
     const { planRebuild } = await import("#core/shared/ledger/books/derive");
     const { entries } = deriveLedger(base());
     const changed = base();
     changed.expenses[0]!.amount = 450;
     const st = store(planPosting(entries, [], { today: "2026-06-20" }).write);
     const withRevision = [...st, ...planPosting(deriveLedger(changed).entries, st, { today: "2026-06-21" }).write.map((e, i) => ({ id: `r${i}`, source_key: e.source_key, kind: e.kind, period: e.period, lines: e.lines }))];
+    expect(planRebuild(deriveLedger(changed).entries, withRevision, new Set())).toEqual({ remove: [], write: [], refused: [] });
+    changed.expenses[0]!.amount = 425;
     const plan = planRebuild(deriveLedger(changed).entries, withRevision, new Set());
-    expect(plan.remove).toHaveLength(withRevision.length);
-    expect(plan.write.find((e) => e.source_key === "L18:payment_expenses:e1")!.lines[0]!.amount_cents).toBe(45000);
+    expect(plan.remove).toHaveLength(3); // the first entry, its reversal and the revision
+    expect(plan.write.map((e) => [e.source_key, e.entry_date, e.lines[0]!.amount_cents])).toEqual([["L18:payment_expenses:e1", "2026-06-02", 42500]]);
   });
 
   it("refuses, changing nothing, when a signed-off month would change", async () => {

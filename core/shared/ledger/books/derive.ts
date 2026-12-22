@@ -16,7 +16,7 @@
  * Pure: no I/O, no clock.
  */
 import { isCountedMoney } from "../../money/summary";
-import { applyLockedMonths, makeEntry, paymentRuleFor, reverseEntry, type DraftEntry, type DraftLine, type LedgerContext, type PaymentMethod, type BankRef } from "./draft";
+import { applyLockedMonths, laterDay, makeEntry, paymentRuleFor, placeInOpenMonth, reverseEntry, type DraftEntry, type DraftLine, type LedgerContext, type PaymentMethod, type BankRef } from "./draft";
 import { postChargeDue, postL14CreditMemo, type ChargeRow } from "./rules-charges";
 import { postPaymentReceived, postL6Deposit, type OwnerAllocation, type ReceivedPayment, type FundShare } from "./rules-money";
 import { postL18ExpensePaid } from "./rules-spending";
@@ -383,6 +383,28 @@ export function lineSignature(lines: readonly Pick<DraftLine, "account" | "fund"
 
 /** `L1:payment_requests:abc` and its revisions `…~1`, `…~2`. */
 const baseKeyOf = (key: string) => key.replace(/~\d+$/, "");
+const revisionNo = (key: string) => Number(/~(\d+)$/.exec(key)?.[1] ?? 0);
+/** The day a stored entry counts from. */
+const dayOf = (s: Pick<StoredEntry, "entry_date" | "period">) => (s.entry_date ? String(s.entry_date).slice(0, 10) : `${s.period}-01`);
+
+/** Rules one source can move between when it is corrected: a charge's type (L17), a payment's method (L36), a transfer's kind. */
+const SAME_EVENT: Record<string, string> = { L1: "charge", L2: "charge", L3: "charge", L4: "payment", L5: "payment", L7: "payment", L20: "transfer", L21: "transfer", L22: "transfer" };
+/** One event of one source, whichever rule posts it now: its entry, its corrections and (by the key they name) its reversals. */
+const eventOf = (key: string): string => {
+  const base = baseKeyOf(/^rev:(.+):\d+$/.exec(key)?.[1] ?? key);
+  const at = base.indexOf(":");
+  return `${SAME_EVENT[base.slice(0, at)] ?? base.slice(0, at)}${base.slice(at)}`;
+};
+
+/** G10: do two versions of a Stripe payment (L4) differ only in Stripe's fee (Dr `5080`, Cr `1060` in Operating)? */
+function onlyFeeDiffers(rule: string, a: StoredEntry["lines"], b: StoredEntry["lines"]): boolean {
+  if (rule !== "L4") return false;
+  const feeFund = [...a, ...b].find((l) => l.account === "5080")?.fund;
+  if (!feeFund) return false;
+  const isFee = (l: StoredEntry["lines"][number]) => l.fund === feeFund && (l.account === "5080" || l.account === "1060");
+  const total = (ls: StoredEntry["lines"]) => ls.filter(isFee).reduce((s, l) => s + l.amount_cents, 0);
+  return total(a) === total(b) && lineSignature(a.filter((l) => !isFee(l))) === lineSignature(b.filter((l) => !isFee(l)));
+}
 
 export interface PostingPlan {
   /** Entries to save, in order. A reversal names the stored entry it undoes in `reverses_key`. */
@@ -394,15 +416,20 @@ export interface PostingPlan {
 /**
  * Compare derived entries with stored ones, by source key.
  *
- * - No stored entry: write the derived one.
+ * - No stored entry: write the derived one, on its own date.
  * - Stored lines equal derived lines: nothing.
- * - They differ: reverse the stored entry and write the derived one under the
- *   next revision key (`<key>~n`), dated `today` (spec §1 rules 5, 6). In a
- *   locked month the correction still posts in the open month, naming it
- *   (`placeInOpenMonth` is applied by the caller's `place`).
+ * - They differ (or another rule now posts the same event): a correction. The
+ *   stored entry is reversed and the derived one written under the next
+ *   revision key (`<key>~n`), BOTH dated the edit day (spec L17, L19, L36), so
+ *   the months before it keep what they said and no month counts both. Two
+ *   exceptions: Stripe's fee learned late is dated the payment's date (G10),
+ *   and the opening entry keeps the books start date (L28).
  * - A stored entry whose source no longer derives (not in `derived`) is
- *   reversed when `reverseMissing` is set (the incremental writer leaves
- *   unrelated sources alone; the rebuild passes true).
+ *   reversed on the edit day when `reverseMissing` is set.
+ * - A source that comes back after its entry was reversed is written on its
+ *   own date, or on the edit day when that is before the reversal.
+ *
+ * `place` applies the lock (G8, `applyLockedMonths`) to everything written.
  */
 export function planPosting(
   derived: readonly DraftEntry[],
@@ -413,53 +440,66 @@ export function planPosting(
   const write: DraftEntry[] = [];
   const refused: PostingPlan["refused"] = [];
 
-  // Per base key: the active (latest un-reversed) stored entry and the revision count.
+  // Per base key and per event: the stored entries, reversed or not.
   const groups = new Map<string, StoredEntry[]>();
+  const byEvent = new Map<string, StoredEntry[]>();
   for (const s of stored) {
     if (s.kind === "adjusting" || s.kind === "closing" || s.kind === "reversal") continue;
     const base = baseKeyOf(s.source_key);
     groups.set(base, [...(groups.get(base) ?? []), s]);
+    byEvent.set(eventOf(base), [...(byEvent.get(eventOf(base)) ?? []), s]);
   }
-  const reversed = new Set(stored.filter((s) => s.reverses).map((s) => s.reverses as string));
-  const revisionNo = (key: string) => Number(/~(\d+)$/.exec(key)?.[1] ?? 0);
+  const reversalOf = new Map(stored.filter((s) => s.reverses).map((s) => [s.reverses as string, s]));
   const activeOf = (base: string) =>
     (groups.get(base) ?? [])
-      .filter((s) => !reversed.has(s.id))
+      .filter((s) => !reversalOf.has(s.id))
       .sort((a, b) => revisionNo(b.source_key) - revisionNo(a.source_key))[0] ?? null;
   const nextRevision = (base: string) => Math.max(0, ...(groups.get(base) ?? []).map((s) => revisionNo(s.source_key))) + 1;
-  const asDraftOf = (s: StoredEntry, rule: DraftEntry["rule"]): DraftEntry =>
-    makeEntry({ rule, source_collection: null, source_id: null, source_key: s.source_key, entry_date: opts.today }, s.lines as DraftLine[]);
   const ruleOf = (key: string) => key.split(":")[0] as DraftEntry["rule"];
+  const asDraftOf = (s: StoredEntry): DraftEntry =>
+    makeEntry({ rule: ruleOf(s.source_key), source_collection: null, source_id: null, source_key: s.source_key, entry_date: dayOf(s) }, s.lines as DraftLine[]);
+  const dated = (d: DraftEntry, date: string): DraftEntry => ({ ...d, entry_date: date, period: date.slice(0, 7) });
 
-  const undo = (active: StoredEntry, base: string, n: number) => {
-    const rev = reverseEntry(asDraftOf(active, ruleOf(base)), opts.today, n, { rule: ruleOf(base) });
-    write.push(place({ ...rev, source_key: `rev:${active.source_key}:${n}`, reverses_key: active.source_key }));
+  const undone = new Set<string>();
+  const undo = (active: StoredEntry, date: string) => {
+    undone.add(active.id);
+    write.push(place(reverseEntry(asDraftOf(active), date, nextRevision(baseKeyOf(active.source_key)))));
   };
+  /** The edit day; never before the entry it corrects. */
+  const editDay = (active: StoredEntry) => laterDay(opts.today, dayOf(active));
 
-  const seen = new Set<string>();
+  const derivedBases = new Set(derived.map((d) => baseKeyOf(d.source_key)));
   for (const d of derived) {
     const base = baseKeyOf(d.source_key);
-    seen.add(base);
-    const active = activeOf(base);
+    const key = groups.has(base) ? `${base}~${nextRevision(base)}` : base;
+    const siblings = byEvent.get(eventOf(base)) ?? [];
+    // What stands for this event now: this key's entry, else one another rule posted and no longer derives.
+    const active = activeOf(base) ?? siblings.find((s) => !reversalOf.has(s.id) && !derivedBases.has(baseKeyOf(s.source_key))) ?? null;
     if (!active) {
-      // Never posted: write it. Posted and since reversed (its source went away and came back): post it again as the next revision.
-      const had = (groups.get(base) ?? []).length;
-      write.push(place(had ? { ...d, source_key: `${base}~${nextRevision(base)}` } : d));
+      // Never posted: its own date. Posted and since reversed (its source went away and came back): never before that reversal.
+      const reversedOn = siblings.map((s) => dayOf(reversalOf.get(s.id)!)).sort().at(-1);
+      const date = !reversedOn || d.entry_date >= reversedOn ? d.entry_date : laterDay(opts.today, reversedOn);
+      write.push(place({ ...dated(d, date), source_key: key }));
       continue;
     }
-    if (lineSignature(active.lines) === lineSignature(d.lines)) continue;
-    const n = nextRevision(base);
-    undo(active, base, n);
-    write.push(place({ ...d, source_key: `${base}~${n}` }));
+    if (baseKeyOf(active.source_key) === base && lineSignature(active.lines) === lineSignature(d.lines)) continue;
+    if (d.kind === "opening") {
+      undo(active, dayOf(active));
+      write.push(place({ ...d, source_key: key }));
+      continue;
+    }
+    const date = onlyFeeDiffers(d.rule, active.lines, d.lines) ? dayOf(active) : editDay(active);
+    undo(active, date);
+    write.push(place({ ...dated(d, date), source_key: key }));
   }
   if (opts.reverseMissing) {
     // A source whose derivation threw (a gap) is not a source that stopped deriving: its stored entry stays (R.1).
     const gapped = (opts.gapSources ?? []).map((g) => `:${g.replace("/", ":")}`);
     for (const [base] of groups) {
-      if (seen.has(base)) continue;
+      if (derivedBases.has(base)) continue;
       if (gapped.some((g) => base.includes(g))) continue;
       const active = activeOf(base);
-      if (active) undo(active, base, nextRevision(base));
+      if (active && !undone.has(active.id)) undo(active, editDay(active));
     }
   }
   return { write, refused };
@@ -470,7 +510,7 @@ export function planPosting(
 export interface RebuildPlan {
   /** Stored entries to delete (open months only; never adjusting or closing), with their lines. */
   remove: string[];
-  /** Entries to write, in order. */
+  /** Entries to write, in order. A reversal of a kept entry names it in `reverses_key`. */
   write: DraftEntry[];
   /** Months the rebuild would have changed but cannot: the months and the sources. */
   refused: Array<{ period: string; source_key: string }>;
@@ -478,42 +518,91 @@ export interface RebuildPlan {
 
 /**
  * The rebuild (spec §8): make the open months of the stored ledger equal what
- * the current rules derive, and touch nothing in a signed-off month. When a
- * derived entry differs from what is stored in a signed-off month, nothing is
- * changed at all and the months are listed. Running it on its own result
- * plans nothing (same keys, same lines).
+ * the current rules derive, and touch nothing in a signed-off month. It works
+ * event by event:
+ *
+ * - What stands already equals the derivation: kept as it is, corrections
+ *   included. A correction is dated its edit day, which the money rows do not
+ *   say, so re-deriving it on the original date would rewrite months already
+ *   reported (and count twice beside a reversal left in the books).
+ * - It differs, or its entries overlap (a reversal dated after the entry that
+ *   replaced it): its open entries go and the derivation is written once, on
+ *   its own date. When part of it is in a signed-off month, an overlap is
+ *   dated again and a difference is refused: nothing at all is changed and the
+ *   months are listed.
+ * - Nothing derives it any more: a reversed one stays, a standing one goes.
+ *
+ * Running it on its own result plans nothing.
  */
 export function planRebuild(derived: readonly DraftEntry[], stored: readonly StoredEntry[], locked: ReadonlySet<string>): RebuildPlan {
   // A reversal of an adjusting or closing entry (the year close's next-year reversals) is never derived again: leave it.
   const protectedIds = new Set(stored.filter((s) => s.kind === "adjusting" || s.kind === "closing").map((s) => s.id));
   const rebuildable = (s: StoredEntry) => s.kind === "event" || s.kind === "opening" || (s.kind === "reversal" && !(s.reverses && protectedIds.has(s.reverses)));
-  const lockedStored = stored.filter((s) => rebuildable(s) && locked.has(s.period));
-  const openStored = stored.filter((s) => rebuildable(s) && !locked.has(s.period));
-  const refused: RebuildPlan["refused"] = [];
-
-  const lockedByKey = new Map(lockedStored.map((s) => [s.source_key, s]));
-  // Net effect of the signed-off months, per base key, must still be what the rules derive for them.
-  for (const d of derived) {
-    const s = lockedByKey.get(d.source_key);
-    if (s && lineSignature(s.lines) !== lineSignature(d.lines)) refused.push({ period: s.period, source_key: d.source_key });
-    // Derived into a signed-off month with nothing stored there: it would have to be written there.
-    if (!s && locked.has(d.period) && !stored.some((x) => baseKeyOf(x.source_key) === baseKeyOf(d.source_key))) refused.push({ period: d.period, source_key: d.source_key });
-  }
-  if (refused.length) return { remove: [], write: [], refused };
-
-  const derivedByKey = new Map(derived.map((d) => [d.source_key, d]));
-  const equal =
-    openStored.every((s) => {
-      const d = derivedByKey.get(s.source_key);
-      return s.kind !== "reversal" && !!d && lineSignature(d.lines) === lineSignature(s.lines);
-    }) && derived.every((d) => lockedByKey.has(d.source_key) || openStored.some((s) => s.source_key === d.source_key));
-  if (equal) return { remove: [], write: [], refused };
-
-  return {
-    remove: openStored.map((s) => s.id),
-    // A source whose natural month is signed off (its correction already stored in an open month) is
-    // written again in the earliest open month, naming the month it corrects: never into the locked one (C.2).
-    write: derived.filter((d) => !lockedByKey.has(d.source_key)).map((d) => ({ ...applyLockedMonths(d, locked), made_by: "rebuild" as const })),
-    refused,
+  const events = new Map<string, { derived: DraftEntry[]; stored: StoredEntry[] }>();
+  const at = (key: string) => {
+    const k = eventOf(key);
+    if (!events.has(k)) events.set(k, { derived: [], stored: [] });
+    return events.get(k)!;
   };
+  for (const d of derived) at(d.source_key).derived.push(d);
+  for (const s of stored) if (rebuildable(s)) at(s.source_key).stored.push(s);
+
+  const remove: string[] = [];
+  const write: DraftEntry[] = [];
+  const refused: RebuildPlan["refused"] = [];
+  const placed = (e: DraftEntry): DraftEntry => ({ ...applyLockedMonths(e, locked), made_by: "rebuild" as const });
+
+  for (const ev of events.values()) {
+    const open = ev.stored.filter((s) => !locked.has(s.period));
+    const shut = ev.stored.filter((s) => locked.has(s.period));
+    const replace = () => {
+      remove.push(...open.map((s) => s.id));
+      write.push(...ev.derived.map(placed));
+    };
+    if (!ev.stored.length) {
+      // Derived into a signed-off month with nothing stored for it: it would have to be written there.
+      for (const d of ev.derived) if (locked.has(d.period)) refused.push({ period: d.period, source_key: d.source_key });
+      replace();
+      continue;
+    }
+    const reversals = new Map(ev.stored.filter((s) => s.kind === "reversal").map((s) => [/^rev:(.+):\d+$/.exec(s.source_key)?.[1] ?? "", s]));
+    const posted = ev.stored.filter((s) => s.kind !== "reversal");
+    const standing = posted.filter((s) => !reversals.has(s.source_key));
+    if (!ev.derived.length) {
+      if (standing.length && !shut.length) replace();
+      continue;
+    }
+    const d = ev.derived[0]!;
+    const standingFor = (x: DraftEntry) => standing.find((s) => baseKeyOf(s.source_key) === x.source_key);
+    const same = standing.length === ev.derived.length && ev.derived.every((x) => lineSignature(standingFor(x)?.lines ?? []) === lineSignature(x.lines));
+    if (!same) {
+      if (shut.length) refused.push({ period: shut[0]!.period, source_key: d.source_key });
+      replace();
+      continue;
+    }
+    if (!reversals.size) {
+      // Posted once, never corrected: it belongs on its own date (a source row's date can change with no line changing).
+      const moved = ev.derived.some((x) => {
+        const s = standingFor(x)!;
+        return s.source_key !== x.source_key || (!!s.entry_date && dayOf(s) !== placed(x).entry_date);
+      });
+      if (!shut.length && moved) replace();
+      continue;
+    }
+    // At most one of an event's entries may count on any day.
+    const spans = posted
+      .map((s) => ({ from: dayOf(s), to: reversals.has(s.source_key) ? dayOf(reversals.get(s.source_key)!) : "9999-12-31" }))
+      .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to));
+    const sound = spans.every((x, i) => x.from <= x.to && (i === 0 || spans[i - 1]!.to <= x.from));
+    if (!shut.length) {
+      // The opening entry is one entry on the books start date (R-L7 reads it as such): its corrections fold in.
+      if (!sound || d.kind === "opening") replace();
+    } else if (!sound) {
+      // The signed-off part stays; what is open is written again against it, correctly dated.
+      remove.push(...open.map((s) => s.id));
+      const firstOpen = placeInOpenMonth(`${shut.map((s) => s.period).sort().at(-1)}-01`, locked).entry_date;
+      write.push(...planPosting([d], shut, { today: firstOpen, place: placed }).write);
+    }
+  }
+  return refused.length ? { remove: [], write: [], refused } : { remove, write, refused };
 }

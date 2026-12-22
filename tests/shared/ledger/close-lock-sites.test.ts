@@ -238,7 +238,7 @@ describe("the lock at every survey group of write sites", () => {
 });
 
 describe("corrections to a source already posted in a month since signed off", () => {
-  it("the reversal and the re-post land in the open month, naming the month they correct; the stored entry is untouched", () => {
+  it("the reversal and the re-post land in the open month on the same day; the stored entry is untouched", () => {
     const before = deriveAll(input({ expenses: [{ id: "e1", status: "paid", category: "insurance", fund: "OP", amount: 500, paid_date: "2026-06-02" }] }));
     const stored: StoredEntry[] = before.entries.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, lines: e.lines }));
     const after = deriveAll(input({ expenses: [{ id: "e1", status: "paid", category: "insurance", fund: "OP", amount: 450, paid_date: "2026-06-02" }] }));
@@ -246,7 +246,7 @@ describe("corrections to a source already posted in a month since signed off", (
     const plan = planPosting(after.entries, stored, { today: "2026-07-03", reverseMissing: true, place: (e) => applyLockedMonths(e, locked) });
     expect(plan.write.map((w) => [w.source_key, w.entry_date, w.corrects_period ?? null])).toEqual([
       ["rev:L18:payment_expenses:e1:1", "2026-07-03", null],
-      ["L18:payment_expenses:e1~1", "2026-07-01", "2026-06"],
+      ["L18:payment_expenses:e1~1", "2026-07-03", null],
     ]);
     expect(() => assertDraftsMaySave(plan.write, locked)).not.toThrow();
   });

@@ -4,7 +4,7 @@
  *   pnpm ledger:rebuild --org <slug> [--dry-run] [--from YYYY-MM] [--catch-up]
  *
  * Derives every entry with the current rules and makes the open months equal
- * it. Refuses (changes nothing) when a signed-off month would change, and
+ * it; a correction already booked on its edit day is kept there. Refuses (changes nothing) when a signed-off month would change, and
  * refuses 605 Lincoln and any community that keeps no ledger. Running it
  * twice gives the same ledger. Needs FUND_LEDGER=1, DIRECTUS_URL and
  * DIRECTUS_STATIC_TOKEN. `--from` and `--catch-up` are not built yet and are refused.
@@ -84,7 +84,10 @@ async function main() {
     await client.request(deleteItems("ledger_lines" as never, { filter: { entry: { _in: plan.remove } } } as never));
     await client.request(deleteItems("ledger_entries" as never, plan.remove as never));
   }
-  if (!dry) await saveDrafts(client, orgId, plan.write, { made_by: "rebuild", locked, years: src.years });
+  // A reversal it writes may undo an entry it kept (one in a signed-off month): link it by that entry's id.
+  const removed = new Set(plan.remove);
+  const storedIds = new Map(stored.filter((s) => !removed.has(s.id)).map((s) => [s.source_key, s.id]));
+  if (!dry) await saveDrafts(client, orgId, plan.write, { made_by: "rebuild", locked, years: src.years, storedIds });
   await log(dry ? "dry run" : "rebuilt", plan.remove.length, plan.write.length);
   console.log(dry ? "Dry run: nothing written." : "Done.");
 }
