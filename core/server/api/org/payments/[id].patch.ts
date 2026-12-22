@@ -30,6 +30,7 @@ import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access"
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { REFERENCE_MAX, isOfflinePayment } from "#core/shared/receivables/record";
 import { canAddToDeposit } from "#core/shared/receivables/deposits";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const NOTES_MAX = 1000;
 /** What the record route writes as the first line of `notes` before the schema. */
@@ -134,6 +135,7 @@ export default defineEventHandler(async (event) => {
 
   if (Object.keys(patch).length) {
     await getTypedDirectus().request(updateItem("payment_transactions" as never, transactionId, patch as any));
+    await postLedgerSafely(orgId);
   }
 
   return {

@@ -23,6 +23,7 @@ import Stripe from "stripe";
 import { createDirectus, readItems, rest, staticToken, updateItem } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
 import { stripeCostOf, utcDayOfUnix } from "../core/shared/billing/fee-booking";
+import { postLedgerLogged } from "../core/server/utils/ledger-writer";
 import { testModeKeyOrRefuse } from "../core/server/utils/wallet-domains";
 
 const args = process.argv.slice(2);
@@ -99,6 +100,7 @@ async function main() {
   let changed = 0;
   let same = 0;
   let unread = 0;
+  const touched = new Set<string>();
   for (const r of rows) {
     const where = r.organization?.slug ?? r.organization?.id ?? "?";
     const ref = r.stripe_charge_id ?? r.stripe_payment_intent_id;
@@ -135,8 +137,12 @@ async function main() {
       ...("available_on" in patch ? [`available_on → ${day}`] : []),
     ];
     console.log(`  ${where} ${found.chargeId}: ${says.join("; ")}`);
-    if (APPLY) await directus.request(updateItem("payment_transactions" as never, r.id as never, patch as never));
+    if (APPLY) {
+      await directus.request(updateItem("payment_transactions" as never, r.id as never, patch as never));
+      if (r.organization?.id) touched.add(r.organization.id);
+    }
   }
+  for (const orgId of touched) await postLedgerLogged(directus as never, orgId);
   console.log(`${APPLY ? "Changed" : "Would change"} ${changed}; already right ${same}; unread ${unread}.`);
 }
 

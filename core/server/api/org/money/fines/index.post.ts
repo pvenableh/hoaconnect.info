@@ -21,6 +21,7 @@ import { createAs } from "#core/server/utils/create-as";
 import { notifyChargesPosted } from "#core/server/utils/payment-notify";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const body = z
   .object({
@@ -121,5 +122,6 @@ export default defineEventHandler(async (event) => {
     console.warn("[fines] activity line failed:", e);
   }
   await notifyChargesPosted(getTypedDirectus() as never, { organizationId: orgId, charges: [row as never] });
+  await postLedgerSafely(orgId);
   return { replayed: false, charge: { id: String(row.id) } };
 });

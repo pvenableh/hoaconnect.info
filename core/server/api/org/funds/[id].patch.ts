@@ -26,6 +26,7 @@ import { requireOurs } from "#core/server/utils/quickbooks";
 import { readFundRules } from "#core/server/utils/fund-rules";
 import { needsCloseOut } from "#core/shared/funds/florida";
 import { paymentOptionsOn } from "#core/server/utils/payment-options";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const OPEN_CHARGE = ["draft", "active", "partially_paid", "overdue"];
 const conflict = (message: string) => createError({ statusCode: 409, message });
@@ -127,5 +128,6 @@ export default defineEventHandler(async (event) => {
       recorded = false;
     }
   }
+  await postLedgerSafely(orgId);
   return { fund: fundOut(row), recorded };
 });

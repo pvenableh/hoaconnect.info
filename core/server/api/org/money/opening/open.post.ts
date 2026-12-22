@@ -15,6 +15,7 @@ import { z } from "zod";
 import { buildBooksOpenedEntry } from "#core/shared/ledger/entries";
 import { longDay, openingPlan, refusalWords, usd } from "#core/shared/money/opening";
 import { booksOpen, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const body = z.object({ orgId: z.string().min(1, "orgId is required"), clientKey: z.string().min(8).max(100) }).strict();
 
@@ -79,5 +80,6 @@ export default defineEventHandler(async (event) => {
   } catch (e) {
     console.error("[opening/open] ledger write failed:", e);
   }
+  await postLedgerSafely(orgId);
   return { opened: true, replayed: false, startDate, statementTotalCents: plan.statementTotalCents, underReviewCents: plan.underReviewCents, fundOpenings: plan.fundOpenings };
 });

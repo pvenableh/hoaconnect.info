@@ -17,6 +17,7 @@ import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 import { loadCurrentSeats, openApproval } from "#core/server/utils/money-approvals";
 import { auditSafely, paymentContext, refId } from "#core/server/utils/payment-settings";
 import { readChangePlan, SETUPS } from "#core/server/utils/setup-change";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const body = z
   .object({
@@ -142,5 +143,6 @@ export default defineEventHandler(async (event) => {
       occurredAt: entry.at,
     }),
   );
+  await postLedgerSafely(b.orgId);
   return { replayed: false, setup: to, posted: plan.charges.length, waiting };
 });

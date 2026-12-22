@@ -23,6 +23,7 @@ import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import {
   TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, buildPayoutMatchedEntry, guardBank, recordBankEntry, refuseBank, requireAfterStart, transactionOut,
 } from "#core/server/utils/bank";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -88,5 +89,6 @@ export default defineEventHandler(async (event) => {
       occurredAt: now,
     }),
   );
+  await postLedgerSafely(orgId);
   return { transaction: transactionOut({ ...row, ...patch }), recorded, already: false };
 });

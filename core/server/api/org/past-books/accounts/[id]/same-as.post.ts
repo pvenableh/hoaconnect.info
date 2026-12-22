@@ -20,6 +20,7 @@ import { deleteItem, deleteItems, updateItem, updateItems } from "@directus/sdk"
 import { pairTwins } from "#core/shared/bank/statement-import";
 import { bankOrgId, bankRefId, guardBank, isStatementsAccount } from "#core/server/utils/bank";
 import { pastBooksGate, refusePast, storedRowsOf } from "#core/server/utils/past-books";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const CHUNK = 500;
 const chunks = <T>(list: T[]) => Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) => list.slice(i * CHUNK, (i + 1) * CHUNK));
@@ -89,5 +90,6 @@ export default defineEventHandler(async (event) => {
     if (imports.length) await d.request(updateItems("bank_statement_imports" as any, imports as any, { account: toId } as any, { fields: ["id"] } as any));
     await d.request(deleteItem("bank_accounts" as any, fromId));
   });
+  await postLedgerSafely(orgId);
   return { moved: moving.length - pairs.length, merged: pairs.length };
 });

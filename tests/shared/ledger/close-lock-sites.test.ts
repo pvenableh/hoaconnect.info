@@ -16,23 +16,22 @@
  *   [id].patch.ts, [id]/withdraw.post.ts; org/receivables/deposits/[id].patch.ts; core/server/utils/allocations.ts
  *   (allocateTransaction: Stripe and offline payments), bank-row-deposit.ts, bank-row-expense.ts,
  *   money-approvals.ts (resettleCommunity); scripts/billing-worker.ts (once per community per run).
- * Survey sites that change money the ledger reads and do NOT reach the funnel today (they post at the next
- * call from any other site, still re-dated by the same rule; listed for the caller, not changed here):
- *   Stripe webhook refunds/returns/disputes/payouts/fee fill (webhook.post.ts handlers; survey 21, 76–87, 91–95, 103);
- *   payments/[id]/assign.post.ts (51–52), payments/[id].patch.ts (53), payments/[id]/reverse.post.ts (67, 88–89),
- *   takeBackInterest after allocate (47, 75), interest charges from quotes/intents (20), money/setup/change.post.ts (16),
- *   bank/matches/payout.{post,delete}.ts (99–102), money/payouts/[id].get.ts itemise (94–95), route-payouts cron and
- *   scripts (96–98), scripts/restate-stripe-fee.ts (104), scripts/sync-stripe-payouts.ts, funds/[id].patch.ts (137),
- *   funds/close-out.post.ts (138), funds/index.post.ts opening_balance, Plaid bank sync (144–145, 212),
- *   bank/transactions/[id].patch.ts (148, 161), past-books same-as and row labels (165, 190),
- *   money/opening/open.post.ts (177), money/opening/index.put.ts (192), approvals settle cron's
- *   postApprovedOpenings/executeApprovedPending (28–29, 49–50, 62–65, 210), money/fines/index.post.ts (218),
- *   payments/record.post.ts unidentified path (222), scripts/backfill-payment-allocations.ts (208).
+ * Every other site that changes money the ledger reads now posts too, after its own money write, through
+ * `postLedgerSafely(orgId)` (request code, core/server/utils/ledger-post.ts) or `postLedgerLogged(client, orgId)`
+ * (scripts and crons, ledger-writer.ts): Stripe webhook refunds/returns/disputes/payouts/fee fill (one post per
+ * event, before it is marked done), payments assign/edit/reverse/record (unidentified path too), interest charges
+ * (interest-to-date.ts), money/setup/change, bank/matches/payout.{post,delete}, money/payouts/[id].get itemise,
+ * route-payouts cron and script, restate-stripe-fee, sync-stripe-payouts, backfill-payment-allocations,
+ * funds/{index.post,[id].patch,close-out.post}, the Plaid bank sync (bank/sync.ts), bank/transactions/[id].patch,
+ * past-books same-as and row labels (past-lines.ts), money/opening/{open.post,index.put}, the approvals settle
+ * cron, and money/fines/index.post. A failed post never loses the money write: it is logged and the next post
+ * (which derives everything from the money rows) or a rebuild picks it up. The "wired" test below keeps the list honest.
  *
  * Each test below takes the events one survey group writes, dates them in a month that is then signed off,
  * and proves: (1) the funnel books each on the first day of the earliest open month with `corrects_period`
  * naming the locked month, never inside it; (2) a draft dated inside the locked month is refused by the save.
  */
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { planPosting, type DeriveInput, type StoredEntry } from "#core/shared/ledger/books/derive";
 import { deriveAll, type MoreRows } from "#core/shared/ledger/books/derive-more";
@@ -287,5 +286,56 @@ describe("what the save refuses (spec-fund-ledger §2 invariants; plan call 21)"
   it("an event entry in a signed-off month is refused, even one whose stated period disagrees with its date", () => {
     expect(() => assertDraftsMaySave([entry("event", "2026-06-10")], locked)).toThrow(/2026-06 is signed off/);
     expect(() => assertDraftsMaySave([{ ...entry("event", "2026-06-10"), period: "2026-08" }], locked)).toThrow(/signed off|does not match/);
+  });
+});
+
+describe("every money write site posts after its write, and a failed post never throws", () => {
+  const SITES = [
+    "core/server/api/stripe/webhook.post.ts",
+    "core/server/api/org/payments/[id]/assign.post.ts",
+    "core/server/api/org/payments/[id].patch.ts",
+    "core/server/api/org/payments/[id]/reverse.post.ts",
+    "core/server/api/org/payments/record.post.ts",
+    "core/server/utils/interest-to-date.ts",
+    "core/server/api/org/money/setup/change.post.ts",
+    "core/server/api/org/bank/matches/payout.post.ts",
+    "core/server/api/org/bank/matches/payout.delete.ts",
+    "core/server/api/org/money/payouts/[id].get.ts",
+    "core/server/api/money/route-payouts/run.ts",
+    "core/server/api/org/funds/index.post.ts",
+    "core/server/api/org/funds/[id].patch.ts",
+    "core/server/api/org/funds/close-out.post.ts",
+    "core/server/bank/sync.ts",
+    "core/server/api/org/bank/transactions/[id].patch.ts",
+    "core/server/utils/past-lines.ts",
+    "core/server/api/org/past-books/accounts/[id]/same-as.post.ts",
+    "core/server/api/org/money/opening/open.post.ts",
+    "core/server/api/org/money/opening/index.put.ts",
+    "core/server/api/money/approvals/settle.ts",
+    "core/server/api/org/money/fines/index.post.ts",
+    "scripts/route-payouts.ts",
+    "scripts/restate-stripe-fee.ts",
+    "scripts/sync-stripe-payouts.ts",
+    "scripts/backfill-payment-allocations.ts",
+  ];
+  it.each(SITES)("%s posts the ledger", (file) => {
+    const text = readFileSync(file, "utf8");
+    expect(text).toMatch(/postLedger(Safely|Logged)\(/);
+  });
+
+  it("postLedgerLogged logs and returns null when the post fails, so the caller's money write stands", async () => {
+    const { postLedgerLogged } = await import("#core/server/utils/ledger-writer");
+    const err = vi.spyOn(console, "error").mockImplementation(() => {});
+    const prev = process.env.FUND_LEDGER;
+    process.env.FUND_LEDGER = "1";
+    try {
+      const boom = { request: async () => { throw new Error("directus down"); } };
+      await expect(postLedgerLogged(boom as never, "org-x")).resolves.toBeNull();
+      expect(err).toHaveBeenCalledWith(expect.stringContaining("the next post or a rebuild will catch up"), expect.any(Error));
+    } finally {
+      if (prev === undefined) delete process.env.FUND_LEDGER;
+      else process.env.FUND_LEDGER = prev;
+      err.mockRestore();
+    }
   });
 });

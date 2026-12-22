@@ -16,6 +16,7 @@
 import { buildFundOpenedEntry } from "#core/shared/ledger/entries";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { readFundRules } from "#core/server/utils/fund-rules";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -72,5 +73,6 @@ export default defineEventHandler(async (event) => {
   } catch (e) {
     console.error("[funds] ledger write failed:", e);
   }
+  await postLedgerSafely(orgId);
   return { fund: fundOut(row), recorded };
 });

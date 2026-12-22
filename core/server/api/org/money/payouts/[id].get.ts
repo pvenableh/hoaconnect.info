@@ -17,6 +17,7 @@ import { PAYOUT_FIELDS, payoutBankSpecs, payoutOut, payoutPayments } from "#core
 import { bankNum, bankOrgId, bankSpecs, bankViewerFrom, guardBank } from "#core/server/utils/bank";
 import { DESTINATION_PAYMENT, storedItemsOf } from "#core/shared/billing/payout-items";
 import { payoutClearingOf as clearingOf } from "#core/server/utils/payout-clearing-read";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 export default defineEventHandler(async (event) => {
   const orgId = await bankOrgId(event, getQuery(event).orgId);
@@ -41,6 +42,7 @@ export default defineEventHandler(async (event) => {
     try {
       const { stripe } = await getStripeFor(orgId);
       const got = await itemisePayout({ directus, stripe, orgId, rowId: String(payout.id), payoutId: payout.stripe_payout_id, account: payout.stripe_account });
+      await postLedgerSafely(orgId);
       payout = { ...payout, gross: got.gross, fees: got.fees, refunds: got.refunds, other: got.other, items: got.items, items_read_at: new Date().toISOString() };
     } catch (e) {
       console.error(`[payouts] could not list ${payout.stripe_payout_id}:`, (e as Error).message);

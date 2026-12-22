@@ -20,6 +20,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { learnFromRows, type LearnRow } from "#core/server/utils/bank-learner";
 import type { Answer } from "#core/shared/bank/payee-memory";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, guardBank, bankRefId, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") ?? "").trim();
@@ -88,5 +89,6 @@ export default defineEventHandler(async (event) => {
       : null;
     await learnFromRows(orgId, [{ ...row, answer } as LearnRow]);
   }
+  await postLedgerSafely(orgId);
   return { transaction: transactionOut({ ...row, ...patch }) };
 });

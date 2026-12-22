@@ -16,6 +16,7 @@ import Stripe from "stripe";
 import { createDirectus, readItems, rest, staticToken } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
 import { ROUTE_ORG_FIELDS, routeKeyRefusal, routeProblemWords, runRoutePayouts, sequentialRead, type RouteOrg } from "../core/server/utils/route-payouts";
+import { postLedgerLogged } from "../core/server/utils/ledger-writer";
 import { modeOfOrg } from "../core/shared/billing/stripe-mode";
 
 const args = process.argv.slice(2);
@@ -71,6 +72,7 @@ async function main() {
   const stripe = new Stripe(key!, { apiVersion: "2024-11-20.acacia" as unknown as Stripe.LatestApiVersion });
   const read = sequentialRead(directus);
   const r = await runRoutePayouts({ directus, stripe, read, org, apply: APPLY });
+  if (APPLY) await postLedgerLogged(directus as never, org.id);
 
   const names = await read({
     funds: { collection: "finance_funds", fields: ["id", "name"], filter: { organization: { _eq: org.id } }, limit: -1 },

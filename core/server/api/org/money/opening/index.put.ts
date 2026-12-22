@@ -10,6 +10,7 @@ import { z } from "zod";
 import { openingPlan, refusalWords, statementTotal, storedStatementLines, type FundLine, type StatementLine } from "#core/shared/money/opening";
 import { booksOpen, openingFileIds, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
 import { assertDocumentInOrg } from "#core/server/utils/unit-record-writes";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const cents = z.number().int("Use whole cents.").min(-100_000_000_00).max(100_000_000_00);
 const body = z
@@ -83,6 +84,7 @@ export default defineEventHandler(async (event) => {
   else await d.request(createItem("books_openings" as any, { organization: orgId, created_by: who.userId, ...row } as any));
 
   const names = new Map(ctx.funds.map((f) => [String(f.id), f.name ?? "Fund"]));
+  await postLedgerSafely(orgId);
   return {
     saved: true,
     ...plan,

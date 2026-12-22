@@ -33,6 +33,7 @@ import { addonPriceIds } from '#core/server/utils/addon-prices';
 import { pauseConnectionsForAddonChange } from '#core/server/connections/pause';
 import { phoneAddonsAfterReconcile } from '#core/shared/phone/addons';
 import { applyPhoneAddonChange } from '#core/server/utils/phone-lifecycle';
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 // Note: getTypedDirectus is auto-imported from server/utils/directus.ts in Nuxt 4
 
 export default defineEventHandler(async (event) => {
@@ -340,6 +341,8 @@ export default defineEventHandler(async (event) => {
 				console.log(`Unhandled event type: ${stripeEvent.type}`);
 		}
 
+		// Whatever this event changed (refund, return, dispute, payout, fee fill-in) reaches the books now; a failure is logged and the next post catches up.
+		await postLedgerSafely(settledOrg);
 		// Finish (§7.1 step 9). A failed write here is logged and swallowed:
 		// a redelivery would run the handler again, which its guards make safe.
 		await settleEvent(directus, ledgerClaim, { status: 'done', organization: settledOrg });

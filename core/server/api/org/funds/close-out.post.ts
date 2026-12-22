@@ -13,6 +13,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { localIsoDate } from "#core/shared/org-timezone";
 import { paymentOptionsOn } from "#core/server/utils/payment-options";
 import { readFundRules } from "#core/server/utils/fund-rules";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const body = z
   .object({
@@ -55,5 +56,6 @@ export default defineEventHandler(async (event) => {
 
   const close_out = { kind, cents: cents(balance), meeting: meeting || null, decided_on, by: admin.userId, at: new Date().toISOString() };
   await getTypedDirectus().request(updateItem("finance_funds" as never, fundId as never, { close_out } as never));
+  await postLedgerSafely(orgId);
   return { close_out };
 });

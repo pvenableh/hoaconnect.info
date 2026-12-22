@@ -15,6 +15,7 @@ import { readItems } from "@directus/sdk";
 import { cronJobHandler } from "../../../utils/job-heartbeat";
 import { postApprovedOpenings } from "../../../utils/opening-post";
 import { executeApprovedPending } from "../../../utils/approval-execute";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 interface SettleRun {
   communities: number;
@@ -60,6 +61,8 @@ export default cronJobHandler<SettleRun>(
     } catch (e) {
       console.error("[money-approvals] credit and refund sweep failed:", e);
     }
+    // The openings and the credit and refund sweeps write money rows across communities: post each.
+    for (const orgId of orgs) await postLedgerSafely(orgId);
     return run;
   }
 );

@@ -14,6 +14,7 @@ import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbook
 import { requireReceivablesRecordFrom } from "#core/server/utils/billing-access";
 import { seatsOfMembers } from "#core/server/utils/money-approvals";
 import { assignPayment, assignReadSpecs } from "#core/server/utils/record-unidentified";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -30,5 +31,7 @@ export default defineEventHandler(async (event) => {
   await requireModule(event, orgId, "payments");
   refuseNotOurs(owners.offline_payment, "offline_payment");
 
-  return assignPayment(event, { orgId, transactionId, user: session.user, read, body });
+  const out = await assignPayment(event, { orgId, transactionId, user: session.user, read, body });
+  await postLedgerSafely(orgId);
+  return out;
 });

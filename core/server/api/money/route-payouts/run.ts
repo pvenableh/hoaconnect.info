@@ -20,6 +20,7 @@ import { readItems } from "@directus/sdk";
 import { cronJobHandler } from "../../../utils/job-heartbeat";
 import { ROUTE_ORG_FIELDS, routeKeyRefusal, runRoutePayouts, type RouteOrg, type RouteRunResult } from "../../../utils/route-payouts";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 interface RouteRunSummary {
   communities: number;
@@ -63,6 +64,7 @@ export default cronJobHandler<RouteRunSummary>(
       }
       try {
         const r = await runRoutePayouts({ directus, stripe: getStripeForMode(mode), read: (specs) => readItemsBatch(specs as never) as Promise<Record<string, any[]>>, org, apply: !dry });
+        if (!dry) await postLedgerSafely(org.id);
         const made = r.sends.filter((s) => s.payoutId);
         out.sent += made.length;
         out.sentCents += made.reduce((s, x) => s + x.cents, 0);

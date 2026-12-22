@@ -49,6 +49,7 @@ import { CONNECTION_SECRET_FIELDS, withConnection, type SealedConnectionRow } fr
 import { isMutationDuringPagination } from "#core/server/connections/plaid";
 import { payeeKey } from "#core/shared/bank/payee-key";
 import { classifyAfterImport } from "#core/server/utils/payee-classify";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 import { demoBankExternalId } from "#core/shared/bank/demo-ids";
 import type { ConnectionKeys } from "#core/server/utils/connection-secrets";
 
@@ -349,6 +350,9 @@ export async function syncConnection(row: SyncRow, opts: ConnectionSyncOptions =
       { fields: ["id"] } as any
     )
   );
+
+  // Bank rows moved: let the fund ledger catch up (a failure is logged, never thrown).
+  if (created || updated || removed) await postLedgerSafely(orgId);
 
   // 6. The weekly balance ask (plan Q4), when this run did not already ask.
   let balanceAsked = refreshable && (opts.refresh ?? []).includes("balance");

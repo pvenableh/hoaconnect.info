@@ -20,6 +20,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import { gateOn, ORG_GATE_KEY } from "#core/server/utils/addons";
 import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } from "#core/server/utils/past-books";
@@ -473,6 +474,8 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   // A person's labels teach the payee's memory; a helper's suggestions do not (spec §6.2).
   if (!suggest) await learnFromRows(orgId, ready.map(({ row, lines }) => ({ ...(row as any), answer: answerFromLines(lines) })));
 
+  await postLedgerSafely(orgId);
+
   const byRow = new Map<string, Record<string, any>[]>();
   for (const l of made) byRow.set(String(bankRefId(l.row)), [...(byRow.get(String(bankRefId(l.row))) ?? []), l]);
   return {
@@ -518,5 +521,6 @@ export async function clearRows(event: H3Event, orgId: string, rowIds: readonly 
   const old = (read.lines ?? []).map((l) => String(l.id));
   if (old.length) await guardBank(() => getTypedDirectus().request(deleteItems("bank_row_lines", old)));
   await learnFromRows(orgId, (read.rows ?? []).map((row) => ({ ...(row as any), answer: null })));
+  await postLedgerSafely(orgId);
   return { cleared: old.length, viewer };
 }

@@ -72,6 +72,7 @@ import type { AllocLine, AllocPick } from "#core/shared/funds/allocate";
 import { cents, fromCents } from "#core/shared/money/charge-corrections";
 import { isClientKey, isOfflinePayment, methodOf } from "#core/shared/receivables/record";
 import { isUnidentified } from "#core/shared/money/unidentified";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const REASONS: readonly OfflineReversalReason[] = ["returned", "refund", "entered_in_error"];
 
@@ -260,6 +261,7 @@ export default defineEventHandler(async (event) => {
         recordError = e?.message || "The reversal was saved but could not be recorded in the ledger.";
       }
     }
+    await postLedgerSafely(orgId);
     return { ...answer, replayed: false, recorded, recordError, summary: entry?.summary ?? null };
   }
 
@@ -412,5 +414,6 @@ export default defineEventHandler(async (event) => {
     }
   }
 
+  await postLedgerSafely(orgId);
   return { ...answer, replayed: replay, recorded, recordError, summary: entry?.summary ?? null };
 });

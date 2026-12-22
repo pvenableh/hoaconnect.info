@@ -18,6 +18,7 @@ import Stripe from "stripe";
 import { createDirectus, readItems, rest, staticToken } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
 import { testModeKeyOrRefuse } from "../core/server/utils/wallet-domains";
+import { postLedgerLogged } from "../core/server/utils/ledger-writer";
 import { bookPayout } from "../core/server/utils/payouts";
 
 const args = process.argv.slice(2);
@@ -95,6 +96,7 @@ async function main() {
       for (const i of it.items) console.log(`        · ${i.type} ${i.ref ?? i.bt} $${i.amount.toFixed(2)}`);
     }
   }
+  if (APPLY && stored) await postLedgerLogged(directus as never, org.id);
   console.log(`${APPLY ? "Wrote" : "Would write"} ${stored}; unchanged ${unchanged}.`);
 }
 

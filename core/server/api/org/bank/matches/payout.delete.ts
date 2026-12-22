@@ -13,6 +13,7 @@
  */
 import { updateItem } from "@directus/sdk";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, guardBank, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event);
@@ -40,5 +41,6 @@ export default defineEventHandler(async (event) => {
       await d.request(updateItem("stripe_payouts" as any, payoutId, { bank_transaction: null, ...(given ? { bank_account: null } : {}) } as any));
     }
   }
+  await postLedgerSafely(orgId);
   return { transaction: transactionOut({ ...row, ...patch }), unmatched: true };
 });

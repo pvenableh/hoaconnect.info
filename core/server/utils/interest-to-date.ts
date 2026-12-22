@@ -11,6 +11,7 @@
  * Also reads what the "will post" list needs (`readCollectionInputs`), with
  * the same reads the worker makes.
  */
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 import { createItem, readItems } from "@directus/sdk";
 import { COLLECTION_RULE_FIELDS, interestAllocationsOf, interestRow } from "#core/shared/billing/collection-rules";
 import { interestPolicyOf, interestToPost, type InterestDraft } from "#core/shared/billing/interest";
@@ -213,6 +214,7 @@ export async function postInterestDrafts(orgId: string, drafts: InterestDraft[],
       if (found) out.push({ draft: d, id: String(found.id) });
     }
   }
+  if (out.length) await postLedgerSafely(orgId);
   return out;
 }
 

@@ -323,3 +323,13 @@ export async function checkLedgerFor(client: LedgerClient, orgId: string, opts: 
     coveredFees: coveredFeeEntries(src.transactions, { operatingFundId: (src.funds.find((f) => f.kind === "operating")?.id as string) ?? null, timeZone: orgTimeZone(src.org) }),
   });
 }
+
+/** `postLedger` that never throws: for scripts and crons whose own money write must stand. A failure is logged; the next post or a rebuild catches up. */
+export async function postLedgerLogged(client: LedgerClient, orgId: string, opts: Parameters<typeof postLedger>[2] = {}): Promise<PostResult | null> {
+  try {
+    return await postLedger(client, orgId, opts);
+  } catch (e) {
+    console.error(`[ledger] post failed for ${orgId}; the next post or a rebuild will catch up:`, e);
+    return null;
+  }
+}

@@ -32,6 +32,7 @@ import { seatsOfMembers } from "#core/server/utils/money-approvals";
 import { offlineReadSpecs, recordOffline } from "#core/server/utils/record-offline";
 import { recordUnidentified, unidentifiedReadSpecs } from "#core/server/utils/record-unidentified";
 import { bookedCents, checkPickedNotice, noticeReadSpecs, settleNotice } from "#core/server/utils/record-notice";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -58,12 +59,17 @@ export default defineEventHandler(async (event) => {
   refuseNotOurs(owners.offline_payment, "offline_payment");
 
   const input = { orgId, user: session.user, read, body };
-  if (unnamed) return recordUnidentified(event, input);
+  if (unnamed) {
+    const out = await recordUnidentified(event, input);
+    await postLedgerSafely(orgId);
+    return out;
+  }
   checkPickedNotice(read, { memberId, noticeId: body.noticeId });
   const answer = await recordOffline(event, input);
   const notice = await settleNotice(read, {
     memberId, noticeId: body.noticeId, transactionId: answer.transactionId, cents: bookedCents(body.amount),
     day: String(body.receivedOn ?? "").slice(0, 10), userId: String((session.user as { id?: unknown } | null)?.id ?? "") || null,
   });
+  await postLedgerSafely(orgId);
   return { ...answer, ...notice };
 });

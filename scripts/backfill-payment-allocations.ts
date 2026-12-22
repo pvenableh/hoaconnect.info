@@ -26,6 +26,7 @@
  * Needs DIRECTUS_URL and DIRECTUS_STATIC_TOKEN (an admin token). Reads only
  * with --dry.
  */
+import { postLedgerLogged } from "../core/server/utils/ledger-writer";
 import { createDirectus, createItems, readItems, rest, staticToken } from "@directus/sdk";
 // Relative imports: the `#core` alias is Nuxt-only.
 import { backfillOne } from "../core/shared/funds/backfill-run";
@@ -171,6 +172,7 @@ async function main() {
       if (!out.plan.lines.some((l) => l.chargeId)) counts.noCharges++;
     }
     report.push(counts);
+    if (!DRY_RUN) await postLedgerLogged(directus as never, orgId);
   }
 
   for (const c of report) {
