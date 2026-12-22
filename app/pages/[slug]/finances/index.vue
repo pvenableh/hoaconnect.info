@@ -69,14 +69,16 @@ watch(selectedOrgId, () => {
 const board = computed(() => data.value?.viewer === "board");
 // Statements from the fund ledger (spec-month-close §6): offered only when the route answers, so with FUND_LEDGER off no entry shows.
 const { buildOrgPath } = useOrgNavigation();
-const { data: statementsOn } = await useAsyncData(
-  () => `ledger-statements-on-${selectedOrgId.value}-${board.value}`,
+const { data: probe } = await useAsyncData(
+  () => `ledger-statements-on-${selectedOrgId.value}`,
   () =>
-    board.value && selectedOrgId.value
-      ? $fetch("/api/org/money/ledger-statements", { query: { orgId: selectedOrgId.value, probe: 1 } }).then(() => true, () => false)
-      : Promise.resolve(false),
-  { server: false, watch: [selectedOrgId, board] },
+    selectedOrgId.value
+      ? $fetch<{ on: boolean; manage?: boolean }>("/api/org/money/ledger-statements", { query: { orgId: selectedOrgId.value, probe: 1 } }).then((r) => r, () => null)
+      : Promise.resolve(null),
+  { server: false, watch: [selectedOrgId] },
 );
+const statementsOn = computed(() => !!probe.value?.on);
+const oversightOn = computed(() => !!probe.value?.manage);
 const fourth = computed(() => {
   const b = data.value?.budget;
   if (!b) return null;
@@ -141,6 +143,7 @@ function download() {
 
 const more = computed(() => [
   ...(statementsOn.value ? [{ label: "Statements", icon: "lucide:file-spreadsheet", testid: "finances-statements", onSelect: () => navigateTo(buildOrgPath("/finances/statements")) }] : []),
+  ...(oversightOn.value ? [{ label: "Who Can See the Books", icon: "lucide:key-round", testid: "finances-books-access", onSelect: () => navigateTo(buildOrgPath("/finances/books-access")) }] : []),
   ...(data.value?.canTypeMonths ? [{ label: "Type Monthly Totals", icon: "lucide:calendar-plus", testid: "finances-type-months", onSelect: () => (typing.value = true) }] : []),
   { label: "Download CSV", icon: "lucide:download", testid: "finances-csv", onSelect: download },
   { label: "Print", icon: "lucide:printer", testid: "finances-print", onSelect: () => window.print() },

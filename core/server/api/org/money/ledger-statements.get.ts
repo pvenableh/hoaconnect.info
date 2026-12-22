@@ -3,9 +3,9 @@
  * from the fund ledger (docs/spec-month-close.md §6; package Y.1): the tier's set
  * first, then the other, with the tier read from the jurisdiction rules table.
  *
- * Who: behind FUND_LEDGER=1 and `ledgerScope` (404 otherwise), then the board's
- * Finances answer (an admin, a board seat with money:read, or a manager with the
- * bookkeeper grant; 403 for anyone else). `probe=1` answers `{ on: true }` and
+ * Who: behind FUND_LEDGER=1 and `ledgerScope` (404 otherwise), then the
+ * `books_view` grant (an admin always; everyone else by a grant or the §7.3 defaults:
+ * every board member, the treasurer, a manager with the billing grant; 403 otherwise). `probe=1` answers `{ on: true, manage }` and
  * reads nothing more: the Finances page asks it before offering the link.
  *
  * Statements are by fund and account only: no member, unit or charge leaves here.
@@ -16,7 +16,7 @@ import { ledgerScope } from "#core/shared/ledger/books/scope";
 import { INCOME_ACCOUNT_BY_CHARGE_TYPE } from "#core/shared/ledger/chart";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
-import { requireFinancesViewer } from "#core/server/utils/finances-viewer";
+import { booksAccessFrom, oversightSpecs } from "#core/server/utils/books-access";
 import { buildStatements, linesOfYear } from "#core/shared/ledger/statements/build";
 import { reportReminders } from "#core/shared/ledger/rules/reminders";
 import { statementSetFor } from "#core/shared/ledger/statements/select";
@@ -42,16 +42,17 @@ export default defineEventHandler(async (event) => {
       fields: ["id", "name", "slug", "modules", "payment_setup", "timezone", "fiscal_year_start_month", "governing_law", "owners_see_finances"],
       limit: 1,
     },
+    ...oversightSpecs(orgId),
     firstEntry: { collection: "ledger_entries", filter: org, fields: ["entry_date"], sort: ["entry_date"], limit: 1 },
   });
   const orgRow = (first.org?.[0] ?? null) as Record<string, any> | null;
   if (!ledgerScope(orgRow, flag).on) throw createError({ statusCode: 404, message: "Not found" });
-  const viewer = await requireFinancesViewer(event, orgId, (first.members ?? []) as any[], orgRow);
-  if (viewer !== "board") throw createError({ statusCode: 403, message: "Statements are for the board." });
-  if (q.probe) return { on: true };
+  const today = localIsoDate(orgTimeZone(orgRow as never), new Date());
+  const access = await booksAccessFrom(event, (first.members ?? []) as any[], first as any, today);
+  if (!access.allowed) throw createError({ statusCode: 403, message: "Statements are for people who can see the books." });
+  if (q.probe) return { on: true, manage: access.mayManage };
 
   const startMonth = Number(orgRow?.fiscal_year_start_month) || 1;
-  const today = localIsoDate(orgTimeZone(orgRow as never), new Date());
   const thisYear = fiscalYearOf(today, startMonth);
   const firstDate = (first.firstEntry?.[0]?.entry_date as string | undefined) ?? null;
   const firstYear = firstDate ? fiscalYearOf(firstDate, startMonth) : thisYear;
