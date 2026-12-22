@@ -12,7 +12,7 @@
  */
 import { accountOf, isAccountCode } from "../chart";
 import { cellText } from "../statements/view";
-import { NOT_LEGAL_ADVICE, RECORDS_MARK, type Statement } from "../statements/common";
+import { INTERFUND, NOT_LEGAL_ADVICE, RECORDS_MARK, TOTAL, isExpense, isRevenue, rowOf, type Statement } from "../statements/common";
 import { dollars, toCsv } from "./csv";
 import { fullJournalCsv, qboJournalCsv, unbalanced, type JournalLine } from "./journal";
 
@@ -222,8 +222,11 @@ export function buildPack(i: PackInput): Pack {
   const rollCharged = sum(rollRows.map((r) => r.charged));
   const ledgerCharged = sum(regular.filter((l) => l.account === "1100" && l.charge && l.amount_cents > 0).map((l) => l.amount_cents));
   const rollNet = sum(rollRows.map((r) => r.charged - r.waived - r.other));
-  const recvMove = sum(regular.filter((l) => l.account === "1100" && l.charge).map((l) => l.amount_cents));
-  check("04", "Assessment roll's charges equal the receivable debits, and its net equals the receivable's movement", rollCharged === ledgerCharged && rollNet === recvMove, `charged ${usd(rollCharged)}, net ${usd(rollNet)}`);
+  // Independent figures: the trial balance's own movement of 1100 (file 02), and the payment requests the roll names.
+  const tbRecvMove = sum(tbRows.filter((r) => r.account === "1100").map((r) => r.dr - r.cr));
+  const knownCharges = new Set(i.charges.map((c) => c.id));
+  const unknownCharges = rollRows.filter((r) => r.charge && !knownCharges.has(r.charge)).length;
+  check("04", "Assessment roll's charges equal the receivable debits, its net equals the trial balance's movement of the receivable, and every charge in it is a known payment request", rollCharged === ledgerCharged && rollNet === tbRecvMove && unknownCharges === 0, `charged ${usd(rollCharged)}, net ${usd(rollNet)}, trial balance ${usd(tbRecvMove)}${unknownCharges ? `, ${unknownCharges} charges not found` : ""}`);
 
   // 05 — owners' aging at the year's last day.
   const open = new Map<string, { name: string; unit: string; fund: string; charge: string; cents: number }>();
@@ -243,8 +246,9 @@ export function buildPack(i: PackInput): Pack {
     ["Owner", "Unit", "Fund", "Charge", "Due date", "How late", "Still owed"],
     agingRows.map((r) => [r.name, r.unit, fname(r.fund), r.charge, chargeOf.get(r.charge)?.due_date ?? "", bucket(chargeOf.get(r.charge)?.due_date), cell(r.cents)]),
   );
-  const recvEnd = sum(i.lines.filter((l) => l.account === "1100").map((l) => l.amount_cents));
-  check("05", "Owners' aging adds up to the receivable account at the year's last day", sum(agingRows.map((r) => r.cents)) === recvEnd, `${usd(recvEnd)}`);
+  // The trial balance's receivable at the year's last day, before the closing entry (file 02): a second path to the figure.
+  const recvEnd = sum(tbRows.filter((r) => r.account === "1100").map((r) => r.open + r.dr - r.cr));
+  check("05", "Owners' aging adds up to the receivable on the trial balance at the year's last day", sum(agingRows.map((r) => r.cents)) === recvEnd, `aging ${usd(sum(agingRows.map((r) => r.cents)))}, trial balance ${usd(recvEnd)}`);
 
   // 06 — paid ahead.
   const ahead = new Map<string, { name: string; unit: string; fund: string; cents: number }>();
@@ -309,7 +313,22 @@ export function buildPack(i: PackInput): Pack {
   // 01 — the statements as one spreadsheet.
   const stmtAll = i.statements.map((s) => `${s.title}\r\n${s.mark}\r\n${stmtCsv(s).replace(/^\uFEFF/, "")}`).join("\r\n");
   const statementsCsv = `\uFEFF${stmtAll}`;
-  check("01", "The statements were built from the same stored lines as the trial balance", true, `${i.statements.length} statements (each foots to the trial balance in the app's tests)`);
+  // Each statement's own totals against the trial balance (file 02), which is built by a separate pass.
+  const tbBal = (pick: (account: string) => boolean) => sum(tbRows.filter((r) => pick(r.account)).map((r) => r.open + r.dr - r.cr));
+  const tbMove = (pick: (account: string) => boolean) => sum(tbRows.filter((r) => pick(r.account)).map((r) => r.dr - r.cr));
+  const totalOf = (id: string, key: string) => {
+    const st = i.statements.find((x) => x.id === id);
+    const v = st ? rowOf(st, key)?.cells[TOTAL] : undefined;
+    return typeof v === "number" ? v : null;
+  };
+  const ties: { what: string; stated: number | null; trial: number }[] = [
+    { what: "total assets", stated: totalOf("balance_sheet", "total_assets"), trial: tbBal((a) => a.startsWith("1") && !INTERFUND.has(a)) },
+    { what: "total revenues", stated: totalOf("revenues_expenses", "total_revenues"), trial: -tbMove(isRevenue) },
+    { what: "total expenses", stated: totalOf("revenues_expenses", "total_expenses"), trial: tbMove(isExpense) },
+    { what: "cash at the end of the year", stated: totalOf("cash_receipts", "cash_end"), trial: tbBal((a) => a === "1000" || a === "1050" || a === "1060") },
+  ].filter((t) => t.stated !== null);
+  const offTies = ties.filter((t) => t.stated !== t.trial);
+  check("01", "The statements' totals equal the trial balance's", ties.length > 0 && offTies.length === 0, ties.length === 0 ? "no statement with a total to compare" : offTies.length ? offTies.map((t) => `${t.what}: statement ${usd(t.stated!)}, trial balance ${usd(t.trial)}`).join("; ") : `${ties.length} totals tie`);
 
   // 16 — the books check.
   const books = i.booksCheck.length

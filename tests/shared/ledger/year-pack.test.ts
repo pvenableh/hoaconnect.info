@@ -46,6 +46,20 @@ const lines: JournalLine[] = [
   L("x1", "2026-12-31", "L34", "RS", "3000", -20000, { kind: "closing" }),
 ];
 
+const fixtureStatements = () => {
+  const sl: StatementLineIn[] = lines.map((l) => ({ entry: l.entry, rule: l.rule, kind: l.kind as StatementLineIn["kind"], entry_date: l.entry_date, fund: l.fund, account: l.account, amount_cents: l.amount_cents, charge: l.charge ?? null } as StatementLineIn));
+  const r = { start: "2026-01-01", end: "2026-12-31" };
+  return buildStatements(
+    {
+      year: r,
+      lines: sl.filter((l) => !(l.kind === "closing" && l.entry_date >= r.start)),
+      funds: [{ id: "OP", name: "Operating", kind: "operating" }, { id: "RS", name: "Reserve", kind: "reserve", sirs: true }],
+      chargeAccounts: { ch1: "4000", ch2: "4000" },
+    },
+    ["balance_sheet", "revenues_expenses", "reserve_schedule"],
+  );
+};
+
 const input = (over: Partial<PackInput> = {}): PackInput => ({
   orgName: "Test Condominium",
   yearLabel: "2026",
@@ -59,7 +73,7 @@ const input = (over: Partial<PackInput> = {}): PackInput => ({
   lines,
   fundNames: { OP: "Operating", RS: "Reserve" },
   labels: {},
-  statements: [],
+  statements: fixtureStatements(),
   charges: [
     { id: "ch1", request_type: "monthly_dues", due_date: "2026-02-01", fund: "OP" },
     { id: "ch2", request_type: "monthly_dues", due_date: "2026-02-01", fund: "OP" },
@@ -83,7 +97,7 @@ describe("the year-end pack", () => {
   const file = (name: string) => pack.files.find((f) => f.name.startsWith(name))!;
 
   it("has the files the spec lists, each saying how it was made", () => {
-    expect(pack.files.map((f) => f.name.slice(0, 2))).toEqual(["00", "01", "02", "03", "04", "05", "06", "07", "09", "12", "13", "14", "15", "16"]);
+    expect(pack.files.map((f) => f.name.slice(0, 2))).toEqual(["00", "01", "02", "03", "04", "05", "06", "07", "09", "10", "12", "13", "14", "15", "16"]);
     expect(pack.files.every((f) => f.how.length > 5)).toBe(true);
   });
 
@@ -193,5 +207,23 @@ describe("the statements in the pack foot to its trial balance (file 01 against 
     const f = pack.files.find((x) => x.name.startsWith("10"))!;
     expect(f.text).toContain("Reserve");
     expect(pack.files.find((x) => x.name.startsWith("01"))!.text).toContain("Balance sheet");
+  });
+});
+
+describe("the pack's checks compare two sources (R.1 e)", () => {
+  const failing = (over: Partial<PackInput>) => buildPack(input(over)).checks.filter((c) => !c.ok).map((c) => c.id);
+  it("pass on consistent books", () => {
+    expect(failing({})).toEqual([]);
+  });
+  it("01 fails when a statement's total is not the trial balance's", () => {
+    const statements = fixtureStatements();
+    rowOf(statements.find((s) => s.id === "balance_sheet")!, "total_assets")!.cells[TOTAL] = 1;
+    expect(failing({ statements })).toContain("01");
+  });
+  it("01 fails with no statement to compare", () => {
+    expect(failing({ statements: [] })).toContain("01");
+  });
+  it("04 fails when the roll names a charge that is not a payment request", () => {
+    expect(failing({ charges: [{ id: "ch1", request_type: "monthly_dues", due_date: "2026-02-01", fund: "OP" }] })).toContain("04");
   });
 });
