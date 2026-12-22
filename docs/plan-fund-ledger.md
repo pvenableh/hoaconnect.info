@@ -1,6 +1,6 @@
 # Plan — One set of books: fund ledger, month check, year-end handoff
 
-Status: **written 2026-12-22; not started**. Conductor prompt: `docs/prompts/fund-ledger-conductor.md`.
+Status: **written 2026-12-22; run 1 done (S1, S2 in); waiting at gate A**. Conductor prompt: `docs/prompts/fund-ledger-conductor.md`.
 
 Behind this plan (a session reads only the part its row names):
 - `reports/HOA fund accounting strategy.md` — the market and law research, and why HOA Connect keeps the books itself.
@@ -191,4 +191,17 @@ Open, for gate A:
 
 ## 8. Progress
 
-Nothing run yet.
+Run 1 (2026-12-22), local main, nothing pushed.
+
+| Session | Package | Commit | Result |
+|---|---|---|---|
+| S2 | F.1 | 2d0d5c86 | ✓ wizard and settings offer A and D unless QUICKBOOKS_PUSH=1; 3 test files pass, eslint clean |
+| S2 | F.2 | b2fe7057 | ✓ status lines in plan-payment-options, plan-funds-and-ar §0, ROADMAP, VISION, spec-quickbooks, spec-quickbooks-push |
+| S1 | 0.1 | 8578e244 | ✓ `docs/notes/fund-ledger-survey.md`, 226 write sites (11 added for createAs/createManyAs) |
+| S1 | L.S | 9860239b | ✓ `docs/spec-fund-ledger.md`; posting table §4, rules L1 to L36, 42 accounts, 43 examples checked to sum to zero per fund |
+| S1 | C.S | 9daa9daf | ✓ `docs/spec-month-close.md`; adds a cash flow statement (Rule 61B-22.006) |
+| S1 | 0.2 | 27de0148 | ✓ `docs/notes/fund-ledger-cpa-questions.md` |
+
+Left over from S2: docs that still say QuickBooks is the ledger: plan-1033-finance-migration.md (lines 13, 134), plan-payments-easy.md:988, spec-payments-desk.md (990, 1008). Fix in R.4 or a small docs pass.
+S1 additions for gate A: G9 (payment before due day held as paid ahead until the charge falls due); G10 (late Stripe fees post as a separate line). 19 rules marked "CPA to confirm": C1 to C12 in spec-fund-ledger §12, C13 to C19 in spec-month-close §12.
+S1 suggestions for open calls: O1 treasurer, billing-grant manager or accountant checks; a different board member signs off (warning, not block, if the signer paid bills that month); two people may reopen until year closes. O2 send the sheet to a Florida association CPA by gate A. O3/O4 get 1033 Lenox revenue, stories and fiscal year from old books; mid-year start uses L28. O5 until the CPA answers, 720 communities at $150,000 or more get accrual statements as condominiums (C17).
