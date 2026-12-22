@@ -26,3 +26,4 @@ node-compile-cache/
 .env.test-accounts
 .env.test-users
 .env.test-setups
+.env.test-books
