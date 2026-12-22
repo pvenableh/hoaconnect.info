@@ -1,0 +1,194 @@
+# Plan — One set of books: fund ledger, month check, year-end handoff
+
+Status: **written 2026-12-22; not started**. Conductor prompt: `docs/prompts/fund-ledger-conductor.md`.
+
+Behind this plan (a session reads only the part its row names):
+- `reports/HOA fund accounting strategy.md` — the market and law research, and why HOA Connect keeps the books itself.
+- `research_notes/HOA fund accounting strategy/` — six note files; `fund_accounting_standards_and_florida_law.md` and `bookkeepers_cpas_auditors_workflows.md` are the two the specs use.
+- `docs/plan-payment-options.md` — ways to pay, transfers, guides and the QuickBooks track this plan freezes.
+- `docs/spec-one-set-of-books.md` — the three numbers (outstanding, collected, income) and who owns each.
+- `docs/research/payments-options/florida.md` — Chapters 718 and 720 on funds, reserves and records.
+
+## 1. The goal
+
+A Florida community keeps simple books in HOA Connect, and at year end hands an accountant a pack they can rely on without re-keying or re-checking it. The board still sees plain screens: what came in, what went out, what each fund holds. Underneath, every money event is stored as a balanced entry with the fund on every line, each month is checked against the bank and locked, and the year-end pack is drawn from that record alone.
+
+"Dependable" means four things an accountant can test:
+1. Every bank dollar is explained (a monthly bank check per account).
+2. Closed months do not change (sign-off locks; corrections are new entries in an open month).
+3. The numbers tie (a trial balance by fund; owners' balances equal the receivable account).
+4. Next year opens where the accountant ended (their adjusting entries are entered and kept).
+
+Launch state: Florida, Chapter 718 (condominiums) and Chapter 720 (homeowners' associations). The community's kind picks the rules; `jurisdiction` stays in the model.
+
+## 2. Where things stand
+
+- **No community uses the financial system yet.** 605 Lincoln is live and has finance off. 1033 Lenox (28-unit condominium, Miami Beach, Chapter 718) is being moved in from its own Directus and is not live; target start 2027-04-01. So the ledger can be rebuilt from the money rows at any time, and no data migration plan is needed. This ends the day a live community closes its first month.
+- **605 Lincoln is live.** Schema applies in this plan only add collections and fields. No walk, seed or script touches 605 Lincoln's rows. Everything new sits behind `FUND_LEDGER=1` and the community's finance level.
+- **Nothing emails 1033 Lenox's members**, in any seed, walk or script.
+
+Built and kept (do not rebuild): charges, schedules, late fees, payments online and offline, allocations (append-only), expenses in twelve categories, funds, fund transfers with two-seat approval, bank feed and bank matching, payee memory, opening balances, the past-books worksheet, the 28-rule books check (`pnpm check:books`), the monthly bookkeeper's pack (`core/shared/money/bookkeeper-pack.ts`), the `bookkeeper` grant, uploaded reference reports (`hoa_financial_reports`), ways to pay, Florida guard rails, guides.
+
+Missing, and what this plan builds: a stored journal, a chart of accounts, a trial balance, a balance sheet by fund, a monthly bank check with sign-off and lock, a place for the accountant's adjusting entries, the Florida year-end statements, a year-end pack, a read-only accountant seat, report-tier and deadline reminders.
+
+**This plan replaces two earlier ground rules.** `docs/plan-funds-and-ar.md` §0 ("No journal, no double entry, no chart of accounts", "QuickBooks is the general ledger for anyone who wants one") and the ROADMAP line "Simple reporting, NOT QuickBooks" as it was read there. What stays true from them: the board never sees a journal, and there is no reconciliation workspace (the 1033 dashboard lesson). The month check lists only what does not match.
+
+## 3. The product
+
+### 3.1 The ledger underneath
+
+- **Entries and lines.** Each money event writes one entry. Its lines carry an account, a fund and an amount in cents, and they sum to zero within each fund. Money that crosses funds goes through "Due to" and "Due from" lines, so each fund balances by itself.
+- **Posting rules are code, one table.** A pure function turns each event into its lines: a charge falling due, a payment, a Stripe payout and its fees, a refund, a returned payment, a dispute, a credit, a waiver, a late fee, money paid ahead, unidentified money, an expense, a transfer between funds, a move between bank accounts, a loan between funds, an opening balance. The same table is printed in the spec for a CPA to review. The rules carry a version number.
+- **Accrual stored, cash shown.** A charge posts to the receivable account when it falls due; a payment clears it. Board screens and the cash report read the same lines and leave out what has not been paid. Rule 61B-22.006 requires accrual fund statements from condominiums at $150,000 of annual revenue and above; storing accrual serves every tier.
+- **A fixed chart of accounts.** About forty accounts, shaped by the statutes: one bank account line per real bank account, owners' receivable, paid ahead, Stripe in transit, due to and due from per fund, a fund balance per fund, income by kind, the twelve expense categories, reserve accounts by component. Boards never edit it. An accountant may relabel and regroup lines for their own reports; the keys underneath do not change.
+- **Entries are never edited.** A wrong entry is reversed by a new one. The ledger collections can be written only by the app's own token; no role has update or delete on them. A books-check rule re-derives every entry from its source row and reports any that differ.
+- **Rebuild.** One script rebuilds the whole ledger from the money rows. It refuses to touch a closed month.
+
+### 3.2 The month check
+
+One line on Finances: "November agrees with the bank" or "November: 3 things to look at". Behind it, per bank account: the ledger's balance, the bank's balance (from the feed or a typed statement balance), and only the rows that explain the difference, each with one suggested answer from bank matching. No workspace, no grid of every row.
+
+When every account agrees, one person marks the month checked and a second person signs it off. Sign-off locks the month: no entry may be dated in it afterwards. A late correction posts in the open month and names the month it corrects.
+
+### 3.3 Year end
+
+- **Statements, by reporting tier.** Under $150,000: cash receipts and expenditures, by fund. At or above: balance sheet by fund, revenues and expenses by fund, changes in fund balances, a schedule per reserve account (opening, added, spent, closing), collected and spent per special assessment. Each is marked "prepared from the association's records; not compiled, reviewed or audited" — the accountant issues the statements.
+- **The year-end pack.** One download: the statements above; trial balance by fund and ledger detail as spreadsheets; the assessment roll and owners' aging, tied to the receivable account; every month's bank check; transfers between funds with their approvals; the budget; a list of source documents; and a cover page that says how each file was made and which checks passed.
+- **The accountant's seat.** Read-only, free, any number. An accountant or bookkeeper sees the ledger, the month checks and the pack, and nothing of members' private details beyond name, unit and balance.
+- **Adjusting entries.** The accountant's year-end entries are typed in (or loaded from a spreadsheet) by someone with the seat's "adjust" right, approved by a second seat, and marked as theirs. Closing the year rolls income and expense into each fund's balance.
+- **Reminders.** From annual revenue and the community's kind: which report the statute requires (s. 718.111(13), s. 720.303(7)) and the dates it is due. Shown in the app. Not legal advice; the guide says to confirm with counsel.
+
+### 3.4 QuickBooks
+
+Frozen, not deleted. `QUICKBOOKS_PUSH` stays off. Setups B and C ("QuickBooks with HOA Connect billing", "QuickBooks with bookkeeper billing") are not offered unless that flag is on. Q.0 and Q.6 do not run. The read mirror is left as it is.
+
+In its place: a monthly journal file an accountant can load into QuickBooks or any ledger. No keys, no sync to settle.
+
+The setup wizard offers: "HOA Connect keeps the books" (setup A) and "Another system keeps the books" (setup D). It asks who checks the month and who does year end.
+
+### 3.5 1033 Lenox
+
+Starts on setup A. Its opening balances, per fund and per owner, become one opening entry on its start date. If the start date is inside a fiscal year, the entry also carries the year's income and expense to date by category and fund, taken from its old books, so the first year's statements are whole (call O4).
+
+## 4. Packages
+
+Models: **O** Opus 5.5, **S** Sonnet 5.5, **H** Haiku 5.5. Never Fable. "Walk" means a signed-in browser walk on a test community, light, dark and phone.
+
+### Phase 0 — Survey and specs
+
+| # | Package | Model | Done when |
+|---|---|---|---|
+| 0.1 | Survey: every place a money row is written or changed (routes, webhooks, crons, scripts), with file and function | H | `docs/notes/fund-ledger-survey.md`, one line per write site |
+| L.S | `docs/spec-fund-ledger.md`: collections and fields, the chart, the posting table (one row per event, with a worked example each), how cash is read from accrual lines, versioning, rebuild, permissions | O | Every event in 0.1 has a row or a stated reason it posts nothing; every example sums to zero per fund |
+| C.S | `docs/spec-month-close.md`: bank check, sign-off and lock, adjusting entries, year close, statements by tier, pack contents, the seat, reminders, the journal file | O | Each statement line names the accounts it sums; each pack file names its source |
+| 0.2 | `docs/notes/fund-ledger-cpa-questions.md`: the posting table and the pack list as a short sheet a CPA can mark up, plus questions for a Florida attorney and a bookkeeping firm | H | Two pages or fewer; no question the research already answers |
+
+### Track F — Freeze QuickBooks
+
+| # | Package | Model | Done when |
+|---|---|---|---|
+| F.1 | Wizard and settings offer setups A and D only unless `QUICKBOOKS_PUSH=1`; no QuickBooks wording shows without it | S | Component tests for flag off and on |
+| F.2 | Status lines and notes: `plan-payment-options.md` (Q track frozen, why), `plan-funds-and-ar.md` §0, `ROADMAP.md`, `VISION.md`, the handoff guides | H | Each names this plan; no doc still says QuickBooks is the ledger |
+
+### Track L — Ledger
+
+| # | Package | Model | Done when |
+|---|---|---|---|
+| L.0 | Schema script for the ledger and month-check collections, dry run saved to `docs/notes/fund-ledger-dry-run.txt`; **applies only on Peter's yes in this session**; then `pnpm generate:types`, `pnpm snapshot:layout` | S | Collections exist; no role but the app token writes them; 605 Lincoln's rows untouched |
+| L.1 | Chart and posting functions, pure, in `core/shared/ledger/` | O | A test per row of the posting table; every entry balances per fund |
+| L.2 | Writer: each write site from 0.1 posts its entry in the same request; the rebuild script | S | Route tests per event; rebuild of a seeded community twice gives the same ledger |
+| L.3 | Trial balance by fund; new books-check rules: funds balance, receivable equals owners' balances, stored equals derived, bank lines equal `core/shared/funds/balances.ts` | S | `pnpm check:books` passes on the seeded test communities |
+| L.4 | Finances reads stay as they are; one rule proves each number in `spec-one-set-of-books.md` equals its ledger figure | S | Rule passes; no screen changes |
+
+### Track C — Month check and close
+
+| # | Package | Model | Done when |
+|---|---|---|---|
+| C.1 | Bank check per account: ledger balance, bank balance, the rows that explain the gap, one suggested answer each | S | Unit tests; walk on a test community with a seeded gap |
+| C.2 | Checked, signed off, locked; entries dated in a locked month are refused everywhere; corrections post in the open month | O | Tests for every write site against a locked month |
+| C.3 | Adjusting entries: type or load, second-seat approval, marked as the accountant's; year close | S | Trial balance after close carries only balance-sheet accounts |
+| C.4 | The one line on Finances and its sheet | S | Walk as treasurer and as board member |
+
+### Track Y — Year end
+
+| # | Package | Model | Done when |
+|---|---|---|---|
+| Y.1 | Statements by tier, on screen and PDF, from ledger lines only | O | Each statement foots to the trial balance in tests |
+| Y.2 | Year-end pack download with its cover page | S | Every file's totals tie to the trial balance in a test |
+| Y.3 | Accountant seat: read-only grant, "adjust" right, what it may not see | S | Permission tests; walk as accountant |
+| Y.4 | Report tier and deadlines for 718 and 720, shown in the app | S | Table tests against the statute thresholds and dates |
+| Y.5 | Monthly journal file; first check QuickBooks Online's journal import format from Intuit's own help pages and say what was confirmed | S | File loads in a spreadsheet and balances; the format note is in the spec |
+
+### Track M — 1033 Lenox
+
+| # | Package | Model | Done when |
+|---|---|---|---|
+| M.1 | Opening entry from opening balances per fund and per owner; year-to-date lines when the start is mid-year | S | On the 1033 test data: funds balance, receivable equals owners' balances. Nothing is emailed |
+
+### Final
+
+| # | Package | Model | Done when |
+|---|---|---|---|
+| R.1 | Review of L, C, Y, M against both specs; fixes what it finds | O | Findings fixed or listed in §8 |
+| R.2 | Seeds for two test communities (one under $150,000, one above); `pnpm check:books`; full unit suite and typecheck, once | S | All pass, or failures listed with file and line |
+| R.3 | Walks: admin, treasurer, board member, manager, accountant, owner | O | Walk list in §8 ticked; an owner sees no accounting words |
+| R.4 | Guides and the handoff sheet reworded for the month check and year-end pack | H | Guides name no screen that does not exist |
+
+## 5. Sessions
+
+Nine nested sessions, so the conductor wakes nine times. Two stops for Peter: gate A and the apply in S3.
+
+| Session | Model | Runs | Starts when |
+|---|---|---|---|
+| S1 Specs | O | 0.1 and 0.2 (each to a Haiku subagent), L.S, C.S | At once |
+| S2 Freeze | S | F.1, F.2 (F.2 to a Haiku subagent) | At once, beside S1, own worktree |
+| **Gate A** | | Peter reads the posting table and answers the open calls in §7 | S1 and S2 in |
+| S3 Schema | S | L.0 | Gate A passed. **Peter says yes in this session himself** |
+| S4 Ledger | S | L.1 (to an Opus subagent), L.2, L.3, L.4 | S3 in |
+| S5 Close | S | C.1, C.2 (to an Opus subagent), C.3, C.4 | S4 merged |
+| S6 Statements | S | Y.1 (to an Opus subagent), Y.4 | S4 merged, beside S5, own worktree |
+| S7 Handoff | S | Y.2, Y.3, Y.5, M.1 | S5 and S6 merged |
+| S8 Review | O | R.1 | S7 in |
+| S9 Close-out | S | R.2, R.3 (to an Opus subagent), R.4 (to a Haiku subagent) | S8 in |
+
+From S4 to S9 the run is unattended.
+
+## 6. Conductor rules
+
+- Conductor on Sonnet 5.5. It reads this file and nothing else in the codebase. **Never Fable**; a package that fails on its model is retried once on the next model up (Haiku, Sonnet, Opus), then marked ✗ and the run goes on with what does not depend on it.
+- One fresh nested session per row of §5 (`start_session`, context "fresh"), never a subagent inside the conductor. Start the conductor in the desktop app, not over Remote Control.
+- A session reads §3 (its parts), its rows in §4, §6, and the spec its rows build. It greps before reading and reads long files by range. It never reads `node_modules`, `.nuxt`, `.output`, `dist` or lockfiles.
+- Branch from `main`, one commit per package, own tests and eslint on touched files only, merge to local `main`. Never push or deploy. The full suite and typecheck run once, in R.2.
+- One schema apply, in S3, on Peter's own yes in that session. It only adds. After it: `pnpm generate:types` and `pnpm snapshot:layout`.
+- Money in cents inside, dollars at the edges. No file under `app/components/ui` changes. Stored rich text is sanitised when shown.
+- Everything new sits behind `FUND_LEDGER=1`. Nothing reads or writes 605 Lincoln's rows. Nothing sends email.
+- A design question §7 does not answer: after gate A the session takes its spec's recommendation and records it in §7 as "taken by the run". A posting rule is never invented this way; a missing rule stops that package.
+- Reports are at most eight lines: commits, checks and results, what was left, calls taken, what the plan got wrong.
+- The conductor checks a report with `git log --oneline`, `git show --stat` and the packages' own tests, does not read diffs, fills §4 and §8, commits, and starts the next session in the same turn.
+- If a session start is refused, write in §8 which was refused and which are next, commit, and stop.
+
+## 7. Calls
+
+Decided (Peter, 2026-12-22):
+1. HOA Connect keeps the books. QuickBooks is frozen behind its flag (§3.4).
+2. 1033 Lenox starts on setup A.
+3. The plan runs from a conductor with nested sessions, without Fable.
+
+Taken by this plan; say at gate A if any is wrong:
+4. Accrual stored, cash shown, for every community.
+5. The chart is fixed; accountants relabel, boards do not edit.
+6. Only the app's token writes the ledger collections. This narrows "direct Directus writes left open" (2026-12-15) for these collections alone.
+7. Accountant seats are free and unlimited. Paid bookkeeping and tax help, through licensed partners, comes later and is not in this plan.
+8. Vendor bills (accounts payable), 1099 lists and Form 1120-H tagging are not in this plan. Expenses post when paid; the accountant accrues unpaid bills at year end with adjusting entries.
+9. The build goes ahead on the draft posting table. Nothing is live, so a CPA's changes become a new rules version and a rebuild.
+
+Open, for gate A:
+- **O1** Who may check a month and who may sign it off. Proposed: treasurer or manager checks; a different board member signs.
+- **O2** A CPA to mark up `docs/notes/fund-ledger-cpa-questions.md`. Who, and by when.
+- **O3** 1033 Lenox's annual revenue and number of stories. They set its report tier and whether structural reserves apply.
+- **O4** 1033 Lenox's fiscal year and start date. Proposed: if the start is mid-year, the opening entry carries the year to date.
+- **O5** Whether Chapter 720 communities must report on accrual. Not confirmed in the research; ask the CPA (in 0.2).
+
+## 8. Progress
+
+Nothing run yet.
