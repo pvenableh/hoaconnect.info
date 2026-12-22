@@ -1,5 +1,7 @@
 # M.1 schema change: `books_openings.year_to_date`
 
+> **Superseded:** commit 6b81e63f (another session, on Peter's yes) already added this field and wired the writer. Do not run the script; it would only report "already there".
+
 Needs Peter's direct yes in a schema session (plan §7 call 40). Not applied by S8.
 
 ## The change (one field, adds only)
