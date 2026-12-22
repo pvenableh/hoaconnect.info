@@ -98,6 +98,9 @@ export async function seedBooksCommunity(
   const orgBody = {
     name: c.name, slug: c.slug, status: "active", city: "Miami Beach", state: "FL", timezone: "America/New_York",
     is_free_account: true, subscription_status: "active", payments_test_mode: true, regime: c.regime,
+    // The statements' tier and the reminders read the law from `governing_law` (jurisdiction_rules); without it
+    // both communities showed "No reporting rules for this state yet".
+    governing_law: c.regime === "condominium" ? "fl_718" : "fl_720",
     fiscal_year_start_month: 1, books_start_date: `${Y}-01-01`, payment_setup: "hoa_connect", declared_units: c.units, modules,
     payment_instructions: "Mail a check to the association. (Test community: nothing here is real.)",
   };
