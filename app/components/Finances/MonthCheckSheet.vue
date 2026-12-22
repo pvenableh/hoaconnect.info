@@ -99,7 +99,8 @@ const name = computed(() => monthName(props.period));
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <div v-if="view && view.state !== 'signed_off'" class="flex justify-end gap-2">
         <AppButton type="button" v-if="view.state === 'open' && canCheck" :disabled="!view.agrees" :saving="saving.is('check')" saving-label="Saving…" data-testid="month-mark-checked" @click="send('check', 'check', {}, `${name} checked`)">Mark {{ name }} Checked</AppButton>
-        <AppButton type="button" v-if="view.state === 'checked' && canSignOff" :saving="saving.is('signoff')" saving-label="Signing…" data-testid="month-sign-off" @click="send('signoff', 'signoff', {}, `${name} signed off`)">Sign Off {{ name }}</AppButton>
+        <p v-if="view.state === 'checked' && view.youChecked" class="type-meta t-text-muted self-center">You checked {{ name }}, so a second person signs it off.</p>
+        <AppButton type="button" v-if="view.state === 'checked' && canSignOff && !view.youChecked" :saving="saving.is('signoff')" saving-label="Signing…" data-testid="month-sign-off" @click="send('signoff', 'signoff', {}, `${name} signed off`)">Sign Off {{ name }}</AppButton>
       </div>
     </div>
   </AppBottomSheet>

@@ -18,5 +18,6 @@ export default defineEventHandler(async (event) => {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw createError({ statusCode: 400, message: "Use a month like 2026-11." });
   const view = await loadMonthCheck(getTypedDirectus(), orgId, period);
   if (!view) throw createError({ statusCode: 404, message: "This community does not keep its books here." });
-  return view;
+  // The checker is never offered sign-off for the same month (spec §3.1); the signoff route refuses it as well.
+  return { ...view, youChecked: !!ctx.actor?.userId && view.checkedBy === ctx.actor.userId };
 })
