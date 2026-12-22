@@ -12,6 +12,16 @@
       "autoPort": true
     },
     {
+      "name": "hoaconnect-ledger",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": [
+        "-c",
+        "export PATH=\"$HOME/.local/share/fnm/aliases/default/bin:$PATH\"; FUND_LEDGER=1 NUXT_PORT=${PORT:-3000} PORT=24678 pnpm dev"
+      ],
+      "port": 3000,
+      "autoPort": true
+    },
+    {
       "name": "hoaconnect-stripe",
       "runtimeExecutable": "sh",
       "runtimeArgs": [
