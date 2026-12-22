@@ -202,6 +202,6 @@ Run 1 (2026-12-22), local main, nothing pushed.
 | S1 | C.S | 9daa9daf | ✓ `docs/spec-month-close.md`; adds a cash flow statement (Rule 61B-22.006) |
 | S1 | 0.2 | 27de0148 | ✓ `docs/notes/fund-ledger-cpa-questions.md` |
 
-Left over from S2: docs that still say QuickBooks is the ledger: plan-1033-finance-migration.md (lines 13, 134), plan-payments-easy.md:988, spec-payments-desk.md (990, 1008). Fix in R.4 or a small docs pass.
+S2 extra, dd9f0beb: "superseded 2026-12-22" notes on plan-1033-finance-migration, plan-payments-easy, spec-payments-desk (closes the earlier leftover). F.1 added public runtimeConfig `quickbooksPush` + `useQuickbooksPush()` in core/nuxt.config.ts. Left: guide code in core/shared/guides/quickbooks.ts still has QuickBooks wording, shown only to setups B/C (none exist with the flag off); handle in R.4.
 S1 additions for gate A: G9 (payment before due day held as paid ahead until the charge falls due); G10 (late Stripe fees post as a separate line). 19 rules marked "CPA to confirm": C1 to C12 in spec-fund-ledger §12, C13 to C19 in spec-month-close §12.
 S1 suggestions for open calls: O1 treasurer, billing-grant manager or accountant checks; a different board member signs off (warning, not block, if the signer paid bills that month); two people may reopen until year closes. O2 send the sheet to a Florida association CPA by gate A. O3/O4 get 1033 Lenox revenue, stories and fiscal year from old books; mid-year start uses L28. O5 until the CPA answers, 720 communities at $150,000 or more get accrual statements as condominiums (C17).
