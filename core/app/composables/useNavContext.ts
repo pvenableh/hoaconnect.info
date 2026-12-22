@@ -62,6 +62,8 @@ export function useNavContext() {
       hasChannelMembership.value,
     // A past books helper (PB.11): Past Years while the grant holds.
     pastHelper: server.value ? !!role.pastHelper.value : null,
+    // A right over the books (docs/spec-month-close.md §7): Finances for an accountant or a manager with the billing grant.
+    booksGrant: server.value ? !!role.booksGrant.value : null,
     // A property manager the board lets manage helpers (PB.11a).
     pastManager: server.value ? server.value.hats.manager && managersMayGrantHelpers(activeHoa.value?.modules) : null,
   }));

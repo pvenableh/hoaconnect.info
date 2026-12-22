@@ -31,6 +31,7 @@ import { pageViewerOf } from "#core/shared/pages/access";
 import { memberPageNav, pageNavSpec } from "#core/server/utils/page-reads";
 import { helpersReady } from "#core/server/utils/past-books";
 import { HELPER_LEVELS } from "#core/shared/bank/past-helpers";
+import { booksGrantFor } from "#core/server/utils/books-access";
 
 export default defineEventHandler(async (event) => {
   const session = await requireUserSession(event);
@@ -66,7 +67,9 @@ export default defineEventHandler(async (event) => {
     grant && context.active && grantMember === context.membershipId
       ? { level: (HELPER_LEVELS as readonly string[]).includes(grant.level) ? grant.level : "read_note", expiresAt: grant.expires_at ?? null }
       : null;
-  return { context, actors, capabilities, ai, billed, pages: { listed: nav.pages.length, pinned: nav.pinned }, pastHelper };
+  // A right over the books (docs/spec-month-close.md §7), for people the money capability does not already admit (an accountant, an adviser).
+  const booksGrant = capabilities.includes("money:read" as never) ? false : await booksGrantFor(event, orgId);
+  return { context, actors, capabilities, ai, billed, pages: { listed: nav.pages.length, pinned: nav.pinned }, pastHelper, booksGrant };
 });
 
 /** Any charge on the caller's own membership that is not a draft or withdrawn. Unknown on failure. */

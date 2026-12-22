@@ -772,6 +772,9 @@
       "capability": "money:read"
      },
      {
+      "booksGrant": true
+     },
+     {
       "all": [
        {
         "residency": "owner"
@@ -1655,6 +1658,16 @@
    ]
   },
   "/finances/statements": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/finances/year-end": {
    "module": null,
    "admits": [
     "admin",

@@ -143,6 +143,7 @@ function download() {
 
 const more = computed(() => [
   ...(statementsOn.value ? [{ label: "Statements", icon: "lucide:file-spreadsheet", testid: "finances-statements", onSelect: () => navigateTo(buildOrgPath("/finances/statements")) }] : []),
+  ...(statementsOn.value ? [{ label: "Year End", icon: "lucide:calendar-check", testid: "finances-year-end", onSelect: () => navigateTo(buildOrgPath("/finances/year-end")) }] : []),
   ...(oversightOn.value ? [{ label: "Who Can See the Books", icon: "lucide:key-round", testid: "finances-books-access", onSelect: () => navigateTo(buildOrgPath("/finances/books-access")) }] : []),
   ...(data.value?.canTypeMonths ? [{ label: "Type Monthly Totals", icon: "lucide:calendar-plus", testid: "finances-type-months", onSelect: () => (typing.value = true) }] : []),
   { label: "Download CSV", icon: "lucide:download", testid: "finances-csv", onSelect: download },
@@ -160,6 +161,22 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
       <div v-if="pending && !data" class="py-16 flex justify-center">
         <span class="spinner-ios" role="status" aria-label="Loading Finances" />
       </div>
+      <!-- A seat with rights over the books and no money page (an accountant, a manager checking months): the books' own landing. -->
+      <template v-else-if="!data && !pending && statementsOn && selectedOrgId">
+        <MonthCheckLine :org-id="selectedOrgId" />
+        <section class="ios-card divide-y" aria-label="The books" data-testid="finances-books-landing">
+          <NuxtLink :to="buildOrgPath('/finances/statements')" class="flex items-center gap-3 p-4" data-testid="landing-statements">
+            <Icon name="lucide:file-spreadsheet" class="w-5 h-5 t-text-muted" aria-hidden="true" />
+            <span class="flex-1"><span class="type-card block">Statements</span><span class="type-meta">The year's reports, the journal file and the year-end pack.</span></span>
+            <Icon name="lucide:chevron-right" class="w-4 h-4 t-text-muted" aria-hidden="true" />
+          </NuxtLink>
+          <NuxtLink :to="buildOrgPath('/finances/year-end')" class="flex items-center gap-3 p-4" data-testid="landing-year-end">
+            <Icon name="lucide:calendar-check" class="w-5 h-5 t-text-muted" aria-hidden="true" />
+            <span class="flex-1"><span class="type-card block">Year End</span><span class="type-meta">Bills not yet paid, year-end changes, and closing the year.</span></span>
+            <Icon name="lucide:chevron-right" class="w-4 h-4 t-text-muted" aria-hidden="true" />
+          </NuxtLink>
+        </section>
+      </template>
       <div v-else-if="(error && !pending) || !data" class="ios-card">
         <AppEmptyState icon="lucide:chart-column" title="Finances isn't available" :description="failureReason(error, 'Check your connection and try again.')" size="sm">
           <template #actions><AppButton variant="outline" @click="refresh()">Try again</AppButton></template>

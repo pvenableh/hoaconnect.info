@@ -72,6 +72,7 @@ function ctx(over: Partial<NavContext> & { areas?: AreaKey[]; actors?: Actor[] }
     billed: over.billed,
     pagesListed: over.pagesListed,
     pinnedPages: over.pinnedPages,
+    booksGrant: over.booksGrant,
   };
 }
 
@@ -271,6 +272,14 @@ describe("what each role's dock shows", () => {
     for (const billed of [undefined, null, false]) expect(dock({ ...PERSONAS.tenant!, billed })).not.toContain("pay");
     expect(dock({ ...PERSONAS.owner!, billed: false })).toContain("pay");
     expect(routeAllowed("/payments", { ...PERSONAS.tenant!, billed: false })).toBe(true);
+  });
+
+  it("a right over the books opens Finances and Statements, for a person the money capability does not admit (walk finding 15)", () => {
+    const seat = { orgFlag: (f: string) => f !== "owners_see_finances", actors: ["member"] as Actor[] };
+    for (const rel of ["/finances", "/finances/statements", "/finances/year-end"]) {
+      expect(routeAllowed(rel, ctx({ ...seat })), rel).toBe(false);
+      expect(routeAllowed(rel, ctx({ ...seat, booksGrant: true })), rel).toBe(true);
+    }
   });
 
   it("members and managers: one slot per destination", () => {

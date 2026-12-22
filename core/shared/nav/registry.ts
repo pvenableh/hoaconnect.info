@@ -44,6 +44,11 @@ export type NavNeed =
    */
   | { pastManager: true }
   /**
+   * Any right over the books (docs/spec-month-close.md §7: see, check, sign off, approve), held now by the person
+   * (`NavContext.booksGrant`): an accountant, an adviser, a manager with the billing grant. Finances only.
+   */
+  | { booksGrant: true }
+  /**
    * Any one of them holds. Unlike a bare `module` need, a module named in here
    * is also checked by nav-gate (meetsAccess), so it closes the page too.
    */
@@ -304,7 +309,7 @@ export const NAV_ENTRIES: readonly NavEntry[] = [
   { id: "ledger", app: "community", kind: "operate", label: "Ledger", icon: "history", path: "/ledger", needs: [{ any: [mod(FINANCE_FEATURES), cap("money:read")] }] },
   { id: "pay", app: "money", group: "coming-in", kind: "operate", label: "Payments", icon: "credit-card", path: "/payments", needs: [mod("payments")], description: "Your dues, charges and receipts." },
   // Where the money went, by category and month (docs/spec-finance-dashboard.md §1). The route answers 403 when the community turns it off; the row hides with the switch. Without Expenses (the Records level) the page reads months the board typed, so owners have it once one is (§6.3).
-  { id: "finances", app: "money", group: "books", kind: "operate", label: "Finances", icon: "chart-no-axes-column", path: "/finances", needs: [{ any: [mod(["expenses", "financial_reports"])] }, { any: [cap("money:read"), { all: [{ residency: "owner" }, { orgFlag: "owners_see_finances" }, { any: [mod("expenses"), { orgFlag: "month_totals_on" }] }] }] }], description: "Where the money came from and where it went." },
+  { id: "finances", app: "money", group: "books", kind: "operate", label: "Finances", icon: "chart-no-axes-column", path: "/finances", needs: [{ any: [mod(["expenses", "financial_reports"])] }, { any: [cap("money:read"), { booksGrant: true }, { all: [{ residency: "owner" }, { orgFlag: "owners_see_finances" }, { any: [mod("expenses"), { orgFlag: "month_totals_on" }] }] }] }], description: "Where the money came from and where it went." },
   // What the board posted for owners, by fiscal year (docs/spec-finance-levels.md §6).
   { id: "financials", app: "money", group: "books", kind: "operate", label: "Posted reports", icon: "file-chart-column", path: "/financials", needs: [mod("financial_reports")], description: "Budgets, statements and audits your board has posted." },
   // What the board is waiting on (docs/spec-money-approvals.md). Every board seat.
@@ -568,6 +573,8 @@ export interface NavContext {
   pastHelper?: boolean | null;
   /** A property manager here, with the board's past helpers switch on. Absent reads as no. */
   pastManager?: boolean | null;
+  /** The person holds a right over the books here (role context `booksGrant`). Absent reads as no. */
+  booksGrant?: boolean | null;
 }
 
 /**
@@ -616,6 +623,7 @@ export function holds(need: NavNeed, ctx: NavContext): boolean {
   if ("chat" in need) return ctx.admin || ctx.chat === true;
   if ("pastHelper" in need) return ctx.pastHelper === true;
   if ("pastManager" in need) return ctx.pastManager === true;
+  if ("booksGrant" in need) return ctx.booksGrant === true;
   return ctx.orgFlag(need.orgFlag);
 }
 
