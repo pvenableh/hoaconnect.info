@@ -130,6 +130,13 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </div>
         </section>
 
+        <section v-if="data.history?.length" class="ios-card p-4 space-y-2" aria-label="Recent changes" data-testid="oversight-history">
+          <h2 class="type-card">Recent changes</h2>
+          <ul class="space-y-1">
+            <li v-for="(h, n) in data.history" :key="n" class="type-meta">{{ h.text }}</li>
+          </ul>
+        </section>
+
         <section class="ios-card p-4 space-y-3" aria-label="Add someone" data-testid="oversight-add">
           <h2 class="type-card">Add someone</h2>
           <p class="type-meta">An accountant, a bookkeeper, or an owner who will look over the books. They need to be a member first.</p>

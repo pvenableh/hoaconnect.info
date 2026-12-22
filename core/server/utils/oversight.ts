@@ -7,7 +7,7 @@
  */
 import * as sdk from "@directus/sdk";
 import { OVERSIGHT_GRANTS, grantsOf, type GrantRows, type OversightGrantName, type OversightPerson } from "../../shared/ledger/close/grants";
-import { diffHolder, materializeDefaults, setKeyOf, withBooksView } from "../../shared/ledger/close/oversight-settings";
+import { diffHolder, grantHistory, materializeDefaults, setKeyOf, withBooksView } from "../../shared/ledger/close/oversight-settings";
 import { CloseRefusal, type CloseContext } from "./month-close";
 import type { LedgerClient } from "./ledger-writer";
 
@@ -34,6 +34,8 @@ export interface OversightView {
   /** Everyone who could be given a grant and holds none yet. */
   candidates: { id: string; name: string; title: string | null }[];
   usingDefaults: boolean;
+  /** Who was given or lost which right and when, newest first (spec §7.1). */
+  history: { text: string; at: string }[];
 }
 
 const TITLE_WORDS: Record<string, string> = { president: "President", vice_president: "Vice president", treasurer: "Treasurer", secretary: "Secretary", director: "Board member" };
@@ -76,7 +78,14 @@ export async function loadOversight(client: LedgerClient, ctx: CloseContext): Pr
   }
   // A person who belongs to a group has the group's grants too; they show under the group, not as a second row of their own.
   const candidates = ctx.people.filter((p) => !heldDirect.has(p.memberId)).map((p) => ({ id: p.memberId, name: nameOf.get(p.memberId) ?? "Member", title: titleOf(p) }));
-  return { holders, candidates, usingDefaults };
+  const grantRows = usingDefaults ? [] : await readAll(client, "oversight_grants", { fields: ["grant", "holder_member", "holder_group", "given_by", "given_at", "ended_by", "ended_at", "note"], filter: org, sort: ["-given_at"] });
+  const userName = new Map(members.filter((m) => m.user).map((m) => [String(idOf(m.user)), fullName(m)]));
+  const groupName = new Map((await readAll(client, "oversight_groups", { fields: ["id", "name"], filter: org })).map((g) => [String(g.id), String(g.name)]));
+  const history = grantHistory(
+    grantRows.map((r) => ({ grant: String(r.grant), holder_member: idOf(r.holder_member), holder_group: idOf(r.holder_group), given_by: idOf(r.given_by), given_at: r.given_at ?? null, ended_by: idOf(r.ended_by), ended_at: r.ended_at ?? null, note: r.note ?? null })),
+    { member: (id) => nameOf.get(id) ?? "A member", group: (id) => groupName.get(id) ?? "A group", user: (id) => userName.get(id) ?? "a board member" },
+  );
+  return { holders, candidates, usingDefaults, history };
 }
 
 async function writeDefaultsOut(client: LedgerClient, ctx: CloseContext, userId: string): Promise<void> {

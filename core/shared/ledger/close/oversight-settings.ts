@@ -79,3 +79,44 @@ export function privateDetailsHidden(who: { isAdmin?: boolean; isManager?: boole
 export function grantsFor(person: OversightPerson, rows: GrantRows): OversightGrantName[] {
   return OVERSIGHT_GRANTS.filter((g) => grantsOf(person, rows).has(g));
 }
+
+export interface GrantHistoryRow {
+  grant: string;
+  holder_member?: string | null;
+  holder_group?: string | null;
+  given_by?: string | null;
+  given_at?: string | null;
+  ended_by?: string | null;
+  ended_at?: string | null;
+  note?: string | null;
+}
+
+const longDate = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso.slice(0, 10) : d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+};
+
+/**
+ * A plain line for each time someone was given a right or lost it, newest first (call 37: the rows are the record,
+ * `given_by` / `ended_by` say who). The starting choices written out on the first change are one line, not many.
+ */
+export function grantHistory(
+  rows: readonly GrantHistoryRow[],
+  names: { member: (id: string) => string; group: (id: string) => string; user: (id: string) => string },
+  limit = 30,
+): { text: string; at: string }[] {
+  const out: { text: string; at: string }[] = [];
+  let wroteDefaults = false;
+  for (const r of rows) {
+    const who = r.holder_member ? names.member(r.holder_member) : r.holder_group ? names.group(r.holder_group) : "Someone";
+    const right = GRANT_WORDS[r.grant as OversightGrantName]?.label ?? r.grant;
+    if (r.given_at) {
+      if (r.note?.startsWith("Default")) {
+        if (!wroteDefaults) out.push({ at: r.given_at, text: `${longDate(r.given_at)}: the starting choices were saved as your own, so each change after this is kept.` });
+        wroteDefaults = true;
+      } else out.push({ at: r.given_at, text: `${longDate(r.given_at)}: ${who} was given "${right}"${r.given_by ? ` by ${names.user(r.given_by)}` : ""}.` });
+    }
+    if (r.ended_at) out.push({ at: r.ended_at, text: `${longDate(r.ended_at)}: ${who} no longer has "${right}"${r.ended_by ? `, changed by ${names.user(r.ended_by)}` : ""}.` });
+  }
+  return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+}

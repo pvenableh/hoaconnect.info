@@ -3,7 +3,7 @@
  */
 import { describe, it, expect } from "vitest";
 import { grantsOf, type GrantRow, type OversightPerson } from "#core/shared/ledger/close/grants";
-import { diffHolder, materializeDefaults, NAMED_SETS, privateDetailsHidden, setKeyOf, withBooksView } from "#core/shared/ledger/close/oversight-settings";
+import { diffHolder, grantHistory, materializeDefaults, NAMED_SETS, privateDetailsHidden, setKeyOf, withBooksView } from "#core/shared/ledger/close/oversight-settings";
 
 const person = (memberId: string, boardTitles: string[] = [], managerWithBilling = false): OversightPerson => ({ memberId, userId: `u-${memberId}`, boardTitles, managerWithBilling });
 const sorted = (s: Iterable<string>) => [...s].sort();
@@ -64,5 +64,29 @@ describe("members' private details", () => {
     expect(privateDetailsHidden({ officerOrBoard: true })).toBe(false);
     expect(privateDetailsHidden({ officerOrBoard: false, isAdmin: true })).toBe(false);
     expect(privateDetailsHidden({ officerOrBoard: false, isManager: true })).toBe(false);
+  });
+});
+
+describe("grantHistory", () => {
+  const names = { member: (id: string) => ({ m1: "Pat Lee", m2: "Sam Ray" })[id] ?? "?", group: () => "Finance committee", user: (id: string) => ({ u1: "Alex Kim" })[id] ?? "?" };
+  it("says who was given and who lost a right, by whom, newest first", () => {
+    const h = grantHistory(
+      [
+        { grant: "month_check", holder_member: "m1", given_by: "u1", given_at: "2026-03-05T10:00:00Z", ended_by: "u1", ended_at: "2026-06-01T10:00:00Z" },
+        { grant: "books_view", holder_member: "m2", given_by: "u1", given_at: "2026-04-02T10:00:00Z" },
+      ],
+      names,
+    );
+    expect(h.map((x) => x.text)).toEqual([
+      'Jun 1, 2026: Pat Lee no longer has "Check a month", changed by Alex Kim.',
+      'Apr 2, 2026: Sam Ray was given "See the books" by Alex Kim.',
+      'Mar 5, 2026: Pat Lee was given "Check a month" by Alex Kim.',
+    ]);
+  });
+  it("folds the written-out starting choices into one line", () => {
+    const d = { grant: "books_view", given_at: "2026-03-01T00:00:00Z", note: "Default, written when the board first changed who can see the books." };
+    const h = grantHistory([{ ...d, holder_member: "m1" }, { ...d, holder_member: "m2" }], names);
+    expect(h).toHaveLength(1);
+    expect(h[0]!.text).toContain("starting choices");
   });
 });
