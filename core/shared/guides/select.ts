@@ -49,6 +49,8 @@ const audienceHere = (ctx: GuideContext): GuideAudience[] =>
 function fits(item: Pick<Guide, "audience" | "setups" | "needs">, audience: GuideAudience[], ctx: GuideContext): boolean {
   if (!item.audience.some((a) => audience.includes(a))) return false;
   if (item.setups !== "all" && !item.setups.includes(ctx.setup)) return false;
+  // QuickBooks is frozen (docs/plan-fund-ledger.md §3.4): a B or C only item shows only with QUICKBOOKS_PUSH=1.
+  if (item.setups !== "all" && item.setups.every((s) => s === "B" || s === "C") && !ctx.quickbooksPush) return false;
   return !item.needs || item.needs(ctx);
 }
 

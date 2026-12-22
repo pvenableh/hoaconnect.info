@@ -74,3 +74,11 @@ describe("guidesFor", () => {
     expect(hintFits(hint, ctx("quickbooks", ["admin"], { ...on, quickbooksPush: false }))).toBe(false);
   });
 });
+
+describe("QuickBooks frozen (docs/plan-fund-ledger.md §3.4)", () => {
+  it("shows no B or C only guide without the push flag, and shows them with it", () => {
+    const base = { screen: "quickbooks" as const, audience: ["admin" as const], setup: "B" as const, law: null, recorder: "app" as const, names: { community: "Palm Court", system: "Coastal" } };
+    expect(guidesFor({ ...base, quickbooksPush: false }).length).toBe(0);
+    expect(guidesFor({ ...base, quickbooksPush: true }).length).toBeGreaterThan(0);
+  });
+});

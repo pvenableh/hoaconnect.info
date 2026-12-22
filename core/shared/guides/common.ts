@@ -81,7 +81,7 @@ export const COMMON_GUIDES: readonly Guide[] = [
     audience: ["manager", "admin"],
     setups: "all",
     steps: [
-      { text: "Each community keeps its own bank accounts, Zelle details and QuickBooks." },
+      { text: "Each community keeps its own bank accounts, Zelle details and books." },
       { text: "This list shows what is waiting in each. Open a row to work there." },
       { text: "Copying a setup copies choices, never account details." },
     ],
