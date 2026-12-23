@@ -527,7 +527,7 @@ only the collection. Unit tests use their own fixture rows, not Florida's number
 | `community_kind` | string | `condominium`, `hoa`, `cooperative`, or `any`. A community's kind comes from `hoa_organizations.governing_law` (`fl_718` → `US-FL` + `condominium`, `fl_720` → `US-FL` + `hoa`, `fl_719` → `US-FL` + `cooperative`); `jurisdiction` stays in the model for other states |
 | `rule` | string | which rule, from the list in §10.2 |
 | `effective_from` | date | first fiscal-year end the row applies to |
-| `effective_to` | date | last one, or null while current |
+| `effective_to` | date | the first day the row no longer applies (exclusive), or null while current |
 | `data` | json | the rule's values, shaped per `rule` (§10.2) |
 | `citation` | string | e.g. `s. 718.111(13), Fla. Stat. (2026)` |
 | `source_url` | string | where the text was read |
