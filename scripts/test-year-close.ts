@@ -185,7 +185,7 @@ async function main() {
       break;
     }
     if (move === "type_and_check") {
-      for (const acct of view.accounts.filter((a: any) => a.needsBalance)) {
+      for (const acct of view.accounts.filter((a: any) => a.needsBalance || (a.bankSource === "typed" && a.bankCents !== a.ledgerCents))) {
         // These test communities have no bank feed: the checker types the statement balance, which here equals the books'.
         const t = await sess.call("POST", "/api/org/ledger/month/type-balance", { orgId, period, bankAccount: acct.account, balance: acct.ledgerCents / 100 });
         if (t.status !== 200) fail(`${period}: typing the balance for ${acct.name} was refused: ${t.message}`);
