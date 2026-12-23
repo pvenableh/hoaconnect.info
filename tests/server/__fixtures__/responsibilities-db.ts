@@ -8,7 +8,7 @@
  */
 import { vi } from "vitest";
 
-export const ORG = "org-lenox";
+export const ORG = "00000000-0000-4000-8000-0000000000aa";
 export const OTHER = "org-other";
 
 export const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;

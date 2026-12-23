@@ -5,6 +5,7 @@
  * QuickBooks file (it closes its own books) and kept in the full one. For anyone who can see the books.
  * Behind FUND_LEDGER=1; 404 otherwise.
  */
+import { isUuid } from "#core/shared/uuid";
 import { booksAccessFrom, oversightSpecs } from "#core/server/utils/books-access";
 import { loadJournal } from "#core/server/utils/ledger-export";
 import { ledgerScope } from "#core/shared/ledger/books/scope";
@@ -18,6 +19,7 @@ export default defineEventHandler(async (event) => {
   const orgId = String(q.orgId ?? "");
   await requireUserSession(event);
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  if (!isUuid(orgId)) throw createError({ statusCode: 400, message: "That community id is not valid." });
   const flag = process.env.FUND_LEDGER;
   if (flag !== "1") throw createError({ statusCode: 404, message: "Not found" });
   await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);

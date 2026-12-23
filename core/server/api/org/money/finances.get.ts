@@ -19,6 +19,7 @@
  * spending, docs/spec-payout-clarity.md §6), the year's budgets and lines, and open money-out
  * bank rows and the bank accounts' stored balances. Read-only; the page writes nothing.
  */
+import { isUuid } from "#core/shared/uuid";
 import { buildFinances, startMonthFrom } from "#core/shared/reporting/finances";
 import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
 import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
@@ -44,6 +45,7 @@ export default defineEventHandler(async (event) => {
   const orgId = String(q.orgId ?? "");
   await requireUserSession(event);
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  if (!isUuid(orgId)) throw createError({ statusCode: 400, message: "That community id is not valid." });
   const yearArg = YEAR.test(String(q.year ?? "")) ? Number(q.year) : null;
   const monthArg = MONTH.test(String(q.month ?? "")) ? String(q.month) : null;
   const fundArg = q.fund ? String(q.fund) : null;

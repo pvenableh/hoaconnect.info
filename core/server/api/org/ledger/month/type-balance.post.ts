@@ -15,7 +15,7 @@ const body = z
   .object({
     orgId: z.string().min(1, "orgId is required"),
     period: z.string().regex(PERIOD, "Use a month like 2026-11."),
-    bankAccount: z.string().min(1, "Pick the bank account."),
+    bankAccount: z.string().min(1, "Pick the bank account.").uuid("That bank account id is not valid."),
     balance: z.number().finite("Type the closing balance as a number.").nullable().optional(),
     statementFile: z.string().min(1).nullable().optional(),
     note: z.object({ ref: z.string().min(1), text: z.string().trim().max(200, "Keep the note to 200 characters.").nullable().optional() }).nullable().optional(),

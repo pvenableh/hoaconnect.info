@@ -8,7 +8,7 @@ import { z } from "zod";
 import { decideAdjusting } from "#core/server/utils/year-close";
 import { closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
 
-const body = z.object({ orgId: z.string().min(1, "orgId is required"), approval: z.string().min(1), decision: z.enum(["approve", "reject"], { message: "Approve or reject." }) }).strict();
+const body = z.object({ orgId: z.string().min(1, "orgId is required"), approval: z.string().uuid("That approval id is not valid."), decision: z.enum(["approve", "reject"], { message: "Approve or reject." }) }).strict();
 
 export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));

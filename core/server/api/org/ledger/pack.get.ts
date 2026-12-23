@@ -6,6 +6,7 @@
  * checks passed. For anyone who can see the books; owners appear by name and unit only. A year not yet
  * closed makes a DRAFT pack. Read-only. Behind FUND_LEDGER=1; 404 otherwise.
  */
+import { isUuid } from "#core/shared/uuid";
 import archiver from "archiver";
 import { booksAccessFrom, oversightSpecs } from "#core/server/utils/books-access";
 import { checkLedgerFor } from "#core/server/utils/ledger-writer";
@@ -26,6 +27,7 @@ export default defineEventHandler(async (event) => {
   const orgId = String(q.orgId ?? "");
   const session = await requireUserSession(event);
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  if (!isUuid(orgId)) throw createError({ statusCode: 400, message: "That community id is not valid." });
   const flag = process.env.FUND_LEDGER;
   if (flag !== "1") throw createError({ statusCode: 404, message: "Not found" });
   await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);

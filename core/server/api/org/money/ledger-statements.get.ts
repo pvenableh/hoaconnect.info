@@ -12,6 +12,7 @@
  * Two Directus requests (readItemsBatch): who and what community, then the year's
  * lines with what they need. Read-only.
  */
+import { isUuid } from "#core/shared/uuid";
 import { ledgerScope } from "#core/shared/ledger/books/scope";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
@@ -25,6 +26,7 @@ export default defineEventHandler(async (event) => {
   const orgId = String(q.orgId ?? "");
   await requireUserSession(event);
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  if (!isUuid(orgId)) throw createError({ statusCode: 400, message: "That community id is not valid." });
   const flag = process.env.FUND_LEDGER;
   if (flag !== "1") throw createError({ statusCode: 404, message: "Not found" });
   await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);

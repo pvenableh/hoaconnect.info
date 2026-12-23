@@ -4,6 +4,7 @@
  * 404 when the community keeps no ledger. Refusals become 4xx with their plain message.
  */
 import type { H3Event } from "h3";
+import { isUuid } from "#core/shared/uuid";
 import { CloseRefusal, loadCloseContext, type CloseContext } from "./month-close";
 
 export const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -11,6 +12,7 @@ export const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 export async function requireCloseContext(event: H3Event, orgId: string): Promise<CloseContext> {
   const session = await requireUserSession(event);
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
+  if (!isUuid(orgId)) throw createError({ statusCode: 400, message: "That community id is not valid." });
   const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
   // The same finance-module check the statements route makes (R.1): a community with every money toggle off keeps no books screens.
   await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);
