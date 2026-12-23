@@ -11,7 +11,7 @@ vi.mock("@directus/sdk", () => ({
   updateItem: (collection: string, id: string, patch: any) => ({ op: "update", collection, id, patch }),
 }));
 
-import { answerUnpaidBills, closeYear, decideAdjusting, markYearReady, loadYearView, proposeAdjusting } from "#core/server/utils/year-close";
+import { answerUnpaidBills, closeYear, decideAdjusting, markYearReady, withdrawYearReady, loadYearView, proposeAdjusting } from "#core/server/utils/year-close";
 import { CloseRefusal, loadCloseContext } from "#core/server/utils/month-close";
 import { ACCOUNTING_WORDS } from "#core/shared/ledger/close/period";
 
@@ -175,8 +175,16 @@ describe("closing the year", () => {
     expect((await refusal(markYearReady(c, await ctxFor(db, "pres"), "2026-12-31"))).message).toMatch(/already marked ready/);
     expect((await refusal(closeYear(c, await ctxFor(db, "tre"), "2026-12-31"))).message).toMatch(/second person/);
     expect(db.ledger_years![0]).toMatchObject({ state: "open" });
+    // Taken back, then marked again; an entry added after the mark makes it lapse.
+    await withdrawYearReady(c, await ctxFor(db, "pres"), "2026-12-31");
+    expect((await refusal(closeYear(c, await ctxFor(db, "pres"), "2026-12-31"))).message).toMatch(/ready for review first/);
+    await markYearReady(c, await ctxFor(db, "tre"), "2026-12-31");
+    const { approval: extra } = await proposeAdjusting(c, await ctxFor(db, "tre"), prepaid);
+    await decideAdjusting(c, await ctxFor(db, "pres"), extra, "approve");
+    expect((await refusal(closeYear(c, await ctxFor(db, "pres"), "2026-12-31"))).message).toMatch(/Mark it ready again/);
+    await markYearReady(c, await ctxFor(db, "tre"), "2026-12-31");
     const out = await closeYear(c, await ctxFor(db, "pres"), "2026-12-31");
-    expect(db.money_approvals!.find((a) => a.lines?.type === "close_request")).toMatchObject({ state: "approved" });
+    expect(db.money_approvals!.filter((a) => a.lines?.type === "close_request").map((a) => a.state)).toEqual(["rejected", "rejected", "approved"]);
     expect(out).toEqual({ closing: true, reversals: 1 });
     expect(db.ledger_years![0]).toMatchObject({ state: "closed", closed_by: "u-pres" });
     const closing = db.ledger_entries!.find((e) => e.kind === "closing")!;

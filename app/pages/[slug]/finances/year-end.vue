@@ -126,6 +126,7 @@ const mayDecide = (p: YearView["pending"][number]) => (p.type === "unpaid_bills"
 
 // --- Close ----------------------------------------------------------------------------------------
 const closing = ref(false);
+const takeBack = () => send("withdraw", "close", { date: yearEnds.value, step: "withdraw" }, "Taken back");
 const markReady = () => send("ready", "close", { date: yearEnds.value, step: "ready" }, "Marked ready. A second person closes it");
 async function closeIt() {
   await send("close", "close", { date: yearEnds.value }, "The year is closed");
@@ -295,12 +296,14 @@ async function closeIt() {
           <p v-if="data.year.state === 'closed'" class="type-body">This year is closed. A correction goes in the year that is open.</p>
           <template v-else>
             <p class="type-body">Closing locks every month of the year. It can't be undone, so it takes two people: one marks the year ready for review, a different one closes it. One of the two is a board member.</p>
-            <template v-if="!data.closeRequest">
+            <template v-if="!data.closeRequest || data.closeRequest.stale">
+              <p v-if="data.closeRequest?.stale" class="type-meta" data-testid="year-ready-stale">Something changed after this was marked ready. Mark it ready again.</p>
               <AppButton :disabled="!data.ready.ok" :saving="saving.is('ready')" saving-label="Saving…" data-testid="year-ready" @click="markReady">Mark ready for review</AppButton>
               <p v-if="!data.ready.ok" class="type-meta">Not ready yet; see "Where the year stands".</p>
             </template>
             <template v-else>
               <p class="type-body" data-testid="year-ready-by">{{ data.closeRequest.mine ? "You marked this year ready. A second person closes it." : "This year is marked ready for review." }}</p>
+              <AppButton variant="outline" :saving="saving.is('withdraw')" saving-label="Saving…" data-testid="year-ready-withdraw" @click="takeBack">Take back</AppButton>
               <p v-if="data.closeWhy" class="type-meta" data-testid="year-close-why">{{ data.closeWhy }}</p>
               <template v-else>
                 <AppButton v-if="!closing" :disabled="!data.ready.ok" data-testid="year-close-open" @click="closing = true">Close this year</AppButton>

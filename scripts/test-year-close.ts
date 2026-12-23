@@ -6,7 +6,7 @@
  *   pnpm test:year-close --org books-test-large --closer board   # a board member (not the president) closes it
  *
  * Options: --year YYYY (default: the year the books start), --base http://localhost:3000 (the running app, started
- * with FUND_LEDGER=1), --closer president|board.
+ * with FUND_LEDGER=1), --closer president|board, --ready-by accountant|treasurer, --stop-at-ready (leave the year marked ready, to look at the page).
  *
  * It signs in as separate people (the sign-ins in the gitignored `.env.test-books`) and calls the same routes the
  * screens call: month check, sign-off, year-end entries, unpaid bills, close. It then reads the stored ledger with
@@ -37,6 +37,8 @@ const DRY = args.includes("--dry");
 const SLUG = val("--org");
 const BASE = val("--base") ?? "http://localhost:3000";
 const CLOSER = (val("--closer") ?? "president") as "president" | "board";
+const READY_BY = (val("--ready-by") ?? "accountant") as "accountant" | "treasurer";
+const STOP_AT_READY = args.includes("--stop-at-ready");
 const ENV_FILE = ".env.test-books";
 
 const say = (m = "") => console.log(m);
@@ -120,7 +122,7 @@ async function main() {
   const yearEnd = lastDayOf(periods[11]!);
   const nextFirst = dayAfter(yearEnd);
   const today = new Date().toLocaleDateString("en-CA", { timeZone: org.timezone || "America/New_York" });
-  const cast = castFor(CLOSER);
+  const cast = castFor(CLOSER, READY_BY);
   const problemsInCast = castProblems(cast);
   if (problemsInCast.length) fail(problemsInCast.join(" "));
 
@@ -316,6 +318,24 @@ async function main() {
   A.check("A39", `${cast.ready} cannot close the year they marked ready (a second person has to)`, alone.status === 409 && /second person/.test(alone.message), `${alone.status}: ${alone.message}`);
   const mid = await rows();
   A.check("A39b", "Nothing was closed by those refusals", !mid.entries.some((e) => e.kind === "closing") && mid.years.find((y) => Number(y.fiscal_year) === year)?.state !== "closed", `${mid.entries.filter((e) => e.kind === "closing").length} closing entries`);
+  if (STOP_AT_READY) {
+    notes.push(`Left marked ready by ${cast.ready}; ${cast.closer} closes it on the Year End page.`);
+    return;
+  }
+  // Taking the mark back, and a mark that lapses when something changes after it.
+  const back = await prep.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd, step: "withdraw" });
+  const afterBack = (await yearView(prep)).body;
+  A.check("A39c", "The preparer can take the ready mark back", back.status === 200 && afterBack.closeRequest === null, `${back.status}: ${back.message}`);
+  const closeNoMark = await closer.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd });
+  A.check("A39d", "With the mark taken back, closing is refused again", closeNoMark.status === 409 && /ready for review first/.test(closeNoMark.message), `${closeNoMark.status}: ${closeNoMark.message}`);
+  await prep.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd, step: "ready" });
+  const tweak = await P("author").call("POST", "/api/org/ledger/year/adjustments", { orgId, adjustment: { date: yearEnd, memo: `${NOTE}: change after the review`, lines: [{ fund: operating, account: "5010", debit: 2 }, { fund: operating, account: "2010", credit: 2 }] } });
+  const tweakId = (await yearView(P("approver"))).body.pending.find((p: any) => p.memo?.includes("change after the review"))?.id;
+  const tweakOk = tweak.status === 200 && tweakId && (await P("approver").call("POST", "/api/org/ledger/year/adjustments-decide", { orgId, approval: tweakId, decision: "approve" })).status === 200;
+  const stale = await closer.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd });
+  A.check("A39e", "An entry added after the ready mark makes it lapse; the closer is told to mark it ready again", !!tweakOk && stale.status === 409 && /Mark it ready again/.test(stale.message), `${stale.status}: ${stale.message}`);
+  const again3 = await prep.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd, step: "ready" });
+  A.check("A39f", "Marking it ready again replaces the lapsed mark", again3.status === 200, `${again3.status}: ${again3.message}`);
   const closed = await closer.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd });
   if (!A.check("A40", `${cast.closer} closes the year`, closed.status === 200, `${closed.status} ${JSON.stringify(closed.body)?.slice(0, 120)} ${closed.status === 200 ? "" : closed.message}`)) return;
   A.check("A41", "The close wrote the closing entry and the reversals", closed.body.closing === true && closed.body.reversals >= 1, JSON.stringify(closed.body));

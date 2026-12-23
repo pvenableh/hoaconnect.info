@@ -123,3 +123,14 @@ describe("S16 closing a year takes two people", async () => {
     expect(yearCloseRefusal({ ask: treasurer, closer: accountant })).toBeNull();
   });
 });
+
+describe("S16b the ready mark lapses when the year-end entries change", async () => {
+  const { readyFingerprint } = await import("../../../core/shared/ledger/close/year-close");
+  it("is the same for the same entries in any order, and differs when one is added, decided or the answer changes", () => {
+    const a = [{ id: "1", state: "approved" }, { id: "2", state: "pending" }];
+    expect(readyFingerprint(a, "entered")).toBe(readyFingerprint([...a].reverse(), "entered"));
+    expect(readyFingerprint(a, "entered")).not.toBe(readyFingerprint([...a, { id: "3", state: "pending" }], "entered"));
+    expect(readyFingerprint(a, "entered")).not.toBe(readyFingerprint([{ id: "1", state: "approved" }, { id: "2", state: "approved" }], "entered"));
+    expect(readyFingerprint(a, "entered")).not.toBe(readyFingerprint(a, "none"));
+  });
+});

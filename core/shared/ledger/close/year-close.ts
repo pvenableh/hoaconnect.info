@@ -158,3 +158,11 @@ export function yearCloseRefusal(input: {
   if (!input.ask.officerOrBoard && !input.closer.officerOrBoard) return "A board member has to mark the year ready or close it.";
   return null;
 }
+
+/**
+ * What the reviewer saw when the year was marked ready: every year-end entry (id and state) and the unpaid-bills
+ * answer. If this differs when the year is closed, something changed after the review and the mark lapses.
+ */
+export function readyFingerprint(entries: ReadonlyArray<{ id: string; state: string }>, unpaidBills: string): string {
+  return [unpaidBills, ...entries.map((e) => `${e.id}:${e.state}`).sort()].join("|");
+}

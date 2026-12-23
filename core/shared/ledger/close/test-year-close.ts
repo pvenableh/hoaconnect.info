@@ -20,8 +20,8 @@ export type RoleKey = "admin" | "treasurer" | "board" | "president" | "manager" 
  * enters year-end entries and the treasurer approves them; the treasurer enters the board's unpaid bills and the
  * president approves; the accountant, who prepared the year, marks it ready for review and a board member closes it (two people, never the same one).
  */
-export function castFor(closer: "president" | "board" = "president"): Record<Part, RoleKey> {
-  return { checker: "treasurer", signer: "president", author: "accountant", approver: "treasurer", bills_author: "treasurer", bills_approver: "president", ready: "accountant", closer };
+export function castFor(closer: "president" | "board" = "president", ready: "accountant" | "treasurer" = "accountant"): Record<Part, RoleKey> {
+  return { checker: "treasurer", signer: "president", author: "accountant", approver: "treasurer", bills_author: "treasurer", bills_approver: "president", ready, closer };
 }
 
 /** Problems with a cast: a month's checker is never its signer, an entry's author is never its approver. */
