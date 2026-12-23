@@ -23,3 +23,11 @@ describe("the transfer note asks only when the viewer can read the law (S14 find
     expect(readFileSync("core/app/composables/useGoverningLaw.ts", "utf8")).toContain("toValue(enabled)");
   });
 });
+
+describe("the year-end form clears after a send (S14 finding)", () => {
+  const page = readFileSync("app/pages/[slug]/finances/year-end.vue", "utf8");
+  it("send reports success and the form resets only then", () => {
+    expect(page).toContain("Promise<boolean>");
+    expect(page).toMatch(/if \(sent\) \{[\s\S]*adj\.date = "";[\s\S]*adj\.memo = "";[\s\S]*adj\.reverse = false;[\s\S]*lines\.value = \[/);
+  });
+});

@@ -37,17 +37,21 @@ const failure = ref("");
 const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 const yearEnds = computed(() => data.value?.year.ends_on ?? date.value);
 
-async function send(key: string, path: string, body: Record<string, unknown>, done: string) {
+/** Sends one change; true when it saved, so a form can clear itself only then. */
+async function send(key: string, path: string, body: Record<string, unknown>, done: string): Promise<boolean> {
   failure.value = "";
+  let ok = false;
   await saving.run(key, async () => {
     try {
       await $fetch(`/api/org/ledger/year/${path}`, { method: "POST", body: { orgId: selectedOrgId.value, ...body } });
+      ok = true;
       toast.success(done);
       await refresh();
     } catch (e) {
       failure.value = failureReason(e, "That didn't save. Try again.");
     }
   });
+  return ok;
 }
 
 // --- Bills not yet paid ---------------------------------------------------------------------------
@@ -91,7 +95,7 @@ const debitTotal = computed(() => lines.value.reduce((s, l) => s + asNumber(l.de
 const creditTotal = computed(() => lines.value.reduce((s, l) => s + asNumber(l.credit), 0));
 async function sendAdjustment() {
   const fallbackFund = data.value?.funds.find((f) => f.operating)?.id ?? "";
-  await send(
+  const sent = await send(
     "adjust",
     "adjustments",
     {
@@ -104,7 +108,13 @@ async function sendAdjustment() {
     },
     "Sent for a second person to approve",
   );
-  adj.memo = "";
+  // Sent: the form starts over. A failed send keeps what was typed.
+  if (sent) {
+    adj.date = "";
+    adj.memo = "";
+    adj.reverse = false;
+    lines.value = [{ fund: "", account: "", debit: "", credit: "" }, { fund: "", account: "", debit: "", credit: "" }];
+  }
 }
 const fileText = ref("");
 async function readFile(e: Event) {
