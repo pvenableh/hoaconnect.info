@@ -7,7 +7,7 @@
  * Only the latest unsigned month is checked in detail; earlier ones are just named.
  */
 import { loadMonthCheck } from "#core/server/utils/month-check";
-import { requireCloseContext } from "#core/server/utils/month-close-route";
+import { requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 import { monthLine, type MonthLineMonth } from "#core/shared/ledger/close/month-line";
 import { prevPeriod } from "#core/shared/ledger/close/months";
 
@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   const state = (p: string) => (ctx.periods.find((x) => x.period === p)?.state ?? "open") as MonthLineMonth["state"];
   const months: MonthLineMonth[] = ctx.periods.map((p) => ({ period: p.period, state: state(p.period), toLookAt: 0 }));
   if (latest >= start && state(latest) !== "signed_off") {
-    const view = await loadMonthCheck(getTypedDirectus(), ctx.orgId, latest);
+    const view = await loadMonthCheck(ledgerDirectus(), ctx.orgId, latest);
     const at = months.findIndex((m) => m.period === latest);
     const entry: MonthLineMonth = { period: latest, state: state(latest), toLookAt: view?.toLookAtCount ?? 0 };
     if (at >= 0) months[at] = entry;

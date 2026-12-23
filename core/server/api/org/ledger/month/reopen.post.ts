@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 import { agreeReopen, askReopen } from "#core/server/utils/month-close";
-import { PERIOD, closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+import { PERIOD, closeRefusalToHttp, requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 
 const body = z.discriminatedUnion("step", [
   z.object({ orgId: z.string().min(1, "orgId is required"), period: z.string().regex(PERIOD, "Use a month like 2026-11."), step: z.literal("ask"), reason: z.string().trim().min(1, "Say why the month needs reopening.").max(500, "Keep the reason to 500 characters.") }).strict(),
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const ctx = await requireCloseContext(event, parsed.data.orgId);
-  const client = getTypedDirectus();
+  const client = ledgerDirectus();
   try {
     if (parsed.data.step === "ask") {
       await askReopen(client, ctx, parsed.data.period, parsed.data.reason);

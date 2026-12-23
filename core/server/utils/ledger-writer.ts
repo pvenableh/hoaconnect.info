@@ -28,7 +28,27 @@ import { nextPeriod } from "../../shared/ledger/books/draft";
 import type { LandedRows } from "../../shared/ledger/books/landed-bank";
 import { backToOpen, backToOpenNote } from "../../shared/ledger/close/period";
 
-export type LedgerClient = { request: (op: any) => Promise<any> };
+/**
+ * A client with `request`; routes also give it `batch`, which reads several collections in ONE Directus request
+ * (Directus answers each request in turn, so 22 reads cost about 4 seconds and one batch about 0.2). Scripts and
+ * tests pass a plain client and get one read per collection, as before.
+ */
+export type LedgerClient = { request: (op: any) => Promise<any>; batch?: (specs: Record<string, any>) => Promise<Record<string, any[]>> };
+
+export type ReadDef = [collection: string, fields: string[], filter: Record<string, unknown>, extra?: { deep?: Record<string, unknown>; sort?: string[]; limit?: number }];
+
+/** Every def read together (one request when the client can batch), rows by key. */
+export async function readMany<K extends string>(client: LedgerClient, defs: Record<K, ReadDef>): Promise<Record<K, any[]>> {
+  if (client.batch) {
+    const specs = Object.fromEntries((Object.entries(defs) as [K, ReadDef][]).map(([k, [collection, fields, filter, extra]]) => [k, { collection, fields, filter, limit: -1, ...extra }]));
+    return client.batch(specs) as Promise<Record<K, any[]>>;
+  }
+  const out = {} as Record<K, any[]>;
+  for (const [k, [collection, fields, filter, extra]] of Object.entries(defs) as [K, ReadDef][]) {
+    out[k] = ((await client.request(readItems(collection, { fields, filter, limit: -1, ...extra }))) ?? []) as any[];
+  }
+  return out;
+}
 
 const readItems = (...a: unknown[]) => (sdk as any).readItems(...a);
 const createItem = (...a: unknown[]) => (sdk as any).createItem(...a);
@@ -56,10 +76,6 @@ export interface LedgerSources {
   more: MoreRows;
 }
 
-async function readAll(client: LedgerClient, collection: string, fields: string[], filter: Record<string, unknown>): Promise<any[]> {
-  return ((await client.request(readItems(collection, { fields, filter, limit: -1 }))) ?? []) as any[];
-}
-
 /** One serial read per collection, as check-books does. */
 /** `books_openings.year_to_date` as the opening entry carries it; a bad entry is reported by L28 as a gap, not dropped. */
 function yearToDateOf(raw: unknown): { yearToDate?: ReturnType<typeof yearToDateLines>; yearToDateError?: string } {
@@ -74,34 +90,39 @@ function yearToDateOf(raw: unknown): { yearToDate?: ReturnType<typeof yearToDate
 
 export async function readLedgerSources(client: LedgerClient, orgId: string): Promise<LedgerSources> {
   const org = { organization: { _eq: orgId } };
-  const [orgRow] = await readAll(client, "hoa_organizations", ["id", "slug", "modules", "payment_setup", "timezone", "payments_test_mode", "books_start_date"], { id: { _eq: orgId } });
-  const funds = await readAll(client, "finance_funds", ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created", "close_out", "pay_to"], org);
-  const bankAccounts = await readAll(client, "bank_accounts", ["id", "fund", "receives_payments", "status"], org);
-  const charges = await readAll(client, "payment_requests", ["id", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "request_type", "origin", "source", "source_id", "metadata"], org);
-  const transactions = await readAll(
-    client,
-    "payment_transactions",
-    ["id", "status", "method", "convenience_fee", "stripe_fee", "platform_fee", "livemode", "received_on", "date_created", "deposit", "unidentified", "origin", "metadata", "amount", "member", "payout", "disputed", "fee_refunded", "assigned_at", "dedupe_key", "landed_bank_account", "date_updated", "stripe_payment_intent_id", "net_amount", "stripe_charge_id", "qbo_id"],
-    org,
-  );
-  const allocations = await readAll(client, "payment_allocations", ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member", "refund_ref"], org);
-  const expenses = await readAll(client, "payment_expenses", ["id", "status", "category", "fund", "amount", "paid_date", "paid_at_bank"], org);
-  const transfers = await readAll(client, "fund_transfers", ["id", "status", "kind", "from_fund", "to_fund", "amount", "date", "from_account", "to_account", "is_loan", "repays"], org);
-  const deposits = await readAll(client, "payment_deposits", ["id", "status", "deposit_date", "closed_at", "bank_account"], org);
-  const periods = await readAll(client, "ledger_periods", ["id", "period", "state"], org);
-  const years = await readAll(client, "ledger_years", ["id", "fiscal_year", "starts_on", "ends_on", "state"], org);
-  // The later groups' own rows.
-  const payouts = await readAll(client, "stripe_payouts", ["id", "status", "arrival_date", "bank_account", "amount", "livemode", "route_lines", "items", "items_read_at"], { ...org, status: { _eq: "paid" } });
-  const bankFeed = await readAll(client, "bank_transactions", ["id", "account", "date", "amount", "match_kind", "removed_at", "pending", "source", "expense", "deposit"], { ...org, removed_at: { _null: true } });
-  const bankLines = await readAll(client, "bank_row_lines", ["id", "row", "amount", "kind", "fund", "category", "position", "suggested_from", "confirmed_at"], { row: { ...org } });
-  const [opening] = await readAll(client, "books_openings", ["id", "state", "statement_lines", "fund_lines", "under_review_opening", "year_to_date"], org);
-  const adjustments = await readAll(client, "opening_adjustments", ["id", "kind", "fund", "amount", "fees_amount", "member", "unit", "status", "approval", "posted_at"], { ...org, status: { _eq: "posted" } });
-  const approvals = await readAll(client, "money_approvals", ["id", "kind", "state", "charge", "amount", "decided_at"], { ...org, kind: { _in: ["waive", "plan", "opening"] }, state: { _eq: "approved" } });
-  const plans = await readAll(client, "payment_plans", ["id", "member", "unit", "approval", "approved_at", "moved"], org);
+  const got = await readMany(client, {
+    orgs: ["hoa_organizations", ["id", "slug", "modules", "payment_setup", "timezone", "payments_test_mode", "books_start_date"], { id: { _eq: orgId } }],
+    funds: ["finance_funds", ["id", "name", "kind", "status", "opening_balance", "opening_balance_date", "date_created", "close_out", "pay_to"], org],
+    bankAccounts: ["bank_accounts", ["id", "fund", "receives_payments", "status"], org],
+    charges: ["payment_requests", ["id", "status", "member", "unit", "fund", "amount", "amount_paid", "amount_remaining", "due_date", "request_type", "origin", "source", "source_id", "metadata"], org],
+    transactions: ["payment_transactions", ["id", "status", "method", "convenience_fee", "stripe_fee", "platform_fee", "livemode", "received_on", "date_created", "deposit", "unidentified", "origin", "metadata", "amount", "member", "payout", "disputed", "fee_refunded", "assigned_at", "dedupe_key", "landed_bank_account", "date_updated", "stripe_payment_intent_id", "net_amount", "stripe_charge_id", "qbo_id"], org],
+    allocations: ["payment_allocations", ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member", "refund_ref"], org],
+    expenses: ["payment_expenses", ["id", "status", "category", "fund", "amount", "paid_date", "paid_at_bank"], org],
+    transfers: ["fund_transfers", ["id", "status", "kind", "from_fund", "to_fund", "amount", "date", "from_account", "to_account", "is_loan", "repays"], org],
+    deposits: ["payment_deposits", ["id", "status", "deposit_date", "closed_at", "bank_account"], org],
+    periods: ["ledger_periods", ["id", "period", "state"], org],
+    years: ["ledger_years", ["id", "fiscal_year", "starts_on", "ends_on", "state"], org],
+    // The later groups' own rows.
+    payouts: ["stripe_payouts", ["id", "status", "arrival_date", "bank_account", "amount", "livemode", "route_lines", "items", "items_read_at"], { ...org, status: { _eq: "paid" } }],
+    bankFeed: ["bank_transactions", ["id", "account", "date", "amount", "match_kind", "removed_at", "pending", "source", "expense", "deposit"], { ...org, removed_at: { _null: true } }],
+    bankLines: ["bank_row_lines", ["id", "row", "amount", "kind", "fund", "category", "position", "suggested_from", "confirmed_at"], { row: { ...org } }],
+    openings: ["books_openings", ["id", "state", "statement_lines", "fund_lines", "under_review_opening", "year_to_date"], org],
+    adjustments: ["opening_adjustments", ["id", "kind", "fund", "amount", "fees_amount", "member", "unit", "status", "approval", "posted_at"], { ...org, status: { _eq: "posted" } }],
+    approvals: ["money_approvals", ["id", "kind", "state", "charge", "amount", "decided_at"], { ...org, kind: { _in: ["waive", "plan", "opening"] }, state: { _eq: "approved" } }],
+    plans: ["payment_plans", ["id", "member", "unit", "approval", "approved_at", "moved"], org],
+  });
+  const { funds, bankAccounts, charges, transactions, allocations, expenses, transfers, deposits, periods, years, payouts, bankFeed, bankLines, adjustments, approvals, plans } = got;
+  const [orgRow] = got.orgs;
+  const [opening] = got.openings;
   // Where a Zelle, ACH or wire landed (G4): its pay-to and the notice it answered. Read only when there is such a payment.
   const direct = transactions.some((t) => ["zelle", "ach", "wire", "other"].includes(String(t.method)));
-  const payTos = direct ? await readAll(client, "pay_to_accounts", ["id", "bank_account", "is_default", "status"], org) : [];
-  const notices = direct ? await readAll(client, "payment_notices", ["id", "transaction", "pay_to"], { ...org, status: { _eq: "matched" }, transaction: { _nnull: true } }) : [];
+  const more2 = direct
+    ? await readMany(client, {
+        payTos: ["pay_to_accounts", ["id", "bank_account", "is_default", "status"], org],
+        notices: ["payment_notices", ["id", "transaction", "pay_to"], { ...org, status: { _eq: "matched" }, transaction: { _nnull: true } }],
+      })
+    : { payTos: [] as any[], notices: [] as any[] };
+  const { payTos, notices } = more2;
   const landed: LandedRows = { funds, payTos, notices, bankRows: bankFeed };
   const memoPrefix = /^(opening_|interest_back_)/;
   const feedRows = bankFeed.filter((b) => b.source === "plaid" && b.pending === false && (b.match_kind === "none" || b.match_kind === "expense"));
@@ -201,8 +222,10 @@ export function assertDraftsMaySave(drafts: readonly DraftEntry[], locked: Reado
 /** Stored entries and their lines. */
 export async function readStored(client: LedgerClient, orgId: string): Promise<StoredEntry[]> {
   const org = { organization: { _eq: orgId } };
-  const entries = await readAll(client, "ledger_entries", ["id", "source_key", "kind", "period", "entry_date", "reverses"], org);
-  const lines = await readAll(client, "ledger_lines", ["entry", "account", "fund", "amount_cents", "bank_account", "counter_fund", "charge", "member"], org);
+  const { entries, lines } = await readMany(client, {
+    entries: ["ledger_entries", ["id", "source_key", "kind", "period", "entry_date", "reverses"], org],
+    lines: ["ledger_lines", ["entry", "account", "fund", "amount_cents", "bank_account", "counter_fund", "charge", "member"], org],
+  });
   const byEntry = new Map<string, StoredEntry["lines"]>();
   for (const l of lines) {
     const e = idOf(l.entry)!;
@@ -319,7 +342,7 @@ export async function postLedger(client: LedgerClient, orgId: string, opts: { no
  * Null when the community keeps no ledger. Read-only.
  */
 export async function checkLedgerFor(client: LedgerClient, orgId: string, opts: { now?: Date; platformLive?: boolean } = {}): Promise<LedgerCheckResult[] | null> {
-  const src = await readLedgerSources(client, orgId);
+  const [src, stored] = await Promise.all([readLedgerSources(client, orgId), readStored(client, orgId)]);
   if (!ledgerScope(src.org, "1").on) return null;
   const now = opts.now ?? new Date();
   const platformLive = opts.platformLive ?? process.env.NODE_ENV === "production";
@@ -333,7 +356,7 @@ export async function checkLedgerFor(client: LedgerClient, orgId: string, opts: 
   });
   return checkLedger({
     derived,
-    stored: await readStored(client, orgId),
+    stored,
     today,
     charges: src.charges,
     allocations,

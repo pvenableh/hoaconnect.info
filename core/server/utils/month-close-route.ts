@@ -5,7 +5,18 @@
  */
 import type { H3Event } from "h3";
 import { isUuid } from "#core/shared/uuid";
+import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { CloseRefusal, loadCloseContext, type CloseContext } from "./month-close";
+
+/**
+ * The app's Directus client, able to read many collections in one request (Directus answers each
+ * request in turn: a month check was 38 reads and about 7 seconds). `LedgerClient.batch` is what
+ * `readMany` uses; everything else on the client is unchanged.
+ */
+export function ledgerDirectus() {
+  const client = getTypedDirectus();
+  return { request: (op: any) => client.request(op), batch: (specs: Record<string, any>) => readItemsBatch(specs) };
+}
 
 export const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -16,7 +27,7 @@ export async function requireCloseContext(event: H3Event, orgId: string): Promis
   const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
   // The same finance-module check the statements route makes (R.1): a community with every money toggle off keeps no books screens.
   await requireAnyModule(event, orgId, ["payments", "expenses", "receivables"]);
-  const ctx = await loadCloseContext(getTypedDirectus(), orgId, userId, { pmRoleId: (useRuntimeConfig().public as Record<string, any>).directusRolePropertyManager ?? null });
+  const ctx = await loadCloseContext(ledgerDirectus(), orgId, userId, { pmRoleId: (useRuntimeConfig().public as Record<string, any>).directusRolePropertyManager ?? null });
   if (!ctx) throw createError({ statusCode: 404, message: "This community does not keep its books here." });
   return ctx;
 }

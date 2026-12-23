@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { decideAdjusting } from "#core/server/utils/year-close";
-import { closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+import { closeRefusalToHttp, requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 
 const body = z.object({ orgId: z.string().min(1, "orgId is required"), approval: z.string().uuid("That approval id is not valid."), decision: z.enum(["approve", "reject"], { message: "Approve or reject." }) }).strict();
 
@@ -15,7 +15,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const ctx = await requireCloseContext(event, parsed.data.orgId);
   try {
-    return await decideAdjusting(getTypedDirectus(), ctx, parsed.data.approval, parsed.data.decision);
+    return await decideAdjusting(ledgerDirectus(), ctx, parsed.data.approval, parsed.data.decision);
   } catch (e) {
     closeRefusalToHttp(e);
   }

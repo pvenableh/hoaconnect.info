@@ -8,7 +8,7 @@
 import { z } from "zod";
 import { parseAdjustingCsv, type AdjustingInput } from "#core/shared/ledger/close/adjusting";
 import { loadYearFacts, proposeAdjusting, ensureYear } from "#core/server/utils/year-close";
-import { closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+import { closeRefusalToHttp, requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 
 const dollars = z.number().min(0).max(100_000_000).optional();
 const body = z
@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, adjustment, csv } = parsed.data;
   if (!adjustment && !csv) throw createError({ statusCode: 400, message: "Enter an adjustment or load a file." });
   const ctx = await requireCloseContext(event, orgId);
-  const client = getTypedDirectus();
+  const client = ledgerDirectus();
   try {
     if (adjustment) {
       const input: AdjustingInput = { ...adjustment, date: adjustment.date as string, lines: adjustment.lines.map((l) => ({ fund: l.fund, account: l.account, counter_fund: l.counter_fund ?? null, debit_cents: Math.round((l.debit ?? 0) * 100), credit_cents: Math.round((l.credit ?? 0) * 100) })) };

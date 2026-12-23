@@ -7,7 +7,7 @@
  */
 import { z } from "zod";
 import { closeYear } from "#core/server/utils/year-close";
-import { closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+import { closeRefusalToHttp, requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 
 const body = z.object({ orgId: z.string().min(1, "orgId is required"), date: z.string().date() }).strict();
 
@@ -16,7 +16,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const ctx = await requireCloseContext(event, parsed.data.orgId);
   try {
-    return await closeYear(getTypedDirectus(), ctx, parsed.data.date);
+    return await closeYear(ledgerDirectus(), ctx, parsed.data.date);
   } catch (e) {
     closeRefusalToHttp(e);
   }

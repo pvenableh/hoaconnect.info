@@ -6,7 +6,6 @@
  * Before a month is signed off the check is computed on every read; the typed
  * statement balance and the checker's notes live on `ledger_bank_checks`.
  */
-import * as sdk from "@directus/sdk";
 import { ledgerScope } from "../../shared/ledger/books/scope";
 import { bankCheck, pickBankBalance, type BankCheck, type BankLedgerLine, type BankSideRow } from "../../shared/ledger/close/bank-check";
 import { lastDayOf } from "../../shared/ledger/close/months";
@@ -14,14 +13,9 @@ import { describeSource } from "../../shared/ledger/close/entry-words";
 import { daysBetween } from "../../shared/bank/pairing";
 import { proposeTransferPairs } from "../../shared/bank/pairing";
 import { cents } from "../../shared/money/charge-corrections";
-import type { LedgerClient } from "./ledger-writer";
+import { readMany, type LedgerClient } from "./ledger-writer";
 
-const readItems = (...a: unknown[]) => (sdk as any).readItems(...a);
 const idOf = (v: unknown): string | null => (v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null);
-
-async function readAll(client: LedgerClient, collection: string, fields: string[], filter: Record<string, unknown>): Promise<any[]> {
-  return ((await client.request(readItems(collection, { fields, filter, limit: -1 }))) ?? []) as any[];
-}
 
 export interface MonthCheckAccount extends BankCheck {
   name: string;
@@ -51,14 +45,27 @@ export function refsOfBankRow(r: Record<string, any>): string[] {
 
 export async function loadMonthCheck(client: LedgerClient, orgId: string, period: string, opts: { flag?: string } = {}): Promise<MonthCheckView | null> {
   const org = { organization: { _eq: orgId } };
-  const [orgRow] = await readAll(client, "hoa_organizations", ["id", "slug", "modules", "payment_setup"], { id: { _eq: orgId } });
-  if (!ledgerScope(orgRow, opts.flag ?? process.env.FUND_LEDGER).on) return null;
   const monthEnd = lastDayOf(period);
-
-  const accounts = (await readAll(client, "bank_accounts", ["id", "name", "mask", "status", "balance_current", "balance_at", "fund"], org)).filter((a) => a.status !== "hidden" && a.status !== "disconnected");
-  const lines = await readAll(client, "ledger_lines", ["id", "entry", "entry_date", "amount_cents", "bank_account", "account"], { ...org, account: { _eq: "1000" }, entry_date: { _lte: monthEnd } });
+  // One request (when the client can batch): Directus answers each request in turn, so every independent read goes together.
+  const first = await readMany(client, {
+    orgs: ["hoa_organizations", ["id", "slug", "modules", "payment_setup"], { id: { _eq: orgId } }],
+    accounts: ["bank_accounts", ["id", "name", "mask", "status", "balance_current", "balance_at", "fund"], org],
+    lines: ["ledger_lines", ["id", "entry", "entry_date", "amount_cents", "bank_account", "account"], { ...org, account: { _eq: "1000" }, entry_date: { _lte: monthEnd } }],
+    rows: ["bank_transactions", ["id", "account", "date", "amount", "name", "merchant", "pending", "removed_at", "match_kind", "deposit", "transfer", "expense", "payout"], { ...org, removed_at: { _null: true } }],
+    rowLines: ["bank_row_lines", ["row", "kind", "category", "amount"], { row: { ...org } }],
+    statements: ["bank_statement_imports", ["id", "account", "period_end", "closing_balance", "adds_up"], org],
+    saved: ["ledger_bank_checks", ["bank_account", "bank_balance_cents", "bank_balance_source", "typed_by", "items"], { ...org, period: { _eq: period } }],
+    periods: ["ledger_periods", ["state", "checked_by", "signed_by"], { ...org, period: { _eq: period } }],
+  });
+  const [orgRow] = first.orgs;
+  if (!ledgerScope(orgRow, opts.flag ?? process.env.FUND_LEDGER).on) return null;
+  const accounts = first.accounts.filter((a) => a.status !== "hidden" && a.status !== "disconnected");
+  const { lines, rows, rowLines, statements, saved } = first;
+  const [periodRow] = first.periods;
   const entryIds = [...new Set(lines.map((l) => idOf(l.entry)!))];
-  const entries = entryIds.length ? await readAll(client, "ledger_entries", ["id", "source_collection", "source_id", "memo", "kind", "rule"], { ...org, id: { _in: entryIds } }) : [];
+  const { entries } = entryIds.length
+    ? await readMany(client, { entries: ["ledger_entries", ["id", "source_collection", "source_id", "memo", "kind", "rule"], { ...org, id: { _in: entryIds } }] })
+    : { entries: [] as any[] };
   const entryOf = new Map(entries.map((e) => [e.id, e]));
   // Plain words for the lines old enough to be put on the "to look at" list: read their source (bill, payment, ...).
   const SOURCE_FIELDS: Record<string, string[]> = {
@@ -75,12 +82,10 @@ export async function loadMonthCheck(client: LedgerClient, orgId: string, period
     if (e?.source_collection && e.source_id && SOURCE_FIELDS[e.source_collection]) staleIds.set(e.source_collection, (staleIds.get(e.source_collection) ?? new Set()).add(String(e.source_id)));
   }
   const sourceRows = new Map<string, any>();
-  for (const [collection, ids] of staleIds) for (const r of await readAll(client, collection, SOURCE_FIELDS[collection]!, { id: { _in: [...ids] } })) sourceRows.set(`${collection}:${r.id}`, r);
-  const rows = await readAll(client, "bank_transactions", ["id", "account", "date", "amount", "name", "merchant", "pending", "removed_at", "match_kind", "deposit", "transfer", "expense", "payout"], { ...org, removed_at: { _null: true } });
-  const rowLines = await readAll(client, "bank_row_lines", ["row", "kind", "category", "amount"], { row: { ...org } });
-  const statements = await readAll(client, "bank_statement_imports", ["id", "account", "period_end", "closing_balance", "adds_up"], org);
-  const saved = await readAll(client, "ledger_bank_checks", ["bank_account", "bank_balance_cents", "bank_balance_source", "typed_by", "items"], { ...org, period: { _eq: period } });
-  const [periodRow] = await readAll(client, "ledger_periods", ["state", "checked_by", "signed_by"], { ...org, period: { _eq: period } });
+  if (staleIds.size) {
+    const stale = await readMany(client, Object.fromEntries([...staleIds].map(([collection, ids]) => [collection, [collection, SOURCE_FIELDS[collection]!, { id: { _in: [...ids] } }] as [string, string[], Record<string, unknown>]])));
+    for (const [collection, got] of Object.entries(stale)) for (const r of got) sourceRows.set(`${collection}:${r.id}`, r);
+  }
 
   const pairs = proposeTransferPairs(rows.filter((r) => !r.pending));
   const pairOf = new Map<string, string>();

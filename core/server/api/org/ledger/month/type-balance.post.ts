@@ -9,7 +9,7 @@
  */
 import { z } from "zod";
 import { typeBalance } from "#core/server/utils/month-close";
-import { PERIOD, closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+import { PERIOD, closeRefusalToHttp, requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 
 const body = z
   .object({
@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
   const { orgId, period, bankAccount, balance, note, statementFile } = parsed.data;
   const ctx = await requireCloseContext(event, orgId);
   try {
-    await typeBalance(getTypedDirectus(), ctx, {
+    await typeBalance(ledgerDirectus(), ctx, {
       period,
       bankAccount,
       balanceCents: balance == null ? null : Math.round(balance * 100),

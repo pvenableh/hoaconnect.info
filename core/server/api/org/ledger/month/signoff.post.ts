@@ -11,7 +11,7 @@
 import { z } from "zod";
 import { loadMonthCheck } from "#core/server/utils/month-check";
 import { signOff } from "#core/server/utils/month-close";
-import { PERIOD, closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+import { PERIOD, closeRefusalToHttp, requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 
 const body = z
   .object({ orgId: z.string().min(1, "orgId is required"), period: z.string().regex(PERIOD, "Use a month like 2026-11."), confirmed: z.boolean().optional() })
@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
   const { orgId, period, confirmed } = parsed.data;
   const ctx = await requireCloseContext(event, orgId);
-  const client = getTypedDirectus();
+  const client = ledgerDirectus();
   const view = await loadMonthCheck(client, orgId, period);
   if (!view) throw createError({ statusCode: 404, message: "This community does not keep its books here." });
   try {

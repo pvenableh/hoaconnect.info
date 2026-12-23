@@ -9,7 +9,7 @@
 import { z } from "zod";
 import { createGroup, endGroup, setGrants, setGroupMembers } from "#core/server/utils/oversight";
 import { requireOversightEditor } from "#core/server/utils/oversight-access";
-import { closeRefusalToHttp } from "#core/server/utils/month-close-route";
+import { closeRefusalToHttp, ledgerDirectus } from "#core/server/utils/month-close-route";
 import { OVERSIGHT_GRANTS } from "#core/shared/ledger/close/grants";
 
 const grants = z.array(z.enum(OVERSIGHT_GRANTS));
@@ -25,7 +25,7 @@ export default defineEventHandler(async (event) => {
   if (!parsed.success) throw createError({ statusCode: 400, message: "Check the form." });
   const b = parsed.data;
   const { ctx, userId } = await requireOversightEditor(event, b.orgId);
-  const client = getTypedDirectus();
+  const client = ledgerDirectus();
   try {
     if (b.action === "set") await setGrants(client, ctx, userId, { member: b.member, group: b.group }, b.grants, b.preset);
     else if (b.action === "make_group") await createGroup(client, ctx, userId, b.name, b.members);

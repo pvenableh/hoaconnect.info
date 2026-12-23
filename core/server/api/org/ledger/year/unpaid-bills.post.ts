@@ -6,7 +6,7 @@
  */
 import { z } from "zod";
 import { answerUnpaidBills } from "#core/server/utils/year-close";
-import { closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+import { closeRefusalToHttp, requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 
 const bill = z.object({
   category: z.string().min(1),
@@ -27,7 +27,7 @@ export default defineEventHandler(async (event) => {
   const ctx = await requireCloseContext(event, orgId);
   try {
     return await answerUnpaidBills(
-      getTypedDirectus(),
+      ledgerDirectus(),
       ctx,
       date,
       none ? { kind: "none" } : { kind: "bills", bills: (bills ?? []).map((b) => ({ ...b, category: b.category as string, bill_date: b.bill_date as string, fund: b.fund ?? null, amount_cents: Math.round(b.dollars * 100) })) },

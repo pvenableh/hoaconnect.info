@@ -32,7 +32,7 @@ import {
 import { lastDayOf } from "../../shared/ledger/close/months";
 import { isCurrentBoardTerm } from "../../shared/roles/role-context";
 import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
-import { fiscalYearOpenOn, lockedPeriodsOf, type LedgerClient, type YearRow } from "./ledger-writer";
+import { fiscalYearOpenOn, lockedPeriodsOf, readMany, type LedgerClient, type YearRow } from "./ledger-writer";
 import type { MonthCheckView } from "./month-check";
 
 const readItems = (...a: unknown[]) => (sdk as any).readItems(...a);
@@ -84,29 +84,41 @@ export async function loadCloseContext(
   opts: { flag?: string; now?: Date; pmRoleId?: string | null } = {},
 ): Promise<CloseContext | null> {
   const org = { organization: { _eq: orgId } };
-  const [orgRow] = await readAll(client, "hoa_organizations", { fields: ["id", "slug", "modules", "payment_setup", "timezone", "books_start_date"], filter: { id: { _eq: orgId } } });
+  // One request when the client can batch: Directus answers each request in turn, so every independent read goes together.
+  const got = await readMany(client, {
+    orgs: ["hoa_organizations", ["id", "slug", "modules", "payment_setup", "timezone", "books_start_date"], { id: { _eq: orgId } }],
+    periods: ["ledger_periods", ["id", "period", "state", "checked_by", "signed_by", "reopened", "note"], org],
+    years: ["ledger_years", ["id", "fiscal_year", "starts_on", "ends_on", "state"], org],
+    firstEntry: ["ledger_entries", ["period"], org, { sort: ["period"], limit: 1 }],
+    members: [
+      "hoa_members",
+      ["id", "user", "status", "role", "manager_permissions", "board_member_terms.title", "board_member_terms.status", "board_member_terms.term_start", "board_member_terms.term_end"],
+      org,
+      { deep: { board_member_terms: { _filter: { status: { _eq: "published" } }, _limit: -1 } } },
+    ],
+    grants: ["oversight_grants", ["holder_member", "holder_group", "grant", "ended_at"], org],
+  });
+  const [orgRow] = got.orgs;
   if (!ledgerScope(orgRow, opts.flag ?? process.env.FUND_LEDGER).on) return null;
   const today = localIsoDate(orgTimeZone(orgRow), opts.now ?? new Date());
-  const periods = (await readAll(client, "ledger_periods", { fields: ["id", "period", "state", "checked_by", "signed_by", "reopened", "note"], filter: org })).map((p) => ({
+  const periods = got.periods.map((p) => ({
     ...p,
     checked_by: idOf(p.checked_by),
     signed_by: idOf(p.signed_by),
     reopened: Array.isArray(p.reopened) ? p.reopened : [],
   })) as StoredPeriod[];
-  const years = (await readAll(client, "ledger_years", { fields: ["id", "fiscal_year", "starts_on", "ends_on", "state"], filter: org })) as YearRow[];
+  const years = got.years as YearRow[];
   let booksStart: string | null = orgRow?.books_start_date ? String(orgRow.books_start_date).slice(0, 7) : null;
   if (!booksStart) {
-    const [first] = await readAll(client, "ledger_entries", { fields: ["period"], filter: org, sort: ["period"], limit: 1 });
+    const [first] = got.firstEntry;
     booksStart = first?.period ? String(first.period) : null;
   }
-  const members = await readAll(client, "hoa_members", {
-    fields: ["id", "user", "status", "role", "manager_permissions", "board_member_terms.title", "board_member_terms.status", "board_member_terms.term_start", "board_member_terms.term_end"],
-    filter: org,
-    deep: { board_member_terms: { _filter: { status: { _eq: "published" } }, _limit: -1 } },
-  });
-  const grants = await readAll(client, "oversight_grants", { fields: ["holder_member", "holder_group", "grant", "ended_at"], filter: org });
-  const groupMembers = grants.some((g) => idOf(g.holder_group)) ? await readAll(client, "oversight_group_members", { fields: ["group", "member", "ended_at"], filter: org }) : [];
-  const groups = groupMembers.length ? await readAll(client, "oversight_groups", { fields: ["id", "ended_at"], filter: org }) : [];
+  const { members, grants } = got;
+  const viaGroups = grants.some((g) => idOf(g.holder_group))
+    ? await readMany(client, { groupMembers: ["oversight_group_members", ["group", "member", "ended_at"], org], groups: ["oversight_groups", ["id", "ended_at"], org] })
+    : { groupMembers: [] as any[], groups: [] as any[] };
+  const groupMembers = viaGroups.groupMembers;
+  const groups = groupMembers.length ? viaGroups.groups : [];
   const rows: GrantRows = { grants, groupMembers, groups };
 
   const people: OversightPerson[] = members
@@ -135,10 +147,13 @@ export const lockedOf = (ctx: { periods: ReadonlyArray<{ period: string; state?:
 /** Only the locked months, in three reads (for forms that warn before saving). Null when no ledger. */
 export async function loadLocked(client: LedgerClient, orgId: string, opts: { flag?: string } = {}): Promise<string[] | null> {
   const org = { organization: { _eq: orgId } };
-  const [orgRow] = await readAll(client, "hoa_organizations", { fields: ["id", "slug", "modules", "payment_setup"], filter: { id: { _eq: orgId } } });
-  if (!ledgerScope(orgRow, opts.flag ?? process.env.FUND_LEDGER).on) return null;
-  const periods = await readAll(client, "ledger_periods", { fields: ["period", "state"], filter: { ...org, state: { _eq: "signed_off" } } });
-  const years = await readAll(client, "ledger_years", { fields: ["starts_on", "ends_on", "state"], filter: { ...org, state: { _eq: "closed" } } });
+  const got = await readMany(client, {
+    orgs: ["hoa_organizations", ["id", "slug", "modules", "payment_setup"], { id: { _eq: orgId } }],
+    periods: ["ledger_periods", ["period", "state"], { ...org, state: { _eq: "signed_off" } }],
+    years: ["ledger_years", ["starts_on", "ends_on", "state"], { ...org, state: { _eq: "closed" } }],
+  });
+  if (!ledgerScope(got.orgs[0], opts.flag ?? process.env.FUND_LEDGER).on) return null;
+  const { periods, years } = got;
   return lockedOf({ periods, years });
 }
 

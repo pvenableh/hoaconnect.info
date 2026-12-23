@@ -6,7 +6,7 @@
  * holds a grant over the books. Behind FUND_LEDGER=1.
  */
 import { loadYearView } from "#core/server/utils/year-close";
-import { closeRefusalToHttp, requireCloseContext } from "#core/server/utils/month-close-route";
+import { closeRefusalToHttp, requireCloseContext, ledgerDirectus } from "#core/server/utils/month-close-route";
 
 export default defineEventHandler(async (event) => {
   const q = getQuery(event);
@@ -14,7 +14,7 @@ export default defineEventHandler(async (event) => {
   if (!ctx.actor || ctx.actor.grants.size === 0) throw createError({ statusCode: 403, message: "You do not have a part in checking the books." });
   const date = /^\d{4}-\d{2}-\d{2}$/.test(String(q.date ?? "")) ? String(q.date) : ctx.today;
   try {
-    return await loadYearView(getTypedDirectus(), ctx, date);
+    return await loadYearView(ledgerDirectus(), ctx, date);
   } catch (e) {
     closeRefusalToHttp(e);
   }
