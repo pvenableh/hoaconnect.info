@@ -9,6 +9,7 @@ import { accountOf, isAccountCode, type AccountCode } from "../chart";
 import { postL34Closing, postNextYearReversal } from "../books/rules-books";
 import { dayAfter, makeEntry, type DraftEntry, type DraftLine } from "../books/draft";
 import { trialBalance, type TbLine } from "../books/trial-balance";
+import { communityKind, revenueFor, revenueMeasureOf, ruleInEffect, tierForRevenue, type JurisdictionRuleRow } from "../rules/jurisdiction";
 
 export interface YearBounds {
   id: string;
@@ -118,4 +119,27 @@ export function balanceSheetOnly(lines: readonly TbLine[]): { ok: boolean; offen
     }
   }
   return { ok: offenders.length === 0, offenders };
+}
+
+/**
+ * What the close records of the tier (spec-month-close §8, §6.2): the `report_tiers` row used, the tier's code and
+ * the revenue that set it, all read from the jurisdiction rules in effect on the year's last day. Nulls when no row
+ * covers the community (the pack then says "No reporting rules for this state yet").
+ */
+export function tierRecordFor(input: {
+  rows: readonly JurisdictionRuleRow[];
+  governingLaw: string | null | undefined;
+  yearEnd: string;
+  /** The year's lines, closing entry left out. */
+  lines: ReadonlyArray<{ account: string; amount_cents: number }>;
+  parcels?: number | null;
+}): { tier_rule: string | null; tier: string | null; revenue_cents: number | null } {
+  const ck = communityKind(input.governingLaw);
+  if (!ck) return { tier_rule: null, tier: null, revenue_cents: null };
+  const find = (rule: string) => ruleInEffect(input.rows, { jurisdiction: ck.jurisdiction, kind: ck.kind, rule, on: input.yearEnd });
+  const tierRule = find("report_tiers");
+  const measure = revenueMeasureOf(find("revenue_measure"));
+  const revenue = measure ? revenueFor(input.lines, measure) : null;
+  const tier = tierRule && revenue != null ? tierForRevenue(tierRule, revenue, { parcelOverride: find("parcel_override"), parcels: input.parcels }) : null;
+  return { tier_rule: tier ? (tierRule?.id ?? null) : null, tier: tier?.code ?? null, revenue_cents: revenue };
 }

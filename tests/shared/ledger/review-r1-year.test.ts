@@ -85,3 +85,22 @@ describe("R.1 G9, writer gaps and L18 bank", async () => {
     expect(planPosting(d.entries, stored as never, { today: "2026-06-21", reverseMissing: true, gapSources: d.gaps.map((g: any) => g.source) }).write).toEqual([]);
   });
 });
+
+describe("S16 the close records its tier", () => {
+  const rows = [
+    { id: "r-tiers", jurisdiction: "US-FL", community_kind: "any", rule: "report_tiers", effective_from: "2000-01-01", data: { tiers: [{ code: "cash_report", name: "Cash", from: 0, to: 15000000, basis: "cash" }, { code: "compiled", name: "Compiled", from: 15000000, basis: "accrual_fund" }] } },
+    { id: "r-measure", jurisdiction: "US-FL", community_kind: "any", rule: "revenue_measure", effective_from: "2000-01-01", data: { accounts_from: "4000", accounts_to: "4300", less: ["4900"] } },
+  ];
+  it("keeps the rule row, the tier code and the revenue", async () => {
+    const { tierRecordFor } = await import("../../../core/shared/ledger/close/year-close");
+    const small = tierRecordFor({ rows: rows as never, governingLaw: "fl_720", yearEnd: "2025-12-31", lines: [{ account: "4000", amount_cents: -3_800_000 }, { account: "5000", amount_cents: 100 }] });
+    expect(small).toEqual({ tier_rule: "r-tiers", tier: "cash_report", revenue_cents: 3_800_000 });
+    const large = tierRecordFor({ rows: rows as never, governingLaw: "fl_718", yearEnd: "2025-12-31", lines: [{ account: "4000", amount_cents: -19_000_000 }] });
+    expect(large.tier).toBe("compiled");
+  });
+  it("records nothing when no rules cover the community", async () => {
+    const { tierRecordFor } = await import("../../../core/shared/ledger/close/year-close");
+    expect(tierRecordFor({ rows: [] as never, governingLaw: "fl_720", yearEnd: "2025-12-31", lines: [] })).toEqual({ tier_rule: null, tier: null, revenue_cents: null });
+    expect(tierRecordFor({ rows: rows as never, governingLaw: null, yearEnd: "2025-12-31", lines: [] }).tier).toBeNull();
+  });
+});

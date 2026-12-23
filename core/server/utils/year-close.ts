@@ -13,7 +13,7 @@ import { fiscalYearOf, fiscalYearRange } from "../../shared/finance/reports";
 import { postL33Adjusting, postL37UnpaidBills, type DraftEntry } from "../../shared/ledger/rules";
 import { adjustingApprovalRefusal, checkAdjustingInput, madeByOf, signedLines, type AdjustingInput } from "../../shared/ledger/close/adjusting";
 import { checkUnpaidBills, suggestUnpaidBills, unpaidBillsState, type UnpaidBill, type UnpaidBillsAnswer } from "../../shared/ledger/close/unpaid-bills";
-import { periodsOfYear, planYearClose, yearCloseReadiness, type ReversibleAdjustment, type YearLine } from "../../shared/ledger/close/year-close";
+import { periodsOfYear, planYearClose, tierRecordFor, yearCloseReadiness, type ReversibleAdjustment, type YearLine } from "../../shared/ledger/close/year-close";
 import { holdersOf } from "../../shared/ledger/close/grants";
 import { CloseRefusal, type CloseContext } from "./month-close";
 import { lockedPeriodsOf, readStored, saveDrafts, type LedgerClient } from "./ledger-writer";
@@ -219,6 +219,11 @@ export async function closeYear(client: LedgerClient, ctx: CloseContext, date: s
   // The closing entry first, in the year being closed; the reversals belong to next year.
   if (plan.closing) await saveDrafts(client, ctx.orgId, [plan.closing], { locked, years, storedIds });
   if (plan.reversals.length) await saveDrafts(client, ctx.orgId, plan.reversals, { locked, years, storedIds });
-  await client.request(updateItem("ledger_years", y.id, { state: "closed", closed_by: actor.userId, closed_at: new Date().toISOString() }));
+  // The tier the year closed under, kept so a later change to the rules rows does not change what this year was (spec §8).
+  const [orgRow] = await readAll(client, "hoa_organizations", { fields: ["governing_law"], filter: { id: { _eq: ctx.orgId } }, limit: 1 });
+  const rules = await readAll(client, "jurisdiction_rules", { fields: ["id", "jurisdiction", "community_kind", "rule", "effective_from", "effective_to", "data"] });
+  const parcels = (await readAll(client, "hoa_units", { fields: ["id"], filter: org })).length;
+  const tier = tierRecordFor({ rows: rules, governingLaw: orgRow?.governing_law ?? null, yearEnd: y.ends_on, lines: yearLines.filter((l) => l.kind !== "closing" && l.date >= y.starts_on && l.date <= y.ends_on), parcels });
+  await client.request(updateItem("ledger_years", y.id, { state: "closed", closed_by: actor.userId, closed_at: new Date().toISOString(), ...(tier.tier ? { tier_rule: tier.tier_rule, tier: tier.tier, revenue_cents: tier.revenue_cents } : {}) }));
   return { closing: !!plan.closing, reversals: plan.reversals.length };
 }
