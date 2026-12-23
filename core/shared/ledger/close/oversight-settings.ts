@@ -128,5 +128,15 @@ export function grantHistory(
  */
 export function waitingForApprovalWords(type: "unpaid_bills" | string): string {
   if (type === "unpaid_bills") return 'Waiting for a board member who can "Sign off a month". Every board member can by default.';
-  return 'Waiting for someone who can "Approve year-end entries". By default that is the Treasurer or an accountant, not the president. The board can give it to another person in Who Can See the Books.';
+  return 'Waiting for someone who can "Approve year-end entries". By default that is the Treasurer or an accountant. The board can give it to another person in Who Can See the Books.';
+}
+
+/**
+ * What the Year End screen says to someone who holds the right but may not decide this entry (S14: on a small
+ * community the treasurer's entry waits for the accountant, who is neither an officer nor a board member, so
+ * nobody could approve it and the page did not say whom to ask). The refusal's own words, then where to fix it.
+ */
+export function holdsRightButRefusedWords(why: string | null): string {
+  const lead = why ?? "You can't decide this one.";
+  return `${lead} The board can give "Approve year-end entries" to a board member or officer in Who Can See the Books.`;
 }

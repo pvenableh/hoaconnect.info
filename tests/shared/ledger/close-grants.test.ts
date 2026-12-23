@@ -78,3 +78,17 @@ describe("a year-end change waiting for approval (walk #10, plan call 50)", () =
     expect(waitingForApprovalWords("unpaid_bills")).toContain("Every board member");
   });
 });
+
+describe("a holder who may not decide the entry is told whom to ask (S14)", () => {
+  it("says the refusal and where the board changes it", async () => {
+    const { holdsRightButRefusedWords } = await import("#core/shared/ledger/close/oversight-settings");
+    const w = holdsRightButRefusedWords("With only two people able to approve adjustments, the second must be an officer or board member.");
+    expect(w).toContain("the second must be an officer or board member");
+    expect(w).toContain("Who Can See the Books");
+    expect(holdsRightButRefusedWords(null)).toContain("Who Can See the Books");
+  });
+  it("the waiting words no longer tell a board member 'not the president'", async () => {
+    const { waitingForApprovalWords } = await import("#core/shared/ledger/close/oversight-settings");
+    expect(waitingForApprovalWords("adjust")).not.toContain("not the president");
+  });
+});

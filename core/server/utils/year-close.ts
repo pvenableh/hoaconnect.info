@@ -90,18 +90,26 @@ export async function answerUnpaidBills(client: LedgerClient, ctx: CloseContext,
   return { approval: row.id };
 }
 
+/** The refusal the approve route would give this actor for this approval, or null when they may decide it (shared with the Year End view so the screen never offers a button the route refuses). */
+function approvalRefusalFor(ctx: CloseContext, row: { requested_by?: unknown; lines?: any }): { text: string; status: number } | null {
+  const actor = needActor(ctx);
+  const author = idOf(row.requested_by) ?? "";
+  // The board's unpaid bills may also be approved by a holder of "sign off a month" (spec §5.1).
+  const unpaid = row.lines?.type === "unpaid_bills";
+  const holds = actor.grants.has("adjust_approve") || (unpaid && actor.grants.has("month_signoff"));
+  const holders = holderIds(ctx);
+  const text = adjustingApprovalRefusal({ author, approver: actor.userId, approverHoldsGrant: holds, holders: unpaid ? new Set([...holders, ...holdersOf(ctx.people, ctx.rows, ["month_signoff"]).map((p) => p.userId ?? p.memberId)]) : holders, approverIsOfficerOrBoard: actor.officerOrBoard });
+  return text ? { text, status: holds ? 409 : 403 } : null;
+}
+
 export async function decideAdjusting(client: LedgerClient, ctx: CloseContext, approvalId: string, decision: "approve" | "reject"): Promise<{ state: "approved" | "rejected" }> {
   const actor = needActor(ctx);
   const [row] = await readAll(client, "money_approvals", { fields: ["id", "kind", "state", "requested_by", "lines"], filter: { organization: { _eq: ctx.orgId }, id: { _eq: approvalId }, kind: { _eq: "adjust" } }, limit: 1 });
   if (!row) throw new CloseRefusal("That adjustment was not found.", 404);
   if (row.state !== "pending") throw new CloseRefusal("This adjustment is already settled.", 409);
   const author = idOf(row.requested_by) ?? "";
-  // The board's unpaid bills may also be approved by a holder of "sign off a month" (spec §5.1).
-  const unpaid = row.lines?.type === "unpaid_bills";
-  const holds = actor.grants.has("adjust_approve") || (unpaid && actor.grants.has("month_signoff"));
-  const holders = holderIds(ctx);
-  const refusal = adjustingApprovalRefusal({ author, approver: actor.userId, approverHoldsGrant: holds, holders: unpaid ? new Set([...holders, ...holdersOf(ctx.people, ctx.rows, ["month_signoff"]).map((p) => p.userId ?? p.memberId)]) : holders, approverIsOfficerOrBoard: actor.officerOrBoard });
-  if (refusal) throw new CloseRefusal(refusal, holds ? 409 : 403);
+  const refusal = approvalRefusalFor(ctx, row);
+  if (refusal) throw new CloseRefusal(refusal.text, refusal.status);
   const now = new Date().toISOString();
   if (decision === "reject") {
     await client.request(updateItem("money_approvals", approvalId, { state: "rejected", decided_at: now }));
@@ -121,11 +129,18 @@ export async function decideAdjusting(client: LedgerClient, ctx: CloseContext, a
   return { state: "approved" };
 }
 
+/** What the Year End screen may offer this viewer for a waiting entry: the same rule the approve route applies, with its words. */
+function decideAnswer(ctx: CloseContext, row: { requested_by?: unknown; lines?: any }): { ok: boolean; why: string | null } {
+  if (!ctx.actor) return { ok: false, why: null };
+  const r = approvalRefusalFor(ctx, row);
+  return r ? { ok: false, why: r.text } : { ok: true, why: null };
+}
+
 export interface YearView {
   year: { id: string; fiscal_year: number; starts_on: string; ends_on: string; state: "open" | "closed" };
   ready: { ok: boolean; problems: string[] };
   unpaidBills: string;
-  pending: Array<{ id: string; type: string; date: string; memo: string | null; author: string | null; total_cents: number; mine: boolean }>;
+  pending: Array<{ id: string; type: string; date: string; memo: string | null; author: string | null; total_cents: number; mine: boolean; decide: { ok: boolean; why: string | null } }>;
   suggestions: Array<UnpaidBill & { source: string; why: string }>;
   accrued: Array<{ id: string; total_cents: number; made_by: string }>;
   accountantMayDoThis: boolean;
@@ -158,7 +173,7 @@ export async function loadYearView(client: LedgerClient, ctx: CloseContext, date
     year: { id: year.id, fiscal_year: year.fiscal_year, starts_on: year.starts_on, ends_on: year.ends_on, state: year.state },
     ready: yearCloseReadiness({ year, signedOff, pendingAdjustments: pending.length, unpaidBills: unpaid, alreadyClosed: year.state === "closed" }),
     unpaidBills: unpaid,
-    pending: pending.map((a) => ({ id: a.id, type: a.lines?.type ?? "adjusting", date: a.lines?.date, memo: a.reason ?? a.lines?.memo ?? null, author: idOf(a.requested_by), total_cents: total(a), mine: idOf(a.requested_by) === ctx.actor?.userId })),
+    pending: pending.map((a) => ({ id: a.id, type: a.lines?.type ?? "adjusting", date: a.lines?.date, memo: a.reason ?? a.lines?.memo ?? null, author: idOf(a.requested_by), total_cents: total(a), mine: idOf(a.requested_by) === ctx.actor?.userId, decide: decideAnswer(ctx, a) })),
     suggestions,
     accrued: accrued.map((a) => ({ id: a.id, total_cents: total(a), made_by: "board" })),
     accountantMayDoThis: ctx.people.some((p) => p.boardTitles.length === 0 && holderIds(ctx).has(p.userId ?? p.memberId)),

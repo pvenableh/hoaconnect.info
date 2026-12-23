@@ -110,6 +110,26 @@ describe("adjusting entries", () => {
   });
 });
 
+describe("what the Year End view offers a holder (S14)", () => {
+  it("hides Approve from an outside accountant when only two people hold the right, and says why; the same rule the route applies", async () => {
+    const db = seed({ oversight_grants: [grant("tre", "adjust_approve"), grant("acct", "adjust_approve")] });
+    const c = directus(db);
+    const { approval } = await proposeAdjusting(c, await ctxFor(db, "tre"), prepaid);
+    const asAcct = (await loadYearView(c, await ctxFor(db, "acct"), "2026-12-31")).pending[0]!;
+    expect(asAcct.decide.ok).toBe(false);
+    expect(asAcct.decide.why).toMatch(/officer or board member/);
+    expect((await refusal(decideAdjusting(c, await ctxFor(db, "acct"), approval, "approve"))).message).toBe(asAcct.decide.why);
+    const asAuthor = (await loadYearView(c, await ctxFor(db, "tre"), "2026-12-31")).pending[0]!;
+    expect(asAuthor).toMatchObject({ mine: true, decide: { ok: false } });
+  });
+  it("offers Approve to someone the route would let decide", async () => {
+    const db = seed();
+    const c = directus(db);
+    await proposeAdjusting(c, await ctxFor(db, "tre"), prepaid);
+    expect((await loadYearView(c, await ctxFor(db, "pres"), "2026-12-31")).pending[0]!.decide).toEqual({ ok: true, why: null });
+  });
+});
+
 describe("the board's unpaid bills", () => {
   it("records 'none' at once and lets the year close", async () => {
     const db = seed();

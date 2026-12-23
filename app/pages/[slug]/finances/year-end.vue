@@ -13,7 +13,7 @@ import { ADJUSTING_ACCOUNT_CODES } from "#core/shared/ledger/close/adjusting";
 import { accountOf } from "#core/shared/ledger/chart";
 import { monthName } from "#core/shared/ledger/close/months";
 import type { YearView } from "#core/server/utils/year-close";
-import { waitingForApprovalWords } from "#core/shared/ledger/close/oversight-settings";
+import { holdsRightButRefusedWords, waitingForApprovalWords } from "#core/shared/ledger/close/oversight-settings";
 import { money } from "~/components/Finances/money";
 
 definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
@@ -233,10 +233,11 @@ async function closeIt() {
               <p class="type-body">{{ p.type === "unpaid_bills" ? "Unpaid bills" : "Year-end change" }} · {{ dollars(p.total_cents) }} · dated {{ formatDay(p.date) }}</p>
               <p v-if="p.memo" class="type-meta">{{ p.memo }}</p>
               <div v-if="p.mine" class="type-meta t-text-muted">You entered this, so someone else has to approve it.</div>
-              <div v-else-if="mayDecide(p)" class="flex gap-2">
+              <div v-else-if="p.decide.ok" class="flex gap-2">
                 <AppButton size="sm" :saving="saving.is(`decide-${p.id}`)" saving-label="Saving…" :data-testid="`approve-${p.id}`" @click="decide(p.id, 'approve')">Approve</AppButton>
                 <AppButton size="sm" variant="outline" :disabled="saving.is(`decide-${p.id}`)" @click="decide(p.id, 'reject')">Turn down</AppButton>
               </div>
+              <p v-else-if="mayDecide(p)" class="type-meta t-text-muted" data-testid="pending-refused">{{ holdsRightButRefusedWords(p.decide.why) }}</p>
               <p v-else class="type-meta t-text-muted">{{ waitingForApprovalWords(p.type) }}</p>
             </li>
           </ul>
