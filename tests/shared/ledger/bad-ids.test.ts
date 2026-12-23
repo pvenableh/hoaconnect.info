@@ -16,3 +16,10 @@ describe("ids are checked before any query (S14 finding)", () => {
     }
   });
 });
+
+describe("the transfer note asks only when the viewer can read the law (S14 finding)", () => {
+  it("passes the admin check to the composable, which skips the request otherwise", () => {
+    expect(readFileSync("app/components/Law/ReserveTransferNote.vue", "utf8")).toContain("!!isAdmin.value");
+    expect(readFileSync("core/app/composables/useGoverningLaw.ts", "utf8")).toContain("toValue(enabled)");
+  });
+});

@@ -8,7 +8,9 @@ import { reserveTransferLine, rulesLawOf } from "#core/shared/law/governing-law"
 
 const props = defineProps<{ orgId: string; fromKind: string | null | undefined; toKind: string | null | undefined }>();
 
-const { data: law } = useGoverningLaw(() => props.orgId);
+// Only an admin can read the law fields; for anyone else the note stays quiet and no request is made.
+const { isAdmin } = await useSelectedOrg();
+const { data: law } = useGoverningLaw(() => props.orgId, () => !!isAdmin.value);
 const note = computed(() => (law.value ? reserveTransferLine(rulesLawOf(law.value), props.fromKind, props.toKind) : null));
 </script>
 
