@@ -208,6 +208,7 @@ const { list: listLinks } = useDirectusItems("hoa_member_units");
 const links = ref<Array<UnitLink & { unit_id?: { id: string; unit_number?: string | null } | null }>>([]);
 const homesLoading = ref(false);
 const today = () => new Date().toLocaleDateString("en-CA");
+const lockNote = useLockNotice(() => props.orgId, () => form.value.due_date);
 watch(
   () => form.value.memberId,
   async (memberId) => {
@@ -398,6 +399,7 @@ const memberName = (m: HoaMember) =>
       <div class="space-y-1.5">
         <Label>Due date</Label>
         <DateInput v-model="form.due_date" />
+        <p v-if="lockNote" class="type-meta t-text-muted" data-testid="lock-notice">{{ lockNote }}</p>
       </div>
 
       <div class="space-y-1.5 md:col-span-2">

@@ -37,6 +37,7 @@ watch(
 );
 
 const early = computed(() => props.expense?.status !== "approved");
+const lockNote = useLockNotice(() => props.orgId, () => form.paidDate);
 const canSave = computed(() => !!form.paidDate && !!form.reference.trim());
 
 const save = async () => {
@@ -63,6 +64,7 @@ const save = async () => {
       <div class="grid gap-2">
         <Label for="pay-date">Paid on</Label>
         <DateInput id="pay-date" v-model="form.paidDate" />
+        <p v-if="lockNote" class="type-meta t-text-muted" data-testid="lock-notice">{{ lockNote }}</p>
       </div>
       <div class="grid gap-2">
         <Label for="pay-reference">Check number or transfer reference</Label>
