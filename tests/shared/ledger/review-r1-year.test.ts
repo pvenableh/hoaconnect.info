@@ -104,3 +104,22 @@ describe("S16 the close records its tier", () => {
     expect(tierRecordFor({ rows: rows as never, governingLaw: null, yearEnd: "2025-12-31", lines: [] }).tier).toBeNull();
   });
 });
+
+describe("S16 closing a year takes two people", async () => {
+  const { yearCloseRefusal } = await import("../../../core/shared/ledger/close/year-close");
+  const treasurer = { userId: "t", officerOrBoard: true };
+  const accountant = { userId: "a", officerOrBoard: false };
+  const president = { userId: "p", officerOrBoard: true };
+  it("needs someone to have marked it ready first", () => {
+    expect(yearCloseRefusal({ ask: null, closer: president })).toMatch(/ready for review first/);
+  });
+  it("never lets the one who marked it ready close it", () => {
+    expect(yearCloseRefusal({ ask: treasurer, closer: treasurer })).toMatch(/second person/);
+    expect(yearCloseRefusal({ ask: accountant, closer: accountant })).toMatch(/second person/);
+  });
+  it("needs a board member among the two", () => {
+    expect(yearCloseRefusal({ ask: accountant, closer: { userId: "m", officerOrBoard: false } })).toMatch(/board member/);
+    expect(yearCloseRefusal({ ask: accountant, closer: president })).toBeNull();
+    expect(yearCloseRefusal({ ask: treasurer, closer: accountant })).toBeNull();
+  });
+});

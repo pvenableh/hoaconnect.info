@@ -13,8 +13,8 @@ import { fiscalYearOf, fiscalYearRange } from "../../shared/finance/reports";
 import { postL33Adjusting, postL37UnpaidBills, type DraftEntry } from "../../shared/ledger/rules";
 import { adjustingApprovalRefusal, checkAdjustingInput, madeByOf, signedLines, type AdjustingInput } from "../../shared/ledger/close/adjusting";
 import { checkUnpaidBills, suggestUnpaidBills, unpaidBillsState, type UnpaidBill, type UnpaidBillsAnswer } from "../../shared/ledger/close/unpaid-bills";
-import { periodsOfYear, planYearClose, tierRecordFor, yearCloseReadiness, type ReversibleAdjustment, type YearLine } from "../../shared/ledger/close/year-close";
-import { holdersOf } from "../../shared/ledger/close/grants";
+import { periodsOfYear, planYearClose, tierRecordFor, yearCloseReadiness, yearCloseRefusal, type ReversibleAdjustment, type YearLine } from "../../shared/ledger/close/year-close";
+import { holdersOf, isOfficerOrBoard } from "../../shared/ledger/close/grants";
 import { CloseRefusal, type CloseContext } from "./month-close";
 import { lockedPeriodsOf, readStored, saveDrafts, type LedgerClient } from "./ledger-writer";
 
@@ -53,6 +53,9 @@ const needActor = (ctx: CloseContext) => {
   if (!ctx.actor) throw new CloseRefusal("Only a member of this community can do this.", 403);
   return ctx.actor;
 };
+
+/** Is this login on the board or an officer now (read from the people loaded for the close)? */
+const officerNow = (ctx: CloseContext, userId: string) => ctx.people.some((p) => (p.userId ?? p.memberId) === userId && isOfficerOrBoard(p));
 
 /** Everyone who holds the right to approve adjustments, by login. */
 const holderIds = (ctx: CloseContext) => new Set(holdersOf(ctx.people, ctx.rows, ["adjust_approve"]).map((p) => p.userId ?? p.memberId));
@@ -149,6 +152,9 @@ export interface YearView {
   funds: Array<{ id: string; name: string; operating: boolean }>;
   /** What the caller's grants let them do here, so the screen offers only that. */
   can: { answer: boolean; adjust: boolean; approveBills: boolean; close: boolean };
+  /** Who marked the year ready for review, when someone has; `closeWhy` is what stops this viewer closing it now. */
+  closeRequest: { id: string; by: string; mine: boolean } | null;
+  closeWhy: string | null;
 }
 
 export async function loadYearView(client: LedgerClient, ctx: CloseContext, date: string): Promise<YearView> {
@@ -169,7 +175,12 @@ export async function loadYearView(client: LedgerClient, ctx: CloseContext, date
   const accrued = mineIn.filter((a) => a.state === "approved" && a.lines?.type === "unpaid_bills");
   const accountantEntered = mineIn.some((a) => a.state === "approved" && a.lines?.made_by === "accountant");
   const unpaid = unpaidBillsState({ answer: year.unpaid_bills === "none" ? { kind: "none" } : accrued.length ? { kind: "bills", bills: [] } : null, accountantEntered });
+  const request = adjusts.find((a) => a.state === "pending" && a.lines?.type === "close_request" && Number(a.lines.fiscal_year) === year.fiscal_year) ?? null;
+  const closeRequest = request ? { id: request.id as string, by: idOf(request.requested_by) ?? "", mine: idOf(request.requested_by) === ctx.actor?.userId } : null;
+  const closeWhy = ctx.actor ? yearCloseRefusal({ ask: closeRequest ? { userId: closeRequest.by, officerOrBoard: officerNow(ctx, closeRequest.by) } : null, closer: { userId: ctx.actor.userId, officerOrBoard: ctx.actor.officerOrBoard } }) : null;
   return {
+    closeRequest,
+    closeWhy,
     year: { id: year.id, fiscal_year: year.fiscal_year, starts_on: year.starts_on, ends_on: year.ends_on, state: year.state },
     ready: yearCloseReadiness({ year, signedOff, pendingAdjustments: pending.length, unpaidBills: unpaid, alreadyClosed: year.state === "closed" }),
     unpaidBills: unpaid,
@@ -188,12 +199,26 @@ export async function loadYearView(client: LedgerClient, ctx: CloseContext, date
   };
 }
 
+/** Mark the year ready for review: the first of the two people it takes to close it. Nothing is written to the books. */
+export async function markYearReady(client: LedgerClient, ctx: CloseContext, date: string): Promise<{ approval: string }> {
+  const actor = needActor(ctx);
+  if (!actor.grants.has("month_signoff") && !actor.grants.has("adjust_approve")) throw new CloseRefusal("You do not hold the right to mark a year ready.", 403);
+  const view = await loadYearView(client, ctx, date);
+  if (view.year.state === "closed") throw new CloseRefusal("This year is already closed.", 409);
+  if (!view.ready.ok) throw new CloseRefusal(view.ready.problems.join(" "), 409);
+  if (view.closeRequest) throw new CloseRefusal(view.closeRequest.mine ? "You already marked this year ready. A second person closes it." : "This year is already marked ready. Review it and close it.", 409);
+  const row = (await client.request(createItem("money_approvals", { organization: ctx.orgId, kind: "adjust", state: "pending", round: 1, requested_by: actor.userId, reason: "Year ready to close", lines: { type: "close_request", fiscal_year: view.year.fiscal_year } }))) as { id: string };
+  return { approval: row.id };
+}
+
 /** Close the fiscal year holding `date`: the closing entry, the reversals marked for next year, then the year `closed`. */
 export async function closeYear(client: LedgerClient, ctx: CloseContext, date: string): Promise<{ closing: boolean; reversals: number }> {
   const actor = needActor(ctx);
   if (!actor.grants.has("month_signoff") && !actor.grants.has("adjust_approve")) throw new CloseRefusal("You do not hold the right to close a year.", 403);
   const view = await loadYearView(client, ctx, date);
   if (!view.ready.ok) throw new CloseRefusal(view.ready.problems.join(" "), 409);
+  // Two people (S16): the one who marked it ready, and a different one; a board member among them.
+  if (view.closeWhy) throw new CloseRefusal(view.closeWhy, 409);
   const y = view.year;
   const org = { organization: { _eq: ctx.orgId } };
   const entries = await readAll(client, "ledger_entries", { fields: ["id", "kind", "source_key", "entry_date"], filter: { ...org, entry_date: { _gte: y.starts_on, _lte: y.ends_on } } });
@@ -225,5 +250,6 @@ export async function closeYear(client: LedgerClient, ctx: CloseContext, date: s
   const parcels = (await readAll(client, "hoa_units", { fields: ["id"], filter: org })).length;
   const tier = tierRecordFor({ rows: rules, governingLaw: orgRow?.governing_law ?? null, yearEnd: y.ends_on, lines: yearLines.filter((l) => l.kind !== "closing" && l.date >= y.starts_on && l.date <= y.ends_on), parcels });
   await client.request(updateItem("ledger_years", y.id, { state: "closed", closed_by: actor.userId, closed_at: new Date().toISOString(), ...(tier.tier ? { tier_rule: tier.tier_rule, tier: tier.tier, revenue_cents: tier.revenue_cents } : {}) }));
+  if (view.closeRequest) await client.request(updateItem("money_approvals", view.closeRequest.id, { state: "approved", decided_at: new Date().toISOString(), execution: { decided_by: actor.userId } }));
   return { closing: !!plan.closing, reversals: plan.reversals.length };
 }

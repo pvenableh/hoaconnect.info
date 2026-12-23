@@ -10,7 +10,7 @@ import { balanceSheetOnly, periodsOfYear } from "./year-close";
 
 // ── Who plays which part ───────────────────────────────────────────────────
 
-export const PART_ROLES = ["checker", "signer", "author", "approver", "bills_author", "bills_approver", "closer"] as const;
+export const PART_ROLES = ["checker", "signer", "author", "approver", "bills_author", "bills_approver", "ready", "closer"] as const;
 export type Part = (typeof PART_ROLES)[number];
 /** Seed role keys (core/shared/test-community/books-seed.ts). */
 export type RoleKey = "admin" | "treasurer" | "board" | "president" | "manager" | "accountant" | "adviser" | "owner";
@@ -18,10 +18,10 @@ export type RoleKey = "admin" | "treasurer" | "board" | "president" | "manager" 
 /**
  * The cast. The treasurer checks and the president signs off (never the same person in a month); the accountant
  * enters year-end entries and the treasurer approves them; the treasurer enters the board's unpaid bills and the
- * president approves; the president closes unless the run asks for the accountant, to see what that does.
+ * president approves; the accountant, who prepared the year, marks it ready for review and a board member closes it (two people, never the same one).
  */
-export function castFor(closer: "president" | "accountant" = "president"): Record<Part, RoleKey> {
-  return { checker: "treasurer", signer: "president", author: "accountant", approver: "treasurer", bills_author: "treasurer", bills_approver: "president", closer };
+export function castFor(closer: "president" | "board" = "president"): Record<Part, RoleKey> {
+  return { checker: "treasurer", signer: "president", author: "accountant", approver: "treasurer", bills_author: "treasurer", bills_approver: "president", ready: "accountant", closer };
 }
 
 /** Problems with a cast: a month's checker is never its signer, an entry's author is never its approver. */
@@ -30,6 +30,7 @@ export function castProblems(cast: Record<Part, RoleKey>): string[] {
   if (cast.checker === cast.signer) out.push("The person who checks a month must not sign it off.");
   if (cast.author === cast.approver) out.push("The person who enters a year-end entry must not approve it.");
   if (cast.bills_author === cast.bills_approver) out.push("The person who enters the unpaid bills must not approve them.");
+  if (cast.ready === cast.closer) out.push("The person who marks the year ready must not be the one who closes it.");
   return out;
 }
 
@@ -257,10 +258,10 @@ export function planSteps(input: { slug: string; year: number; startMonth?: numb
     `2. For ${months[0]} to ${months[11]}: ${c.checker} types each account's bank balance and marks the month checked; ${c.signer} signs it off (never the same person).`,
     `3. Year-end entries: ${c.author} enters an accrual marked reverse next year; ${c.approver} approves it. Waiting entries are approved by someone who did not enter them.`,
     `4. Unpaid bills: ${c.bills_author} enters one bill dated ${input.year}-12-31; ${c.bills_approver} approves it (or "none" when the board's answer is already given).`,
-    `5. Try to close again with a month or entry still open if any is left: expect 409.`,
-    `6. ${c.closer} closes ${input.year}.`,
+    `5. Try to close again with a month or entry still open if any is left: expect 409. Try to close before anyone marked it ready: expect 409.`,
+    `6. ${c.ready} marks ${input.year} ready for review; ${c.ready} cannot close it too (409); ${c.closer} closes it.`,
     `7. Check: year closed; closing entry; only balance-sheet accounts carry; accruals reversed on ${input.year + 1}-01-01; opening balances carry; locked months; a write dated in ${input.year} is refused or booked as a correction in the open year; pack and QuickBooks file tie; the tier rule is recorded; pnpm check:books green.`,
-    `8. A second close is refused. ${c.closer === "accountant" ? "The accountant closed the year alone: noted for the open design question." : ""}`.trim(),
+    `8. A second close is refused.`,
   ];
 }
 

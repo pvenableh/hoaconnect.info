@@ -3,10 +3,10 @@
  *
  *   pnpm test:year-close --org books-test-small            # runs the whole close
  *   pnpm test:year-close --org books-test-small --dry      # prints the plan and the state it would start from; writes nothing
- *   pnpm test:year-close --org books-test-large --closer accountant   # an outside accountant closes the year
+ *   pnpm test:year-close --org books-test-large --closer board   # a board member (not the president) closes it
  *
  * Options: --year YYYY (default: the year the books start), --base http://localhost:3000 (the running app, started
- * with FUND_LEDGER=1), --closer president|accountant.
+ * with FUND_LEDGER=1), --closer president|board.
  *
  * It signs in as separate people (the sign-ins in the gitignored `.env.test-books`) and calls the same routes the
  * screens call: month check, sign-off, year-end entries, unpaid bills, close. It then reads the stored ledger with
@@ -36,7 +36,7 @@ const val = (n: string) => (args.includes(n) ? args[args.indexOf(n) + 1] : undef
 const DRY = args.includes("--dry");
 const SLUG = val("--org");
 const BASE = val("--base") ?? "http://localhost:3000";
-const CLOSER = (val("--closer") ?? "president") as "president" | "accountant";
+const CLOSER = (val("--closer") ?? "president") as "president" | "board";
 const ENV_FILE = ".env.test-books";
 
 const say = (m = "") => console.log(m);
@@ -49,7 +49,7 @@ if (!DIRECTUS_URL || !DIRECTUS_STATIC_TOKEN) fail("DIRECTUS_URL and DIRECTUS_STA
 if (!SLUG) fail("--org <slug> is required (books-test-small or books-test-large).");
 const community = BOOKS_COMMUNITIES.find((c) => c.slug === SLUG);
 if (!community) fail(`${SLUG} is not a books test community: refusing. (Only ${BOOKS_COMMUNITIES.map((c) => c.slug).join(" and ")}.)`);
-if (!["president", "accountant"].includes(CLOSER)) fail("--closer is president or accountant.");
+if (!["president", "board"].includes(CLOSER)) fail("--closer is president or board.");
 
 // ── Directus (the app's own token, as check-books does): reads, and the one test source row ──
 const dx = async (path: string, init: RequestInit = {}) => {
@@ -304,6 +304,18 @@ async function main() {
   const closer = P("closer");
   const mayClose = (who: Person) => yearView(who).then((r) => r.body?.can?.close);
   notes.push(`Who the app lets close ${year}: ${(await Promise.all((["treasurer", "president", "board", "accountant", "manager", "adviser", "owner"] as RoleKey[]).map(async (k) => `${k} ${(await mayClose(who[k]).catch(() => undefined)) ? "yes" : "no"}`))).join(", ")}.`);
+  // Two people: nobody has marked it ready yet, so the closer is refused; the preparer marks it ready, cannot close it too, and then a board member closes it.
+  const noAsk = await closer.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd });
+  A.check("A36", "Closing before anyone marked the year ready is refused, in plain words", noAsk.status === 409 && /ready for review first/.test(noAsk.message), `${noAsk.status}: ${noAsk.message}`);
+  const prep = P("ready");
+  const asked = await prep.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd, step: "ready" });
+  A.check("A37", `${cast.ready} marks the year ready for review (nothing is written to the books)`, asked.status === 200, `${asked.status} ${asked.status === 200 ? "" : asked.message}`);
+  const again2 = await prep.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd, step: "ready" });
+  A.check("A38", "Marking it ready twice is refused", again2.status === 409 && /already/.test(again2.message), `${again2.status}: ${again2.message}`);
+  const alone = await prep.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd });
+  A.check("A39", `${cast.ready} cannot close the year they marked ready (a second person has to)`, alone.status === 409 && /second person/.test(alone.message), `${alone.status}: ${alone.message}`);
+  const mid = await rows();
+  A.check("A39b", "Nothing was closed by those refusals", !mid.entries.some((e) => e.kind === "closing") && mid.years.find((y) => Number(y.fiscal_year) === year)?.state !== "closed", `${mid.entries.filter((e) => e.kind === "closing").length} closing entries`);
   const closed = await closer.call("POST", "/api/org/ledger/year/close", { orgId, date: yearEnd });
   if (!A.check("A40", `${cast.closer} closes the year`, closed.status === 200, `${closed.status} ${JSON.stringify(closed.body)?.slice(0, 120)} ${closed.status === 200 ? "" : closed.message}`)) return;
   A.check("A41", "The close wrote the closing entry and the reversals", closed.body.closing === true && closed.body.reversals >= 1, JSON.stringify(closed.body));

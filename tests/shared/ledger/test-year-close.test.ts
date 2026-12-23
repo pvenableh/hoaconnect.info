@@ -10,13 +10,15 @@ const L = (entry: string, fund: string, account: string, amount_cents: number, d
 describe("who plays which part", () => {
   it("never makes a checker the signer, nor an author the approver", () => {
     expect(castProblems(castFor())).toEqual([]);
-    expect(castProblems(castFor("accountant"))).toEqual([]);
+    expect(castProblems(castFor("board"))).toEqual([]);
+    expect(castProblems({ ...castFor(), closer: "accountant" })).toHaveLength(1);
     expect(castProblems({ ...castFor(), signer: "treasurer" })).toHaveLength(1);
     expect(castProblems({ ...castFor(), approver: "accountant" })).toHaveLength(1);
   });
-  it("lets only the closer differ", () => {
-    expect(castFor("accountant").closer).toBe("accountant");
+  it("has the preparer mark ready and a board member close", () => {
+    expect(castFor().ready).toBe("accountant");
     expect(castFor().closer).toBe("president");
+    expect(castFor("board").closer).toBe("board");
   });
 });
 
@@ -113,10 +115,10 @@ describe("assertions and words", () => {
     expect(isPlainRefusal("TypeError: undefined is not a function in stack")).toBe(false);
   });
   it("prints a plan with all the steps and no write", () => {
-    const steps = planSteps({ slug: "books-test-small", year: 2025, cast: castFor("accountant") });
+    const steps = planSteps({ slug: "books-test-small", year: 2025, cast: castFor() });
     expect(steps).toHaveLength(9);
     expect(steps.join(" ")).toMatch(/2025-01 to 2025-12/);
     expect(steps.join(" ")).toMatch(/2026-01-01/);
-    expect(steps[8]).toMatch(/accountant closed the year alone/);
+    expect(steps[6]).toMatch(/accountant marks 2025 ready/);
   });
 });

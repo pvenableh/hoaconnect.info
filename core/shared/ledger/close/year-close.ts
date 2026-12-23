@@ -143,3 +143,18 @@ export function tierRecordFor(input: {
   const tier = tierRule && revenue != null ? tierForRevenue(tierRule, revenue, { parcelOverride: find("parcel_override"), parcels: input.parcels }) : null;
   return { tier_rule: tier ? (tierRule?.id ?? null) : null, tier: tier?.code ?? null, revenue_cents: revenue };
 }
+
+/**
+ * Closing a year takes two people (S16 call): one marks it ready for review, a different one closes it, and at
+ * least one of the two sits on the board, as for reopening a month. Null when this person may close.
+ */
+export function yearCloseRefusal(input: {
+  /** Who marked the year ready, null when nobody has. */
+  ask: { userId: string; officerOrBoard: boolean } | null;
+  closer: { userId: string; officerOrBoard: boolean };
+}): string | null {
+  if (!input.ask) return "Someone has to mark the year ready for review first. A second person then closes it.";
+  if (input.ask.userId === input.closer.userId) return "You marked this year ready for review, so a second person has to close it.";
+  if (!input.ask.officerOrBoard && !input.closer.officerOrBoard) return "A board member has to mark the year ready or close it.";
+  return null;
+}
