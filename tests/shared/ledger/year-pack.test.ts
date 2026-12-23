@@ -227,3 +227,13 @@ describe("the pack's checks compare two sources (R.1 e)", () => {
     expect(failing({ charges: [{ id: "ch1", request_type: "monthly_dues", due_date: "2026-02-01", fund: "OP" }] })).toContain("04");
   });
 });
+
+describe("the pack's plain words (walk #12)", () => {
+  it("writes dollars with commas and says '1 entry', not '1 entries'", () => {
+    const p = buildPack(input({ revenueCents: 19000000 }));
+    const cover = p.files.find((f) => f.name.startsWith("00"))!.text;
+    expect(cover).toContain("$190,000.00");
+    expect(cover).not.toContain("$190000.00");
+    expect(p.checks.find((c) => c.id === "13")!.detail).toMatch(/^1 entry$/);
+  });
+});

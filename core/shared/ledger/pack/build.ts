@@ -124,7 +124,8 @@ export interface Pack {
 }
 
 const label = (code: string, labels: PackInput["labels"]) => labels[code] ?? (isAccountCode(code) ? accountOf(code).name : code);
-const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toFixed(2)}`;
+const usd = (c: number) => `${c < 0 ? "−" : ""}$${(Math.abs(c) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const entriesWord = (n: number) => `${n} ${n === 1 ? "entry" : "entries"}`;
 const yearOf = (l: Pick<JournalLine, "entry_date">, r: PackInput["range"]) => l.entry_date >= r.start && l.entry_date <= r.end;
 const sum = (xs: Iterable<number>) => {
   let t = 0;
@@ -300,7 +301,7 @@ export function buildPack(i: PackInput): Pack {
     ["Date", "Whose", "Rule", "Entry", "Fund", "Account", "Account name", "Debits", "Credits", "Memo", "Approved by a second person"],
     adj.map((l) => [l.entry_date, l.made_by === "accountant" ? "Accountant" : "Board", l.rule, l.entry, fname(l.fund), l.account, label(l.account, i.labels), l.amount_cents > 0 ? cell(l.amount_cents) : "", l.amount_cents < 0 ? cell(-l.amount_cents) : "", l.memo ?? "", l.approved ? "yes" : "no"]),
   );
-  check("13", "Adjusting entries balance", sum(adj.map((l) => l.amount_cents)) === 0, `${new Set(adj.map((l) => l.entry)).size} entries`);
+  check("13", "Adjusting entries balance", sum(adj.map((l) => l.amount_cents)) === 0, entriesWord(new Set(adj.map((l) => l.entry)).size));
 
   // 14 — source documents.
   const docsCsv = toCsv(["Kind", "Date", "Who or what", "Amount", "Description", "File"], i.sourceDocs.map((d) => [d.kind === "expense" ? "Paid expense" : d.kind === "deposit" ? "Deposit" : "Uploaded report", d.date ?? "", d.who ?? "", d.cents == null ? "" : cell(d.cents), d.what, d.file ?? "(no file)"]));
@@ -308,7 +309,7 @@ export function buildPack(i: PackInput): Pack {
   // 15 — the year's journal file.
   const journalLines = inYear.filter((l) => l.kind !== "closing");
   const journalCsv = qboJournalCsv({ lines: journalLines, fundNames: i.fundNames, labels: i.labels, numbering: i.lines });
-  check("15", "Every journal number in the year's journal file balances, and each fund inside it", unbalanced(inYear).length === 0, `${new Set(inYear.map((l) => l.entry)).size} entries`);
+  check("15", "Every journal number in the year's journal file balances, and each fund inside it", unbalanced(inYear).length === 0, entriesWord(new Set(inYear.map((l) => l.entry)).size));
 
   // 01 — the statements as one spreadsheet.
   const stmtAll = i.statements.map((s) => `${s.title}\r\n${s.mark}\r\n${stmtCsv(s).replace(/^\uFEFF/, "")}`).join("\r\n");

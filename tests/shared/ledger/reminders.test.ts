@@ -63,3 +63,12 @@ describe("report reminders", () => {
     expect(src).not.toMatch(/\b(150000|300000|500000|90|120|180|21|1000|100|25)\b/);
   });
 });
+
+describe("tax return day (walk #12)", () => {
+  it("works the day out from the words", async () => {
+    const { dueDayFromWords } = await import("#core/shared/ledger/rules/reminders");
+    expect(dueDayFromWords("2026-12-31", "15th day of the 4th month after the year ends")).toBe("2027-04-15");
+    expect(dueDayFromWords("2026-06-30", "15th day of the 4th month")).toBe("2026-10-15");
+    expect(dueDayFromWords("2026-12-31", "a day")).toBeNull();
+  });
+});

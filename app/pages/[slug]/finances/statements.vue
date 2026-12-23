@@ -172,7 +172,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           <p v-if="data.reminders.website?.applies" class="type-body" data-testid="reminder-website">
             At {{ data.reminders.website.threshold }} {{ data.reminders.website.unit }} or more, the association needs a website for posting<template v-if="data.reminders.website.days != null"> (documents within {{ data.reminders.website.days }} days)</template>.
           </p>
-          <p v-if="data.reminders.tax" class="type-body" data-testid="reminder-tax">Tax return ({{ data.reminders.tax.forms.join(" or ") }}): {{ data.reminders.tax.due }}.</p>
+          <p v-if="data.reminders.tax" class="type-body" data-testid="reminder-tax">Tax return ({{ data.reminders.tax.forms.join(" or ") }}): {{ data.reminders.tax.due }}{{ data.reminders.tax.due_on ? ` (${formatDay(data.reminders.tax.due_on)})` : "" }}.</p>
           <p class="type-meta">
             <span v-if="data.reminders.deadlines?.source.citation">{{ data.reminders.deadlines.source.citation }}. </span>{{ NOT_LEGAL_ADVICE }}
           </p>

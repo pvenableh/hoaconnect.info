@@ -23,7 +23,7 @@ export interface ReportReminders {
   nextTier: { name: string; at_cents: number; gap_cents: number; per_unit_month_cents: number | null } | null;
   deadlines: { prepare_by: string | null; give_owners_by: string | null; after_complete_days: number | null; source: ReminderSource } | null;
   website: { threshold: number; unit: "units" | "parcels"; days: number | null; applies: boolean; source: ReminderSource } | null;
-  tax: { forms: string[]; due: string; source: ReminderSource } | null;
+  tax: { forms: string[]; due: string; /** The day the words work out to, when they can be read. */ due_on: string | null; source: ReminderSource } | null;
   /** Column of the row's own open question, shown with the item (the row's `note`). */
   notes: string[];
 }
@@ -45,6 +45,15 @@ export function addDays(day: string, n: number): string {
   const d = new Date(`${day}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + n);
   return d.toISOString().slice(0, 10);
+}
+
+/** "15th day of the 4th month" after the year's last day → that day (`2027-04-15` for a year ending 2026-12-31); null when the words are another shape. */
+export function dueDayFromWords(yearEnd: string, words: string): string | null {
+  const m = /(\d{1,2})(?:st|nd|rd|th)\s+day\s+of\s+the\s+(\d{1,2})(?:st|nd|rd|th)\s+month/i.exec(words);
+  const y = /^(\d{4})-(\d{2})/.exec(yearEnd);
+  if (!m || !y) return null;
+  const idx = Number(y[1]) * 12 + (Number(y[2]) - 1) + Number(m[2]);
+  return `${Math.floor(idx / 12)}-${String((idx % 12) + 1).padStart(2, "0")}-${m[1]!.padStart(2, "0")}`;
 }
 
 const sourceOf = (r: JurisdictionRuleRow): ReminderSource => ({ citation: r.citation ?? null, effective_from: r.effective_from, confirmed: r.confirmed ?? null });
@@ -85,7 +94,7 @@ export function reportReminders(q: ReminderQuery): ReportReminders {
     website: wRow && (minUnits != null || minParcels != null)
       ? { threshold: (minUnits ?? minParcels) as number, unit: minUnits != null ? "units" : "parcels", days: num(wRow.data?.days), applies: units != null && units >= ((minUnits ?? minParcels) as number), source: sourceOf(wRow) }
       : null,
-    tax: tRow && Array.isArray(tRow.data?.forms) ? { forms: (tRow.data!.forms as unknown[]).map(String), due: String(tRow.data?.due ?? ""), source: sourceOf(tRow) } : null,
+    tax: tRow && Array.isArray(tRow.data?.forms) ? { forms: (tRow.data!.forms as unknown[]).map(String), due: String(tRow.data?.due ?? ""), due_on: dueDayFromWords(q.yearEnd, String(tRow.data?.due ?? "")), source: sourceOf(tRow) } : null,
     notes,
   };
 }
