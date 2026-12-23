@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
     if (at >= 0) months[at] = entry;
     else months.push(entry);
   }
-  const line = monthLine({ today: ctx.today, months, viewerCanCheck: canCheck, booksStartPeriod: start });
+  const line = monthLine({ today: ctx.today, months, viewerCanCheck: canCheck, viewerCanSignOff: canSignOff, booksStartPeriod: start });
   if (!line) throw createError({ statusCode: 404, message: "Nothing to show." });
   return { line, canCheck, canSignOff, state: state(line.period) };
 });

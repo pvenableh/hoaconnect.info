@@ -30,7 +30,7 @@ const list = (names: string[]) => (names.length <= 2 ? names.join(" and ") : `${
  * `months` are the months with a ledger state, oldest first (a month with no row is open). `today` is the
  * community's local day. The books start month is the first month there is.
  */
-export function monthLine(input: { today: string; months: readonly MonthLineMonth[]; viewerCanCheck: boolean; booksStartPeriod: string }): MonthLine | null {
+export function monthLine(input: { today: string; months: readonly MonthLineMonth[]; viewerCanCheck: boolean; viewerCanSignOff?: boolean; booksStartPeriod: string }): MonthLine | null {
   const ended = (p: string) => lastDayOf(p) < input.today;
   const byPeriod = new Map(input.months.map((m) => [m.period, m]));
   // Walk back from the last ended month to the first one signed off (or the start).
@@ -45,12 +45,19 @@ export function monthLine(input: { today: string; months: readonly MonthLineMont
   }
   if (!unsigned.length) return { text: `${monthName(lastEnded)} is signed off.`, period: lastEnded, tone: "signed", canMarkChecked: false };
   const latest = unsigned.at(-1)!;
+  const span = (ms: MonthLineMonth[]) => list(ms.length > 3 ? [`${monthName(ms[0]!.period)} to ${monthName(ms.at(-1)!.period)}`] : ms.map((m) => monthName(m.period)));
+  const youMay = input.viewerCanSignOff ? " You can sign it off if you did not check it." : "";
   if (unsigned.length > 1) {
-    const names = unsigned.length > 3 ? [`${monthName(unsigned[0]!.period)} to ${monthName(latest.period)}`] : unsigned.map((m) => monthName(m.period));
-    return { text: `${list(names)} are not checked yet.`, period: unsigned[0]!.period, tone: "behind", canMarkChecked: false };
+    // Say which are not checked and which wait for a second person (walk #13, #14).
+    const open = unsigned.filter((m) => m.state !== "checked");
+    const waiting = unsigned.filter((m) => m.state === "checked");
+    const parts: string[] = [];
+    if (open.length) parts.push(`${span(open)} ${open.length > 1 ? "are" : "is"} not checked yet.`);
+    if (waiting.length) parts.push(`${span(waiting)} ${waiting.length > 1 ? "are" : "is"} checked and waiting for a second person to sign off.${waiting.length === 1 ? youMay : ""}`);
+    return { text: parts.join(" "), period: unsigned[0]!.period, tone: "behind", canMarkChecked: false };
   }
   const name = monthName(latest.period);
-  if (latest.state === "checked") return { text: `${name} is checked. Waiting for a second person to sign it off.`, period: latest.period, tone: "checked", canMarkChecked: false };
+  if (latest.state === "checked") return { text: `${name} is checked. Waiting for a second person to sign it off.${youMay}`, period: latest.period, tone: "checked", canMarkChecked: false };
   if (latest.toLookAt > 0) return { text: `${name}: ${latest.toLookAt} ${latest.toLookAt === 1 ? "thing" : "things"} to look at`, period: latest.period, tone: "look", canMarkChecked: false };
   return { text: input.viewerCanCheck ? `${name} agrees with the bank. Mark it checked.` : `${name} agrees with the bank.`, period: latest.period, tone: "agree", canMarkChecked: input.viewerCanCheck };
 }

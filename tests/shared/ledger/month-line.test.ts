@@ -41,3 +41,17 @@ describe("monthLine", () => {
     }
   });
 });
+
+describe("monthLine with a month waiting for sign-off (walk #13, #14)", () => {
+  const m = (period: string, state: "open" | "checked" | "signed_off") => ({ period, state, toLookAt: 0 });
+  it("does not call a checked month 'not checked yet'", () => {
+    const l = monthLine({ today: "2026-12-05", booksStartPeriod: "2026-01", viewerCanCheck: false, months: [m("2026-10", "signed_off"), m("2026-11", "checked")] });
+    expect(l!.text).toBe("November is checked. Waiting for a second person to sign it off.");
+    const two = monthLine({ today: "2026-12-05", booksStartPeriod: "2026-01", viewerCanCheck: false, months: [m("2026-09", "signed_off"), m("2026-10", "checked"), m("2026-11", "open")] });
+    expect(two!.text).toBe("November is not checked yet. October is checked and waiting for a second person to sign off.");
+  });
+  it("tells a board member who can sign off that the month waits for them", () => {
+    const l = monthLine({ today: "2026-12-05", booksStartPeriod: "2026-01", viewerCanCheck: false, viewerCanSignOff: true, months: [m("2026-10", "signed_off"), m("2026-11", "checked")] });
+    expect(l!.text).toContain("You can sign it off if you did not check it.");
+  });
+});
