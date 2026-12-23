@@ -257,7 +257,6 @@ export async function signOff(
   opts: { confirmed?: boolean } = {},
 ): Promise<{ warning?: string }> {
   const actor = needActor(ctx);
-  if (!check.agrees) throw new CloseRefusal("This month no longer agrees with the bank. It needs checking again before it is signed off.");
   const answer = refuseUnless(
     canSignOff({
       period,
@@ -269,6 +268,8 @@ export async function signOff(
       yearClosed: yearClosedFor(ctx, period),
     }),
   ) as { ok: true; warning?: string };
+  // After the rights and state checks, so a person who may not sign off is told that, not that the bank figures moved (walk S13).
+  if (!check.agrees) throw new CloseRefusal("This month no longer agrees with the bank. It needs checking again before it is signed off.");
   if (answer.warning && !opts.confirmed) throw Object.assign(new CloseRefusal(answer.warning, 409), { warning: true });
   for (const a of check.accounts) {
     await upsertBankCheck(client, ctx.orgId, a.account, period, {

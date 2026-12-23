@@ -166,6 +166,12 @@ describe("open → checked → signed off", () => {
     const db = seed({ ledger_periods: [octSigned, { id: "p11", organization: ORG, period: "2026-11", state: "checked", checked_by: "u-tre", reopened: [] }] });
     expect((await refusal(signOff(directus(db), (await ctxFor(db, "pres"))!, "2026-11", view({ agrees: false })))).message).toMatch(/no longer agrees/);
   });
+
+  it("tells someone without the right so, even when the month no longer agrees (walk S13)", async () => {
+    const db = seed({ ledger_periods: [octSigned, { id: "p11", organization: ORG, period: "2026-11", state: "checked", checked_by: "u-tre", reopened: [] }] });
+    const ctx = (await ctxFor(db, "mgr"))!;
+    expect((await refusal(signOff(directus(db), ctx, "2026-11", view({ agrees: false })))).message).toMatch(/can't sign off a month/);
+  });
 });
 
 describe("reopening (§3.3)", () => {
