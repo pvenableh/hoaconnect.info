@@ -81,7 +81,7 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
   const transactions = await readAll(
     client,
     "payment_transactions",
-    ["id", "status", "method", "convenience_fee", "stripe_fee", "platform_fee", "livemode", "received_on", "date_created", "deposit", "unidentified", "origin", "metadata", "amount", "member", "payout", "disputed", "fee_refunded", "assigned_at", "dedupe_key", "date_updated", "stripe_payment_intent_id", "net_amount", "stripe_charge_id", "qbo_id"],
+    ["id", "status", "method", "convenience_fee", "stripe_fee", "platform_fee", "livemode", "received_on", "date_created", "deposit", "unidentified", "origin", "metadata", "amount", "member", "payout", "disputed", "fee_refunded", "assigned_at", "dedupe_key", "landed_bank_account", "date_updated", "stripe_payment_intent_id", "net_amount", "stripe_charge_id", "qbo_id"],
     org,
   );
   const allocations = await readAll(client, "payment_allocations", ["id", "kind", "amount", "date", "transaction", "payment_request", "fund", "member", "refund_ref"], org);
@@ -287,6 +287,12 @@ export interface PostResult {
  * app's client. Returns `{ kept: false }` at once when the community keeps no
  * ledger. Throws when an entry is refused, so the request fails with it.
  */
+/** Call 43: keep each direct payment's landed bank account, once posted. Only the app token writes this field. */
+export async function saveLandedBanks(client: LedgerClient, store: DeriveResult["landedStore"] = []): Promise<number> {
+  for (const s of store) await client.request(updateItem("payment_transactions", s.transaction, { landed_bank_account: s.bank_account }));
+  return store.length;
+}
+
 export async function postLedger(client: LedgerClient, orgId: string, opts: { now?: Date; platformLive?: boolean; flag?: string } = {}): Promise<PostResult> {
   const flag = opts.flag ?? process.env.FUND_LEDGER;
   if (flag !== "1") return { kept: false, written: 0, gaps: [], skipped: {} };
@@ -298,6 +304,7 @@ export async function postLedger(client: LedgerClient, orgId: string, opts: { no
   const locked = lockedPeriodsOf(src.periods, src.years);
   const plan = planPosting(derived.entries, stored, { today: localIsoDate(orgTimeZone(src.org), now), reverseMissing: true, gapSources: derived.gaps.map((g) => g.source), place: (e) => applyLockedMonths(e, locked) });
   const written = await saveDrafts(client, orgId, plan.write, { locked, years: src.years, storedIds: new Map(stored.map((s) => [s.source_key, s.id])) });
+  await saveLandedBanks(client, derived.landedStore);
   // A checked month that takes a new entry goes back to open, and says why (spec-month-close §3.1).
   const reopened = backToOpen(src.periods, plan.write.map((d) => d.period));
   for (const period of reopened) {

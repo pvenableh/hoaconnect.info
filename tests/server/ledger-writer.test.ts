@@ -8,6 +8,7 @@ vi.mock("@directus/sdk", () => ({
   readItems: (collection: string, query: any) => ({ op: "read", collection, query }),
   createItem: (collection: string, row: any) => ({ op: "create", collection, row }),
   createItems: (collection: string, rows: any[]) => ({ op: "createMany", collection, rows }),
+  updateItem: (collection: string, id: string, patch: any) => ({ op: "update", collection, id, patch }),
 }));
 
 import { postLedger } from "#core/server/utils/ledger-writer";
@@ -27,6 +28,11 @@ function directus(db: Db) {
         (db[op.collection] ??= []).push(row);
         log.push(`create ${op.collection}`);
         return row;
+      }
+      if (op.op === "update") {
+        Object.assign((db[op.collection] ?? []).find((r) => r.id === op.id), op.patch);
+        log.push(`update ${op.collection}`);
+        return {};
       }
       for (const r of op.rows) (db[op.collection] ??= []).push({ id: `gen-${++n}`, ...r });
       log.push(`createMany ${op.collection}`);
@@ -103,6 +109,22 @@ describe("postLedger", () => {
     expect(keys(db).sort()).toEqual(["L1:payment_requests:c1", "L7:payment_transactions:t1"]);
     const net = (a: string) => db.ledger_lines!.filter((l) => l.account === a).reduce((s, l) => s + l.amount_cents, 0);
     expect([net("1100"), net("4000"), net("1000")]).toEqual([0, -34000, 34000]);
+  });
+
+  it("call 43: the first post saves where a direct payment landed, and a later setting change leaves it", async () => {
+    const db = seed({
+      payment_requests: [{ id: "c1", organization: ORG, status: "paid", member: "m1", unit: "u1", fund: "OP", amount: 340, due_date: "2026-06-01", request_type: "monthly_dues" }],
+      payment_transactions: [{ id: "t1", organization: ORG, status: "succeeded", method: "zelle", received_on: "2026-06-03" }],
+      payment_allocations: [{ id: "a1", organization: ORG, kind: "payment", amount: 340, date: "2026-06-03", transaction: "t1", payment_request: "c1", fund: "OP", member: "m1" }],
+    });
+    await postLedger(directus(db), ORG, { ...opts, platformLive: false });
+    expect(db.payment_transactions![0]!.landed_bank_account).toBe("OPB");
+    // A first account that sorts earlier appears: the old payment stays where it was posted.
+    db.bank_accounts!.push({ id: "AAA", organization: ORG, fund: "OP" });
+    const before = db.ledger_entries!.length;
+    await postLedger(directus(db), ORG, { ...opts, platformLive: false });
+    expect(db.ledger_entries!.length).toBe(before);
+    expect(db.payment_transactions![0]!.landed_bank_account).toBe("OPB");
   });
 
   it("a correction for a signed-off month posts in the open month and names it", async () => {

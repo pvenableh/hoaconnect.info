@@ -4840,6 +4840,8 @@ export interface PaymentTransaction {
 	balance_transaction?: string | null;
 	/** @description Who made the row. Null is from before the QuickBooks link. */
 	origin?: 'app' | 'quickbooks' | null;
+	/** @description G4 (call 43): the bank account a direct payment (Zelle, ACH, wire) was first posted to. Saved by the ledger writer, never by a person; later setting changes do not move it. Server token only. */
+	landed_bank_account?: BankAccount | string | null;
 }
 
 export interface PayoutAccount {

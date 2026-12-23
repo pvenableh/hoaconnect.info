@@ -10,7 +10,7 @@
  * DIRECTUS_STATIC_TOKEN. `--from` and `--catch-up` are not built yet and are refused.
  */
 import { createDirectus, rest, staticToken, createItem, deleteItems, readItems } from "@directus/sdk";
-import { assertDraftsMaySave, derivedFrom, lockedPeriodsOf, readLedgerSources, readStored, saveDrafts } from "../core/server/utils/ledger-writer";
+import { assertDraftsMaySave, derivedFrom, lockedPeriodsOf, readLedgerSources, readStored, saveDrafts, saveLandedBanks } from "../core/server/utils/ledger-writer";
 import { planRebuild } from "../core/shared/ledger/books/derive";
 import { ledgerScope } from "../core/shared/ledger/books/scope";
 import { RULES_VERSION } from "../core/shared/ledger/rules";
@@ -88,6 +88,7 @@ async function main() {
   const removed = new Set(plan.remove);
   const storedIds = new Map(stored.filter((s) => !removed.has(s.id)).map((s) => [s.source_key, s.id]));
   if (!dry) await saveDrafts(client, orgId, plan.write, { made_by: "rebuild", locked, years: src.years, storedIds });
+  if (!dry) await saveLandedBanks(client, derived.landedStore);
   await log(dry ? "dry run" : "rebuilt", plan.remove.length, plan.write.length);
   console.log(dry ? "Dry run: nothing written." : "Done.");
 }
