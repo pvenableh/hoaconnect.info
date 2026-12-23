@@ -55,6 +55,10 @@ const typeBalance = (account: string) => {
   if (!Number.isFinite(n) || typed.value[account] === undefined || typed.value[account] === "") return void (error.value = "Type the closing balance from the bank statement, like 12345.67.");
   return send(`balance-${account}`, BALANCE_ROUTE, { bankAccount: account, balance: n });
 };
+// "Keep as explained": an old item the bank has not shown yet (a check not cashed) stays on the list with the checker's note.
+const notes = ref<Record<string, string>>({});
+const canNote = (it: { kind: string; ref?: string }) => it.kind === "old_on_the_way" && !!it.ref && props.canCheck && view.value?.state !== "signed_off";
+const keepAsExplained = (account: string, it: { ref?: string }) => send(`note-${it.ref}`, BALANCE_ROUTE, { bankAccount: account, note: { ref: it.ref, text: notes.value[it.ref!]?.trim() || null } }, "Kept as explained");
 const bankLink = computed(() => `/${route.params.slug}/admin/bank`);
 const name = computed(() => monthName(props.period));
 </script>
@@ -91,8 +95,16 @@ const name = computed(() => monthName(props.period));
               <p class="text-sm">{{ it.text }}</p>
               <p class="type-meta t-text-muted">Suggested: {{ it.suggestion.text }}</p>
               <NuxtLink v-if="it.row" :to="bankLink" class="type-meta underline">Open the bank page</NuxtLink>
+              <form v-if="canNote(it)" class="flex items-end gap-2 pt-1" :data-testid="`note-form-${it.ref}`" @submit.prevent="keepAsExplained(a.account, it)">
+                <div class="flex-1 space-y-1">
+                  <Label :for="`note-${a.account}-${i}`">Why it is still waiting (optional)</Label>
+                  <AppInput :id="`note-${a.account}-${i}`" v-model="notes[it.ref]" maxlength="200" placeholder="The vendor has not cashed the check" />
+                </div>
+                <AppButton type="submit" variant="outline" :saving="saving.is(`note-${it.ref}`)" saving-label="Saving…">Keep as Explained</AppButton>
+              </form>
             </li>
           </ul>
+          <p v-if="a.noted.length" class="type-meta t-text-muted" data-testid="month-noted">{{ a.noted.length }} kept as explained: {{ a.noted.map((n: any) => n.text).join("; ") }}</p>
           <ActionButton v-if="a.toLookAt.length > SHOWN && !all[a.account]" @click="all[a.account] = true">Show All {{ a.toLookAt.length }}</ActionButton>
         </section>
         <p v-if="view.state === 'signed_off'" class="type-body">{{ name }} is signed off. Nothing can be dated in it now.</p>
