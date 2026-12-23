@@ -3,6 +3,7 @@
  *
  *   pnpm seed:books-test               # dry run: reads, writes nothing
  *   pnpm seed:books-test -- --apply    # makes / resets both
+ *   pnpm seed:books-test -- --apply --year 2025   # the same, for a year that is over (to try a year close)
  *
  * books-test-small (under $150,000 a year) and books-test-large (above), each with a person for
  * admin, treasurer, board member, president, manager, accountant, adviser owner and owner.
@@ -15,7 +16,8 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { BOOKS_COMMUNITIES, BOOKS_PEOPLE, booksEnvKey, booksMail, seedBooksCommunity, type BooksRoleKey } from "../core/shared/test-community/books-seed";
 
 const FILE = ".env.test-books";
-const apply = process.argv.includes("--apply");
+const args = process.argv.slice(2);
+const apply = args.includes("--apply");
 const { DIRECTUS_URL, DIRECTUS_STATIC_TOKEN } = process.env;
 if (!DIRECTUS_URL || !DIRECTUS_STATIC_TOKEN) {
   console.error("❌ Missing DIRECTUS_URL / DIRECTUS_STATIC_TOKEN");
@@ -36,7 +38,9 @@ const passwordFor = (slug: string) => (key: BooksRoleKey): string | null => {
 
 console.log(`\nBooks test communities ${apply ? "(APPLY)" : "(DRY RUN: nothing is written)"}\n`);
 (async () => {
-  const year = new Date().getUTCFullYear();
+  // --year YYYY seeds a year that is already over (so a year close can be tried); the default is this year.
+  const asked = args.indexOf("--year") >= 0 ? Number(args[args.indexOf("--year") + 1]) : NaN;
+  const year = Number.isInteger(asked) && asked > 2000 && asked <= new Date().getUTCFullYear() ? asked : new Date().getUTCFullYear();
   for (const c of BOOKS_COMMUNITIES) {
     console.log(`\n== ${c.slug}`);
     const r = await seedBooksCommunity({ baseUrl: DIRECTUS_URL, token: DIRECTUS_STATIC_TOKEN, dry: !apply, log: (m) => console.log(m) }, c, { passwordFor: passwordFor(c.slug), year });
