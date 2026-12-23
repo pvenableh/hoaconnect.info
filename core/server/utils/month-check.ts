@@ -10,6 +10,8 @@ import * as sdk from "@directus/sdk";
 import { ledgerScope } from "../../shared/ledger/books/scope";
 import { bankCheck, pickBankBalance, type BankCheck, type BankLedgerLine, type BankSideRow } from "../../shared/ledger/close/bank-check";
 import { lastDayOf } from "../../shared/ledger/close/months";
+import { describeSource } from "../../shared/ledger/close/entry-words";
+import { daysBetween } from "../../shared/bank/pairing";
 import { proposeTransferPairs } from "../../shared/bank/pairing";
 import { cents } from "../../shared/money/charge-corrections";
 import type { LedgerClient } from "./ledger-writer";
@@ -58,6 +60,22 @@ export async function loadMonthCheck(client: LedgerClient, orgId: string, period
   const entryIds = [...new Set(lines.map((l) => idOf(l.entry)!))];
   const entries = entryIds.length ? await readAll(client, "ledger_entries", ["id", "source_collection", "source_id", "memo", "kind", "rule"], { ...org, id: { _in: entryIds } }) : [];
   const entryOf = new Map(entries.map((e) => [e.id, e]));
+  // Plain words for the lines old enough to be put on the "to look at" list: read their source (bill, payment, ...).
+  const SOURCE_FIELDS: Record<string, string[]> = {
+    payment_expenses: ["id", "title", "vendor", "category"],
+    payment_transactions: ["id", "method", "stripe_payment_method", "member.first_name", "member.last_name"],
+    payment_deposits: ["id", "reference", "deposit_date"],
+    fund_transfers: ["id", "reason"],
+    stripe_payouts: ["id", "arrival_date"],
+  };
+  const staleIds = new Map<string, Set<string>>();
+  for (const l of lines) {
+    if (daysBetween(String(l.entry_date).slice(0, 10), monthEnd) <= 30) continue;
+    const e = entryOf.get(idOf(l.entry) ?? "");
+    if (e?.source_collection && e.source_id && SOURCE_FIELDS[e.source_collection]) staleIds.set(e.source_collection, (staleIds.get(e.source_collection) ?? new Set()).add(String(e.source_id)));
+  }
+  const sourceRows = new Map<string, any>();
+  for (const [collection, ids] of staleIds) for (const r of await readAll(client, collection, SOURCE_FIELDS[collection]!, { id: { _in: [...ids] } })) sourceRows.set(`${collection}:${r.id}`, r);
   const rows = await readAll(client, "bank_transactions", ["id", "account", "date", "amount", "name", "merchant", "pending", "removed_at", "match_kind", "deposit", "transfer", "expense", "payout"], { ...org, removed_at: { _null: true } });
   const rowLines = await readAll(client, "bank_row_lines", ["row", "kind", "category", "amount"], { row: { ...org } });
   const statements = await readAll(client, "bank_statement_imports", ["id", "account", "period_end", "closing_balance", "adds_up"], org);
@@ -85,7 +103,7 @@ export async function loadMonthCheck(client: LedgerClient, orgId: string, period
       .filter((l) => idOf(l.bank_account) === a.id)
       .map((l) => {
         const e = entryOf.get(idOf(l.entry) ?? "");
-        return { ref: e?.source_collection && e?.source_id ? `${e.source_collection}:${e.source_id}` : null, date: String(l.entry_date).slice(0, 10), cents: Number(l.amount_cents), label: e?.memo || "An entry", entry: idOf(l.entry) ?? undefined };
+        return { ref: e?.source_collection && e?.source_id ? `${e.source_collection}:${e.source_id}` : null, date: String(l.entry_date).slice(0, 10), cents: Number(l.amount_cents), label: e?.memo || "An entry", entry: idOf(l.entry) ?? undefined, describe: describeSource({ collection: e?.source_collection ?? null, row: e?.source_collection && e?.source_id ? sourceRows.get(`${e.source_collection}:${e.source_id}`) : null }, e?.memo) };
       });
     const bankRows: BankSideRow[] = mine
       .filter((r) => !r.pending && String(r.date).slice(0, 10) <= monthEnd)

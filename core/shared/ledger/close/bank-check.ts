@@ -10,6 +10,7 @@
  * result are plain: no "debit", "credit", "journal" or "reconcile".
  */
 import { daysBetween } from "../../bank/pairing";
+import { onTheWayText } from "./entry-words";
 
 export type BalanceSource = "statement" | "feed" | "typed";
 
@@ -22,6 +23,8 @@ export interface BankLedgerLine {
   label: string;
   /** The entry's id, for a link back. */
   entry?: string;
+  /** What the line is, in plain words (what, and who), when the caller could read its source. */
+  describe?: string;
 }
 
 /** One bank row on or before the month end, as the feed or a statement gave it. Cents; positive is money in. */
@@ -123,7 +126,7 @@ export function bankCheck(input: BankCheckInput): BankCheck {
     if (old) {
       const item: BankCheckItem = {
         kind: "old_on_the_way",
-        text: `${l.label}, from ${l.date}, has not reached the bank`,
+        text: onTheWayText(l.describe ?? l.label, l.cents, l.date),
         cents: l.cents,
         date: l.date,
         ref: l.ref ?? undefined,

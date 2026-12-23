@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bankCheck, pickBankBalance, type BankLedgerLine, type BankSideRow } from "../../../core/shared/ledger/close/bank-check";
+import { describeSource } from "../../../core/shared/ledger/close/entry-words";
 
 const END = "2026-11-30";
 const line = (ref: string | null, date: string, cents: number, label = "Payment"): BankLedgerLine => ({ ref, date, cents, label });
@@ -133,4 +134,23 @@ describe("pickBankBalance", () => {
     expect(pickBankBalance({ ...base, feed: { balanceCents: 1000, balanceAt: null, rowsAfterCents: 300, coversToToday: true } })).toEqual({ cents: 700, source: "feed" });
   });
   it("is null with nothing to go on", () => expect(pickBankBalance(base)).toBeNull());
+});
+
+describe("to-look-at words (walk #3)", () => {
+  it("names a stale bill by what, who, amount and date", () => {
+    const c = bankCheck({
+      account: "a",
+      monthEnd: END,
+      ledgerLines: [{ ref: "payment_expenses:e1", date: "2026-10-01", cents: -45000, label: "An entry", describe: describeSource({ collection: "payment_expenses", row: { title: "Mowing", vendor: "Acme Landscaping", category: "landscaping" } }) }],
+      bankRows: [],
+      bank: { cents: 0, source: "feed" },
+    });
+    expect(c.toLookAt[0]!.text).toBe("Bill from Acme Landscaping (Mowing), −$450.00, from Oct 1, 2026, has not reached the bank");
+  });
+
+  it("names a payment by who paid and how, and never says just an entry", () => {
+    expect(describeSource({ collection: "payment_transactions", row: { method: "check", member: { first_name: "Ana", last_name: "Diaz" } } })).toBe("Payment from Ana Diaz by check");
+    expect(describeSource({ collection: "fund_transfers", row: { reason: "Roof reserve" } })).toBe("Move between funds (Roof reserve)");
+    expect(describeSource({ collection: "unknown" })).toBe("A payment or bill");
+  });
 });
