@@ -67,3 +67,14 @@ describe("isOfficerOrBoard", () => {
     expect(isOfficerOrBoard(person("a", [null as never]))).toBe(false);
   });
 });
+
+describe("a year-end change waiting for approval (walk #10, plan call 50)", () => {
+  it("the president does not hold the right by default, and the screen says who does", async () => {
+    const { waitingForApprovalWords } = await import("#core/shared/ledger/close/oversight-settings");
+    expect(defaultGrants(person("p", ["president"])).has("adjust_approve")).toBe(false);
+    const words = waitingForApprovalWords("adjust");
+    expect(words).toContain("Treasurer or an accountant");
+    expect(words).toContain("Who Can See the Books");
+    expect(waitingForApprovalWords("unpaid_bills")).toContain("Every board member");
+  });
+});

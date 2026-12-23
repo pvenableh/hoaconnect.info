@@ -120,3 +120,13 @@ export function grantHistory(
   }
   return out.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
 }
+
+/**
+ * What the Year End screen says about a change nobody present may decide (walk #10). The spec (month-close §7.3) gives
+ * the president only "See the books" and "Sign off a month", so a year-end change waits for a holder of "Approve
+ * year-end entries": the Treasurer and an accountant by default. The message says who, and where to give it.
+ */
+export function waitingForApprovalWords(type: "unpaid_bills" | string): string {
+  if (type === "unpaid_bills") return 'Waiting for a board member who can "Sign off a month". Every board member can by default.';
+  return 'Waiting for someone who can "Approve year-end entries". By default that is the Treasurer or an accountant, not the president. The board can give it to another person in Who Can See the Books.';
+}

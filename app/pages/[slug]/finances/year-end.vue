@@ -13,6 +13,7 @@ import { ADJUSTING_ACCOUNT_CODES } from "#core/shared/ledger/close/adjusting";
 import { accountOf } from "#core/shared/ledger/chart";
 import { monthName } from "#core/shared/ledger/close/months";
 import type { YearView } from "#core/server/utils/year-close";
+import { waitingForApprovalWords } from "#core/shared/ledger/close/oversight-settings";
 import { money } from "~/components/Finances/money";
 
 definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
@@ -236,7 +237,7 @@ async function closeIt() {
                 <AppButton size="sm" :saving="saving.is(`decide-${p.id}`)" saving-label="Saving…" :data-testid="`approve-${p.id}`" @click="decide(p.id, 'approve')">Approve</AppButton>
                 <AppButton size="sm" variant="outline" :disabled="saving.is(`decide-${p.id}`)" @click="decide(p.id, 'reject')">Turn down</AppButton>
               </div>
-              <p v-else class="type-meta t-text-muted">Waiting for someone who holds "{{ p.type === "unpaid_bills" ? "Sign off a month" : "Approve year-end entries" }}". The board can give it in Who Can See the Books.</p>
+              <p v-else class="type-meta t-text-muted">{{ waitingForApprovalWords(p.type) }}</p>
             </li>
           </ul>
         </section>
