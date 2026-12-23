@@ -1,0 +1,4 @@
+🚀 add payment_transactions.landed_bank_account (dry run: nothing is written)
++ payment_transactions.landed_bank_account (uuid, nullable)
++ relation payment_transactions.landed_bank_account → bank_accounts (on delete SET NULL)
+✅ 2 change(s) would be made.

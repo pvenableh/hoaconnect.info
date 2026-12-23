@@ -57,6 +57,8 @@ export interface SrcTransaction {
   metadata?: unknown;
   /** `bank_row:<bank row id>:<n>` on a payment recorded from a bank row (G4). */
   dedupe_key?: string | null;
+  /** Call 43: the bank account a direct payment was first posted to; kept for good, so a setting change never moves it. */
+  landed_bank_account?: Ref;
 }
 export interface SrcAllocation {
   id: string;
@@ -124,6 +126,8 @@ export interface DeriveResult {
   gaps: Array<{ rule: string; source: string; message: string }>;
   /** Counts of source rows left to later work, by reason. */
   skipped: Record<string, number>;
+  /** Call 43: direct payments whose landed account is not stored yet (or differs), for the writer to save after posting. */
+  landedStore?: Array<{ transaction: string; bank_account: string }>;
 }
 
 const METHODS = new Set<string>(["online", "check", "cash", "money_order", "zelle", "ach", "wire", "other"]);
@@ -165,11 +169,15 @@ export function makeDeriveBase(input: DeriveInput) {
   }
   const landedOf = makeLandedBank({ operatingFund: input.operatingFund, bankAccounts: banks, deposits: input.deposits, landed: input.landed, bankRef, ownBank });
   /** G4: the bank account a direct payment landed in. Throws (a gap) when its record names one the ledger cannot use. */
-  const landedBank = (t: SrcTransaction): BankRef =>
-    landedOf(t, (allocsByTx.get(t.id) ?? []).flatMap((a) => {
+  const landedStore = new Map<string, string>();
+  const landedBank = (t: SrcTransaction): BankRef => {
+    const bank = landedOf(t, (allocsByTx.get(t.id) ?? []).flatMap((a) => {
       const c = chargeById.get(idOf(a.payment_request) ?? "");
       return c ? [idOf(c.fund)] : [];
     }));
+    if (idOf(t.landed_bank_account as Ref) !== bank.id) landedStore.set(t.id, bank.id);
+    return bank;
+  };
   /** The settled payments the core pass posted, with their counted allocations and received day (filled by `deriveLedger`). */
   const paymentEntries: Array<{ t: SrcTransaction; allocs: SrcAllocation[]; on: string }> = [];
   /**
@@ -177,7 +185,7 @@ export function makeDeriveBase(input: DeriveInput) {
    * charges, not from the day it was received. Filled by `deriveAll` before the core pass (`namedLaterDays`).
    */
   const namedLater = new Map<string, string>();
-  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries, namedLater };
+  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, landedStore, chargeById, allocsByTx, paymentEntries, namedLater };
 }
 export type DeriveBase = ReturnType<typeof makeDeriveBase>;
 
@@ -357,7 +365,13 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
     }
   }
 
-  return { entries, gaps, skipped };
+  return { entries, gaps, skipped, landedStore: landedStoreOf(base) };
+}
+
+/** Call 43: what to save on the payments, never for one that is a gap. */
+export function landedStoreOf(base: DeriveBase): NonNullable<DeriveResult["landedStore"]> {
+  const bad = new Set(base.gaps.map((g) => g.source));
+  return [...base.landedStore].filter(([id]) => !bad.has(`payment_transactions/${id}`)).map(([transaction, bank_account]) => ({ transaction, bank_account }));
 }
 
 // ── Planning what to save ──────────────────────────────────────────────────

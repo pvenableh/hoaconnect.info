@@ -7,9 +7,10 @@
  * Strongest first:
  * 1. the bank row it was recorded from;
  * 2. the bank account of its deposit, or of the bank row that deposit matched;
- * 3. the pay-to on the notice it answered, else the one pay-to its charges'
+ * 3. the account it was first posted to (call 43, `landed_bank_account`, saved by the writer; only 1 and 2 can change it);
+ * 4. the pay-to on the notice it answered, else the one pay-to its charges'
  *    funds share (the evidence order of core/shared/quickbooks/landed.ts);
- * 4. Operating's first bank account.
+ * 5. Operating's first bank account.
  *
  * Pure. When the record names an account the ledger cannot use (hidden), it
  * throws, so the payment is a listed gap and its stored entry stays put.
@@ -56,10 +57,13 @@ export function makeLandedBank(input: {
     return bank;
   };
 
-  return (t: { id: string; deposit?: Ref; dedupe_key?: string | null }, chargeFunds: ReadonlyArray<string | null>): BankRef => {
+  return (t: { id: string; deposit?: Ref; dedupe_key?: string | null; landed_bank_account?: Ref }, chargeFunds: ReadonlyArray<string | null>): BankRef => {
     const deposit = idOf(t.deposit) ?? "";
     const seen = idOf(rowById.get(bankRowIdOf(t.dedupe_key) ?? "")?.account) ?? idOf(depositById.get(deposit)?.bank_account) ?? idOf(rowOfDeposit.get(deposit)?.account);
     if (seen) return usable(seen);
+    // Call 43: the account it was first posted to, kept for good. Only a record of where the money really went (above) beats it.
+    const kept = idOf(t.landed_bank_account);
+    if (kept) return usable(kept);
 
     const noticed = payTos.find((p) => p.id === noticeOf.get(t.id)) ?? null;
     const shared = new Map(chargeFunds.flatMap((f) => {

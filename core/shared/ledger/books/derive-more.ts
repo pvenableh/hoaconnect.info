@@ -6,7 +6,7 @@
  * (a rule that throws is listed as a gap, never guessed), counts what it leaves with `base.skip(why)`, and
  * never reads anything but `base` and its own rows. Pure.
  */
-import { deriveLedger, makeDeriveBase, type DeriveInput, type DeriveResult } from "./derive";
+import { deriveLedger, landedStoreOf, makeDeriveBase, type DeriveInput, type DeriveResult } from "./derive";
 import { derivePayments, namedLaterDays, type PaymentRows } from "./derive-payments";
 import { deriveBank, type BankRows } from "./derive-bank";
 import { deriveOpening, type OpeningRows } from "./derive-opening";
@@ -28,5 +28,5 @@ export function deriveAll(input: DeriveInput, more: MoreRows = {}): DeriveResult
   if (more.payments) derivePayments(base, more.payments);
   if (more.bank) deriveBank(base, more.bank);
   if (more.opening) deriveOpening(base, more.opening);
-  return { entries: base.entries, gaps: base.gaps, skipped: base.skipped };
+  return { entries: base.entries, gaps: base.gaps, skipped: base.skipped, landedStore: landedStoreOf(base) };
 }

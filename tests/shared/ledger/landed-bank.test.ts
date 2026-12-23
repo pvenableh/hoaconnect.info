@@ -61,3 +61,38 @@ describe("G4 the bank account a payment landed in", () => {
     expect(l11.lines.find((l) => l.account === "1000")).toMatchObject({ bank_account: "OPX", amount_cents: -34000 });
   });
 });
+
+describe("call 43: a direct payment keeps the account it was first posted to", () => {
+  const payTos = (bank: string) => [{ id: "p1", bank_account: bank, is_default: true }];
+  const landed = (bank: string) => ({ payTos: payTos(bank), funds: [{ id: "OP", pay_to: "p1" }] });
+
+  it("reports the account to save when none is stored, and nothing once it is stored", () => {
+    const r = deriveAll(input({ landed: landed("OPX") }));
+    expect(r.landedStore).toEqual([{ transaction: "t1", bank_account: "OPX" }]);
+    const kept = deriveAll(input({ transactions: tx({ landed_bank_account: "OPX" }), landed: landed("OPX") }));
+    expect(kept.landedStore).toEqual([]);
+  });
+
+  it("changing the pay-to's bank account, or the receiving setting, no longer moves an old payment", () => {
+    const stored = tx({ landed_bank_account: "OPB" });
+    expect(banksOf(input({ transactions: stored, landed: landed("OPX") }, "OPX"))).toEqual([["OPB", 34000]]);
+    expect(banksOf(input({ transactions: stored, landed: landed("RSB") }, "RSB"))).toEqual([["OPB", 34000]]);
+  });
+
+  it("a new payment (nothing stored) uses the new setting", () => {
+    expect(banksOf(input({ landed: landed("OPX") }))).toEqual([["OPX", 34000]]);
+  });
+
+  it("a deliberate correction (a record of where it really went) beats the stored account, and is saved", () => {
+    const i = input({ transactions: tx({ landed_bank_account: "OPB", dedupe_key: "bank_row:br1:1" }), landed: { bankRows: [{ id: "br1", account: "OPX" }] } });
+    expect(banksOf(i)).toEqual([["OPX", 34000]]);
+    expect(deriveAll(i).landedStore).toEqual([{ transaction: "t1", bank_account: "OPX" }]);
+  });
+
+  it("a rebuild is stable: with the account stored, a later setting change writes nothing", () => {
+    const first = deriveAll(input({ transactions: tx({ landed_bank_account: "OPB" }), landed: landed("OPB") }, "OPB")).entries;
+    const stored: StoredEntry[] = first.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, entry_date: e.entry_date, lines: e.lines }));
+    const later = deriveAll(input({ transactions: tx({ landed_bank_account: "OPB" }), landed: landed("RSB") }, "RSB")).entries;
+    expect(planPosting(later, stored, { today: "2026-06-30", reverseMissing: true }).write).toEqual([]);
+  });
+});
