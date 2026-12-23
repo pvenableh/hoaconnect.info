@@ -177,11 +177,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </NuxtLink>
         </section>
       </template>
-      <div v-else-if="(error && !pending) || !data" class="ios-card">
-        <AppEmptyState icon="lucide:chart-column" title="Finances isn't available" :description="failureReason(error, 'Check your connection and try again.')" size="sm">
-          <template #actions><AppButton variant="outline" @click="refresh()">Try again</AppButton></template>
-        </AppEmptyState>
-      </div>
+      <FinancesUnavailable v-else-if="(error && !pending) || !data" icon="lucide:chart-column" title="Finances isn't available" :error="error" :back-home="false" @retry="refresh()" />
 
       <template v-else>
         <div class="flex flex-wrap items-center gap-3 finances-controls">

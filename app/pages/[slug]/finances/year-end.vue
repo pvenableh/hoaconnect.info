@@ -130,11 +130,7 @@ async function closeIt() {
       <div v-if="pending && !data" class="py-16 flex justify-center">
         <span class="spinner-ios" role="status" aria-label="Loading Year End" />
       </div>
-      <div v-else-if="!data" class="ios-card">
-        <AppEmptyState icon="lucide:calendar-check" title="Year End isn't available" :description="failureReason(error, 'Check your connection and try again.')" size="sm">
-          <template #actions><AppButton variant="outline" @click="refresh()">Try again</AppButton></template>
-        </AppEmptyState>
-      </div>
+      <FinancesUnavailable v-else-if="!data" icon="lucide:calendar-check" title="Year End isn't available" :error="error" @retry="refresh()" />
 
       <template v-else>
         <div class="flex flex-wrap items-center gap-3">

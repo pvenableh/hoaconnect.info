@@ -84,11 +84,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
       <div v-if="pending && !data" class="py-16 flex justify-center">
         <span class="spinner-ios" role="status" aria-label="Loading" />
       </div>
-      <div v-else-if="(error && !pending) || !data" class="ios-card">
-        <AppEmptyState icon="lucide:key-round" title="This isn't available" :description="failureReason(error, 'Check your connection and try again.')" size="sm">
-          <template #actions><AppButton variant="outline" @click="refresh()">Try again</AppButton></template>
-        </AppEmptyState>
-      </div>
+      <FinancesUnavailable v-else-if="(error && !pending) || !data" icon="lucide:key-round" title="This isn't available" :error="error" @retry="refresh()" />
 
       <template v-else>
         <section class="ios-card p-4 space-y-1">

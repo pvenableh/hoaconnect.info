@@ -19,3 +19,30 @@ describe("month sheet note field (walk #4)", () => {
     expect(src).toContain("month-noted");
   });
 });
+
+describe("Mark Checked says why it is off (S14 finding)", () => {
+  it("shows the accounts that do not agree next to the disabled button", () => {
+    expect(src).toContain("month-check-why");
+    expect(src).toContain("cannotCheckWhy");
+    expect(src).toContain("not agree with the bank yet");
+  });
+});
+
+describe("refusal pages and the error page (S14 findings)", () => {
+  const unavailable = readFileSync("app/components/Finances/Unavailable.vue", "utf8");
+  it("hides Try again on a refusal and offers a way back", () => {
+    expect(unavailable).toContain("isRefusal");
+    expect(unavailable).toContain('v-if="!refused"');
+    expect(unavailable).toContain("Back to Finances");
+  });
+  it("every finance page uses it", () => {
+    for (const f of ["index", "year-end", "statements", "books-access"]) {
+      const page = readFileSync(`app/pages/[slug]/finances/${f}.vue`, "utf8");
+      expect(page).toContain("<FinancesUnavailable");
+      expect(page).not.toContain(">Try again</AppButton>");
+    }
+  });
+  it("the error page follows the app theme", () => {
+    expect(readFileSync("app/error.vue", "utf8")).toContain("useWorkspaceAppearance()");
+  });
+});

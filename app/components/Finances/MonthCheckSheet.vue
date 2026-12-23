@@ -57,6 +57,19 @@ const typeBalance = (account: string) => {
 };
 // "Keep as explained": an old item the bank has not shown yet (a check not cashed) stays on the list with the checker's note.
 const notes = ref<Record<string, string>>({});
+/** Why Mark Checked is switched off, in words: which accounts don't agree with the bank yet. */
+const notAgreeing = computed(() => {
+  const accounts: { name: string; agrees: boolean; needsBalance?: boolean }[] = (view.value as any)?.accounts ?? [];
+  const names = accounts.filter((a) => !a.agrees).map((a) => a.name);
+  return names;
+});
+const cannotCheckWhy = computed(() => {
+  if (!view.value || view.value.agrees) return "";
+  const names = notAgreeing.value;
+  if (!names.length) return "Every account has to agree with the bank before the month can be marked checked.";
+  const who = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  return `${who} ${names.length === 1 ? "does" : "do"} not agree with the bank yet. Type the bank's closing balance, then explain or fix what is left.`;
+});
 const canNote = (it: { kind: string; ref?: string }) => it.kind === "old_on_the_way" && !!it.ref && props.canCheck && view.value?.state !== "signed_off";
 const keepAsExplained = (account: string, it: { ref?: string }) => send(`note-${it.ref}`, BALANCE_ROUTE, { bankAccount: account, note: { ref: it.ref, text: notes.value[it.ref!]?.trim() || null } }, "Kept as explained");
 const bankLink = computed(() => `/${route.params.slug}/admin/bank`);
@@ -112,6 +125,7 @@ const name = computed(() => monthName(props.period));
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <div v-if="view && view.state !== 'signed_off'" class="flex justify-end gap-2">
         <AppButton type="button" v-if="view.state === 'open' && canCheck" :disabled="!view.agrees" :saving="saving.is('check')" saving-label="Saving…" data-testid="month-mark-checked" @click="send('check', 'check', {}, `${name} checked`)">Mark {{ name }} Checked</AppButton>
+        <p v-if="view.state === 'open' && canCheck && !view.agrees" class="type-meta t-text-muted self-center text-right" data-testid="month-check-why">{{ cannotCheckWhy }}</p>
         <p v-if="view.state === 'checked' && view.youChecked" class="type-meta t-text-muted self-center">You checked {{ name }}, so a second person signs it off.</p>
         <AppButton type="button" v-if="view.state === 'checked' && canSignOff && !view.youChecked" :saving="saving.is('signoff')" saving-label="Signing…" data-testid="month-sign-off" @click="send('signoff', 'signoff', {}, `${name} signed off`)">Sign Off {{ name }}</AppButton>
       </div>

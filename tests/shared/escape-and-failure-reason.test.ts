@@ -14,7 +14,7 @@ import { describe, it, expect, afterEach } from "vitest";
 import { Editor } from "@tiptap/vue-3";
 import StarterKit from "@tiptap/starter-kit";
 import { escapeClaimed, leaveEditor, passEscape } from "#core/shared/escape-passthrough";
-import { failureReason } from "#core/shared/failure-reason";
+import { failureReason, isRefusal } from "#core/shared/failure-reason";
 
 const escape = () => new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, bubbles: true, cancelable: true });
 
@@ -170,5 +170,16 @@ describe("failureReason", () => {
 
   it("keeps a Stripe.js error's sentence", () => {
     expect(failureReason({ type: "card_error", message: "Your card was declined." }, "x")).toBe("Your card was declined.");
+  });
+});
+
+describe("isRefusal", () => {
+  it("is true for a 4xx answer and false for a dropped connection or a 5xx", () => {
+    expect(isRefusal({ data: { statusCode: 403 } })).toBe(true);
+    expect(isRefusal({ statusCode: 409 })).toBe(true);
+    expect(isRefusal({ statusCode: 500 })).toBe(false);
+    expect(isRefusal({ statusCode: 429 })).toBe(false);
+    expect(isRefusal(new Error('[GET] "/api/x": <no response> Failed to fetch'))).toBe(false);
+    expect(isRefusal(null)).toBe(false);
   });
 });

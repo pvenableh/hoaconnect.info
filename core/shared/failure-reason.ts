@@ -62,3 +62,15 @@ export function failureReason(error: unknown, fallback: string): string {
   if (e.errors || isRuntimeError(error) || REQUEST_LINE.test(String(e.message ?? ""))) return fallback;
   return readable(e.message) ?? readable(e.statusMessage) ?? fallback;
 }
+
+/**
+ * True when the server answered "no" (a 4xx): asking again cannot change the answer,
+ * so a screen shows the reason and a way back instead of a Try again button.
+ * A dropped connection or a 5xx is a real load failure and keeps its retry.
+ */
+export function isRefusal(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const e = error as { data?: { statusCode?: unknown } | null; statusCode?: unknown; status?: unknown; response?: { status?: unknown } | null };
+  const status = Number(e.data?.statusCode ?? e.statusCode ?? e.status ?? e.response?.status);
+  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+}

@@ -35,6 +35,9 @@ const props = defineProps({
   error: Object,
 });
 
+// Follow the app's light or dark choice, like every other page (the error page sits outside the layouts).
+useWorkspaceAppearance();
+
 const handleError = () => clearError({ redirect: "/" });
 const refresh = () => clearError();
 
