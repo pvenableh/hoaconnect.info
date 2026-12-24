@@ -157,6 +157,8 @@ export interface YearView {
   /** Who marked the year ready for review, when someone has; `closeWhy` is what stops this viewer closing it now. */
   closeRequest: { id: string; by: string; mine: boolean; stale: boolean } | null;
   closeWhy: string | null;
+  /** Every year the books cover, for the year picker (the earliest month on file up to this one). */
+  years: number[];
 }
 
 export async function loadYearView(client: LedgerClient, ctx: CloseContext, date: string): Promise<YearView> {
@@ -181,9 +183,14 @@ export async function loadYearView(client: LedgerClient, ctx: CloseContext, date
   const fingerprint = readyFingerprint(mineIn.map((a) => ({ id: a.id as string, state: a.state as string })), year.unpaid_bills ?? "not_answered");
   const closeRequest = request ? { id: request.id as string, by: idOf(request.requested_by) ?? "", mine: idOf(request.requested_by) === ctx.actor?.userId, stale: request.lines?.fingerprint !== fingerprint } : null;
   const closeWhy = closeRequest?.stale ? STALE_WORDS : ctx.actor ? yearCloseRefusal({ ask: closeRequest ? { userId: closeRequest.by, officerOrBoard: officerNow(ctx, closeRequest.by) } : null, closer: { userId: ctx.actor.userId, officerOrBoard: ctx.actor.officerOrBoard } }) : null;
+  const periodYears = ctx.periods.map((p) => Number(String(p.period).slice(0, 4))).filter((y) => Number.isFinite(y));
+  const firstYear = Math.min(year.fiscal_year, ...periodYears);
+  const lastYear = Math.max(year.fiscal_year, ...periodYears);
+  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i);
   return {
     closeRequest,
     closeWhy,
+    years,
     year: { id: year.id, fiscal_year: year.fiscal_year, starts_on: year.starts_on, ends_on: year.ends_on, state: year.state },
     ready: yearCloseReadiness({ year, signedOff, pendingAdjustments: pending.length, unpaidBills: unpaid, alreadyClosed: year.state === "closed" }),
     unpaidBills: unpaid,

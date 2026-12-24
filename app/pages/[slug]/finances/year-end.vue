@@ -23,7 +23,7 @@ const { buildOrgPath } = useOrgNavigation();
 const saving = useSaving();
 
 const today = new Date().toISOString().slice(0, 10);
-const lastYear = `${Number(today.slice(0, 4)) - 1}${today.slice(4)}`;
+const thisYear = Number(today.slice(0, 4));
 const date = ref(today);
 
 const { data, error, refresh, status } = await useAsyncData(
@@ -35,6 +35,11 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
 const dollars = (cents: number) => money(cents / 100);
 const failure = ref("");
 const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
+/** Every year the books cover, newest first, always with this year and last year; each is the same day of that year. */
+const yearChoices = computed(() => {
+  const years = new Set([thisYear, thisYear - 1, ...(data.value?.years ?? [])]);
+  return [...years].sort((a, b) => b - a).map((y) => ({ year: y, value: y === thisYear ? today : `${y}${today.slice(4)}`, label: y === thisYear ? `${y} (this year)` : String(y) }));
+});
 const isClosed = computed(() => data.value?.year.state === "closed");
 const yearEnds = computed(() => data.value?.year.ends_on ?? date.value);
 
@@ -150,8 +155,7 @@ async function closeIt() {
           <label class="flex items-center gap-2 text-sm t-text-muted">
             Year
             <select v-model="date" :class="selectClass" data-testid="year-pick">
-              <option :value="today">This year</option>
-              <option :value="lastYear">Last year</option>
+              <option v-for="y in yearChoices" :key="y.year" :value="y.value">{{ y.label }}</option>
             </select>
           </label>
           <p class="type-meta" data-testid="year-range">{{ formatDay(data.year.starts_on) }} to {{ formatDay(data.year.ends_on) }}{{ data.year.state === "closed" ? " · closed" : "" }}</p>
