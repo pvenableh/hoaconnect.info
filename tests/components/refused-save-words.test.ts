@@ -15,6 +15,7 @@ vi.mock("vue-sonner", () => ({ toast }));
 
 const route = vi.fn();
 const update = vi.fn();
+vi.stubGlobal("useLockNotice", () => ({ value: "" }));
 vi.stubGlobal("$fetch", route);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("useRoute", () => ({ params: { slug: "acme" }, query: {}, path: "/acme" }));

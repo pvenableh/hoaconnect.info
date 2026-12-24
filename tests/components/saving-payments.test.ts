@@ -12,6 +12,7 @@ import { computed, defineComponent, getCurrentInstance, h, nextTick, onBeforeUnm
 import { gate, openScreen } from "../helpers/saving-page";
 import { droppedRequest } from "../helpers/request-errors";
 import { useSaveGuard as realSaveGuard, useSaveConflict } from "#core/app/composables/useSaveGuard";
+vi.stubGlobal("useLockNotice", () => ({ value: "" }));
 vi.stubGlobal("useEditingPresence", () => ({ others: { value: [] } }));
 vi.stubGlobal("useSaveGuard", realSaveGuard);
 

@@ -12,6 +12,7 @@ vi.mock("@directus/sdk", () => ({
 }));
 
 import { answerUnpaidBills, closeYear, decideAdjusting, markYearReady, withdrawYearReady, loadYearView, proposeAdjusting } from "#core/server/utils/year-close";
+import { yearEndsInFuture } from "#core/shared/ledger/close/test-year-close";
 import { CloseRefusal, loadCloseContext } from "#core/server/utils/month-close";
 import { ACCOUNTING_WORDS } from "#core/shared/ledger/close/period";
 
@@ -127,6 +128,29 @@ describe("what the Year End view offers a holder (S14)", () => {
     const c = directus(db);
     await proposeAdjusting(c, await ctxFor(db, "tre"), prepaid);
     expect((await loadYearView(c, await ctxFor(db, "pres"), "2026-12-31")).pending[0]!.decide).toEqual({ ok: true, why: null });
+  });
+});
+
+describe("a fiscal year that starts in July", () => {
+  const julyDb = () => seed({
+    hoa_organizations: [{ id: ORG, slug: "test-condo", modules: { finance_level: "track" }, payment_setup: "hoa_connect", timezone: "America/New_York", books_start_date: "2024-07-01", fiscal_year_start_month: 7 }],
+    ledger_periods: ["2024-07", "2024-08", "2025-03", "2026-10"].map((p) => ({ id: `p-${p}`, organization: ORG, period: p, state: "signed_off", reopened: [] })),
+  });
+  it("names the year by the year it ends in, with its real dates, and lists fiscal years not calendar ones", async () => {
+    const db = julyDb();
+    const v = await loadYearView(directus(db), await ctxFor(db, "pres"), "2025-03-10");
+    expect(v.fiscalStartMonth).toBe(7);
+    expect(v.year).toMatchObject({ fiscal_year: 2025, starts_on: "2024-07-01", ends_on: "2025-06-30" });
+    expect(v.months.map((m) => m.period)).toEqual(["2024-07", "2024-08", "2024-09", "2024-10", "2024-11", "2024-12", "2025-01", "2025-02", "2025-03", "2025-04", "2025-05", "2025-06"]);
+    // books begin July 2024 (FY2025) and NOW is January 2027 (FY2027)
+    expect(v.years).toEqual([2025, 2026, 2027]);
+  });
+  it("a year is not over until its own last day, not December 31", async () => {
+    const db = julyDb();
+    const v = await loadYearView(directus(db), await ctxFor(db, "pres"), "2026-12-31");
+    expect(v.year).toMatchObject({ fiscal_year: 2027, ends_on: "2027-06-30" });
+    expect(yearEndsInFuture(v.year.ends_on, "2027-01-05")).toBe(true);
+    expect(yearEndsInFuture("2026-06-30", "2027-01-05")).toBe(false);
   });
 });
 

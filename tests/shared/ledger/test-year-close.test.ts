@@ -122,3 +122,19 @@ describe("assertions and words", () => {
     expect(steps[6]).toMatch(/accountant marks 2025 ready/);
   });
 });
+
+describe("year picker with a fiscal year that does not start in January", () => {
+  it("lists fiscal years from the books' first month, and each choice's day falls inside its own year", async () => {
+    const { fiscalYearsCovered, yearPickerChoices } = await import("#core/shared/ledger/close/year-close");
+    const { fiscalYearOf } = await import("#core/shared/finance/reports");
+    expect(fiscalYearsCovered(["2024-07", "2025-01"], 2026, 7)).toEqual([2025, 2026]);
+    expect(fiscalYearsCovered(["2024-06"], 2025, 7)).toEqual([2024, 2025]);
+    expect(fiscalYearsCovered([], 2025, 1)).toEqual([2025]);
+    const c = yearPickerChoices({ years: [2025, 2026, 2027], today: "2027-01-05", startMonth: 7 });
+    expect(c.map((x) => x.label)).toEqual(["2027 (this year)", "2026", "2025"]);
+    for (const x of c) expect(fiscalYearOf(x.value, 7)).toBe(x.year);
+    const jan = yearPickerChoices({ years: [], today: "2026-03-01", startMonth: 1 });
+    expect(jan.map((x) => [x.year, x.value])).toEqual([[2026, "2026-03-01"], [2025, "2025-12-15"]]);
+    for (const x of jan) expect(fiscalYearOf(x.value, 1)).toBe(x.year);
+  });
+});

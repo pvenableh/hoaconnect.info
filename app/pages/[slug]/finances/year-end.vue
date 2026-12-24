@@ -13,6 +13,7 @@ import { ADJUSTING_ACCOUNT_CODES } from "#core/shared/ledger/close/adjusting";
 import { accountOf } from "#core/shared/ledger/chart";
 import { monthName } from "#core/shared/ledger/close/months";
 import type { YearView } from "#core/server/utils/year-close";
+import { yearPickerChoices } from "#core/shared/ledger/close/year-close";
 import { holdsRightButRefusedWords, waitingForApprovalWords } from "#core/shared/ledger/close/oversight-settings";
 import { money } from "~/components/Finances/money";
 
@@ -23,7 +24,6 @@ const { buildOrgPath } = useOrgNavigation();
 const saving = useSaving();
 
 const today = new Date().toISOString().slice(0, 10);
-const thisYear = Number(today.slice(0, 4));
 const date = ref(today);
 
 const { data, error, refresh, status } = await useAsyncData(
@@ -35,11 +35,8 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
 const dollars = (cents: number) => money(cents / 100);
 const failure = ref("");
 const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
-/** Every year the books cover, newest first, always with this year and last year; each is the same day of that year. */
-const yearChoices = computed(() => {
-  const years = new Set([thisYear, thisYear - 1, ...(data.value?.years ?? [])]);
-  return [...years].sort((a, b) => b - a).map((y) => ({ year: y, value: y === thisYear ? today : `${y}${today.slice(4)}`, label: y === thisYear ? `${y} (this year)` : String(y) }));
-});
+/** Every year the books cover, newest first, always with this year and last year; each carries a day inside that fiscal year. */
+const yearChoices = computed(() => yearPickerChoices({ years: data.value?.years ?? [], today, startMonth: data.value?.fiscalStartMonth ?? 1 }));
 const isClosed = computed(() => data.value?.year.state === "closed");
 const yearEnds = computed(() => data.value?.year.ends_on ?? date.value);
 

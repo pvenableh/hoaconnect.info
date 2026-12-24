@@ -13,6 +13,7 @@ import RefundSheet from "../../app/components/Payment/RefundSheet.vue";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 const confirm = vi.fn(async () => true);
+vi.stubGlobal("useLockNotice", () => ({ value: "" }));
 vi.stubGlobal("useConfirm", () => ({ confirm }));
 vi.stubGlobal("useDirectusItems", () => ({ list: async () => [] }));
 vi.stubGlobal("memberName", (m: any) => m?.first_name ?? "");

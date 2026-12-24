@@ -5,6 +5,7 @@
  * closing entry (L34), the reversals of adjustments marked "reverse on the first day of next year", and sets the
  * year closed. After it the year's trial balance carries only balance-sheet accounts.
  */
+import { fiscalYearOf } from "../../finance/reports";
 import { accountOf, isAccountCode, type AccountCode } from "../chart";
 import { postL34Closing, postNextYearReversal } from "../books/rules-books";
 import { dayAfter, makeEntry, type DraftEntry, type DraftLine } from "../books/draft";
@@ -25,6 +26,23 @@ export function periodsOfYear(year: Pick<YearBounds, "starts_on">): string[] {
     const t = (m! - 1 + i);
     return `${y! + Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
   });
+}
+
+/** The fiscal years (named by the year they end in) from the one holding `firstPeriod` (`YYYY-MM`) up to `current`, oldest first. */
+export function fiscalYearsCovered(periods: string[], current: number, startMonth: number): number[] {
+  const mine = periods.filter((p) => /^\d{4}-\d{2}$/.test(p)).map((p) => fiscalYearOf(`${p}-01`, startMonth));
+  const first = Math.min(current, ...mine);
+  const last = Math.max(current, ...mine);
+  return Array.from({ length: last - first + 1 }, (_, i) => first + i);
+}
+
+/** The year picker: every fiscal year listed, newest first, always with this one and the one before. Each carries a day inside it (today for this year, else the middle of its last month). */
+export function yearPickerChoices(input: { years: number[]; today: string; startMonth: number }): Array<{ year: number; value: string; label: string }> {
+  const start = input.startMonth >= 1 && input.startMonth <= 12 ? input.startMonth : 1;
+  const thisYear = fiscalYearOf(input.today, start);
+  const all = new Set([thisYear, thisYear - 1, ...input.years]);
+  const endMonth = start === 1 ? 12 : start - 1;
+  return [...all].sort((a, b) => b - a).map((y) => ({ year: y, value: y === thisYear ? input.today : `${y}-${String(endMonth).padStart(2, "0")}-15`, label: y === thisYear ? `${y} (this year)` : String(y) }));
 }
 
 export interface CloseReadiness {

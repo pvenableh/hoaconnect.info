@@ -13,7 +13,7 @@ import { fiscalYearOf, fiscalYearRange } from "../../shared/finance/reports";
 import { postL33Adjusting, postL37UnpaidBills, type DraftEntry } from "../../shared/ledger/rules";
 import { adjustingApprovalRefusal, checkAdjustingInput, madeByOf, signedLines, type AdjustingInput } from "../../shared/ledger/close/adjusting";
 import { checkUnpaidBills, suggestUnpaidBills, unpaidBillsState, type UnpaidBill, type UnpaidBillsAnswer } from "../../shared/ledger/close/unpaid-bills";
-import { periodsOfYear, planYearClose, readyFingerprint, tierRecordFor, yearCloseReadiness, yearCloseRefusal, type ReversibleAdjustment, type YearLine } from "../../shared/ledger/close/year-close";
+import { fiscalYearsCovered, periodsOfYear, planYearClose, readyFingerprint, tierRecordFor, yearCloseReadiness, yearCloseRefusal, type ReversibleAdjustment, type YearLine } from "../../shared/ledger/close/year-close";
 import { holdersOf, isOfficerOrBoard } from "../../shared/ledger/close/grants";
 import { CloseRefusal, type CloseContext } from "./month-close";
 import { lockedPeriodsOf, readStored, saveDrafts, type LedgerClient } from "./ledger-writer";
@@ -159,6 +159,8 @@ export interface YearView {
   closeWhy: string | null;
   /** Every year the books cover, for the year picker (the earliest month on file up to this one). */
   years: number[];
+  /** The month the community's fiscal year starts in (1 = January); a fiscal year is named by the year it ends in. */
+  fiscalStartMonth: number;
 }
 
 export async function loadYearView(client: LedgerClient, ctx: CloseContext, date: string): Promise<YearView> {
@@ -183,14 +185,12 @@ export async function loadYearView(client: LedgerClient, ctx: CloseContext, date
   const fingerprint = readyFingerprint(mineIn.map((a) => ({ id: a.id as string, state: a.state as string })), year.unpaid_bills ?? "not_answered");
   const closeRequest = request ? { id: request.id as string, by: idOf(request.requested_by) ?? "", mine: idOf(request.requested_by) === ctx.actor?.userId, stale: request.lines?.fingerprint !== fingerprint } : null;
   const closeWhy = closeRequest?.stale ? STALE_WORDS : ctx.actor ? yearCloseRefusal({ ask: closeRequest ? { userId: closeRequest.by, officerOrBoard: officerNow(ctx, closeRequest.by) } : null, closer: { userId: ctx.actor.userId, officerOrBoard: ctx.actor.officerOrBoard } }) : null;
-  const periodYears = ctx.periods.map((p) => Number(String(p.period).slice(0, 4))).filter((y) => Number.isFinite(y));
-  const firstYear = Math.min(year.fiscal_year, ...periodYears);
-  const lastYear = Math.max(year.fiscal_year, ...periodYears);
-  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, i) => firstYear + i);
+  const years = fiscalYearsCovered(ctx.periods.map((p) => String(p.period)), year.fiscal_year, facts.org.fiscal_year_start_month ?? 1);
   return {
     closeRequest,
     closeWhy,
     years,
+    fiscalStartMonth: facts.org.fiscal_year_start_month ?? 1,
     year: { id: year.id, fiscal_year: year.fiscal_year, starts_on: year.starts_on, ends_on: year.ends_on, state: year.state },
     ready: yearCloseReadiness({ year, signedOff, pendingAdjustments: pending.length, unpaidBills: unpaid, alreadyClosed: year.state === "closed" }),
     unpaidBills: unpaid,
