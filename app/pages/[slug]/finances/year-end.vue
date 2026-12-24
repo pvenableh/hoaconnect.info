@@ -35,6 +35,7 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
 const dollars = (cents: number) => money(cents / 100);
 const failure = ref("");
 const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
+const isClosed = computed(() => data.value?.year.state === "closed");
 const yearEnds = computed(() => data.value?.year.ends_on ?? date.value);
 
 /** Sends one change; true when it saved, so a form can clear itself only then. */
@@ -159,7 +160,13 @@ async function closeIt() {
 
         <p v-if="failure" role="alert" class="text-sm text-destructive" data-testid="year-failure">{{ failure }}</p>
 
-        <section class="ios-card p-4 space-y-2" aria-label="Where the year stands" data-testid="year-stands">
+        <section v-if="isClosed" class="ios-card p-4 space-y-1" aria-label="This year is closed" data-testid="year-closed">
+          <h2 class="type-card">{{ data.year.fiscal_year }} is closed</h2>
+          <p class="type-body">Every month of {{ data.year.fiscal_year }} is locked. A correction goes in the year that is open. Nothing here can be changed.</p>
+          <p class="type-meta">{{ answerWords }}<template v-if="data.accrued.length"> Entered and approved: {{ data.accrued.map((a) => dollars(a.total_cents)).join(", ") }}.</template></p>
+        </section>
+
+        <section v-if="!isClosed" class="ios-card p-4 space-y-2" aria-label="Where the year stands" data-testid="year-stands">
           <p class="type-micro">Where the year stands</p>
           <p v-if="data.ready.ok" class="type-body">Everything is in place to close the year.</p>
           <ul v-else class="list-disc pl-5 space-y-1">
@@ -170,13 +177,35 @@ async function closeIt() {
           </p>
         </section>
 
-        <section class="ios-card p-4 space-y-3" aria-label="Bills not yet paid" data-testid="year-unpaid">
+        <section v-if="data.can.close && !isClosed" class="ios-card p-4 space-y-2" aria-label="Close the year" data-testid="year-close">
+          <h2 class="type-card">Close {{ data.year.fiscal_year }}</h2>
+          <p class="type-body">Closing locks every month of the year. It can't be undone, so it takes two people: one marks the year ready for review, a different one closes it. One of the two is a board member.</p>
+          <template v-if="!data.closeRequest || data.closeRequest.stale">
+            <p v-if="data.closeRequest?.stale" class="type-meta" data-testid="year-ready-stale">Something changed after this was marked ready. Mark it ready again.</p>
+            <AppButton :disabled="!data.ready.ok" :saving="saving.is('ready')" saving-label="Saving…" data-testid="year-ready" @click="markReady">Mark ready for review</AppButton>
+            <p v-if="!data.ready.ok" class="type-meta">Not ready yet; see "Where the year stands".</p>
+          </template>
+          <template v-else>
+            <p class="type-body" data-testid="year-ready-by">{{ data.closeRequest.mine ? "You marked this year ready. A second person closes it." : "This year is marked ready for review." }}</p>
+            <AppButton variant="outline" :saving="saving.is('withdraw')" saving-label="Saving…" data-testid="year-ready-withdraw" @click="takeBack">Take back</AppButton>
+            <p v-if="data.closeWhy" class="type-meta" data-testid="year-close-why">{{ data.closeWhy }}</p>
+            <template v-else>
+              <AppButton v-if="!closing" :disabled="!data.ready.ok" data-testid="year-close-open" @click="closing = true">Close this year</AppButton>
+              <div v-else class="flex flex-wrap items-center gap-2">
+                <AppButton variant="destructive" :saving="saving.is('close')" saving-label="Closing…" data-testid="year-close-confirm" @click="closeIt">Yes, close the year</AppButton>
+                <AppButton variant="outline" @click="closing = false">Not yet</AppButton>
+              </div>
+            </template>
+          </template>
+        </section>
+
+        <section v-if="!isClosed" class="ios-card p-4 space-y-3" aria-label="Bills not yet paid" data-testid="year-unpaid">
           <h2 class="type-card">Bills not yet paid</h2>
           <p class="type-body">Bills the association has received but not paid by the last day of the year still belong to this year. Say what they are, or say there are none.</p>
           <p class="type-meta" data-testid="year-unpaid-state">{{ answerWords }}</p>
           <p v-if="data.accrued.length" class="type-body">Entered and approved: {{ data.accrued.map((a) => dollars(a.total_cents)).join(", ") }}.</p>
 
-          <template v-if="data.can.answer && data.year.state === 'open'">
+          <template v-if="data.can.answer">
             <div v-if="data.suggestions.length" class="space-y-1">
               <p class="type-micro">Bills the app found</p>
               <label v-for="(s, i) in data.suggestions" :key="i" class="flex items-start gap-2 text-sm">
@@ -230,10 +259,10 @@ async function closeIt() {
             </div>
             <p class="type-meta">A second person must approve these bills. Nothing is recorded until they do. {{ data.accountantMayDoThis ? "An accountant on your team may enter them instead." : "No accountant reviews these books unless you invite one." }}</p>
           </template>
-          <p v-else-if="data.year.state === 'open'" class="type-meta">The board member who checks months answers this. Ask the board to give you "Check a month" in Who Can See the Books.</p>
+          <p v-else class="type-meta">The board member who checks months answers this. Ask the board to give you "Check a month" in Who Can See the Books.</p>
         </section>
 
-        <section class="ios-card p-4 space-y-3" aria-label="Waiting for approval" data-testid="year-pending">
+        <section v-if="!isClosed" class="ios-card p-4 space-y-3" aria-label="Waiting for approval" data-testid="year-pending">
           <h2 class="type-card">Waiting for a second person</h2>
           <p v-if="!data.pending.length" class="type-body">Nothing is waiting.</p>
           <ul v-else class="divide-y">
@@ -251,7 +280,7 @@ async function closeIt() {
           </ul>
         </section>
 
-        <section v-if="data.can.adjust && data.year.state === 'open'" class="ios-card p-4 space-y-3" aria-label="Year-end changes" data-testid="year-adjust">
+        <section v-if="data.can.adjust && !isClosed" class="ios-card p-4 space-y-3" aria-label="Year-end changes" data-testid="year-adjust">
           <h2 class="type-card">Year-end changes</h2>
           <p class="type-body">A correction an accountant or the treasurer makes at the end of the year. It waits for a second person to approve it.</p>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -291,30 +320,6 @@ async function closeIt() {
           </div>
         </section>
 
-        <section v-if="data.can.close" class="ios-card p-4 space-y-2" aria-label="Close the year" data-testid="year-close">
-          <h2 class="type-card">Close the year</h2>
-          <p v-if="data.year.state === 'closed'" class="type-body">This year is closed. A correction goes in the year that is open.</p>
-          <template v-else>
-            <p class="type-body">Closing locks every month of the year. It can't be undone, so it takes two people: one marks the year ready for review, a different one closes it. One of the two is a board member.</p>
-            <template v-if="!data.closeRequest || data.closeRequest.stale">
-              <p v-if="data.closeRequest?.stale" class="type-meta" data-testid="year-ready-stale">Something changed after this was marked ready. Mark it ready again.</p>
-              <AppButton :disabled="!data.ready.ok" :saving="saving.is('ready')" saving-label="Saving…" data-testid="year-ready" @click="markReady">Mark ready for review</AppButton>
-              <p v-if="!data.ready.ok" class="type-meta">Not ready yet; see "Where the year stands".</p>
-            </template>
-            <template v-else>
-              <p class="type-body" data-testid="year-ready-by">{{ data.closeRequest.mine ? "You marked this year ready. A second person closes it." : "This year is marked ready for review." }}</p>
-              <AppButton variant="outline" :saving="saving.is('withdraw')" saving-label="Saving…" data-testid="year-ready-withdraw" @click="takeBack">Take back</AppButton>
-              <p v-if="data.closeWhy" class="type-meta" data-testid="year-close-why">{{ data.closeWhy }}</p>
-              <template v-else>
-                <AppButton v-if="!closing" :disabled="!data.ready.ok" data-testid="year-close-open" @click="closing = true">Close this year</AppButton>
-                <div v-else class="flex flex-wrap items-center gap-2">
-                  <AppButton variant="destructive" :saving="saving.is('close')" saving-label="Closing…" data-testid="year-close-confirm" @click="closeIt">Yes, close the year</AppButton>
-                  <AppButton variant="outline" @click="closing = false">Not yet</AppButton>
-                </div>
-              </template>
-            </template>
-          </template>
-        </section>
       </template>
     </PageContainer>
   </div>
