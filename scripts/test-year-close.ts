@@ -344,7 +344,11 @@ async function main() {
   const post = await rows();
   const yr = post.years.find((y) => Number(y.fiscal_year) === year);
   A.check("A50", "The year is stored closed, by someone, with a time", yr?.state === "closed" && !!yr.closed_by && !!yr.closed_at, JSON.stringify({ state: yr?.state, closed_by: !!yr?.closed_by }));
-  A.check("A51", "The tier rule is recorded on the year", !!yr?.tier_rule, `tier_rule ${yr?.tier_rule ?? "empty"}`);
+  // The shipped reporting rules start on a date (data/jurisdiction-rules.json); a year that ended before it has no rule to record, and must not invent one.
+  const firstTierRule = (JSON.parse(readFileSync(new URL("../data/jurisdiction-rules.json", import.meta.url), "utf8")) as Array<{ rule: string; effective_from: string }>)
+    .filter((r) => r.rule === "report_tiers").map((r) => r.effective_from).sort()[0] ?? "9999-12-31";
+  const ruleExpected = yearEnd >= firstTierRule;
+  A.check("A51", ruleExpected ? "The tier rule is recorded on the year" : `No tier rule is recorded on a year that ended before the rules began (${firstTierRule})`, ruleExpected ? !!yr?.tier_rule : !yr?.tier_rule && !yr?.tier, `tier_rule ${yr?.tier_rule ?? "empty"}, tier ${yr?.tier ?? "empty"}`);
   const after = await readLines();
   const closing = after.entries.filter((e) => e.kind === "closing" && String(e.entry_date).slice(0, 10) === yearEnd);
   A.check("A52", "One closing entry, dated the year's last day", closing.length === 1, `${closing.length}`);
