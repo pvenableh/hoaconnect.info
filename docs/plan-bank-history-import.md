@@ -97,6 +97,8 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | G.1 | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
 | G.2 | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
 
+Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Waiting at gate A.
+
 ## 5. Sessions
 
 One fresh nested session per row. A session reads this plan's §1 to §3, its rows in §4, §6 and §7, and the spec section its rows name.
@@ -149,4 +151,71 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 
 ## 8. Progress
 
-Nothing yet.
+### S1: A.1 facts and A.2 answer sheet (2026-12-29)
+
+`work/facts-1033.md` and `work/answer-sheet.csv` are written; nothing was written to Directus. The sheet has 94 rows covering all 1,223 bank lines (8 lines from 2024 left out); 20 rows say "ask Peter", touching 183 lines. All 515 lines of a categorized 2026 ledger found beside the files (`../2026/`, built from the statements on 2026-12-17) matched, with no real category or fund differences. 2025 has no such ledger.
+
+Where §2 was wrong or incomplete:
+- 1033's books start date is **empty** (not 2027-04-01), and there are 3 vendors, not 2.
+- There are no Past Years records for 2024 to 2026, so C7 has nothing to remove.
+- C4: the old listings name no payer for check deposits. The scanned monthly management reports list payments by unit and may; not yet matched.
+- C1: statement file names and the ledger say 5872 is the 40-Year Special Assessment and 7011 is Reserve.
+- The ledger's notes name three Banco Popular accounts and a loan, which this plan does not cover.
+
+### S2: B.1 trial and B.2 score (2026-12-29)
+
+**What was run.** `payments-test`, signed in as its test admin, local dev server, Past Years screens only; AI payee classifier confirmed off; "Review with the Assistant" never pressed. That community's books start 2026-01-01, so every 2026 line is refused. The trial therefore used **2025 copies** of the three files (in `work/trial/`): 494 + 148 + 35 = 677 lines, of which 669 are dated 2025 and 8 are end of 2024. Descriptions in the 5129 and 5872 copies were also cut to 200 characters to get past F1. The 2026 lines and the real pending rows were never uploaded.
+
+**Timings.**
+
+| Step | Time |
+|---|---|
+| Open Past Years → three accounts in, plus the `.qbo` on top (includes finding the cause of F1) | 6 min 30 s |
+| Labelling what the screens offered (stopped at 25 of 669: not a full labelling) | about 3 min 30 s |
+| Total trial | about 10 min |
+
+The "under an hour, 90% in bulk" bar is not met: one confirm labels one payee group, and only 3 groups were ever offered (FPL, Waste Management, then Breezeline).
+
+**What already works.** The `.qbo` reads and matches all 35 rows already there ("0 new rows to import. 35 rows are already here"). The balance proof is right. The column mapping is remembered for an account. One labelled vendor payment (Breezeline) then offered the other 11 as a group. A payment can already be split across homes ("Add Line"). A half-finished upload says "Not finished, remove it and upload again".
+
+**Findings.** Screenshots are in `/Users/peterhoffman/Projects/1033/Financials/Chase/work/shots/` (they name owners; keep them there).
+
+| # | Severity | Finding | Screenshot |
+|---|---|---|---|
+| F1 | blocks | Import fails with only "That didn't work." when any description is over 200 characters: the app trims to 255 (`NAME_MAX`), the `bank_transactions.name` column holds 200. 111 of 494 checking rows, 19 of 148. The server log blames the `account` field, which is misleading. Confirmed: the same files cut to 200 import | F-import-didnt-work |
+| F2 | blocks | With no books start date the upload is refused (state `no_start`). S1 found 1033's is empty. **Read from the code, not tried.** G.1 needs the date set first | none |
+| F3 | blocks | Blank balance on the newest rows: the screen says "The file has no balances. Type the statement's opening and closing balance". Tried on a 2025 copy with two balances blanked | F-pending-no-balances |
+| F4 | blocks | "Confirm" on a suggested payee group fails: "20 rows could not be labelled. Choose a fund." The group has no fund control, and the account's own fund is not used. Works only after one row of that payee was labelled with a fund | F-confirm-choose-a-fund |
+| F5 | blocks | "Clear Label" keeps the home on the row, so a statement with one cleared owner payment cannot be removed: "Some of this statement's rows are labelled. Clear their labels first." Way out found: split it across two homes, save, clear again | F-clear-keeps-home |
+| F6 | blocks | No bulk labelling besides the offered payee groups. Ticking rows or "Select all shown" offers only the AI assistant | F-ticked-no-bulk |
+| F7 | blocks | Owners are never suggested and a sender is not remembered: after labelling one Zelle to a home, the same sender's other rows stayed blank (249 owner-payment rows). Test community has none of 1033's people, so name matching itself is untested | F-owner-not-remembered |
+| F8 | slows | A statement with a 2025 line uploads into a **closed** year without a word; the rows are then read only until an admin reopens the year with a reason | F-closed-year |
+| F9 | slows | No Chase layout: Date, Description, Amount and Balance chosen by hand, once for each account | F-columns |
+| F10 | slows | Transfers: 146 suggested rows, each accepted one at a time (Label, Save Lines). Saving one side does not label the other, and the other side loses its suggestion | F-transfer-one-side |
+| F11 | slows | 11 of 157 transfer rows are not suggested, including same-day same-amount pairs whose bank transaction number tells them apart. Nothing is said about the account ending 8053 | none |
+| F12 | slows | Label form starts at "No fund" although the account was given one | F-label-form-no-fund |
+| F13 | slows | A vendor cannot be added from the label form | F-label-form-no-fund |
+| F14 | slows | Bank interest (24 rows) and bank fees (13) are not suggested. Vendor pack suggestions reached only FPL and Waste Management | none |
+| F15 | slows | `.qbo` is not in the file picker's accepted list (`.csv,.ofx,.qfx,.txt,.pdf`), so it shows greyed out though it reads fine | F-qbo-preview |
+| F16 | slows | One line after the books start refuses the whole file and lists every such row (426), with no "upload only the earlier ones" | F-refused-after-books-start |
+| F17 | slows | An account added under "Add an Account" cannot be removed, and removing a statement leaves its file stored with a withdrawn report (no screen deletes it) | none |
+| F18 | slows | No loan-payment kind, and no kind for a returned payment or a vendor refund (from the kind lists; S1 raised the same) | none |
+| F19 | polish | The last days of 2024 open a 2024 year of 8 rows | none |
+| F20 | polish | The year picker goes back to the newest year on every reload | none |
+
+**B.2 score** (suggestions as first offered, before any labelling, against `work/row-proposals.csv`, 2025 rows):
+
+| Kind on the answer sheet | Rows | Suggested | Right kind and category | Right with unit and vendor too |
+|---|---|---|---|---|
+| Owner payment | 249 | 0 | 0 | 0 |
+| Expense | 212 | 32 | 32 | 0 |
+| Transfer | 157 | 146 | 146 | 146 |
+| Bank interest | 24 | 0 | 0 | 0 |
+| Bank fee | 13 | 0 | 0 | 0 |
+| Other income | 13 | 0 | 0 | 0 |
+| Unexplained | 1 | 0 | 0 | 0 |
+| **Total** | **669** | **178 (27%)** | **178** | **146 (22%)** |
+
+By payee (payee and direction, transfers aside): **0 of 73** fully right; **2 of 73** (FPL, Waste Management) got the right category on every row, with no vendor. No suggestion was wrong. **The unit and vendor score is zero partly by construction:** `payments-test` has none of 1033's units, people or vendors, so this is a floor, not what 1033 will see. F.1 should repeat on the same community to compare, or first give it made-up units and vendors in the same shape.
+
+**Left behind in `payments-test`.** All trial rows, statements and labels are removed and the 2026 data is untouched. Still there: three empty accounts named "Trial Chase …" (••5129, ••5872, ••7011); three withdrawn reports **with their statement files, which name 1033 owners** (F17); payee memory from the few trial labels; and 2025 was reopened and closed again, so it now reads closed 2026-12-29.
