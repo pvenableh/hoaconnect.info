@@ -511,7 +511,7 @@ If work stops after YP.3, it is still whole: 1033's 2027 works for the board, an
 
 ## 10. Choices taken, for Peter
 
-Each is the recommendation, already written into the spec.
+Each is the recommendation, already written into the spec. Peter confirmed 1 to 3 on 2026-12-29; 4 to 10 stand as written unless he says otherwise.
 
 1. **Statement money is dated by the day it reached the bank** on Finances, not the month it was for.
    This replaces the rule in `plan-finance-dashboard.md` §5 and may move small amounts in years already
