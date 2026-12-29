@@ -482,6 +482,24 @@ function apply(answered: Array<{ id: string; lines: RowLine[] }>) {
   }
 }
 
+/** A home on a label changes who else's rows are suggested; only the server knows (F24). */
+let suggested = 0;
+async function resuggest() {
+  const mine = ++suggested;
+  const year = chosen.value;
+  try {
+    const r = await $fetch<YearAnswer>(`/api/org/past-books/years/${year}`, { query: orgQuery() });
+    if (mine !== suggested || year !== chosen.value) return;
+    const fresh = new Map(r.rows.map((x) => [x.id, x]));
+    for (const row of rows.value) {
+      const now = fresh.get(row.id);
+      if (now && !row.lines.length) Object.assign(row, { suggestion: now.suggestion, homeChoice: now.homeChoice });
+    }
+  } catch {
+    // The label is saved; a reload reads the suggestions.
+  }
+}
+
 /** The routes' refusal, naming the rows when several were sent. */
 function refusedText(e: unknown): string {
   const named = (e as { data?: { data?: { rows?: Array<{ rowId: string }> } } }).data?.data?.rows ?? [];
@@ -506,7 +524,9 @@ async function send(key: string, url: string, method: "PUT" | "POST", body: Reco
       serverError.value = "";
       try {
         const r = await $fetch<LabelAnswer>(url, { method, body: sent });
-        apply(r.rows ?? (r.row ? [r.row] : []));
+        const answered = r.rows ?? (r.row ? [r.row] : []);
+        apply(answered);
+        if (answered.some((a) => a.lines.some((l) => l.unit))) void resuggest();
         return "saved" as const;
       } catch (e) {
         if (!sent.replaceParty && reasonOf(e) === "party_differs") return "ask" as const;
@@ -577,6 +597,7 @@ async function clear(row: PastRow) {
         }
       }
       if (openId.value === row.id) openId.value = null;
+      void resuggest();
       toast.success("Label cleared");
     } catch (e) {
       serverError.value = errorOf(e);

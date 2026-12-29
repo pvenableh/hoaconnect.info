@@ -757,6 +757,21 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     expect(writes()[0]!.body.label).toMatchObject({ kind: "expense", fund: null });
   });
 
+  it("reads the sender's new suggestions once a home is on a label (F24)", async () => {
+    const paid = (id: string) => row(id, "2026-03-03", 500, "ZELLE FROM JANE DOE", { payeeKey: "jane doe" });
+    world.rows = [paid("p1"), paid("p2")] as ReturnType<typeof freshRows>;
+    const w = await open();
+    await openRow(w, "p1");
+    await editor(w).get("[data-combobox]").setValue("u4b");
+    // The next read is the server's own copy, not the rows on screen.
+    world.rows = world.rows.map((r) => ({ ...r, lines: [] }));
+    Object.assign(world.rows[1]!, { suggestion: { ...line({ amount: 500, kind: "owner_payment", unit: "u4b", confirmed: false }), id: "" } });
+    calls = [];
+    await save(w);
+    expect(calls.map((c) => `${c.method} ${c.url}`)).toContain("GET /api/org/past-books/years/2026");
+    expect(w.get('[data-row="p2"]').text()).toContain("Unit 4B");
+  });
+
   it("asks once for an unknown sender's home, says it is remembered, and names the homes when there are several (F7)", async () => {
     world.rows = fixture() as ReturnType<typeof freshRows>;
     for (const r of world.rows as any[]) if (/TESSA MOORHEN/i.test(r.name)) r.homeChoice = "Tessa Moorhen is on Unit 4B and Unit 5A. Choose the home.";
