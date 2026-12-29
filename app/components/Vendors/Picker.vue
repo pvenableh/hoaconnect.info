@@ -58,7 +58,9 @@ async function search() {
     if (mine === seq) toast.error(failureReason(e, "Couldn't search the vendors."));
   }
 }
-watch(q, () => {
+watch(q, (now) => {
+  // Choosing empties the box; that must not open the search again.
+  if (!now && !open.value) return;
   open.value = true;
   if (timer) clearTimeout(timer);
   timer = setTimeout(search, 180);
@@ -148,7 +150,7 @@ async function add() {
           v-if="canAdd"
           type="button"
           variant="outline"
-          class="w-full min-h-11 justify-start"
+          class="w-full min-h-11 h-auto justify-start whitespace-normal break-all text-left"
           :saving="saving.is()"
           saving-label="Adding…"
           data-testid="vendor-add-new"
