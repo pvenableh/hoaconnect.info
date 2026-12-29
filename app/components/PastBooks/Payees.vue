@@ -119,6 +119,7 @@ function save(g: Group, lines: Array<ReturnType<typeof wireLine>>) {
               <span class="font-medium">{{ g.label }}</span> · {{ rowsWord(g.rowIds.length) }} · {{ money(g.totalCents / 100) }} {{ g.direction }}
             </p>
             <p v-if="g.suggestion" class="text-xs t-text-muted">Suggested: {{ suggestionText(g) }}</p>
+            <p v-else-if="g.homeChoice" class="text-xs t-text-muted" data-testid="payee-home-choice">{{ g.homeChoice }}</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <AppButton v-if="ready.has(g.id)" size="sm" variant="outline" :saving="saving && pressed === g.id" :disabled="saving" data-testid="payee-confirm" @click="confirm(g)">Confirm</AppButton>

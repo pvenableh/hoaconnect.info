@@ -65,6 +65,8 @@ export interface PastRow {
   notes?: RowNote[];
   /** Computed by the read for a row with no lines; never stored. */
   suggestion?: (RowLine & { strength?: "strong" | "suggest" }) | null;
+  /** Why no home is suggested: the sender is on several. */
+  homeChoice?: string | null;
   /** The payee's key (bank learner §2). */
   payeeKey?: string;
   /** From an uploaded statement: clearing its label clears its home too. */

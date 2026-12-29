@@ -15,6 +15,7 @@
  *     add to it and none is `unexplained`.
  */
 import { EXPENSE_CATEGORY_KEYS, OWNER_PAYMENT_KEYS, expenseCategoryLabel } from "../finance/categories";
+import type { HomeAnswer } from "./past-homes";
 import type { LearnKind, MemoryFact } from "./payee-memory";
 import { operatingOf } from "./past-year-figures";
 
@@ -277,6 +278,8 @@ export const homesOf = (lines: readonly LineDraft[]): string[] => [...new Set(li
 export interface SuggestFacts {
   /** The home a person already confirmed on the row. */
   rowUnitId?: string | null;
+  /** Whose home the sender's money is for (`homeOfSender`). */
+  home?: HomeAnswer;
   /** Each home's dues for one period, in cents. */
   dues?: ReadonlyArray<{ unitId: string; cents: number }>;
   /** A row on another account of the opposite amount near the date. */
@@ -307,8 +310,9 @@ export function memoryReason(m: Pick<MemoryFact, "count" | "total" | "correctedO
 
 /**
  * One-line suggestions for an unlabelled row, best first (spec §4): the home
- * already chosen on it; a transfer to the paired row; the one home whose dues
- * equal it; the payee's memory; the vendor pack; the assistant's stored
+ * already chosen on it; a transfer to the paired row; the sender's home; the
+ * one home whose dues equal it (of the sender's homes, when there are
+ * several); the payee's memory; the vendor pack; the assistant's stored
  * answer. Each is a suggestion until a person confirms it.
  */
 export function suggestLines(row: { amountCents: number; name?: string | null; uploaded?: boolean }, facts: SuggestFacts): SuggestedLine[] {
@@ -328,8 +332,11 @@ export function suggestLines(row: { amountCents: number; name?: string | null; u
     push({ amountCents, kind: "owner_payment", unitId: facts.rowUnitId, suggestedFrom: "same_payee", suggestedReason: "The home already chosen for this row" });
   }
   if (facts.pairRowId) push({ amountCents, kind: "transfer", otherRowId: facts.pairRowId, suggestedFrom: "pairing", suggestedReason: "The same amount moved between your accounts" });
+  const home = amountCents > 0 ? facts.home : null;
+  if (home && "unitId" in home) push({ amountCents, kind: "owner_payment", unitId: home.unitId, suggestedFrom: "same_payee", suggestedReason: home.reason });
   if (amountCents > 0 && facts.dues?.length) {
-    const hits = facts.dues.filter((d) => d.cents === amountCents);
+    const theirs = home && "choose" in home ? new Set(home.choose) : null;
+    const hits = facts.dues.filter((d) => d.cents === amountCents && (!theirs || theirs.has(d.unitId)));
     if (hits.length === 1) push({ amountCents, kind: "owner_payment", unitId: hits[0]!.unitId, category: "dues", suggestedFrom: "dues_amount", suggestedReason: "Equal to this home's dues" });
   }
   if (facts.refund && amountCents > 0) {

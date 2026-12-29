@@ -706,6 +706,18 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     world.canAddVendors = false;
   });
 
+  it("asks once for an unknown sender's home, says it is remembered, and names the homes when there are several (F7)", async () => {
+    world.rows = fixture() as ReturnType<typeof freshRows>;
+    for (const r of world.rows as any[]) if (/TESSA MOORHEN/i.test(r.name)) r.homeChoice = "Tessa Moorhen is on Unit 4B and Unit 5A. Choose the home.";
+    const w = await open();
+    expect(w.text()).toContain("Tessa Moorhen is on Unit 4B and Unit 5A. Choose the home.");
+    const id = `in|${payeeKey({ name: "Zelle payment from BRAM KESSELRING" })}`;
+    await w.get(`[data-payee="${id}"] [data-testid="payee-change"]`).trigger("click");
+    const box = w.get(`[data-payee="${id}"]`);
+    expect((box.get('[data-field="kind"]').element as HTMLSelectElement).value).toBe("owner_payment");
+    expect(box.get('[data-testid="remembered-note"]').text()).toBe("Remembered: later payments from this sender will be suggested for this home.");
+  });
+
   it("groups the bank's fees, confirms them, and filters the list to one payee", async () => {
     world.rows = fixture() as ReturnType<typeof freshRows>;
     for (const r of world.rows as any[]) if (/SERVICE FEE/.test(r.name)) r.suggestion = { ...line({ amount: r.amount, kind: "bank_fee", category: "bank_fees", confirmed: false, suggestedFrom: "pack" }), id: "" };

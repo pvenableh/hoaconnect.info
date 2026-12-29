@@ -234,6 +234,9 @@ On an uploaded row an `expense` may also be money in: a vendor's refund or a ret
 A transfer that names its other row labels both at once, and clearing one clears both; pairs are
 found by the bank's transaction number first (`docs/spec-bank-history-import.md` §5).
 
+Before the dues rule, an owner's payment is suggested for the sender's home: what their confirmed rows were
+labelled, a name saved on a home, or a person on a home that day (`docs/spec-bank-history-import.md` F7).
+
 ### 4.3 States
 
 A line is **confirmed** when `confirmed_by` is set. Lines with `suggested_from` (`assistant` ·

@@ -133,7 +133,8 @@ export function lineOut(l: Record<string, any>) {
 /**
  * The best suggestion for each row that has no lines, by row id, as the screen
  * reads a line. Computed from the row's home, a transfer pair among those rows
- * and the dues of the row's month; never stored, so a read writes nothing.
+ * the sender's home and the dues of the row's month; never stored, so a read
+ * writes nothing.
  */
 export function suggestionsFor(
   rows: ReadonlyArray<Record<string, any>>,
@@ -143,6 +144,8 @@ export function suggestionsFor(
   memoryOf?: (row: Record<string, any>) => Pick<SuggestFacts, "memory" | "assistant" | "pack" | "refund">,
   /** Each account's last four, and the rows already a transfer with no other side, which may still be a partner. */
   transfers: { masks?: ReadonlyMap<string, string>; lone?: (rowId: string) => boolean } = {},
+  /** Whose home the sender of a money-in row is (past-homes.ts). */
+  homeOf?: (row: Record<string, any>) => SuggestFacts["home"],
 ) {
   const open = rows.filter((r) => !hasLines(String(r.id)));
   const lone = transfers.lone ? rows.filter((r) => hasLines(String(r.id)) && transfers.lone!(String(r.id))) : [];
@@ -163,7 +166,7 @@ export function suggestionsFor(
       const id = String(r.id);
       const [best] = suggestLines(
         { amountCents: cents(r.amount), name: r.name, uploaded: r.source === "upload" },
-        { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)), ...memoryOf?.(r) },
+        { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)), home: homeOf?.(r), ...memoryOf?.(r) },
       );
       return best ? [[id, draftOut(best)] as const] : [];
     }),

@@ -389,6 +389,22 @@ describe("clearing a label takes an uploaded row's home with it (F5)", () => {
   });
 });
 
+describe("whose home a sender is (docs/spec-bank-history-import.md F7)", () => {
+  const yearRows = async () => ((await h.yearRows!(ev({ params: { year: "2025" }, query: { orgId: ORG } }))) as any).rows as any[];
+
+  it("is read from the person on the home, and from a label once there is one", async () => {
+    state.db.hoa_members = [...(state.db.hoa_members ?? []), { id: "m-jane", organization: ORG, first_name: "Jane", last_name: "Doe" }];
+    state.db.hoa_member_units = [{ id: "mu1", unit_id: "u4b", member_id: "m-jane", member_type: "owner", start_date: null, end_date: null, status: "published" }];
+    state.db.bank_transactions!.push(up(21, 500, "ZELLE FROM JANE DOE"), up(22, 77, "ZELLE FROM PAT NOBODY"), up(23, 77, "ZELLE FROM PAT NOBODY"));
+    let rows = await yearRows();
+    expect(rows.find((r) => r.id === "up21").suggestion).toMatchObject({ kind: "owner_payment", unit: "u4b", suggestedReason: "Jane Doe owned Unit 4B then" });
+    expect(rows.find((r) => r.id === "up22").suggestion).toBeNull();
+    await setLines("up22", [{ amount: 77, kind: "owner_payment", unit: "u5a" }]);
+    rows = await yearRows();
+    expect(rows.find((r) => r.id === "up23").suggestion).toMatchObject({ unit: "u5a", suggestedReason: "Labelled Unit 5A before" });
+  });
+});
+
 describe("a transfer's two sides (docs/spec-bank-history-import.md F10)", () => {
   const sides = () => {
     state.db.bank_accounts!.push({ id: "sav", organization: ORG, connection: null, external_id: "manual:y", name: "Savings", mask: "2222", status: "statements", fund: "f-sa" });

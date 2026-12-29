@@ -26,6 +26,7 @@ export interface GroupablePastRow<S extends GroupSuggestion> {
   lines: readonly unknown[];
   payeeKey?: string | null;
   suggestion?: S | null;
+  homeChoice?: string | null;
 }
 
 export interface PayeeGroup<S extends GroupSuggestion = GroupSuggestion> {
@@ -37,6 +38,8 @@ export interface PayeeGroup<S extends GroupSuggestion = GroupSuggestion> {
   totalCents: number;
   /** Only when every row has the same one: kind, home, category and vendor. */
   suggestion: S | null;
+  /** The sender is on several homes: what to say when there is no one suggestion. */
+  homeChoice: string | null;
 }
 
 /** The group a row belongs to; null for a transfer and a row that names no one. */
@@ -60,9 +63,10 @@ export function groupByPayee<S extends GroupSuggestion>(rows: readonly Groupable
     let g = groups.get(id);
     if (!g) {
       const label = BANK_LABELS[id] ?? (payeeOfRow({ name: r.name }).label || r.name);
-      g = { id, label, direction: r.amount > 0 ? "in" : "out", rowIds: [], totalCents: 0, suggestion: r.suggestion ?? null };
+      g = { id, label, direction: r.amount > 0 ? "in" : "out", rowIds: [], totalCents: 0, suggestion: r.suggestion ?? null, homeChoice: null };
       groups.set(id, g);
     } else if (sameAs(g.suggestion) !== sameAs(r.suggestion)) g.suggestion = null;
+    g.homeChoice ??= r.homeChoice ?? null;
     g.rowIds.push(r.id);
     g.totalCents += Math.abs(cents(r.amount));
   }

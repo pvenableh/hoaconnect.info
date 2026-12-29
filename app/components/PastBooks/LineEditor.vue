@@ -52,6 +52,8 @@ const kinds = computed(() => kindsFor(signs.value, props.rows.every((r) => r.upl
 const moneyIn = computed(() => signs.value.every((s) => s > 0));
 const kindLabel = (k: LineKind) => (k === "expense" && moneyIn.value ? "Refund or returned payment" : KIND_LABELS[k]);
 const unitOptions = computed(() => props.year.units.map((u) => ({ value: u.id, label: u.label })));
+/** Labelling one sender's money in: their name is saved on the home chosen (F7). */
+const oneSender = computed(() => !!props.bulk && moneyIn.value && !!row.value.payeeKey && props.rows.every((r) => r.payeeKey === row.value.payeeKey));
 
 function firstDrafts(): DraftLine[] {
   if (!props.bulk) return draftsFor(row.value, props.year);
@@ -174,6 +176,7 @@ defineExpose({ focusField, submit, form: root });
             <div v-if="HOME_KINDS.has(l.kind)" class="space-y-1" data-field="home">
               <Label :for="`${id}-home-${l.key}`">Home</Label>
               <AppCombobox :id="`${id}-home-${l.key}`" v-model="l.unit" :options="unitOptions" placeholder="Search homes" empty-text="No home matches." class="w-full" />
+              <p v-if="oneSender" class="text-xs t-text-muted" data-testid="remembered-note">Remembered: later payments from this sender will be suggested for this home.</p>
             </div>
             <div v-if="l.kind === 'expense'" class="space-y-1">
               <Label :for="`${id}-cat-${l.key}`">Category</Label>

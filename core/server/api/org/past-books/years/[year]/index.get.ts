@@ -26,7 +26,9 @@ import { unitFactsOf } from "#core/shared/billing/dues-plan";
 import { memoryFactsFor, memoryIndex, memorySpec } from "#core/server/utils/bank-learner";
 import { payeeKey } from "#core/shared/bank/payee-key";
 import { duesPerBill, pastRateOf } from "#core/shared/bank/past-rates";
-import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
+import { PAYMENT_NAME_FIELDS, partyUnitLabel, partyVendorLabel, paymentNameFacts } from "#core/server/utils/payment-names";
+import { isSchemaMissing } from "#core/server/bank/sync";
+import { homeOfSender, type HomeAnswer, type HomePerson } from "#core/shared/bank/past-homes";
 
 export default defineEventHandler(async (event) => {
   const year = Number(getRouterParam(event, "year"));
@@ -43,8 +45,7 @@ export default defineEventHandler(async (event) => {
   });
   const start = booksStartFrom(read);
   const past = start ? { _or: [{ source: { _eq: "upload" } }, { date: { _lt: start } }] } : { source: { _eq: "upload" } };
-  const data = (await guardBank(() =>
-    readItemsBatch({
+  const specs: Record<string, any> = {
       rows: {
         collection: "bank_transactions",
         fields: ["id", "date", "amount", "name", "merchant", "account", "unit", "vendor", "match_kind", "payee_key", "source", "note"],
@@ -61,8 +62,25 @@ export default defineEventHandler(async (event) => {
       funds: { collection: "finance_funds", fields: ["id", "name", "kind"], filter: org, limit: -1 },
       vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund"], filter: org, limit: -1 },
-    }),
-  )) as Record<string, any[]>;
+      // Who is on each home, and the names saved on them: whose home a sender is (past-homes.ts).
+      owners: {
+        collection: "hoa_member_units",
+        fields: ["unit_id", "member_type", "start_date", "end_date", "status", "member_id.first_name", "member_id.last_name"],
+        filter: { unit_id: { organization: { _eq: orgId } } },
+        limit: -1,
+      },
+      payerNames: { collection: "payment_names", fields: [...PAYMENT_NAME_FIELDS], filter: org, limit: -1 },
+  };
+  // The names on payments came after Past Years: without them the year still reads.
+  const data = (await guardBank(async () => {
+    try {
+      return await readItemsBatch(specs);
+    } catch (e) {
+      if (!isSchemaMissing(e)) throw e;
+      const { payerNames: _none, ...rest } = specs;
+      return await readItemsBatch(rest);
+    }
+  })) as Record<string, any[]>;
 
   const linesOf = new Map<string, Record<string, any>[]>();
   for (const l of data.lines ?? []) {
@@ -88,11 +106,31 @@ export default defineEventHandler(async (event) => {
   const fundOfAccount = new Map((data.accounts ?? []).map((a) => [String(a.id), fundsOn ? accountFundOf({ fund: bankRefId(a.fund) }, funds) : bankRefId(a.fund)]));
   const operating = accountFundOf(null, funds);
   const vendorNames = new Map((data.vendors ?? []).map((v) => [String(v.id), partyVendorLabel(v)]));
+  const keyOf = (r: Record<string, any>): string => r.payee_key || payeeKey(r);
+  // The homes each sender's confirmed money-in rows name.
+  const confirmed = new Map<string, string[]>();
+  for (const r of data.rows ?? []) {
+    const key = Number(r.amount) > 0 ? keyOf(r) : "";
+    const homes = key ? (linesOf.get(String(r.id)) ?? []).flatMap((l) => (bankRefId(l.confirmed_by) && bankRefId(l.unit) ? [String(bankRefId(l.unit))] : [])) : [];
+    if (homes.length) confirmed.set(key, [...(confirmed.get(key) ?? []), ...homes]);
+  }
+  const homeFacts = {
+    confirmed,
+    names: (data.payerNames ?? []).map(paymentNameFacts),
+    people: (data.owners ?? []).flatMap((l): HomePerson[] => {
+      const person = typeof l.member_id === "object" ? l.member_id : null;
+      const unitId = bankRefId(l.unit_id);
+      if (!unitId || !person || l.status === "archived") return [];
+      return [{ unitId: String(unitId), first: person.first_name ?? "", last: person.last_name ?? "", from: l.start_date ?? null, to: l.end_date ?? null, owner: l.member_type === "owner" }];
+    }),
+    labels: new Map((data.units ?? []).map((u) => [String(u.id), partyUnitLabel(u)])),
+  };
+  const senders = new Map<string, HomeAnswer>();
   const suggestions =
     made?.state === "closed"
       ? null
       : suggestionsFor(data.rows ?? [], (id) => linesOf.has(id), (month) => duesPerBill(rates, facts, month), (r) => {
-          const factsFor = (amount: unknown) => memoryFactsFor(memory, { amount, payeeKey: r.payee_key || payeeKey(r), name: r.name, merchant: r.merchant }, now, (id) => vendorNames.get(id) ?? null);
+          const factsFor = (amount: unknown) => memoryFactsFor(memory, { amount, payeeKey: keyOf(r), name: r.name, merchant: r.merchant }, now, (id) => vendorNames.get(id) ?? null);
           const found = factsFor(r.amount);
           // A returned payment takes what that payee's payments are.
           const paid = Number(r.amount) > 0 && /^credit return:/i.test(String(r.name ?? "")) ? factsFor(-Number(r.amount)).memory : null;
@@ -107,6 +145,11 @@ export default defineEventHandler(async (event) => {
             const [l, more] = linesOf.get(id) ?? [];
             return !!l && !more && l.kind === "transfer" && !!bankRefId(l.confirmed_by) && !linesOf.has(String(bankRefId(l.other_row)));
           },
+        }, (r) => {
+          if (!(Number(r.amount) > 0)) return null;
+          const found = homeOfSender({ name: String(r.name || r.merchant || ""), date: String(r.date).slice(0, 10), payeeKey: keyOf(r) }, homeFacts);
+          senders.set(String(r.id), found);
+          return found;
         });
   // The picker adds through the vendor routes, which ask this.
   const canAddVendors = viewer.access.canLabel && gateOn(read[ORG_GATE_KEY]?.[0], "expenses") && (await canEnterMoney(event, orgId));
@@ -145,8 +188,10 @@ export default defineEventHandler(async (event) => {
           return { ...lineOut(l), suggestedBy: by ? (nameOf(by) ?? "A helper") : null };
         }),
         notes: (notesOf.get(String(r.id)) ?? []).map((n) => rowNoteOut(n, nameOf)),
-        payeeKey: (r.payee_key || payeeKey(r)) as string,
+        payeeKey: keyOf(r),
         suggestion: suggestions?.get(String(r.id)) ?? null,
+        /** Why no home is suggested, when the sender is on several. */
+        homeChoice: suggestions?.has(String(r.id)) ? null : ((s) => (s && "choose" in s ? s.reason : null))(senders.get(String(r.id))),
       })),
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
     funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund") })),
