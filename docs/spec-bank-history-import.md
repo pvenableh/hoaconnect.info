@@ -355,6 +355,9 @@ export function groupByPayee(rows: readonly PastRow[]): PayeeGroup[];   // most 
 
 - No tick boxes, so nothing is mistaken for a row's box.
 - Confirm shows when the suggestion would save as it stands. Change and Label All open `LineEditor` in `bulk` mode under that payee, starting from the suggestion. `firstDrafts` drops the suggestion in bulk today, so give it a `seed` prop.
+- In bulk the fund starts as each row's own account fund, and the form says whether the rows keep their own or all take one (F23).
+- Payees with Confirm ready come first (F26).
+- The panel sits above the list's view tabs; See the Rows moves the page to the list (F25).
 - The first 10 show, then **Show All 73**. The heading counts what is left: "41 payees left". When none are: "Every payee is labelled."
 - **See the Rows** filters the list to that payee. `RowFilters` gains `payee`.
 - After saving, the panel keeps its place on the page and focus moves to the next payee.

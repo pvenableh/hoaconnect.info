@@ -191,6 +191,8 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 | # | Question | Taken |
 |---|---|---|
 | C25 | Which archived home links still name a past owner (F22)? | Those with an end date. One archived with no end date was taken back, and is skipped |
+| C26 | What fund does Label All start with (F23)? | Each row's own account fund; a fund is preselected only when every row's suggestion names the same one, as Confirm sends it. The form says which happens |
+| C27 | Where does the payee panel sit (F25)? | Above the list's view tabs, with the transfers panel, so the tabs, filters, buttons and rows are together. The buttons stick to the top while rows are ticked |
 
 ## 8. Progress
 
@@ -332,14 +334,14 @@ By payee (of 73, transfers aside): fully right **0 → 2** (interest, fees); rig
 
 | # | Severity | Finding |
 |---|---|---|
-| F22 | slows | A past owner whose residency was ended by a change request is never suggested for their old payments: that route archives the link, and E.3 skips archived links as the spec says. **Read from the code, not tried.** 1033 has 11 such links; counting them changes nothing in 1033's score |
-| F23 | slows | **Label All puts every row in one fund.** The form starts at the fund of one row's account. A payee paid from two accounts gets that fund on all rows: three rows, two from the Reserve account and one from Operating, all saved as Reserve. Confirm does keep each account's fund. On 1033's sheet two vendors are paid from two accounts (30 rows) |
-| F24 | slows | After one row is labelled to a home, the sender's other rows show no suggestion until the page is reloaded. The server already has it |
-| F25 | slows | The rows sit below the whole payee panel. With every payee showing, See the Rows filters a list about 3,700 px further down and the page does not move; "Label 2 Rows" appears about 3,100 px above the rows just ticked |
-| F26 | slows | Payees with an answer ready to confirm are sorted by row count with the rest, so small ones hide behind Show All with no hint |
-| F27 | slows | Label All fills the vendor box with the payee's name, which looks chosen. Saved like that, the rows get no vendor and nothing says so |
-| F28 | polish | After "Add … as a Vendor" the search opens again with "Keep …" instead of showing the vendor chosen. A long name runs out of the Add button |
-| F29 | polish | The upload sheet says "Add that account first" for an unknown account, with no button to do it there |
+| F22 | slows | A past owner whose residency was ended by a change request is never suggested for their old payments: that route archives the link, and E.3 skips archived links as the spec says. **Read from the code, not tried.** 1033 has 11 such links; counting them changes nothing in 1033's score **Fixed** (674a656d) |
+| F23 | slows | **Label All puts every row in one fund.** The form starts at the fund of one row's account. A payee paid from two accounts gets that fund on all rows: three rows, two from the Reserve account and one from Operating, all saved as Reserve. Confirm does keep each account's fund. On 1033's sheet two vendors are paid from two accounts (30 rows) **Fixed** (335ba99e) |
+| F24 | slows | After one row is labelled to a home, the sender's other rows show no suggestion until the page is reloaded. The server already has it **Fixed** (6a416286) |
+| F25 | slows | The rows sit below the whole payee panel. With every payee showing, See the Rows filters a list about 3,700 px further down and the page does not move; "Label 2 Rows" appears about 3,100 px above the rows just ticked **Fixed** (393d5415) |
+| F26 | slows | Payees with an answer ready to confirm are sorted by row count with the rest, so small ones hide behind Show All with no hint **Fixed** (7d34a52e) |
+| F27 | slows | Label All fills the vendor box with the payee's name, which looks chosen. Saved like that, the rows get no vendor and nothing says so **Fixed** (cea3fa65) |
+| F28 | polish | After "Add … as a Vendor" the search opens again with "Keep …" instead of showing the vendor chosen. A long name runs out of the Add button **Fixed** (dbc7308d) |
+| F29 | polish | The upload sheet says "Add that account first" for an unknown account, with no button to do it there **Not fixed:** a button there takes more than a one-line change (C9) |
 
 **Left behind in `payments-test`.** This session's four uploads (one of them made up), their files and labels, and its own account are gone. 2025 is closed again with its 11 rows; 2026 was not touched. Still there from S7: one vendor, "F1 Trial Insurance" (no screen deletes a vendor), and payee memory and saved sender names from the trial's labels.
 
