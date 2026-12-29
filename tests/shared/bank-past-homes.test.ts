@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { layoutFor } from "#core/shared/bank/bank-layouts";
-import { homeOfSender, type HomeFacts, type HomePerson } from "#core/shared/bank/past-homes";
+import { homeOfSender, isPastLink, type HomeFacts, type HomePerson } from "#core/shared/bank/past-homes";
 import { payeeKey } from "#core/shared/bank/payee-key";
 import { nameKey } from "#core/shared/bank/payment-names";
 import { suggestLines } from "#core/shared/bank/row-lines";
@@ -93,5 +93,13 @@ describe("which source wins", () => {
     expect(suggestLines({ amountCents: 100 }, { home: { choose: ["u1", "u2"], reason: "r" }, dues })[0]).toMatchObject({ unitId: "u1", suggestedFrom: "dues_amount" });
     expect(suggestLines({ amountCents: 100 }, { home: { choose: ["u2", "u3"], reason: "r" }, dues })).toEqual([]);
     expect(suggestLines({ amountCents: -100 }, { home: { unitId: "u2", reason: "r" } })).toEqual([]);
+  });
+});
+
+describe("which home links count (F22)", () => {
+  it("counts a current one and an ended one that was archived, not one taken back", () => {
+    expect(isPastLink({ status: "published", end_date: null })).toBe(true);
+    expect(isPastLink({ status: "archived", end_date: "2025-08-31" })).toBe(true);
+    expect(isPastLink({ status: "archived", end_date: null })).toBe(false);
   });
 });

@@ -67,6 +67,9 @@ function isPerson(sender: readonly string[][], p: HomePerson): boolean {
 
 const listOf = (items: readonly string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
+/** An archived link with an end date is a past residency and still counts; without one it was taken back. */
+export const isPastLink = (link: { status?: string | null; end_date?: string | null }): boolean => link.status !== "archived" || !!link.end_date;
+
 export function homeOfSender(row: { name: string; date: string; payeeKey: string }, facts: HomeFacts): HomeAnswer {
   if (!row.payeeKey) return null;
   const sender = payeeOf(row.name) ?? row.name;

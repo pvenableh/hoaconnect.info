@@ -186,6 +186,12 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 | C23 | A sender on several homes, and several homes' dues equal the amount | The dues rule looks only at the sender's homes, and offers one only when it is the only match |
 | C24 | "Jane and Bob Sample" from the bank | A first name alone takes the last name that follows, so Jane Sample matches |
 
+**Taken by the run** (F22 to F29, 2026-12-29):
+
+| # | Question | Taken |
+|---|---|---|
+| C25 | Which archived home links still name a past owner (F22)? | Those with an end date. One archived with no end date was taken back, and is skipped |
+
 ## 8. Progress
 
 ### S1: A.1 facts and A.2 answer sheet (2026-12-29)

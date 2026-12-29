@@ -28,7 +28,7 @@ import { payeeKey } from "#core/shared/bank/payee-key";
 import { duesPerBill, pastRateOf } from "#core/shared/bank/past-rates";
 import { PAYMENT_NAME_FIELDS, partyUnitLabel, partyVendorLabel, paymentNameFacts } from "#core/server/utils/payment-names";
 import { isSchemaMissing } from "#core/server/bank/sync";
-import { homeOfSender, type HomeAnswer, type HomePerson } from "#core/shared/bank/past-homes";
+import { homeOfSender, isPastLink, type HomeAnswer, type HomePerson } from "#core/shared/bank/past-homes";
 
 export default defineEventHandler(async (event) => {
   const year = Number(getRouterParam(event, "year"));
@@ -120,7 +120,7 @@ export default defineEventHandler(async (event) => {
     people: (data.owners ?? []).flatMap((l): HomePerson[] => {
       const person = typeof l.member_id === "object" ? l.member_id : null;
       const unitId = bankRefId(l.unit_id);
-      if (!unitId || !person || l.status === "archived") return [];
+      if (!unitId || !person || !isPastLink(l)) return [];
       return [{ unitId: String(unitId), first: person.first_name ?? "", last: person.last_name ?? "", from: l.start_date ?? null, to: l.end_date ?? null, owner: l.member_type === "owner" }];
     }),
     labels: new Map((data.units ?? []).map((u) => [String(u.id), partyUnitLabel(u)])),

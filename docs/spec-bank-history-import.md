@@ -432,7 +432,7 @@ Money in only, and only for a row that names someone. The first source that find
 - The whole name, case, accents and punctuation aside: first and last name both present, as the first and last word, in either order ("SAMPLE JANE"). A middle name or initial between them is allowed.
 - Two people joined by "and" or "&" match if either does.
 - **Never by last name alone, and never part of a word.** Two people with the same name on two homes are several homes.
-- By date: `start_date` on or before the row's date and `end_date` on or after it. An empty date is open. Skip links whose status is `archived`. Owners and tenants both count.
+- By date: `start_date` on or before the row's date and `end_date` on or after it. An empty date is open. Skip links whose status is `archived` and that have no end date; an archived link with one is a past residency and counts (F22, C25). Owners and tenants both count.
 
 **Wiring.** The year route adds two reads to its batch, `payment_names` (`PAYMENT_NAME_FIELDS`) and `hoa_member_units` (the fields `past-review.ts:59` reads). `confirmed` comes from the lines and rows it already has. Both go to `suggestionsFor` as `homeOf`. In `suggestLines` the new fact `home` comes after the row's own home and the transfer pair, and before the dues rule. If `payment_names` does not exist yet, read without it, as the feed does.
 

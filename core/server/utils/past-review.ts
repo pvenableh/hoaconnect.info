@@ -27,6 +27,7 @@ import { LINE_FIELDS, rowYearOf } from "#core/server/utils/past-lines";
 import { splitFromRead, splitSpecs } from "#core/server/utils/past-rate-routes";
 import { partyUnitLabel } from "#core/server/utils/payment-names";
 import { pastRateOf } from "#core/shared/bank/past-rates";
+import { isPastLink } from "#core/shared/bank/past-homes";
 import { accountFundOf, HOME_KINDS, isPastRow, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind } from "#core/shared/bank/row-lines";
 import {
   REVIEW_MAX_ROWS, REVIEW_SYSTEM, REVIEW_TOOL, REVIEW_TOOL_NAME, reviewFrom, reviewPayload,
@@ -120,7 +121,7 @@ export function prepareReview(read: Record<string, any[]>, year: number, rawIds:
   const ownersOf = new Map<string, ReviewHome["owners"][number][]>();
   for (const o of read.owners ?? []) {
     const kind = o.member_type ?? o.member_id?.member_type;
-    if (o.status === "archived" || (kind && kind !== "owner")) continue;
+    if (!isPastLink(o) || (kind && kind !== "owner")) continue;
     const name = [o.member_id?.first_name, o.member_id?.last_name].filter(Boolean).join(" ").trim();
     const unit = bankRefId(o.unit_id);
     if (!name || !unit) continue;
