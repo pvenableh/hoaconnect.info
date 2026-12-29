@@ -1,14 +1,17 @@
 <!--
-  Owners — a past year's Owners part (package PB.7a, plan §2.7). Share with
-  Owners (a closed year, or a reference ledger with rows) and Unshare; the
-  board picks a home to see it exactly as its owner will; the owners'
+  Owners — a past year's Owners part (package PB.7a, plan §2.7;
+  docs/spec-finance-year-parts.md §3.5). A statements year is shared through a
+  month (share, extend, shorten) and a reference ledger whole, with Unshare for
+  both; the board picks a home to see it exactly as its owner will; the owners'
   Something Looks Wrong notes with Answer; a reference ledger's loads with
   Remove. Sharing sends nothing: owners find the year on My account.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { EarlierNote, EarlierYear } from "#core/shared/money/earlier-history";
-import { errorOf, fdate } from "~/components/Bank/bank";
+import { errorOf, fdate, reasonOf } from "~/components/Bank/bank";
+import { monthSpan, monthWord, type ShareMonth } from "#core/shared/bank/past-sharing";
+import { shiftMonth } from "#core/shared/finance/month-sources";
 
 interface NoStart {
   oldestYear: number;
@@ -30,6 +33,12 @@ interface OwnersAnswer {
   canShare: boolean;
   shareProblem: string | null;
   noStart: NoStart | null;
+  /** The last month owners see (YYYY-MM): the `was` a share sends. */
+  sharedThrough: string | null;
+  stateWords: string;
+  months: Array<ShareMonth & { canPick: boolean }>;
+  changed: Array<{ rowId: string; date: string; text: string }>;
+  ownersSeeFinances: boolean;
   units: Array<{ id: string; label: string }>;
   notes: Array<EarlierNote & { home: string; from: string; answeredBy: string | null }>;
   loads: Array<{ importKey: string; rows: number; homes: number; first: string; last: string; loadedAt: string | null }>;
@@ -41,19 +50,23 @@ interface PreviewAnswer {
   history: EarlierYear | null;
 }
 
-const props = defineProps<{ orgId: string; year: number; readOnly: boolean }>();
-const emit = defineEmits<{ changed: [] }>();
+const props = defineProps<{ orgId: string; year: number; readOnly: boolean; /** The year is closed: months taken back stay read only. */ closed?: boolean }>();
+const emit = defineEmits<{ changed: []; rows: [month: string] }>();
 const { confirm, prompt } = useConfirm();
 
 const part = ref<OwnersAnswer | null>(null);
 const unitId = ref("");
 const failed = ref("");
 const saving = useSaving();
+/** The month picked under Share Through. */
+const picked = ref("");
 
 async function load() {
   failed.value = "";
   try {
-    part.value = await $fetch<OwnersAnswer>(`/api/org/past-books/years/${props.year}/owners`, { query: { orgId: props.orgId } });
+    const r = await $fetch<OwnersAnswer>(`/api/org/past-books/years/${props.year}/owners`, { query: { orgId: props.orgId } });
+    picked.value = r.sharedThrough ?? r.months.filter((m) => m.canPick).at(-1)?.month ?? "";
+    part.value = r;
   } catch (e) {
     failed.value = errorOf(e);
   }
@@ -67,21 +80,83 @@ watch(() => props.year, () => {
 const canWrite = computed(() => !!part.value?.canShare && !props.readOnly);
 const open = computed(() => (part.value?.notes ?? []).filter((n) => n.state === "open").length);
 
-async function setShared(share: boolean) {
-  const ok = await confirm(share
-    ? { title: `Share ${props.year} with owners?`, body: "Each owner sees their own home's months on My account, only for the time they owned it, as reference beside their balance. Nothing is sent to them. Sharing before you bring balances forward lets owners check their months first.", confirmLabel: "Share With Owners" }
-    : { title: `Take ${props.year} back from owners?`, body: "Owners no longer see it. Their notes stay here.", confirmLabel: "Unshare" });
-  if (!ok) return;
+// ── What owners see ─────────────────────────────────────────────────────────
+
+const byMonth = computed(() => part.value?.source === "statements");
+const pickedMonth = computed(() => part.value?.months.find((m) => m.month === picked.value) ?? null);
+/** The first month that is not ready, with why. */
+const blocked = computed(() => part.value?.months.find((m) => m.problem) ?? null);
+/** What the button does with the picked month; null when owners already see exactly that. */
+const action = computed<"share" | "extend" | "shorten" | null>(() => {
+  const p = part.value;
+  if (!p || !byMonth.value || !pickedMonth.value) return null;
+  if (!p.shared) return "share";
+  if (!p.sharedThrough || picked.value === p.sharedThrough) return null;
+  return picked.value > p.sharedThrough ? "extend" : "shorten";
+});
+const actionLabel = computed(() => {
+  const word = picked.value ? monthWord(picked.value) : "";
+  return { share: `Share Through ${word}`, extend: `Extend to ${word}`, shorten: `Shorten to ${word}` }[action.value ?? "share"];
+});
+/** Shortening asks for no readiness; sharing more does. */
+const actionBlocked = computed(() => action.value !== "shorten" && (!!part.value?.noStart || !pickedMonth.value?.canPick));
+const stateLine = computed(() => {
+  const p = part.value;
+  if (!p) return "";
+  if (!p.shared) return p.stateWords;
+  const by = ["Shared", p.sharedAt ? fdate(p.sharedAt) : null, p.sharedBy ? `by ${p.sharedBy}` : null].filter(Boolean).join(" ");
+  return `${p.stateWords} ${by}.`;
+});
+
+async function write(share: boolean, body: Record<string, unknown>, done: string) {
   await saving.run("share", async () => {
     try {
-      await $fetch(`/api/org/past-books/years/${props.year}/${share ? "share" : "unshare"}`, { method: "POST", body: { orgId: props.orgId } });
-      toast.success(share ? `${props.year} shared with owners` : `${props.year} taken back`);
-      await load();
-      emit("changed");
+      await $fetch(`/api/org/past-books/years/${props.year}/${share ? "share" : "unshare"}`, { method: "POST", body: { orgId: props.orgId, ...body } });
+      toast.success(done);
     } catch (e) {
       toast.error(errorOf(e));
+      // Someone else changed what owners see: show it as it is now.
+      if (reasonOf(e) !== "sharing_changed") return;
     }
+    await load();
+    emit("changed");
   });
+}
+
+/** A statements year, through the picked month. */
+async function shareThrough() {
+  const p = part.value;
+  const what = action.value;
+  const through = picked.value;
+  const first = p?.months[0]?.month;
+  if (!p || !what || !first) return;
+  const span = monthSpan(first, through);
+  if (what === "shorten") {
+    const back = monthSpan(shiftMonth(through, 1), p.sharedThrough!);
+    const after = props.closed ? "The year is closed, so it stays read only until an admin reopens it." : `${back} can be changed again.`;
+    if (!(await confirm({ title: `Take ${back} back from owners?`, body: `Owners will see ${span} only. ${after} Owners' notes stay here.`, confirmLabel: actionLabel.value }))) return;
+    await write(true, { through, was: p.sharedThrough }, `Owners see ${span}`);
+    return;
+  }
+  const body = [
+    "Each owner sees their own home's months on My account, for the time they owned it.",
+    p.ownersSeeFinances ? "Finances shows these months too, if owners can see Finances." : "Finances is not shown to owners in this community.",
+    "Nothing is sent. These months become read only. You can add later months at any time.",
+    ...p.months.filter((m) => m.month <= through).flatMap((m) => m.warnings),
+  ].join(" ");
+  if (!(await confirm({ title: `Share ${span} with owners?`, body, confirmLabel: actionLabel.value }))) return;
+  await write(true, { through, was: p.sharedThrough }, `Owners see ${span}`);
+}
+
+/** A reference ledger, shared whole. */
+async function shareWhole() {
+  if (!(await confirm({ title: `Share ${props.year} with owners?`, body: "Each owner sees their own home's months on My account, only for the time they owned it, as reference beside their balance. Nothing is sent to them.", confirmLabel: "Share With Owners" }))) return;
+  await write(true, {}, `${props.year} shared with owners`);
+}
+
+async function unshare() {
+  if (!(await confirm({ title: `Take ${props.year} back from owners?`, body: "Owners no longer see it. Their notes stay here.", confirmLabel: "Unshare" }))) return;
+  await write(false, {}, `${props.year} taken back`);
 }
 
 // ── Homes waiting for a start date ──────────────────────────────────────────
@@ -117,15 +192,25 @@ async function confirmBefore(h: NoStart["homes"][number]) {
 
 const preview = ref<PreviewAnswer | null>(null);
 const previewFailed = ref("");
-watch(unitId, async (id) => {
+/** The range the preview shows: the picked month, which may not be shared yet. */
+const previewThrough = computed(() => (byMonth.value && pickedMonth.value && (pickedMonth.value.canPick || picked.value === part.value?.sharedThrough) ? picked.value : ""));
+let previewRead = 0;
+watch([unitId, previewThrough], async ([id, through]) => {
+  const mine = ++previewRead;
   preview.value = null;
   previewFailed.value = "";
   if (!id) return;
   try {
-    preview.value = await $fetch<PreviewAnswer>(`/api/org/past-books/years/${props.year}/owner-view`, { query: { orgId: props.orgId, unitId: id } });
+    const r = await $fetch<PreviewAnswer>(`/api/org/past-books/years/${props.year}/owner-view`, { query: { orgId: props.orgId, unitId: id, ...(through ? { through } : {}) } });
+    if (mine === previewRead) preview.value = r;
   } catch (e) {
-    previewFailed.value = errorOf(e);
+    if (mine === previewRead) previewFailed.value = errorOf(e);
   }
+});
+/** "once shared through March", when the preview is not what owners see now. */
+const notYet = computed(() => {
+  if (action.value && previewThrough.value) return `once shared through ${monthWord(previewThrough.value)}`;
+  return preview.value?.shared ? "" : "once shared";
 });
 
 // ── Notes ───────────────────────────────────────────────────────────────────
@@ -171,13 +256,18 @@ async function removeLoad(l: OwnersAnswer["loads"][number]) {
     <div v-else-if="!part" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading" /></div>
     <template v-else>
       <section class="space-y-2">
-        <p class="text-sm t-text" data-testid="share-state">
-          <template v-if="part.shared">{{ ["Shared with owners", part.sharedAt ? fdate(part.sharedAt) : null, part.sharedBy ? `by ${part.sharedBy}` : null].filter(Boolean).join(" ") }}. Each owner sees their own home's months on My account.</template>
-          <template v-else-if="part.takenBackAt">Taken back from owners {{ fdate(part.takenBackAt) }}. Owners do not see it.</template>
-          <template v-else>Not shared. Owners do not see it.</template>
+        <p class="text-sm t-text" data-testid="share-state">{{ stateLine }}</p>
+        <p v-if="!part.shared && part.takenBackAt" class="type-meta t-text-muted">Taken back from owners {{ fdate(part.takenBackAt) }}.</p>
+        <ul v-if="part.changed.length" class="text-sm text-warning" data-testid="shared-changed">
+          <li v-for="c in part.changed" :key="c.rowId">{{ c.text }}</li>
+        </ul>
+        <p v-if="blocked" class="text-sm t-text-muted" data-testid="share-blocked">
+          {{ blocked.problem }}
+          <AppButton v-if="blocked.reason === 'rows_not_labelled'" variant="link" size="sm" class="h-auto p-0" data-testid="share-blocked-rows" @click="emit('rows', blocked.month)">Show Those Rows</AppButton>
         </p>
-        <p v-if="!part.shared && part.shareProblem" class="text-sm t-text-muted">{{ part.shareProblem }}</p>
-        <ul v-if="!part.shared && part.noStart" class="divide-y" data-testid="no-start-homes">
+        <p v-if="!part.shared && part.shareProblem && part.shareProblem !== blocked?.problem" class="text-sm t-text-muted">{{ part.shareProblem }}</p>
+        <p v-else-if="part.shared && part.noStart && part.shareProblem" class="text-sm t-text-muted">{{ part.shareProblem }}</p>
+        <ul v-if="part.noStart" class="divide-y" data-testid="no-start-homes">
           <li v-for="h in part.noStart.homes" :key="h.unitId" class="py-2 flex flex-wrap items-center justify-between gap-2 text-sm">
             <span class="t-text">
               <span class="font-medium">{{ h.label }}</span>
@@ -188,10 +278,18 @@ async function removeLoad(l: OwnersAnswer["loads"][number]) {
             <AppButton v-if="canWrite" size="sm" variant="outline" :saving="saving.is(h.unitId)" data-testid="owned-before" @click="confirmBefore(h)">Owned This Home Before {{ part.noStart.oldestYear }}</AppButton>
           </li>
         </ul>
-        <p v-if="canWrite && !part.shared && part.source === 'statements'" class="type-meta t-text-muted">Share before you bring balances forward: owners can check their own months first.</p>
-        <div v-if="canWrite" class="flex gap-2">
-          <AppButton v-if="!part.shared" size="sm" :saving="saving.is('share')" :disabled="!!part.shareProblem" data-testid="share-year" @click="setShared(true)">Share With Owners</AppButton>
-          <AppButton v-else size="sm" variant="outline" :saving="saving.is('share')" data-testid="unshare-year" @click="setShared(false)">Unshare</AppButton>
+        <p v-if="canWrite && !part.shared && byMonth" class="type-meta t-text-muted">Share before you bring balances forward: owners can check their own months first.</p>
+        <div v-if="byMonth && canWrite && part.months.length" class="flex flex-wrap items-center gap-2">
+          <label for="share-through" class="type-label t-text">Share through</label>
+          <select id="share-through" v-model="picked" class="px-3 py-2 min-h-11 max-w-full border rounded-md bg-background text-sm" data-testid="share-through">
+            <option v-if="!picked" value="" disabled>No month is ready</option>
+            <option v-for="m in part.months" :key="m.month" :value="m.month" :disabled="!m.canPick">{{ m.canPick ? m.label : (m.problem ?? m.label) }}</option>
+          </select>
+        </div>
+        <div v-if="canWrite" class="flex flex-wrap gap-2">
+          <AppButton v-if="action" size="sm" :saving="saving.is('share')" :disabled="actionBlocked" data-testid="share-year" @click="shareThrough">{{ actionLabel }}</AppButton>
+          <AppButton v-else-if="!byMonth && !part.shared" size="sm" :saving="saving.is('share')" :disabled="!!part.shareProblem" data-testid="share-year" @click="shareWhole">Share With Owners</AppButton>
+          <AppButton v-if="part.shared" size="sm" variant="outline" :saving="saving.is('share')" data-testid="unshare-year" @click="unshare">Unshare</AppButton>
         </div>
       </section>
 
@@ -206,7 +304,7 @@ async function removeLoad(l: OwnersAnswer["loads"][number]) {
         <p v-if="previewFailed" class="text-sm text-destructive" role="alert">{{ previewFailed }}</p>
         <div v-else-if="preview" class="glass-edge p-4 space-y-3" data-testid="owner-preview-card">
           <p class="type-meta t-text-muted">
-            <template v-if="preview.owner">As {{ preview.owner }} sees it<template v-if="!preview.shared"> once shared</template>.</template>
+            <template v-if="preview.owner">As {{ preview.owner }} sees it{{ notYet ? ` ${notYet}` : "" }}.</template>
             <template v-else>{{ preview.ownerWords }}</template>
           </p>
           <PaymentEarlierYear v-if="preview.history" :y="preview.history" />

@@ -85,6 +85,8 @@ export interface PastYearSummary {
   partly: number;
   unlabelled: number;
   notLabelled: number;
+  sharedThrough?: string | null;
+  lockedMonths?: string[];
 }
 
 export interface YearsAnswer {
@@ -114,6 +116,9 @@ export interface YearAnswer {
   canUpload: boolean;
   /** An admin: reopens a closed year (PB.7). */
   canReopen?: boolean;
+  /** The last month owners see of the year, and every month that is read only for it. */
+  sharedThrough?: string | null;
+  lockedMonths?: string[];
   /** May leave notes on rows (PB.11). */
   canNote?: boolean;
   /** A helper who may suggest labels (PB.11). */
@@ -460,6 +465,8 @@ export interface RatesAnswer {
   startDate: string | null;
   /** YYYY-MM: rates reaching it are read only. */
   closedThrough: string | null;
+  /** Months shared with owners: a rate reaching them is read only. */
+  sharedMonths?: string[];
   rates: RateWire[];
   units: Array<{ id: string; label: string }>;
   funds: Array<{ id: string; name: string; kind: string | null }>;

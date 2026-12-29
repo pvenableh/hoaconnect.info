@@ -6,12 +6,13 @@
   above with the bank.
 -->
 <script setup lang="ts">
+import { monthSharedText } from "#core/shared/bank/past-sharing";
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, reasonOf } from "~/components/Bank/bank";
 import type { PastAccount, PastAccountsAnswer, PastImport } from "./past-books";
 
 /** `addMask`: open the add form with these last four digits (a transfer named an account that is not here). */
-const props = defineProps<{ orgId: string; past: PastAccountsAnswer; addMask?: string | null }>();
+const props = defineProps<{ orgId: string; past: PastAccountsAnswer; addMask?: string | null; /** Months shared with owners, any year. */ lockedMonths?: readonly string[] }>();
 const emit = defineEmits<{ changed: []; "add-opened": [] }>();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
@@ -23,6 +24,13 @@ const name = ref("");
 const mask = ref("");
 const fund = ref("");
 const saving = useSaving();
+/** Why a statement over a shared month cannot be removed; null when it can. */
+function sharedWhy(i: { periodStart: string | null; periodEnd: string | null }): string | null {
+  const from = (i.periodStart ?? i.periodEnd)?.slice(0, 7);
+  const to = (i.periodEnd ?? i.periodStart)?.slice(0, 7);
+  const months = from && to ? (props.lockedMonths ?? []).filter((m) => m >= from && m <= to) : [];
+  return months.length ? monthSharedText(months) : null;
+}
 /** Each statement's Remove. */
 const removing = useSaving({ rows: true });
 const addError = ref("");
@@ -149,7 +157,10 @@ async function removeAccount(a: PastAccount) {
               {{ period(i) }} · {{ i.rowCount }} {{ i.rowCount === 1 ? "row" : "rows" }}<template v-if="i.state === 'draft'"> · Not finished, remove it and upload again</template>
             </span>
             <a v-if="i.file" :href="`/api/directus/assets/${i.file}`" target="_blank" rel="noopener" class="t-text-accent hover:underline">View File</a>
-            <AppButton v-if="past.canUpload && !phone" size="xs" variant="ghost" :saving="removing.is(i.id)" saving-label="Removing…" @click="remove(a, i)">Remove</AppButton>
+            <template v-if="past.canUpload && !phone">
+              <span v-if="sharedWhy(i)" class="w-full type-meta t-text-muted" data-testid="import-shared">{{ sharedWhy(i) }}</span>
+              <AppButton v-else size="xs" variant="ghost" :saving="removing.is(i.id)" saving-label="Removing…" @click="remove(a, i)">Remove</AppButton>
+            </template>
           </li>
         </ul>
       </li>

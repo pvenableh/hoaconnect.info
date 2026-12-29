@@ -33,7 +33,7 @@ watch(years, (list) => {
 }, { immediate: true });
 const shown = computed(() => years.value.find((y) => keyOf(y) === chosen.value) ?? null);
 const homes = computed(() => new Set(years.value.map((y) => y.unitId)).size);
-const optionText = (y: EarlierYear) => (homes.value > 1 ? `${y.year} · ${y.unitLabel}` : String(y.year));
+const optionText = (y: EarlierYear) => (homes.value > 1 ? `${y.title} · ${y.unitLabel}` : y.title);
 
 // ── Something Looks Wrong ───────────────────────────────────────────────────
 
@@ -90,7 +90,7 @@ async function send() {
     </div>
     <PaymentEarlierYear v-if="shown" :y="shown" :notes="data?.notes ?? []" can-note @note="openNote" />
 
-    <AppBottomSheet :open="noteOpen" title="Something Looks Wrong" :description="shown ? `${shown.year} · ${shown.unitLabel}. The board reads it and answers here.` : ''" @update:open="(v: boolean) => (noteOpen = v)">
+    <AppBottomSheet :open="noteOpen" title="Something Looks Wrong" :description="shown ? `${shown.title} · ${shown.unitLabel}. The board reads it and answers here.` : ''" @update:open="(v: boolean) => (noteOpen = v)">
       <div :ref="saving.root" class="space-y-3">
         <label for="earlier-note" class="type-label t-text">What looks wrong</label>
         <AppTextarea id="earlier-note" v-model="note" rows="4" maxlength="2000" placeholder="For example: I paid March by check 220 on Mar 4." data-testid="earlier-note-text" />

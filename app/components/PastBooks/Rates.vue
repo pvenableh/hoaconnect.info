@@ -7,6 +7,7 @@
   from the confirmed payments, marked "taken from payments".
 -->
 <script setup lang="ts">
+import { monthSharedText } from "#core/shared/bank/past-sharing";
 import { toast } from "vue-sonner";
 import { errorOf, money } from "~/components/Bank/bank";
 import { addMonths, monthsBetween, RATE_FREQUENCIES, RATE_FREQUENCY_TEXT, RATE_METHODS, RATE_STREAMS, type RateFrequency, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
@@ -37,6 +38,11 @@ onMounted(load);
 
 const editable = computed(() => !!sheet.value?.canEdit && !props.closed);
 const locked = (r: Pick<RateWire, "fromMonth">) => !!sheet.value?.closedThrough && r.fromMonth <= sheet.value.closedThrough;
+/** Why a rate reaching a month owners see is read only. */
+function sharedWhy(r: Pick<RateWire, "fromMonth">): string | null {
+  const months = (sheet.value?.sharedMonths ?? []).filter((m) => m >= r.fromMonth);
+  return months.length ? monthSharedText(months) : null;
+}
 const sorted = computed(() => [...(sheet.value?.rates ?? [])].sort((a, b) => a.stream.localeCompare(b.stream) * -1 || a.fromMonth.localeCompare(b.fromMonth)));
 
 // ── The editor ──────────────────────────────────────────────────────────────
@@ -227,8 +233,9 @@ const Sheet = resolveComponent("AppBottomSheet");
               {{ r.method === "unit_rate" ? "Each home's dues rate" : money(r.amount) }} {{ FREQUENCY_LABELS[r.frequency] }} from {{ monthLabel(r.fromMonth) }} · {{ whoOf(r, sheet.units) }}
             </p>
             <p class="type-meta t-text-muted">{{ fundLinesText(r, sheet.funds) }}<template v-if="r.basis === 'from_payments'"> · Taken from payments, not from a record</template></p>
+            <p v-if="sharedWhy(r)" class="type-meta t-text-muted" data-testid="rate-shared">{{ sharedWhy(r) }}</p>
           </div>
-          <AppButton v-if="editable && !locked(r)" size="sm" variant="ghost" :aria-label="`Edit ${r.title}`" @click="open(r)">Edit</AppButton>
+          <AppButton v-if="editable && !locked(r) && !sharedWhy(r)" size="sm" variant="ghost" :aria-label="`Edit ${r.title}`" @click="open(r)">Edit</AppButton>
         </li>
       </ul>
     </template>

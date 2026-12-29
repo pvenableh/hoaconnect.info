@@ -23,6 +23,8 @@ const props = defineProps<{
   confirmsHelper?: boolean;
   /** A helper may suggest on this row (the year open, nothing confirmed on it). */
   suggestable?: boolean;
+  /** Its month is shared with owners: it opens to read only. */
+  locked?: boolean;
   /** May leave notes on rows. */
   canNote?: boolean;
   notesOpen?: boolean;
@@ -52,13 +54,13 @@ const reason = computed(() => {
   if (!props.row.lines.length) return props.row.suggestion?.suggestedReason ?? null;
   return state.value === "suggested" ? (props.row.lines.find((l) => l.suggestedReason)?.suggestedReason ?? null) : null;
 });
-const actionLabel = computed(() => (props.editable ? (props.row.lines.length ? "Change" : "Label") : props.row.lines.length ? "Change Suggestion" : "Suggest"));
+const actionLabel = computed(() => (props.locked ? "View" : props.editable ? (props.row.lines.length ? "Change" : "Label") : props.row.lines.length ? "Change Suggestion" : "Suggest"));
 const fromHelper = computed(() => state.value === "suggested" && props.row.lines.some(isOpenHelperSuggestion));
 const canConfirm = computed(() => state.value === "suggested" && (fromHelper.value ? props.confirmsHelper : props.editable));
 /** Said to whoever sees a helper's suggestion and may not confirm it. */
 const waiting = computed(() => fromHelper.value && !props.confirmsHelper);
 const noteCount = computed(() => props.row.notes?.length ?? 0);
-const opens = computed(() => props.editable || props.suggestable);
+const opens = computed(() => props.editable || props.suggestable || props.locked);
 </script>
 
 <template>

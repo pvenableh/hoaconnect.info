@@ -597,6 +597,16 @@ YP.5 (2026-12-29):
 39. **Balances for an owner's gaps are still worked out from every row.** Cutting them would show false
     gaps; a gap is only answered between two months the owner can read.
 
+YP.6 (2026-12-29):
+
+40. **The picker starts on the month owners see now;** not shared, on the last month that is ready.
+41. **The read-only sentence (§3.6) is said once above the year, and on a shared row when it is opened**
+    (View), not repeated on every row. Shared rows cannot be ticked for bulk labelling.
+42. **In a closed year the Shorten dialog says the months stay read only until an admin reopens it,**
+    in place of "can be changed again".
+43. **A statement whose dates reach a shared month shows the sentence in place of Remove,** and a rate
+    starting on or before one shows it in place of Edit. The routes still decide.
+
 ## 11. Texts this replaces
 
 YP.7 updates these; this spec does not edit them.

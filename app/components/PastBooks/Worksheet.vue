@@ -28,6 +28,7 @@ import { financeLevelOf } from "#core/shared/finance/levels";
 import { groupIdOf, groupByPayee, isStillToExplain } from "#core/shared/bank/past-payees";
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
+import { monthSharedText, monthSpan } from "#core/shared/bank/past-sharing";
 import type { PastAccountsAnswer } from "./past-books";
 import {
   VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, toCents, visibleRows,
@@ -218,12 +219,25 @@ const closed = computed(() => data.value?.state === "closed");
 const editable = computed(() => !!data.value?.canLabel && !closed.value);
 /** A helper's suggestion is confirmed by fewer people than label (PB.11a). */
 const confirmsHelper = computed(() => !!data.value?.canConfirmHelper && !closed.value);
+/** Months shared with owners take no label (docs/spec-finance-year-parts.md §3.6). */
+const lockedMonths = computed(() => new Set(data.value?.lockedMonths ?? []));
+const rowLocked = (r: PastRow) => lockedMonths.value.has(r.date.slice(0, 7));
+const lockedWhy = (r: PastRow) => (rowLocked(r) ? monthSharedText([r.date.slice(0, 7)]) : null);
+const rowEditable = (r: PastRow) => editable.value && !rowLocked(r);
+const openRows = computed(() => rows.value.filter((r) => !rowLocked(r)));
+/** The shared months from the first with rows: the ones the board is told about. */
+const sharedSeen = computed(() => {
+  const first = rows.value.map((r) => r.date.slice(0, 7)).sort()[0];
+  return first ? [...lockedMonths.value].filter((m) => m >= first).sort() : [];
+});
+const sharedSpan = computed(() => (sharedSeen.value.length ? monthSpan(sharedSeen.value[0]!, sharedSeen.value.at(-1)!) : null));
+const lockedEverywhere = computed(() => (years.value?.years ?? []).flatMap((y) => y.lockedMonths ?? []));
 /** Here as a past books helper only (PB.11). */
 const helperView = computed(() => data.value?.helper ?? years.value?.helper ?? null);
 const sections = computed(() => (helperView.value ? SECTIONS.filter((s) => HELPER_SECTIONS.has(s.value)) : SECTIONS));
 /** A helper may suggest on a row with nothing confirmed on it, in an open year. */
 const suggestMode = computed(() => !editable.value && !!data.value?.canSuggest && !closed.value);
-const suggestable = (r: PastRow) => suggestMode.value && ["unlabelled", "suggested"].includes(stateOf(r));
+const suggestable = (r: PastRow) => suggestMode.value && !rowLocked(r) && ["unlabelled", "suggested"].includes(stateOf(r));
 const canNote = computed(() => !!data.value?.canNote);
 const toggleNotes = (id: string) => (notesId.value = notesId.value === id ? null : id);
 function noteAdded(row: PastRow, note: RowNote) {
@@ -277,12 +291,15 @@ const clearFilters = () => Object.assign(filters, emptyFilters());
 
 // ── Selection ───────────────────────────────────────────────────────────────
 
-const toggle = (id: string) => (selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id]);
+const toggle = (id: string) => {
+  if (openRows.value.some((r) => r.id === id)) selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id];
+};
+const shownOpen = computed(() => shown.value.filter((r) => !rowLocked(r)));
 const selectedRows = computed(() => rows.value.filter((r) => selected.value.includes(r.id)));
-const allSelected = computed(() => !!shown.value.length && shown.value.every((r) => selected.value.includes(r.id)));
-const toggleAll = () => (selected.value = allSelected.value ? [] : shown.value.map((r) => r.id));
+const allSelected = computed(() => !!shownOpen.value.length && shownOpen.value.every((r) => selected.value.includes(r.id)));
+const toggleAll = () => (selected.value = allSelected.value ? [] : shownOpen.value.map((r) => r.id));
 /** Past the page: every row that matches. */
-const selectEvery = () => (selected.value = visible.value.map((r) => r.id));
+const selectEvery = () => (selected.value = visible.value.filter((r) => !rowLocked(r)).map((r) => r.id));
 const bulkBox = ref<HTMLElement | null>(null);
 /** The top of the list: its view tabs. */
 const rowsTop = ref<HTMLElement | null>(null);
@@ -339,7 +356,7 @@ const splitRowName = (id: string) => {
 const canReview = computed(() => !!data.value?.canUpload && editable.value && canUseAi("assistant"));
 /** The selection, or the view's rows not yet labelled. */
 const reviewIds = computed(() =>
-  selected.value.length ? [...selected.value] : visible.value.filter((r) => ["unlabelled", "suggested"].includes(stateOf(r))).map((r) => r.id),
+  selected.value.length ? [...selected.value] : visible.value.filter((r) => !rowLocked(r) && ["unlabelled", "suggested"].includes(stateOf(r))).map((r) => r.id),
 );
 
 /** Why the assistant could not review, in words the board can act on. */
@@ -653,6 +670,14 @@ function seeRows(id: string) {
   void bringUp(rowsTop);
 }
 
+/** A month's rows, from why it cannot be shared yet. */
+function seeMonth(month: string) {
+  section.value = "rows";
+  view.value = "all";
+  Object.assign(filters, emptyFilters(), { month });
+  void bringUp(rowsTop);
+}
+
 function seeNameless() {
   view.value = "explain";
   Object.assign(filters, emptyFilters());
@@ -770,6 +795,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
           :org-id="selectedOrgId!"
           :past="past"
           :add-mask="addMask"
+          :locked-months="lockedEverywhere"
           @add-opened="addMask = null"
           @changed="load(true)"
         />
@@ -803,14 +829,17 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :can-close="data.canUpload"
               :is-admin="!!data.canReopen"
               :reread="refreshYear"
+              :shared-span="sharedSpan"
             />
           </div>
+
+          <p v-if="sharedSeen.length" class="text-sm t-text-muted" data-testid="year-shared">{{ monthSharedText(sharedSeen) }}</p>
 
           <AppTabLine v-model="section" :items="sections" label="Past year" data-testid="past-sections" />
 
           <PastBooksRates v-if="section === 'rates'" :org-id="selectedOrgId!" :closed="closed" />
 
-          <PastBooksOwners v-else-if="section === 'owners'" :key="`owners-${data.year}`" :org-id="selectedOrgId!" :year="data.year" :read-only="false" @changed="refreshYear" />
+          <PastBooksOwners v-else-if="section === 'owners'" :key="`owners-${data.year}`" :org-id="selectedOrgId!" :year="data.year" :read-only="false" :closed="closed" @changed="refreshYear" @rows="seeMonth" />
 
           <template v-else-if="section !== 'rows'">
             <p v-if="reportFailed" class="text-sm text-destructive" role="alert">{{ reportFailed }} <AppButton variant="link" size="sm" class="h-auto p-0" @click="loadReport">Try Again</AppButton></p>
@@ -997,12 +1026,13 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                     :row="r"
                     :names="names"
                     :phone="phone"
-                    :editable="editable"
-                    :confirms-helper="confirmsHelper"
+                    :editable="rowEditable(r)"
+                    :locked="rowLocked(r)"
+                    :confirms-helper="confirmsHelper && !rowLocked(r)"
                     :suggestable="suggestable(r)"
                     :can-note="canNote"
                     :notes-open="notesId === r.id"
-                    :selectable="selectable"
+                    :selectable="selectable && !rowLocked(r)"
                     :selected="selected.includes(r.id)"
                     :open="openId === r.id"
                     :saving="saving.is(`confirm:${r.id}`)"
@@ -1020,7 +1050,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                       :key="editorKey(r)"
                       :year="data"
                       :rows="[editorRow(r)]"
-                      :read-only="!editable && !suggestable(r)"
+                      :read-only="!rowEditable(r) && !suggestable(r)"
+                      :read-only-why="lockedWhy(r)"
                       :suggest="suggestable(r)"
                       :saving="saving.is('lines')"
                       :clearing="saving.is('clear')"
@@ -1046,7 +1077,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :year="data"
               :rows="[editorRow(openRow)]"
               sheet
-              :read-only="!editable && !suggestable(openRow)"
+              :read-only="!rowEditable(openRow) && !suggestable(openRow)"
+              :read-only-why="lockedWhy(openRow)"
               :suggest="suggestable(openRow)"
               :saving="saving.is('lines')"
               :clearing="saving.is('clear')"

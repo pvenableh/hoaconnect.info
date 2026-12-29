@@ -25,6 +25,8 @@ const props = defineProps<{
   bulk?: boolean;
   sheet?: boolean;
   readOnly?: boolean;
+  /** Why it is read only, when the reason is worth saying. */
+  readOnlyWhy?: string | null;
   suggest?: boolean;
   /** These lines are being written. */
   saving?: boolean;
@@ -179,6 +181,7 @@ defineExpose({ focusField, submit, form: root });
           </li>
           <li v-if="!row.lines.length" class="t-text-muted">Not labelled.</li>
         </ul>
+        <p v-if="readOnlyWhy" class="text-sm t-text-muted" data-testid="editor-why">{{ readOnlyWhy }}</p>
       </template>
 
       <template v-else>

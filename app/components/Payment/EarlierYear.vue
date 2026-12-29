@@ -21,7 +21,7 @@ const myNotes = computed(() => (props.notes ?? []).filter((n) => n.year === prop
 <template>
   <section class="space-y-3" :data-testid="`earlier-year-${y.year}`">
     <div class="space-y-1">
-      <p class="type-card t-text">{{ y.year }} · {{ y.unitLabel }}</p>
+      <p class="type-card t-text">{{ y.title }} · {{ y.unitLabel }}</p>
       <p class="text-sm t-text-muted">{{ y.heading }}</p>
       <p v-if="y.ownedWords" class="type-meta t-text-muted">{{ y.ownedWords }}</p>
       <p v-if="y.updatedWords" class="type-meta t-text-muted" data-testid="earlier-updated">{{ y.updatedWords }}</p>
@@ -67,8 +67,9 @@ const myNotes = computed(() => (props.notes ?? []).filter((n) => n.year === prop
 
     <div class="pt-2 border-t space-y-1">
       <p class="text-sm t-text tabular-nums" data-testid="earlier-foot">
-        <template v-if="y.source === 'statements'">Year: owed {{ centsMoney(y.owedCents) }}, paid {{ centsMoney(y.paidCents) }}. </template>{{ y.footWords }}
+        <template v-if="y.source === 'statements' && y.title === String(y.year)">Year: owed {{ centsMoney(y.owedCents) }}, paid {{ centsMoney(y.paidCents) }}. </template>{{ y.footWords }}
       </p>
+      <p v-if="y.laterWords" class="text-sm t-text-muted" data-testid="earlier-later">{{ y.laterWords }}</p>
       <p v-if="y.broughtForwardWords" class="text-sm t-text-muted" data-testid="earlier-carried">{{ y.broughtForwardWords }}</p>
     </div>
 

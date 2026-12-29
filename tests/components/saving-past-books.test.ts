@@ -79,7 +79,7 @@ beforeEach(() => {
 
 describe("text typed into a dialog", () => {
   it("a refused answer to an owner is kept", async () => {
-    const part = { year: 2025, source: "statements", shared: true, canShare: true, units: [], loads: [], notes: [{ id: "n1", home: "Unit 4B", from: "Jane", note: "Wrong", state: "open", answer: null }] };
+    const part = { year: 2025, source: "statements", shared: true, canShare: true, sharedThrough: null, stateWords: "Owners see all of 2025.", months: [], changed: [], units: [], loads: [], notes: [{ id: "n1", home: "Unit 4B", from: "Jane", note: "Wrong", state: "open", answer: null }] };
     answer = (c) => (c.method === "GET" ? part : refuse());
     const w = await show(() => import("../../app/components/PastBooks/Owners.vue"), { orgId: "org-1", year: 2025, readOnly: false });
     await w.get('[data-testid="answer-note"]').trigger("click");

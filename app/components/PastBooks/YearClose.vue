@@ -10,7 +10,7 @@ import { toast } from "vue-sonner";
 import { errorOf } from "~/components/Bank/bank";
 import type { IntoBooksAnswer } from "./past-years";
 
-const props = defineProps<{ orgId: string; year: number; closed: boolean; canClose: boolean; isAdmin: boolean; /** The year read again; the button waits for it. */ reread: () => Promise<unknown> }>();
+const props = defineProps<{ orgId: string; year: number; closed: boolean; canClose: boolean; isAdmin: boolean; /** "January to March 2027", while owners see any of it. */ sharedSpan?: string | null; /** The year read again; the button waits for it. */ reread: () => Promise<unknown> }>();
 const { confirm, alert, prompt } = useConfirm();
 const saving = useSaving();
 
@@ -23,7 +23,7 @@ async function close() {
     await alert({ title: `${props.year} is not ready to close`, body: a.closeProblems.map((p) => p.message).join(" ") });
     return;
   }
-  if (!(await confirm({ title: `Close ${props.year}?`, body: "Its labels, rates and figures become read only. An admin can reopen it.", confirmLabel: "Close Year" }))) return;
+  if (!(await confirm({ title: `Close ${props.year}?`, body: "Its labels, rates and figures become read only. An admin can reopen it. Closing does not share the year.", confirmLabel: "Close Year" }))) return;
   await saving.run(async () => {
     try {
       await $fetch(`/api/org/past-books/years/${props.year}/close`, { method: "POST", body: { orgId: props.orgId } });
@@ -38,7 +38,7 @@ async function close() {
 async function reopen() {
   const reason = await prompt({
     title: `Reopen ${props.year}?`,
-    body: "Adjustments already posted from it stay as they are.",
+    body: ["Adjustments already posted from it stay as they are.", props.sharedSpan ? `Owners still see ${props.sharedSpan}. Those months stay read only until you shorten the sharing.` : ""].filter(Boolean).join(" "),
     label: "Why (it goes on the record)",
     multiline: true,
     required: true,

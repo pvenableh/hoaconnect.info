@@ -72,25 +72,26 @@ describe("the owner's year", () => {
 describe("the board's Owners part", () => {
   const part = (patch: Record<string, unknown> = {}) => ({
     year: 2026, source: "statements", shared: false, sharedAt: null, sharedBy: null, takenBackAt: null, canShare: true,
-    shareProblem: "Close 2026 first: owners see a closed year only.", units: [{ id: "u4b", label: "Unit 4B" }], notes: [], loads: [], ...patch,
+    sharedThrough: null, stateWords: "Not shared. Owners do not see any of 2026.", months: [], changed: [], ownersSeeFinances: true,
+    shareProblem: "January 2026 has not ended.", units: [{ id: "u4b", label: "Unit 4B" }], notes: [], loads: [], ...patch,
   });
 
-  it("Share With Owners waits for a closed year, then shares after a confirm", async () => {
-    sent.mockResolvedValueOnce(part());
+  it("a reference ledger waits for rows, then is shared whole after a confirm", async () => {
+    sent.mockResolvedValueOnce(part({ source: "reference_ledger" }));
     const w = mount(Owners, { props: { orgId: "org-1", year: 2026, readOnly: false }, global });
     await flushPromises();
-    expect(w.text()).toContain("Close 2026 first");
+    expect(w.text()).toContain("January 2026 has not ended.");
     expect(w.get('[data-testid="share-year"]').attributes("disabled")).toBeDefined();
 
-    sent.mockResolvedValueOnce(part({ shareProblem: null }));
+    sent.mockResolvedValueOnce(part({ source: "reference_ledger", shareProblem: null }));
     const v = mount(Owners, { props: { orgId: "org-1", year: 2026, readOnly: false }, global });
     await flushPromises();
-    sent.mockResolvedValueOnce({ shared: true }).mockResolvedValueOnce(part({ shareProblem: null, shared: true, sharedAt: "2027-01-10" }));
+    sent.mockResolvedValueOnce({ shared: true }).mockResolvedValueOnce(part({ source: "reference_ledger", shareProblem: null, shared: true, stateWords: "Owners see all of 2026.", sharedAt: "2027-01-10" }));
     await v.get('[data-testid="share-year"]').trigger("click");
     await flushPromises();
     expect(confirm).toHaveBeenCalledOnce();
     expect(sent.mock.calls.map((c) => c[0])).toContain("/api/org/past-books/years/2026/share");
-    expect(v.get('[data-testid="share-state"]').text()).toMatch(/^Shared with owners \w{3} \d+, 2027\. /);
+    expect(v.get('[data-testid="share-state"]').text()).toMatch(/^Owners see all of 2026\. Shared \w{3} \d+, 2027\.$/);
   });
 
   it("lists each home with no start date: a link to its owner row, and one confirmation per home", async () => {
@@ -108,6 +109,38 @@ describe("the board's Owners part", () => {
     await flushPromises();
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: "Did Dee Home own Unit 3 before 2025?" }));
     expect(sent.mock.calls.filter((c) => String(c[0]).endsWith("/owned-before"))).toEqual([["/api/org/past-books/years/2026/owned-before", { method: "POST", body: { orgId: "org-1", unitId: "u3" } }]]);
+  });
+
+  const month = (n: number, patch: Record<string, unknown> = {}) => ({
+    month: `2026-0${n}`, label: `${["January", "February", "March"][n - 1]} 2026`, reason: null, problem: null, openRows: 0, warnings: [], canPick: true, ...patch,
+  });
+  const months = [month(1), month(2), month(3, { reason: "month_not_ended", problem: "March 2026 has not ended.", canPick: false })];
+
+  it("shares, extends and shortens through a picked month, sending what was shared before", async () => {
+    sent.mockResolvedValueOnce(part({ shareProblem: null, months }));
+    const w = mount(Owners, { props: { orgId: "org-1", year: 2026, readOnly: false }, global });
+    await flushPromises();
+    const button = () => w.get('[data-testid="share-year"]');
+    const pick = w.get('[data-testid="share-through"]');
+    expect(button().text()).toBe("Share Through February");
+    expect(pick.findAll("option").at(-1)!.text()).toBe("March 2026 has not ended.");
+    expect(pick.findAll("option").at(-1)!.attributes("disabled")).toBeDefined();
+
+    const shared = part({ shareProblem: null, months, shared: true, sharedThrough: "2026-02", sharedAt: "2027-01-10", stateWords: "Owners see January to February 2026." });
+    sent.mockResolvedValueOnce({}).mockResolvedValueOnce(shared);
+    await button().trigger("click");
+    await flushPromises();
+    expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Share January to February 2026 with owners?" }));
+    expect(sent.mock.calls.find((c) => String(c[0]).endsWith("/share"))![1]).toMatchObject({ body: { through: "2026-02", was: null } });
+    expect(w.find('[data-testid="share-year"]').exists()).toBe(false);
+
+    await w.get('[data-testid="share-through"]').setValue("2026-01");
+    expect(button().text()).toBe("Shorten to January");
+    sent.mockResolvedValueOnce({}).mockResolvedValueOnce(shared);
+    await button().trigger("click");
+    await flushPromises();
+    expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Take February 2026 back from owners?" }));
+    expect(sent.mock.calls.filter((c) => String(c[0]).endsWith("/share")).at(-1)![1]).toMatchObject({ body: { through: "2026-01", was: "2026-02" } });
   });
 
   it("previews a home as its owner will see it", async () => {
