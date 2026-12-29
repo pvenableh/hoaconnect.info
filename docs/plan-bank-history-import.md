@@ -97,7 +97,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | G.1 | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
 | G.2 | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
 
-Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb), not yet tried in the app. E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36), not yet tried in the app. E.3 ✓ (d8f9d959), E.4 ✓ (2828edca), not yet tried in the app.
+Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb). E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36). E.3 ✓ (d8f9d959), E.4 ✓ (2828edca). F.1 ✓: no blockers; new findings F22 to F29, of which F23 should be fixed before G.1.
 
 ## 5. Sessions
 
@@ -280,3 +280,61 @@ Reported by the run 2 conductor; S3 did not look at 1033.
 - Peter had 1033 switched from Records to **Track**.
 - A **draft** start date of 2027-04-01 is saved on the Open the books screen, with one placeholder account line ("Operating checking", 5129, zero balances). `books_start_date` stays empty and the books are not open. Past Years reads the draft date, so G.1's need for a date is met.
 - **Keep that line until the books open.** The draft's date is stored on its account lines, so a draft with no lines has no date (spec, F2). Its zero balances must be replaced with the real ones before anyone opens the books.
+
+### S7: F.1 review and second trial (2026-12-29)
+
+**Review.** D and E were read against the spec: **no blockers**. 1,102 tests in 64 files pass (past books, bank and opening). No full suite and no typecheck; those are G.2's.
+
+**What was run.** The same as S2: `payments-test`, its test admin, local dev server, Past Years screens only, AI classifier off, the 2025 copies in `work/trial/`. This time the descriptions went in at full length, and the copy with blank balances was previewed too. 669 rows went in.
+
+**Timings.**
+
+| Step | Before (S2) | After (S7) |
+|---|---|---|
+| Three accounts in, plus the `.qbo` on top | 6 min 30 s | **1 min 50 s** (S2's three accounts were already there; adding them is not in this time) |
+| Labelling what the screens offered | about 3 min 30 s, 25 rows | **1 min 6 s, 261 rows (39%)**, in 9 presses |
+| One payee with no suggestion (Label All) | not possible | about 15 to 25 s each, 62 left |
+| Whole job | not reachable | **about 25 min, an estimate**: 582 of 669 rows (87%) by payee or panel. The other 87 have no name from the bank and wait in Still to explain |
+
+The labelling times were made by an agent that knew the answers; a person who has to decide will be slower. "Under an hour" looks met. "90% in bulk" stops at 87%, because 13% of the rows carry no name.
+
+**Score** (as first offered, 2025 rows, against the same answer sheet; before → after):
+
+| Kind on the answer sheet | Rows | Suggested | Right kind and category | Right with unit and vendor too |
+|---|---|---|---|---|
+| Owner payment | 249 | 0 → 0 (11 more, see below) | 0 → 0 | 0 → 0 |
+| Expense | 212 | 32 → 56 | 32 → 56 | 0 → 0 |
+| Transfer | 157 | 146 → 156 | 146 → 156 | 146 → 156 |
+| Bank interest | 24 | 0 → 24 | 0 → 24 | 0 → 24 |
+| Bank fee | 13 | 0 → 13 | 0 → 13 | 0 → 13 |
+| Other income | 13 | 0 → 0 | 0 → 0 | 0 → 0 |
+| Unexplained | 1 | 0 → 0 | 0 → 0 | 0 → 0 |
+| **Total** | **669** | **178 (27%) → 249 (37%)** | **178 → 249** | **146 (22%) → 193 (29%)** |
+
+By payee (of 73, transfers aside): fully right **0 → 2** (interest, fees); right category on every row **2 → 6**. No suggestion was wrong. The 157th transfer, the one with ••8053, is offered in its own panel.
+
+- **S2's leftovers.** 11 more rows, one sender, were suggested on a test home only because S2's trial had saved that name. With them the total reads 260 (39%). They are left out of the table.
+- **What 1033 should see.** The matching code was run offline on 1033's own people, writing nothing. **126 of the 249 owner payments get the right home, none a wrong one, 123 get nothing.** With those, 375 of 669 (56%) are suggested before anyone types. For 2026 it is 109 of 180, none wrong.
+
+**The first trial's findings.** Seen fixed on screen: F1, F3, F4, F5, F7, F8, F9, F10, F11, F12, F13, F14, F16, F17, F19, F20. F15: the `.qbo` reads and stores nothing twice; the system file picker was not opened. F6: ticking two rows does show "Label 2 Rows" (but see F25). Not tried: F2 and F21, which need the community's own settings changed. F18 was not looked at again.
+
+**Also walked and right.** A deposit split three ways (766.66, 766.66, 766.68) saves and adds up; Split Evenly, on a phone too; the tab row on a phone; Still to explain, its text and its empty state; Enter in the vendor search saves nothing; "Cole Coowner owned Unit 202 then", with nothing offered for a payment dated before that; "is on Unit 201 and Unit 202. Choose the home."; Clear Label; Remove Both; Remove Account, on an account of this session's own.
+
+**Not walked.** The year as a past books helper; a home sold mid-year (only the start of an ownership was tried); Label All for a sender whose rows straddle a sale; Select All pressed through to a save.
+
+**New findings.** None blocks. F23 should be fixed before G.1, because it writes a wrong fund without a word.
+
+| # | Severity | Finding |
+|---|---|---|
+| F22 | slows | A past owner whose residency was ended by a change request is never suggested for their old payments: that route archives the link, and E.3 skips archived links as the spec says. **Read from the code, not tried.** 1033 has 11 such links; counting them changes nothing in 1033's score |
+| F23 | slows | **Label All puts every row in one fund.** The form starts at the fund of one row's account. A payee paid from two accounts gets that fund on all rows: three rows, two from the Reserve account and one from Operating, all saved as Reserve. Confirm does keep each account's fund. On 1033's sheet two vendors are paid from two accounts (30 rows) |
+| F24 | slows | After one row is labelled to a home, the sender's other rows show no suggestion until the page is reloaded. The server already has it |
+| F25 | slows | The rows sit below the whole payee panel. With every payee showing, See the Rows filters a list about 3,700 px further down and the page does not move; "Label 2 Rows" appears about 3,100 px above the rows just ticked |
+| F26 | slows | Payees with an answer ready to confirm are sorted by row count with the rest, so small ones hide behind Show All with no hint |
+| F27 | slows | Label All fills the vendor box with the payee's name, which looks chosen. Saved like that, the rows get no vendor and nothing says so |
+| F28 | polish | After "Add … as a Vendor" the search opens again with "Keep …" instead of showing the vendor chosen. A long name runs out of the Add button |
+| F29 | polish | The upload sheet says "Add that account first" for an unknown account, with no button to do it there |
+
+**Left behind in `payments-test`.** This session's four uploads (one of them made up), their files and labels, and its own account are gone. 2025 is closed again with its 11 rows; 2026 was not touched. Still there from S7: one vendor, "F1 Trial Insurance" (no screen deletes a vendor), and payee memory and saved sender names from the trial's labels.
+
+**S2's leftovers were not touched.** By the code, **Remove Account** on each of the three "Trial Chase" accounts would delete the account with its withdrawn report and statement file. Not pressed; it waits for Peter's yes. No screen clears payee memory.
