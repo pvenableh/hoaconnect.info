@@ -15,6 +15,7 @@
  */
 import { EXPENSE_CATEGORY_KEYS, OWNER_PAYMENT_KEYS, expenseCategoryLabel } from "../finance/categories";
 import type { LearnKind, MemoryFact } from "./payee-memory";
+import { operatingOf } from "./past-year-figures";
 
 export const LINE_KINDS = [
   "owner_payment",
@@ -73,6 +74,8 @@ const DIRECTION: Record<LineKind, 1 | -1 | 0> = {
 export const HOME_KINDS: ReadonlySet<LineKind> = new Set(["owner_payment", "paid_ahead", "owner_refund"]);
 /** Kinds whose fund is the account's when none is given. */
 const ACCOUNT_FUND_KINDS: ReadonlySet<LineKind> = new Set(["bank_interest", "bank_fee"]);
+/** The same, but only once funds are on: every label of these needs a fund. */
+const ACCOUNT_FUND_WHEN_ON: ReadonlySet<LineKind> = new Set(["expense", "other_income"]);
 /** Kinds with no fund. */
 const NO_FUND_KINDS: ReadonlySet<LineKind> = new Set(["not_ours", "unexplained", "transfer"]);
 /** Kinds with one fixed category. */
@@ -145,17 +148,25 @@ export const isPastRow = (row: { date: string; source?: string | null }, startDa
 const startMonthOf = (startDate: string) => startDate.slice(0, 7);
 
 /**
+ * The fund an account's money is in: its own, else Operating, as the year's
+ * totals count a line with none (`operatingOf`).
+ */
+export const accountFundOf = (account: { fund?: string | null } | null | undefined, funds: readonly { id: string; kind?: string | null }[]): string | null =>
+  account?.fund ?? operatingOf(funds as Parameters<typeof operatingOf>[0]);
+
+/**
  * Fill what a kind fixes: the category of interest, other income and a bank
- * fee; the account's fund for interest and a fee; nothing a kind does not
+ * fee; the account's fund for interest and a fee (and, with funds on, for an
+ * expense or other income); nothing a kind does not
  * carry (a transfer has no fund or category, only home kinds keep a home).
  */
-export function normaliseLine(line: LineDraft, ctx: { accountFundId?: string | null }): LineDraft {
+export function normaliseLine(line: LineDraft, ctx: { accountFundId?: string | null; fundsOn?: boolean }): LineDraft {
   const k = line.kind;
   const out: LineDraft = { ...line };
   if (FIXED_CATEGORY[k]) out.category = FIXED_CATEGORY[k];
   else if (NO_CATEGORY_KINDS.has(k)) out.category = null;
   if (NO_FUND_KINDS.has(k)) out.fundId = null;
-  else if (ACCOUNT_FUND_KINDS.has(k) && !out.fundId) out.fundId = ctx.accountFundId ?? null;
+  else if ((ACCOUNT_FUND_KINDS.has(k) || (ctx.fundsOn && ACCOUNT_FUND_WHEN_ON.has(k))) && !out.fundId) out.fundId = ctx.accountFundId ?? null;
   if (!HOME_KINDS.has(k)) {
     out.unitId = null;
     out.memberId = null;

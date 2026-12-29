@@ -38,6 +38,7 @@ import { createItems, updateItem } from "@directus/sdk";
 import { isClientKey } from "#core/shared/receivables/record";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { uploadExternalId } from "#core/shared/bank/statement-import";
+import { bankNote } from "#core/shared/bank/bank-layouts";
 import { createAs } from "#core/server/utils/create-as";
 import { guardBank } from "#core/server/utils/bank";
 import { payeeKey } from "#core/shared/bank/payee-key";
@@ -151,6 +152,7 @@ export default defineEventHandler(async (event) => {
       payee_key: payeeKey({ name: r.name }),
       merchant: null,
       category_hint: null,
+      note: bankNote(r),
       running_balance: r.balanceCents == null ? null : r.balanceCents / 100,
       pending: false,
       match_kind: "none",

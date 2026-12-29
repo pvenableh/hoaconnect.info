@@ -66,6 +66,10 @@ export interface PastRow {
   suggestion?: (RowLine & { strength?: "strong" | "suggest" }) | null;
   /** The payee's key (bank learner §2). */
   payeeKey?: string;
+  /** From an uploaded statement: clearing its label clears its home too. */
+  uploaded?: boolean;
+  /** The check or slip number and the bank's type, from the statement. */
+  bankNote?: string | null;
 }
 
 export interface PastYearSummary {
@@ -314,7 +318,7 @@ export function signedCents(text: string, rowSign: number): number {
 }
 
 /** A draft as the pure rules read it, with what its kind fixes filled in (as the route does). */
-export function toLineDraft(d: DraftLine, rowSign: number, accountFundId: string | null, amountCents?: number): LineDraft {
+export function toLineDraft(d: DraftLine, rowSign: number, accountFundId: string | null, amountCents?: number, fundsOn?: boolean): LineDraft {
   const months = d.months.length ? d.months.map((m) => ({ month: m.month, cents: signedCents(m.amount, rowSign) })) : null;
   return normaliseLine(
     {
@@ -332,7 +336,7 @@ export function toLineDraft(d: DraftLine, rowSign: number, accountFundId: string
       suggestedFrom: d.suggestedFrom as LineDraft["suggestedFrom"],
       suggestedReason: d.suggestedFrom ? (d.suggestedReason ?? null) : null,
     },
-    { accountFundId },
+    { accountFundId, fundsOn },
   );
 }
 

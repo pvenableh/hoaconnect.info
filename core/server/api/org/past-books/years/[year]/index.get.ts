@@ -13,6 +13,7 @@
  * read and never stored (docs/spec-bank-learner.md §5).
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
+import { accountFundOf } from "#core/shared/bank/row-lines";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { ORG_GATE_KEY, gateOn } from "#core/server/utils/addons";
 import { helpersReady, pastBooksGate, refusePast, suggestedByFields } from "#core/server/utils/past-books";
@@ -45,7 +46,7 @@ export default defineEventHandler(async (event) => {
     readItemsBatch({
       rows: {
         collection: "bank_transactions",
-        fields: ["id", "date", "amount", "name", "merchant", "account", "unit", "vendor", "match_kind", "payee_key"],
+        fields: ["id", "date", "amount", "name", "merchant", "account", "unit", "vendor", "match_kind", "payee_key", "source", "note"],
         filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, past] },
         sort: ["date", "id"],
         limit: -1,
@@ -56,7 +57,7 @@ export default defineEventHandler(async (event) => {
       ...(helpersReady() ? { notes: { collection: "past_row_notes", fields: [...ROW_NOTE_FIELDS], filter: org, sort: ["date_created"], limit: -1 } } : {}),
       units: { collection: "hoa_units", fields: [...UNIT_FACT_FIELDS], filter: org, sort: ["unit_number"], limit: -1 },
       rates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
-      funds: { collection: "finance_funds", fields: ["id", "name"], filter: org, limit: -1 },
+      funds: { collection: "finance_funds", fields: ["id", "name", "kind"], filter: org, limit: -1 },
       vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund"], filter: org, limit: -1 },
     }),
@@ -80,13 +81,21 @@ export default defineEventHandler(async (event) => {
   // Every past row, not only this year's: a transfer may straddle the year end.
   const memory = memoryIndex(data.memory);
   const now = new Date();
+  const fundsOn = gateOn(read[ORG_GATE_KEY]?.[0], "funds");
+  const funds = (data.funds ?? []).map((f) => ({ id: String(f.id), kind: (f.kind ?? null) as string | null }));
+  // With funds on, an account with none of its own counts as Operating.
+  const fundOfAccount = new Map((data.accounts ?? []).map((a) => [String(a.id), fundsOn ? accountFundOf({ fund: bankRefId(a.fund) }, funds) : bankRefId(a.fund)]));
+  const operating = accountFundOf(null, funds);
   const vendorNames = new Map((data.vendors ?? []).map((v) => [String(v.id), partyVendorLabel(v)]));
   const suggestions =
     made?.state === "closed"
       ? null
-      : suggestionsFor(data.rows ?? [], (id) => linesOf.has(id), (month) => duesPerBill(rates, facts, month), (r) =>
-          memoryFactsFor(memory, { amount: r.amount, payeeKey: r.payee_key || payeeKey(r), name: r.name, merchant: r.merchant }, now, (id) => vendorNames.get(id) ?? null),
-        );
+      : suggestionsFor(data.rows ?? [], (id) => linesOf.has(id), (month) => duesPerBill(rates, facts, month), (r) => {
+          const found = memoryFactsFor(memory, { amount: r.amount, payeeKey: r.payee_key || payeeKey(r), name: r.name, merchant: r.merchant }, now, (id) => vendorNames.get(id) ?? null);
+          // A remembered fund is for Operating accounts: one payee paid from two accounts keeps each one's fund.
+          const own = fundOfAccount.get(String(bankRefId(r.account) ?? ""));
+          return fundsOn && found.memory && own && own !== operating ? { ...found, memory: { ...found.memory, fundId: own } } : found;
+        });
   return {
     year,
     state: (made?.state ?? null) as string | null,
@@ -94,7 +103,7 @@ export default defineEventHandler(async (event) => {
     closedAt: (made?.closed_at ?? null) as string | null,
     closedBy: closer && typeof closer === "object" ? [closer.first_name, closer.last_name].filter(Boolean).join(" ") || null : null,
     startDate: start,
-    fundsOn: gateOn(read[ORG_GATE_KEY]?.[0], "funds"),
+    fundsOn,
     canLabel: viewer.access.canLabel,
     canUpload: viewer.access.canUpload,
     canReopen: viewer.access.canReopen,
@@ -113,6 +122,9 @@ export default defineEventHandler(async (event) => {
         account: bankRefId(r.account),
         unit: bankRefId(r.unit),
         vendor: bankRefId(r.vendor),
+        uploaded: r.source === "upload",
+        /** The check or slip number and the bank's type, from the statement. */
+        bankNote: r.source === "upload" ? ((r.note ?? null) as string | null) : null,
         lines: (linesOf.get(String(r.id)) ?? []).map((l) => {
           const by = bankRefId(l.suggested_by);
           return { ...lineOut(l), suggestedBy: by ? (nameOf(by) ?? "A helper") : null };
@@ -124,6 +136,6 @@ export default defineEventHandler(async (event) => {
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
     funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund") })),
     vendors: (data.vendors ?? []).map((v) => ({ id: String(v.id), name: partyVendorLabel(v) })),
-    accounts: (data.accounts ?? []).map((a) => ({ id: String(a.id), name: (a.name ?? null) as string | null, mask: (a.mask ?? null) as string | null, fund: bankRefId(a.fund) })),
+    accounts: (data.accounts ?? []).map((a) => ({ id: String(a.id), name: (a.name ?? null) as string | null, mask: (a.mask ?? null) as string | null, fund: fundOfAccount.get(String(a.id)) ?? null })),
   };
 });

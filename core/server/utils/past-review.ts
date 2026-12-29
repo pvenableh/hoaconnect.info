@@ -27,7 +27,7 @@ import { LINE_FIELDS, rowYearOf } from "#core/server/utils/past-lines";
 import { splitFromRead, splitSpecs } from "#core/server/utils/past-rate-routes";
 import { partyUnitLabel } from "#core/server/utils/payment-names";
 import { pastRateOf } from "#core/shared/bank/past-rates";
-import { HOME_KINDS, isPastRow, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind } from "#core/shared/bank/row-lines";
+import { accountFundOf, HOME_KINDS, isPastRow, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind } from "#core/shared/bank/row-lines";
 import {
   REVIEW_MAX_ROWS, REVIEW_SYSTEM, REVIEW_TOOL, REVIEW_TOOL_NAME, reviewFrom, reviewPayload,
   type ReviewExample, type ReviewHome, type ReviewKeys, type ReviewRow, type ReviewSuggestion,
@@ -226,7 +226,8 @@ export function answerReview(read: Record<string, any[]>, prepared: PreparedRevi
   const fundsOn = gateOn(read[ORG_GATE_KEY]?.[0], "funds");
   const rowsById = new Map(prepared.rows.map((r) => [r.id, r]));
   const accountOf = new Map((read.rows ?? []).map((r) => [String(r.id), String(bankRefId(r.account) ?? "")]));
-  const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), bankRefId(a.fund)]));
+  const funds = (read.funds ?? []).map((f) => ({ id: String(f.id), kind: (f.kind ?? null) as string | null }));
+  const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), fundsOn ? accountFundOf({ fund: bankRefId(a.fund) }, funds) : bankRefId(a.fund)]));
   const ctx = {
     startDate: start,
     fundsOn,
@@ -285,7 +286,7 @@ export function answerReview(read: Record<string, any[]>, prepared: PreparedRevi
         },
       ];
     }
-    lines = lines.map((l) => mark(normaliseLine(l, { accountFundId: ownFund }), s));
+    lines = lines.map((l) => mark(normaliseLine(l, { accountFundId: ownFund, fundsOn }), s));
     const refusal = lineRefusal({ amountCents: row.amountCents, date: row.date, source: row.source }, lines, ctx);
     return [{ rowId: s.rowId, reason: s.reason, why, lines: lines.map(wireOf), problem: refusal ? REFUSAL_TEXT[refusal.reason] : null }];
   });

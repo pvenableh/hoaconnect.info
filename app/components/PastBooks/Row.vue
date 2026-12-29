@@ -84,6 +84,7 @@ const opens = computed(() => props.editable || props.suggestable);
           <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
           <span class="tabular-nums font-medium">{{ amount }}</span>
         </p>
+        <p v-if="row.bankNote" class="text-xs t-text-muted" data-testid="row-bank-note">{{ row.bankNote }}</p>
         <p v-if="summary" class="text-xs t-text-muted" data-testid="row-summary">{{ summary }}</p>
         <p v-if="reason" class="text-xs t-text-muted" data-testid="row-reason">{{ reason }}</p>
         <p v-if="waiting" class="text-xs t-text-muted" data-testid="row-who-confirms">{{ HELPER_CONFIRM_TEXT }}</p>

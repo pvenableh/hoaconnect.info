@@ -57,7 +57,7 @@ const leftText = computed(() => `${left.value < 0 ? "−" : ""}${money(Math.abs(
 
 const accountFund = (r: PastRow) => props.year.accounts.find((a) => a.id === r.account)?.fund ?? null;
 const lineDrafts = (r: PastRow): LineDraft[] =>
-  lines.value.map((d) => toLineDraft(d, Math.sign(r.amount) || 1, accountFund(r), props.bulk ? toCents(r.amount) : undefined));
+  lines.value.map((d) => toLineDraft(d, Math.sign(r.amount) || 1, accountFund(r), props.bulk ? toCents(r.amount) : undefined, props.year.fundsOn));
 
 function submit(next: boolean) {
   if (props.readOnly || props.saving) return;
@@ -173,7 +173,7 @@ defineExpose({ focusField, submit, form: root });
             <div v-if="year.fundsOn && takesFund(l.kind)" class="space-y-1">
               <Label :for="`${id}-fund-${l.key}`">Fund</Label>
               <select :id="`${id}-fund-${l.key}`" v-model="l.fund" :class="selectClass" data-field="fund">
-                <option value="">No fund</option>
+                <option value="">{{ l.kind === "owner_payment" ? "No fund" : "The account's fund" }}</option>
                 <option v-for="f in year.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
               </select>
             </div>

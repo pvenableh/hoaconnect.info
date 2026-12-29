@@ -38,6 +38,8 @@ type Wire = ReturnType<typeof wireLine>;
 
 const { selectedOrgId, isAdmin } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
+const route = useRoute();
+const router = useRouter();
 const { modules } = useModules();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
@@ -161,7 +163,8 @@ async function load(keepYear = false) {
     const list = await $fetch<YearsAnswer>("/api/org/past-books/years", { query: orgQuery() });
     years.value = list;
     const had = keepYear && list.years.some((y) => y.year === chosen.value);
-    if (!had) chosen.value = (list.years.find((y) => y.rows) ?? list.years[0])?.year ?? null;
+    const asked = Number(route.query.year);
+    if (!had) chosen.value = (list.years.find((y) => y.year === asked) ?? list.years.find((y) => y.rows) ?? list.years[0])?.year ?? null;
     if (chosen.value != null) await loadYear(chosen.value);
     else data.value = null;
     await loadReport();
@@ -195,6 +198,8 @@ watch(selectedOrgId, () => {
 
 async function chooseYear(event: Event) {
   chosen.value = Number((event.target as HTMLSelectElement).value);
+  // The year stays on a reload.
+  void router.replace({ query: { ...route.query, year: String(chosen.value) } });
   reset();
   Object.assign(filters, emptyFilters());
   report.value = null;
@@ -464,7 +469,10 @@ function apply(answered: Array<{ id: string; lines: RowLine[] }>) {
     const drafts = a.lines.map((l) => ({ kind: l.kind, unitId: l.unit, amountCents: 0 }));
     const home = singleHomeOf(drafts);
     if (home) row.unit = home;
-    else if (new Set(drafts.filter((d) => HOME_KINDS.has(d.kind) && d.unitId).map((d) => d.unitId)).size > 1) row.unit = null;
+    else {
+      const homes = new Set(drafts.filter((d) => HOME_KINDS.has(d.kind) && d.unitId).map((d) => d.unitId)).size;
+      if (homes > 1 || (row.uploaded && !homes)) row.unit = null;
+    }
   }
 }
 
@@ -553,6 +561,10 @@ async function clear(row: PastRow) {
     try {
       await $fetch(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, { method: "DELETE", query: orgQuery() });
       row.lines = [];
+      if (row.uploaded) {
+        row.unit = null;
+        row.vendor = null;
+      }
       if (openId.value === row.id) openId.value = null;
       toast.success("Label cleared");
     } catch (e) {

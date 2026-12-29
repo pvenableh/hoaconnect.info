@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { last4FromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
+import { bankNote, last4FromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
 import { NAME_MAX, csvHeaders, readCsvStatement, readOfxStatement, withKnownColumns } from "#core/shared/bank/statement-import";
 import { payeeKey } from "#core/shared/bank/payee-key";
 
@@ -65,5 +65,23 @@ describe("the account in the file name", () => {
     expect(last4FromFileName("Activity1111.csv")).toBeNull();
     expect(last4FromFileName("Chase11111_Activity.csv")).toBeNull();
     expect(last4FromFileName(null)).toBeNull();
+  });
+});
+
+describe("what the bank said", () => {
+  it("says the number as a slip on money in and a check on money out, and the type in words", () => {
+    expect(bankNote({ cents: 500, check: "1042", bankType: "CHECK_DEPOSIT" })).toBe("Slip 1042 · Check deposit");
+    expect(bankNote({ cents: -500, check: "318", bankType: "CHECK_PAID" })).toBe("Check 318 · Check");
+    expect(bankNote({ cents: 1, bankType: "SOME_NEW_TYPE" })).toBe("some new type");
+    expect(bankNote({ cents: -1, bankType: "DEBIT" })).toBeNull();
+    expect(bankNote({ cents: 1 })).toBeNull();
+    expect(bankNote({ cents: 1, check: "x".repeat(600) })).toHaveLength(500);
+  });
+
+  it("is read from a CSV and from OFX", () => {
+    const text = file("Chase1111_Activity.csv");
+    const rows = readCsvStatement(text, layoutFor(csvHeaders(text))!.map).rows;
+    expect(rows.find((r) => r.check === "1041")).toMatchObject({ bankType: "CHECK_DEPOSIT" });
+    expect(readOfxStatement(file("Chase3333_Activity.qbo")).rows.some((r) => r.bankType === "XFER")).toBe(true);
   });
 });

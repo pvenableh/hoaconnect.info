@@ -143,8 +143,10 @@ statement balance), never red.
 Saved through the existing records upload (`storeRecordUpload`, as 4.11's opening files) and filed
 as `hoa_financial_reports`: `report_type: bank_statement`, `audience: board`, `status: draft`,
 `fiscal_year` from `period_end`, title "Operating checking ••6789 · March 2026". The import keeps
-`file` and `report`. Removing an import (allowed only while none of its rows has a line, a party or
-a match) marks it `removed`, deletes its rows, and withdraws the report.
+`file` and `report`. Removing an import (refused while a row has a line or a match, unless the person
+also removes the labels) marks it `removed` and deletes its rows. A report never published is deleted
+with its file; a published one is withdrawn. An empty statements account can be removed
+(`docs/spec-bank-history-import.md` §4).
 
 ---
 
@@ -204,7 +206,8 @@ without the uploaded row, and each refusing route answers 409 `before_start` for
   `remember: true` for that home (if the row has none, or a different one, after asking). A split
   across homes leaves the row's `unit` empty and remembers nothing (a joint deposit's wording names no
   one). A row that already has a confirmed `unit` starts its first line on that home. Clearing lines
-  leaves the party alone.
+  leaves a bank feed row's party alone. On an uploaded row only labelling set it, so clearing (or
+  relabelling to lines that name no home) empties it.
 
 ### 4.2 Kinds
 

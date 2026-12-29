@@ -74,12 +74,14 @@ beforeAll(async () => {
   vi.stubGlobal("readMultipartFormData", async (e: any) => e.__parts);
   vi.stubGlobal("ensureOrgStorage", async () => ({ rootId: "root", map: { "records/financial-reports": "folder-reports" } }));
   vi.stubGlobal("enforceStorageLimit", async () => undefined);
+  vi.stubGlobal("removeItemChunks", async () => undefined);
   vi.stubGlobal("addOrgStorageUsage", async (_o: string, n: number) => { storage.bytes += n; });
   h.preview = (await import("#core/server/api/org/past-books/imports/preview.post")).default;
   h.import = (await import("#core/server/api/org/past-books/imports/index.post")).default;
   h.remove = (await import("#core/server/api/org/past-books/imports/[id].delete")).default;
   h.account = (await import("#core/server/api/org/past-books/accounts.post")).default;
   h.accounts = (await import("#core/server/api/org/past-books/accounts.get")).default;
+  h.removeAccount = (await import("#core/server/api/org/past-books/accounts/[id].delete")).default;
   h.sameAs = (await import("#core/server/api/org/past-books/accounts/[id]/same-as.post")).default;
 });
 
@@ -307,15 +309,68 @@ describe("removing an import", () => {
     const r = await refused(removeIt(imp.id));
     expect(r).toMatchObject({ status: 409, reason: "import_in_use", data: { rows: [{ id: first.id }] } });
     state.db.bank_row_lines = [];
+    // A home with no lines is not a label on an uploaded row (cleared before F5).
     first.unit = "u1";
-    expect((await refused(removeIt(imp.id))).reason).toBe("import_in_use");
-    first.unit = null;
     expect(await removeIt(imp.id, { reason: "Wrong account" })).toMatchObject({ removed: 148, import: { state: "removed" } });
     expect(uploaded()).toHaveLength(0);
     expect(state.db.bank_statement_imports![0]).toMatchObject({ state: "removed", removed_reason: "Wrong account" });
     expect(await removeIt(imp.id)).toMatchObject({ already: true });
     // The same file can come back in.
     expect((await importIt({ accountId: "old", file: file("year.ofx") })).written).toBe(148);
+  });
+});
+
+describe("removing a labelled statement, and an empty account (docs/spec-bank-history-import.md F5, F17)", () => {
+  const label = (rowId: string, id = "l1") => state.db.bank_row_lines!.push({ id, organization: ORG, row: rowId, amount: 1 });
+
+  it("takes the labels off when asked, and needs the right to label", async () => {
+    const { import: imp } = await importIt({ accountId: "old", file: file("year.ofx") });
+    const first = uploaded()[0]!;
+    first.unit = "u1";
+    label(first.id);
+    expect((await refused(removeIt(imp.id))).data).toMatchObject({ labelled: 1, matched: 0 });
+    state.who = WHO.treasurer;
+    expect(await removeIt(imp.id, { clearLabels: true })).toMatchObject({ removed: 148 });
+    expect(state.db.bank_row_lines).toHaveLength(0);
+    expect(uploaded()).toHaveLength(0);
+  });
+
+  it("refuses a labelled row in a closed year, and a matched row", async () => {
+    const { import: imp } = await importIt({ accountId: "old", file: file("year.ofx") });
+    label(uploaded()[0]!.id);
+    state.db.past_years = [{ id: "y", organization: ORG, year: 2025, state: "closed", source: "statements" }];
+    expect(await refused(removeIt(imp.id, { clearLabels: true }))).toMatchObject({ status: 409, reason: "year_closed" });
+    state.db.past_years = [];
+    uploaded()[1]!.match_kind = "deposit";
+    expect(await refused(removeIt(imp.id, { clearLabels: true }))).toMatchObject({ reason: "import_in_use" });
+    expect(state.db.bank_row_lines).toHaveLength(1);
+  });
+
+  const removeAccount = (id: string) => h.removeAccount!(ev({ params: { id }, query: { orgId: ORG } }));
+
+  it("removes an empty statements account and the files its removed statements left", async () => {
+    expect((await refused(removeAccount("chk"))).reason).toBe("account_linked");
+    const { import: imp } = await importIt({ accountId: "old", file: file("year.ofx") });
+    expect((await refused(removeAccount("old"))).reason).toBe("account_in_use");
+    await removeIt(imp.id);
+    // As the first trial left it: a removed import whose unpublished report was only withdrawn.
+    state.db.directus_files!.push({ id: "old-file", filesize: 10, description: "record-financial-report" });
+    state.db.hoa_financial_reports!.push({ id: "old-report", organization: ORG, status: "withdrawn", source: "bank", audience: "board", published_at: null, file: "old-file" });
+    state.db.bank_statement_imports![0]!.report = "old-report";
+    expect(await removeAccount("old")).toEqual({ deleted: true });
+    expect(state.db.bank_accounts!.map((a) => a.id)).toEqual(["chk"]);
+    expect(state.db.hoa_financial_reports).toHaveLength(0);
+    expect(state.db.directus_files!.some((f) => f.id === "old-file")).toBe(false);
+  });
+});
+
+describe("what the bank said", () => {
+  it("is kept on each row's note", async () => {
+    state.db.bank_accounts!.find((a) => a.id === "old")!.mask = "1111";
+    await importIt({ accountId: "old", file: file("Chase1111_Activity.csv"), filename: "Chase1111_Activity.csv" });
+    const notes = uploaded().map((r) => r.note);
+    expect(notes).toContain("Slip 1041 · Check deposit");
+    expect(notes).toContain("Zelle");
   });
 });
 
@@ -388,14 +443,25 @@ describe("the statement is filed under Financial reports (§2.6)", () => {
     expect(state.db.directus_files!.slice(-1)[0]).toMatchObject({ type: "application/x-ofx", description: "record-financial-report" });
   });
 
-  it("the same file again, or the same key, files nothing more; removing it withdraws the report", async () => {
+  it("the same file again, or the same key, files nothing more; removing a draft deletes its report and file", async () => {
     const clientKey = crypto.randomUUID();
     const first = await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED, clientKey });
     await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED, clientKey });
     await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED });
     expect(state.db.hoa_financial_reports).toHaveLength(1);
     await removeIt(first.import.id);
+    expect(state.db.hoa_financial_reports).toHaveLength(0);
+    expect((state.db.directus_files ?? []).filter((f) => f.description === "record-financial-report")).toHaveLength(0);
+    expect(storage.bytes).toBe(0);
+    expect(state.db.bank_statement_imports![0]).toMatchObject({ state: "removed", file: null, report: null });
+  });
+
+  it("a report that was published is withdrawn and kept", async () => {
+    const res = await importIt({ accountId: "old", file: file("year.ofx") });
+    Object.assign(state.db.hoa_financial_reports![0]!, { status: "published", published_at: "2026-02-01" });
+    await removeIt(res.import.id);
     expect(state.db.hoa_financial_reports![0]!.status).toBe("withdrawn");
+    expect(state.db.directus_files!.some((f) => f.description === "record-financial-report")).toBe(true);
   });
 
   it("a refused statement leaves no file", async () => {

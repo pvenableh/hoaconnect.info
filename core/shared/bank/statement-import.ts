@@ -50,6 +50,9 @@ export interface StatementRow {
   balanceCents: number | null;
   /** OFX only. */
   fitid?: string | null;
+  /** The check or slip number, and the bank's own type, as the file has them. */
+  check?: string | null;
+  bankType?: string | null;
 }
 
 export type StatementProblem = { line: number; reason: "bad_date" | "bad_amount" | "no_amount" | "bad_balance" | "missing_fitid"; text: string };
@@ -209,7 +212,7 @@ export function readCsvStatement(text: string, map: ColumnMap): ReadStatement {
   const headerAt = lines.findIndex((r) => r.some((c) => c.trim()));
   const headers = (lines[headerAt] ?? []).map((c) => c.trim());
   const col = (name: string | null | undefined) => (name ? headers.indexOf(name) : -1);
-  const at = { date: col(map.date), name: col(map.description), amount: col(map.amount), debit: col(map.debit), credit: col(map.credit), balance: col(map.balance) };
+  const at = { date: col(map.date), name: col(map.description), amount: col(map.amount), debit: col(map.debit), credit: col(map.credit), balance: col(map.balance), check: col(map.check), bankType: col(map.bankType) };
 
   const rows: StatementRow[] = [];
   const problems: StatementProblem[] = [];
@@ -247,7 +250,8 @@ export function readCsvStatement(text: string, map: ColumnMap): ReadStatement {
       if (b != null && Number.isNaN(b)) return void problems.push({ line: n, reason: "bad_balance", text: cell(at.balance).trim() });
       balanceCents = b;
     }
-    rows.push({ n, date, cents: amount, name: cleanName(cell(at.name)), balanceCents });
+    const extra = { check: cell(at.check).trim(), bankType: cell(at.bankType).trim() };
+    rows.push({ n, date, cents: amount, name: cleanName(cell(at.name)), balanceCents, ...(extra.check ? { check: extra.check } : {}), ...(extra.bankType ? { bankType: extra.bankType } : {}) });
   });
 
   // The bank's newest rows may still be pending: no balance yet. Taken out before
@@ -354,7 +358,9 @@ export function readOfxStatement(text: string): ReadStatement {
     if (!fitid) return void problems.push({ line: n, reason: "missing_fitid", text: "" });
     const name = ofxValue(block, "NAME") ?? ofxValue(block, "PAYEE") ?? "";
     const memo = ofxValue(block, "MEMO") ?? "";
-    rows.push({ n, date, cents: amount, name: cleanName(name && memo && !name.includes(memo) ? `${name} ${memo}` : name || memo), balanceCents: null, fitid });
+    const check = ofxValue(block, "CHECKNUM");
+    const bankType = ofxValue(block, "TRNTYPE");
+    rows.push({ n, date, cents: amount, name: cleanName(name && memo && !name.includes(memo) ? `${name} ${memo}` : name || memo), balanceCents: null, fitid, ...(check ? { check } : {}), ...(bankType ? { bankType } : {}) });
   });
   const ledger = text.split(/<LEDGERBAL>/i)[1] ?? "";
   const closing = ledger ? parseMoney(ofxValue(ledger, "BALAMT")) : null;

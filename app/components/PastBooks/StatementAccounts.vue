@@ -7,7 +7,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { accountLabel, errorOf, fdate } from "~/components/Bank/bank";
+import { accountLabel, errorOf, fdate, reasonOf } from "~/components/Bank/bank";
 import type { PastAccount, PastAccountsAnswer, PastImport } from "./past-books";
 
 const props = defineProps<{ orgId: string; past: PastAccountsAnswer }>();
@@ -54,15 +54,49 @@ const period = (i: PastImport) => `${fdate(i.periodStart)} to ${fdate(i.periodEn
 async function remove(a: PastAccount, i: PastImport) {
   const ok = await confirm({
     title: "Remove this statement?",
-    body: `Its rows leave ${accountLabel(a)} and its report is withdrawn. A statement with labelled rows cannot be removed.`,
+    body: `Its rows leave ${accountLabel(a)}, and the uploaded file is deleted.`,
     confirmLabel: "Remove Statement",
     destructive: true,
   });
   if (!ok) return;
   await removing.run(i.id, async () => {
+    const send = (clearLabels?: boolean) =>
+      $fetch(`/api/org/past-books/imports/${encodeURIComponent(i.id)}`, { method: "DELETE", query: { orgId: props.orgId }, ...(clearLabels ? { body: { clearLabels } } : {}) });
     try {
-      await $fetch(`/api/org/past-books/imports/${encodeURIComponent(i.id)}`, { method: "DELETE", query: { orgId: props.orgId } });
+      try {
+        await send();
+      } catch (e) {
+        const data = (e as { data?: { data?: { labelled?: number; matched?: number } } }).data?.data;
+        if (reasonOf(e) !== "import_in_use" || !data?.labelled || data.matched) throw e;
+        const both = await confirm({
+          title: "Remove the statement and its labels?",
+          body: `${data.labelled.toLocaleString("en-US")} of its rows ${data.labelled === 1 ? "is" : "are"} labelled. Those labels go too. This can't be undone.`,
+          confirmLabel: "Remove Both",
+          destructive: true,
+        });
+        if (!both) return;
+        await send(true);
+      }
       toast.success("Statement removed");
+      emit("changed");
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
+}
+
+async function removeAccount(a: PastAccount) {
+  const ok = await confirm({
+    title: "Remove Account?",
+    body: `Remove ${accountLabel(a)}? Nothing is uploaded to it. This can't be undone.`,
+    confirmLabel: "Remove Account",
+    destructive: true,
+  });
+  if (!ok) return;
+  await removing.run(a.id, async () => {
+    try {
+      await $fetch(`/api/org/past-books/accounts/${encodeURIComponent(a.id)}`, { method: "DELETE", query: { orgId: props.orgId } });
+      toast.success("Account removed");
       emit("changed");
     } catch (e) {
       toast.error(errorOf(e));
@@ -93,7 +127,10 @@ async function remove(a: PastAccount, i: PastImport) {
           {{ accountLabel(a) }}
           <span v-if="a.statements" class="ml-2 text-xs font-normal t-text-muted">From uploaded statements</span>
         </p>
-        <p v-if="!a.imports.length" class="text-sm t-text-muted">Nothing uploaded yet.</p>
+        <div v-if="!a.imports.length" class="flex flex-wrap items-center justify-between gap-2">
+          <p class="text-sm t-text-muted">Nothing uploaded yet.</p>
+          <AppButton v-if="a.statements && past.canUpload && !phone" size="xs" variant="ghost" :saving="removing.is(a.id)" saving-label="Removing…" data-testid="past-remove-account" @click="removeAccount(a)">Remove Account</AppButton>
+        </div>
         <ul v-else class="space-y-1">
           <li v-for="i in a.imports" :key="i.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm t-text" :data-import="i.id">
             <span class="min-w-0 flex-1 tabular-nums">

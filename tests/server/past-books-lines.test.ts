@@ -141,11 +141,11 @@ describe("setting and splitting a row", () => {
     expect((await refused(h.ignore!(ev({ params: { id: "up2" }, body: { orgId: ORG } })))).reason).toBe("needs_note");
   });
 
-  it("clearing takes the lines off and leaves the home", async () => {
+  it("clearing takes the lines off, and an uploaded row's home with them", async () => {
     await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]);
     expect(await clear("up1")).toMatchObject({ cleared: 1, row: { state: "unlabelled" } });
     expect(lines()).toHaveLength(0);
-    expect(row("up1").unit).toBe("u4b");
+    expect(row("up1").unit).toBeNull();
   });
 });
 
@@ -345,5 +345,46 @@ describe("one year's rows, for the labelling screen", () => {
     expect(await refused(year(2025))).toMatchObject({ status: 403 });
     state.who = WHO.admin;
     expect(await refused(year("abc"))).toMatchObject({ status: 400, reason: "bad_year" });
+  });
+});
+
+describe("an account with no fund counts as Operating (docs/spec-bank-history-import.md F4, F12)", () => {
+  const rowsOf = async () => (await h.yearRows!(ev({ params: { year: "2025" }, query: { orgId: ORG } }))) as any;
+  beforeEach(() => {
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.modules = { board: true, finance_level: "track", funds: true };
+    delete (state.db.bank_accounts!.find((a) => a.id === "old") as any).fund;
+  });
+
+  it("answers the fund, and a group confirms with nothing labelled before", async () => {
+    expect((await rowsOf()).accounts.find((a: any) => a.id === "old").fund).toBe("f-op");
+    await bulk({ rowIds: ["up3", "up4"], label: { kind: "expense", category: "landscaping" } });
+    expect(lines().map((l) => l.fund)).toEqual(["f-op", "f-op"]);
+  });
+
+  it("an owner payment with no fund stays not split", async () => {
+    await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]);
+    expect(lines()[0]!.fund).toBeNull();
+  });
+});
+
+describe("clearing a label takes an uploaded row's home with it (F5)", () => {
+  it("clearing and relabelling leave no home; a bank feed row keeps its own", async () => {
+    await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]);
+    expect(row("up1").unit).toBe("u4b");
+    await setLines("up1", [{ amount: 500, kind: "other_income", note: "Refund", fund: "f-op" }]);
+    expect(row("up1").unit).toBeNull();
+    await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]);
+    await clear("up1");
+    expect(row("up1").unit).toBeNull();
+    await setLines("feed-before", [{ amount: 380, kind: "owner_payment", unit: "u4b" }]);
+    await clear("feed-before");
+    expect(row("feed-before").unit).toBe("u4b");
+  });
+
+  it("the year answers what the bank said about an uploaded row", async () => {
+    Object.assign(row("up1"), { note: "Slip 1042 · Check deposit" });
+    const rows = ((await h.yearRows!(ev({ params: { year: "2025" }, query: { orgId: ORG } }))) as any).rows;
+    expect(rows.find((r: any) => r.id === "up1")).toMatchObject({ uploaded: true, bankNote: "Slip 1042 · Check deposit" });
+    expect(rows.find((r: any) => r.id === "feed-before")).toMatchObject({ uploaded: false, bankNote: null });
   });
 });

@@ -5,7 +5,7 @@
  * the file's bytes back to the community's storage counter. A draft was never
  * indexed, so it has no Ask the HOA chunks.
  */
-import { deleteFiles, deleteItem } from "@directus/sdk";
+import { deleteUnpublishedReport } from "#core/server/utils/financial-report-delete";
 
 const idOf = (v: unknown): string | null =>
   typeof v === "string" ? v : ((v as { id?: unknown } | null)?.id as string | undefined) ?? null;
@@ -27,19 +27,6 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, message: "Only whoever uploaded a draft, or an admin, can delete it." });
   }
 
-  const directus = getTypedDirectus();
-  await directus.request(deleteItem("hoa_financial_reports" as never, id as never));
-  // A draft was never indexed; this clears any stray chunks and never fails the request.
-  await removeItemChunks("hoa_financial_reports", id).catch((e) => console.warn("[financial-reports] chunk cleanup failed:", e?.message ?? e));
-  const fileId = idOf(row.file);
-  if (fileId) {
-    // The row is gone and nothing names the file (served to no one): a failed delete leaves an orphan, not a leak.
-    try {
-      await directus.request((deleteFiles as any)([fileId]));
-      await addOrgStorageUsage(orgId, -(Number(row.file?.filesize) || 0));
-    } catch (e: any) {
-      console.error("[financial-reports] file not deleted:", e?.message ?? e);
-    }
-  }
+  await deleteUnpublishedReport(orgId, { id, fileId: idOf(row.file), filesize: row.file?.filesize });
   return { deleted: true };
 });

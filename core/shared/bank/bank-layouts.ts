@@ -3,7 +3,7 @@
  * say which is which (docs/spec-bank-history-import.md §2). Pure. Chase only,
  * for now.
  */
-import type { ColumnMap } from "./statement-import";
+import type { ColumnMap, StatementRow } from "./statement-import";
 
 export interface BankLayout {
   key: string;
@@ -54,3 +54,44 @@ export function layoutFor(headers: readonly string[]): BankLayout | null {
 
 /** `Chase1234_Activity….csv` → "1234"; null for any other name. Chase's pattern only. */
 export const last4FromFileName = (name: string | null | undefined): string | null => /^chase(\d{4})_activity/i.exec(String(name ?? "").trim())?.[1] ?? null;
+
+// ── What the bank said ──────────────────────────────────────────────────────
+
+/** Chase's `Type` column and OFX's `TRNTYPE`, in words. "" says nothing and is left out. */
+const BANK_TYPES: Readonly<Record<string, string>> = {
+  ACCT_XFER: "Account transfer",
+  ACH_CREDIT: "Electronic payment",
+  ACH_DEBIT: "Electronic payment",
+  ACH_PAYMENT: "Bill payment",
+  BILLPAY: "Bill payment",
+  CHECK_DEPOSIT: "Check deposit",
+  CHECK_PAID: "Check",
+  DEPOSIT: "Deposit",
+  FEE_TRANSACTION: "Bank fee",
+  QUICKPAY_CREDIT: "Zelle",
+  QUICKPAY_DEBIT: "Zelle",
+  PARTNERFI_TO_CHASE: "Zelle",
+  CHASE_TO_PARTNERFI: "Zelle",
+  WIRE_INCOMING: "Wire",
+  CHECK: "Check",
+  DEP: "Deposit",
+  DIRECTDEP: "Deposit",
+  INT: "Interest",
+  FEE: "Bank fee",
+  SRVCHG: "Bank fee",
+  XFER: "Account transfer",
+  CREDIT: "",
+  DEBIT: "",
+  OTHER: "",
+};
+
+const MAX_BANK_NOTE = 500;
+
+/** "Slip 1042 · Check deposit", "Check 318 · Check"; null when the file said neither. */
+export function bankNote(row: Pick<StatementRow, "cents" | "check" | "bankType">): string | null {
+  const number = row.check?.trim();
+  const type = row.bankType?.trim();
+  const words = type ? (BANK_TYPES[type.toUpperCase()] ?? type.toLowerCase().replace(/_/g, " ")) : "";
+  const note = [number ? `${row.cents > 0 ? "Slip" : "Check"} ${number}` : "", words].filter(Boolean).join(" · ");
+  return note.slice(0, MAX_BANK_NOTE) || null;
+}

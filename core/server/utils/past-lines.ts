@@ -7,7 +7,7 @@
  *     the rows' old lines, one create of the new ones (and its author write),
  *     and the party writer for the rows whose lines name one home. A bulk label
  *     of any size is the same handful of requests.
- *   - `clearRows`: takes a row's lines off; its party stays.
+ *   - `clearRows`: takes a row's lines off; an uploaded row's home goes with them.
  *   - `createPastYears`: a fiscal year in Past Years, refused while the board
  *     has typed monthly totals for it (past-year-rules.ts).
  *
@@ -31,7 +31,7 @@ import { learnFromRows } from "#core/server/utils/bank-learner";
 import { answerFromLines } from "#core/shared/bank/payee-memory";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
 import {
-  homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
+  accountFundOf, homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
   type LineDraft, type LineKind, type LineRefusalReason, type SuggestedLine, type SuggestFacts,
 } from "#core/shared/bank/row-lines";
 
@@ -47,7 +47,7 @@ export const LINE_FIELDS = [
   "suggested_from", "suggested_reason", "confirmed_by", "confirmed_at",
 ] as const;
 
-const ROW_FIELDS = ["id", "date", "amount", "name", "merchant", "source", "account", "unit", "vendor", "pending", "removed_at", "payee_key", "learned"] as const;
+export const ROW_FIELDS = ["id", "date", "amount", "name", "merchant", "source", "account", "unit", "vendor", "pending", "removed_at", "payee_key", "learned"] as const;
 
 function labelSpecs(orgId: string, rowIds: readonly string[]): Record<string, any> {
   const org = { organization: { _eq: orgId } };
@@ -56,7 +56,7 @@ function labelSpecs(orgId: string, rowIds: readonly string[]): Record<string, an
     rows: { collection: "bank_transactions", fields: [...ROW_FIELDS], filter: { ...org, id: { _in: [...rowIds] } }, limit: -1 },
     lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS, ...suggestedByFields()], filter: { ...org, row: { _in: [...rowIds] } }, limit: -1 },
     units: { collection: "hoa_units", fields: ["id"], filter: org, limit: -1 },
-    funds: { collection: "finance_funds", fields: ["id"], filter: org, limit: -1 },
+    funds: { collection: "finance_funds", fields: ["id", "kind"], filter: org, limit: -1 },
     vendors: { collection: "hoa_vendors", fields: ["id"], filter: org, limit: -1 },
     accounts: { collection: "bank_accounts", fields: ["id", "fund"], filter: org, limit: -1 },
   };
@@ -315,7 +315,8 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   const oldOf = new Map<string, Record<string, any>[]>();
   for (const l of read.lines ?? []) oldOf.set(String(bankRefId(l.row)), [...(oldOf.get(String(bankRefId(l.row))) ?? []), l]);
   const rowsById = new Map((read.rows ?? []).map((r) => [String(r.id), r]));
-  const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), bankRefId(a.fund)]));
+  const funds = (read.funds ?? []).map((f) => ({ id: String(f.id), kind: (f.kind ?? null) as string | null }));
+  const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), ctx.fundsOn ? accountFundOf({ fund: bankRefId(a.fund) }, funds) : bankRefId(a.fund)]));
   const yearsByNumber = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
 
   const problems: RowProblem[] = [];
@@ -350,7 +351,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       }
     }
     const given = item.confirm ? held.map(storedDraft) : item.whole ? [{ ...item.whole, amountCents: cents(row.amount) }] : item.lines!;
-    const fill = { accountFundId: accountFund.get(bankRefId(row.account) ?? "") ?? null };
+    const fill = { accountFundId: accountFund.get(bankRefId(row.account) ?? "") ?? null, fundsOn: ctx.fundsOn };
     let lines = given.map((l) => normaliseLine(l, fill));
     if (!suggest && !viewer.access.canConfirmHelper) {
       if (held.length && labelKey(lines) === labelKey(held.map((l) => normaliseLine(storedDraft(l), fill)))) {
@@ -380,7 +381,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
     if (home) {
       if (current && current !== home && !opts.replaceParty) differs.push(String(row.id));
       partyWrites.push({ row: { id: String(row.id), name: row.name, merchant: row.merchant }, party: { kind: "unit", id: home }, remember: true });
-    } else if (homesOf(lines).length > 1 && (current || bankRefId(row.vendor))) {
+    } else if ((homesOf(lines).length > 1 || (row.source === "upload" && !homesOf(lines).length)) && (current || bankRefId(row.vendor))) {
       partyWrites.push({ row: { id: String(row.id), name: row.name, merchant: row.merchant }, party: null, remember: false });
     }
   }
@@ -453,9 +454,23 @@ function contextOf(read: Record<string, any[]>) {
 }
 
 /**
- * Takes the rows' lines off. The party stays (§4.1). A closed year, or a row
- * on or after the start, is refused.
+ * Takes the lines off rows: payee memory unlearns them and the ledger is
+ * posted again. An uploaded row's home and vendor go with them (only labelling
+ * set them); a bank feed row keeps its party (§4.1). No check of who or when:
+ * the caller has done that.
  */
+export async function takeLinesOff(orgId: string, userId: string, rows: readonly Record<string, any>[], lineIds: readonly string[]): Promise<void> {
+  for (let i = 0; i < lineIds.length; i += 500) {
+    const chunk = lineIds.slice(i, i + 500);
+    await guardBank(() => getTypedDirectus().request(deleteItems("bank_row_lines", chunk)));
+  }
+  const parties = rows.filter((r) => r.source === "upload" && (bankRefId(r.unit) || bankRefId(r.vendor)));
+  await writeRowParties(orgId, userId, parties.map((r) => ({ row: { id: String(r.id), name: r.name, merchant: r.merchant }, party: null, remember: false })));
+  await learnFromRows(orgId, rows.map((row) => ({ ...(row as any), answer: null })));
+  await postLedgerSafely(orgId);
+}
+
+/** Takes the rows' lines off (`takeLinesOff`). A closed year, or a row on or after the start, is refused. */
 export async function clearRows(event: H3Event, orgId: string, rowIds: readonly string[]): Promise<{ cleared: number; viewer: PastBooksViewer }> {
   const { viewer, read } = await pastBooksGate(event, orgId, "canLabel", "Labelling past bank rows", { write: true, specs: labelSpecs(orgId, rowIds) });
   const start = booksStartFrom(read);
@@ -469,8 +484,6 @@ export async function clearRows(event: H3Event, orgId: string, rowIds: readonly 
   }
   if (problems.length) refuseRows(problems);
   const old = (read.lines ?? []).map((l) => String(l.id));
-  if (old.length) await guardBank(() => getTypedDirectus().request(deleteItems("bank_row_lines", old)));
-  await learnFromRows(orgId, (read.rows ?? []).map((row) => ({ ...(row as any), answer: null })));
-  await postLedgerSafely(orgId);
+  await takeLinesOff(orgId, viewer.userId, read.rows ?? [], old);
   return { cleared: old.length, viewer };
 }
