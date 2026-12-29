@@ -42,6 +42,9 @@ export function booksStartFrom(read: Record<string, readonly any[] | undefined>)
   return day && DAY.test(day) ? day : null;
 }
 
+/** Rule 1 as a bank-row filter: what Past Years' worksheet reads. */
+export const pastRowsFilter = (start: string | null) => (start ? { _or: [{ source: { _eq: "upload" } }, { date: { _lt: start } }] } : { source: { _eq: "upload" } });
+
 /** Rule 1: an uploaded row always; a feed row when dated before `start`. */
 export function isBeforeStart(row: { source?: unknown; date?: unknown } | null | undefined, start: string | null): boolean {
   if (!row) return false;

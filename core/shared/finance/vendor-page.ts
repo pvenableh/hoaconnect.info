@@ -82,15 +82,15 @@ export interface OwnerVendorInput {
   startMonth: unknown;
   /** The books' start: Finances shows owners nothing for a year that ended before it. */
   booksStart: string | null;
-  /** Years Finances reads from months the board typed: their recorded expenses are not shown to owners here either. */
-  typedYears?: readonly number[];
+  /** Months ("YYYY-MM") Finances reads from figures the board typed: their recorded expenses are not shown to owners here either. */
+  typedMonths?: readonly string[];
 }
 
 function ownerEntries(input: OwnerVendorInput) {
   const startMonth = startMonthFrom(input.startMonth);
   return ownerVendorExpenses(input).filter((e) => {
     const d = day(e.date);
-    return !!d && !input.typedYears?.includes(fiscalYearOf(d, startMonth)) && (!input.booksStart || fiscalYearRange(fiscalYearOf(d, startMonth), startMonth).end >= input.booksStart);
+    return !!d && !input.typedMonths?.includes(d.slice(0, 7)) && (!input.booksStart || fiscalYearRange(fiscalYearOf(d, startMonth), startMonth).end >= input.booksStart);
   });
 }
 

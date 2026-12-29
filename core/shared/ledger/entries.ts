@@ -1483,7 +1483,7 @@ export type MonthTotalsEvent =
       readonly newStatement: boolean;
     }
   | { readonly kind: "removed"; readonly month: string; readonly reason: string; readonly lines: ReadonlyArray<MonthFigure & { amount: number }>; readonly closingBalance: number }
-  | { readonly kind: "source"; readonly yearLabel: string; readonly source: "recorded" | "typed"; readonly reason: string }
+  | { readonly kind: "source"; readonly month: string; readonly source: "recorded" | "typed"; readonly reason: string }
   | { readonly kind: "statement_access"; readonly month: string; readonly open: boolean };
 
 const MONTH_EVENT = {
@@ -1509,7 +1509,7 @@ export function buildMonthTotalsEntry(
   let summary: string;
   if (input.kind === "published") summary = `${who} published typed totals for ${month}. ${input.open ? "Every member can open the bank statement." : "The bank statement is the board's only."}`;
   else if (input.kind === "removed") summary = `${who} removed the typed totals for ${month}: ${said(input.reason)}`;
-  else if (input.kind === "source") summary = `${who} switched ${input.yearLabel} on Finances to ${input.source === "recorded" ? "recorded money" : "its typed months"}: ${said(input.reason)}`;
+  else if (input.kind === "source") summary = `${who} switched ${month} on Finances to ${input.source === "recorded" ? "recorded money" : "its typed figures"}: ${said(input.reason)}`;
   else if (input.kind === "statement_access") summary = `${who} ${input.open ? `let every member open the ${month} bank statement` : `closed the ${month} bank statement to everyone but the board`}.`;
   else {
     const parts = input.changes.slice(0, 6).map((c) => `${c.label} ${formatMoney(c.from)} → ${formatMoney(c.to)}`);

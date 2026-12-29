@@ -375,11 +375,18 @@ export function monthRuns(months: readonly string[]): string {
   return words.length > 1 ? `${words.slice(0, -1).join(", ")} and ${words.at(-1)}` : (words[0] ?? "");
 }
 
-/** The fiscal years with a recorded expense the page counts: paid, and not inside a fund's opening balance. */
-export function recordedExpenseYears(expenses: readonly FinExpense[], funds: FinFund[], startMonth: unknown): Set<number> {
-  const counted = entriesSinceFundOpenings(expenseEntries(expenses), funds, operatingFundOf(funds as never));
-  return new Set(counted.filter((e) => dayOf(e.date)).map((e) => fiscalYearOf(dayOf(e.date), startMonthFrom(startMonth))));
+/** The rows recorded money is made of. */
+type RecordedRows = Pick<FinancesInput, "allocations" | "requestTypes" | "mode" | "expenses" | "coveredFees" | "funds">;
+
+/** The recorded money the page counts, in and out: none of it inside a fund's opening balance. */
+function countedEntries(input: RecordedRows): Entry[] {
+  const income = incomeEntriesFromAllocations(input.allocations, input.requestTypes, input.mode ?? null);
+  const spent = [...expenseEntries(input.expenses), ...(input.coveredFees ?? [])];
+  return entriesSinceFundOpenings([...income, ...spent], input.funds, operatingFundOf(input.funds as never)) as Entry[];
 }
+
+/** The months ("YYYY-MM") with recorded money the page counts, whatever fund or viewer. */
+export const recordedMoneyMonths = (input: RecordedRows): Set<string> => new Set(countedEntries(input).map(monthOf).filter(isMonth));
 
 /** An expense that names a member of the community: its vendor is one or is called by a member's name, its typed vendor is one's name, or its title holds one (`people`). */
 export function namesAnOwner(e: FinExpense, memberNames: ReadonlySet<string> = new Set(), people: RegExp | null = null): boolean {
@@ -451,14 +458,11 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const memberNames = input.memberNames ?? new Set<string>();
   const people = owner ? peoplePattern(memberNames) : null;
 
-  // Every entry the viewer may see, across all years (the picker and last year read them).
-  const income = incomeEntriesFromAllocations(input.allocations, input.requestTypes, input.mode ?? null);
-  const spent = [...expenseEntries(input.expenses), ...(input.coveredFees ?? [])];
   // Money inside a fund's opening balance is not counted. What is decides the sources, whatever fund or viewer: owners and the board read the same source for a month.
-  const counted = entriesSinceFundOpenings([...income, ...spent], input.funds, operating) as Entry[];
+  const counted = countedEntries(input);
   const typed = [...(input.typedMonths ?? [])].sort((a, b) => a.month.localeCompare(b.month));
   const typedSet = new Set(typed.map((m) => m.month));
-  const recordedMonths = new Set(counted.map(monthOf).filter(isMonth));
+  const recordedMonths = recordedMoneyMonths(input);
   const statementMonths = new Map<string, boolean>();
   for (const y of input.pastYears ?? []) for (const m of y.months ?? new Set(y.entries.map(monthOf))) statementMonths.set(m, y.shared !== false);
   const start = input.booksStart ? dayOf(input.booksStart) : null;

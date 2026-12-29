@@ -9,8 +9,8 @@
  * never indexed for Ask (rag-ingest.ts) and its filing writes no
  * `financial_report_published`, which owners can read. Sends nothing.
  *
- * 409 for a month that has not ended, a year whose source is not typed months
- * (`typingRefusal`), and a month someone else published first.
+ * 409 for a month that has not ended, one that is shared from Past Years or set
+ * aside (`typingRefusal`), and a month someone else published first.
  */
 import { deleteItem, updateItem } from "@directus/sdk";
 import { isRecordNotUnique } from "#core/shared/funds/dedupe";
@@ -40,7 +40,7 @@ export default defineEventHandler(async (event) => {
 
   if (monthEnd(month) >= ctx.today) throw createError({ statusCode: 409, message: `${monthName(month)} hasn't ended yet.` });
   const year = monthYear(month, ctx.startMonth);
-  const refused = typingRefusal(ctx.labelOf(year), ctx.factsOf(year));
+  const refused = typingRefusal(monthName(month), ctx.factsOf(month));
   if (refused) throw createError({ statusCode: 409, message: refused });
 
   // A fund closed since the month was typed may stay in it.

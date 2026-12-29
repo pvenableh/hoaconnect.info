@@ -1,6 +1,7 @@
 /**
- * The month sheet's routes: their one read, who may type a month, and what a
- * year's source is (docs/spec-finance-dashboard.md §6). An admin or the
+ * The month sheet's routes: their one read, who may type a month, and what is
+ * known about each month (docs/spec-finance-dashboard.md §6,
+ * docs/spec-finance-year-parts.md §2.3). An admin or the
  * Treasurer (money:bill), then the Financial reports module (the statement is
  * filed there). `month_totals` has no Directus policy: every read and write is
  * a route on the app token, and every read here carries the org filter.
@@ -10,10 +11,13 @@ import { deleteFiles, updateItem } from "@directus/sdk";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { operatingFundOf } from "#core/shared/funds/balances";
 import { gateOn } from "#core/server/utils/addons";
-import { fiscalYearLabel, recordedExpenseYears, startMonthFrom } from "#core/shared/reporting/finances";
-import { isMonth, monthYear, readMonthLines, type MonthTotalsAnswer, type YearFacts } from "#core/shared/finance/month-totals";
+import { recordedMoneyMonths, startMonthFrom } from "#core/shared/reporting/finances";
+import { isMonth, monthYear, readMonthLines, type MonthFacts, type MonthTotalsAnswer } from "#core/shared/finance/month-totals";
+import { monthsCovered, sharedMonthsOf } from "#core/shared/finance/month-sources";
+import { booksStartFrom, booksStartSpecs, pastRowsFilter } from "#core/shared/bank/past-rows";
+import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { buildMonthTotalsEntry, type MonthTotalsEvent } from "#core/shared/ledger/entries";
-import { financeRowSpecs } from "./finance-rows";
+import { coveredFeesOf, financeAllocations, financeRowSpecs } from "./finance-rows";
 import { ORG_GATE_KEY, rememberOrgGate, requireModule } from "./addons";
 import { requireMoneyBillFrom } from "./money-access";
 import { orgMembersSpec, seatsOfMembers } from "./money-approvals";
@@ -33,8 +37,10 @@ export interface MonthContext {
   /** Open funds as the sheet offers them; Operating's id is null. */
   funds: MonthTotalsAnswer["funds"];
   rows: any[];
-  factsOf: (year: number) => YearFacts;
-  labelOf: (year: number) => string;
+  factsOf: (month: string) => MonthFacts;
+  bookStart: string | null;
+  /** The fiscal years Past Years keeps from bank statements. */
+  statementYears: Set<number>;
 }
 
 /** One batch, then who is asking, then the module. */
@@ -43,10 +49,12 @@ export async function readMonthContext(event: H3Event, orgId: string): Promise<M
   const org = { organization: { _eq: orgId } };
   const read = (await readItemsBatch({
     members: orgMembersSpec(orgId),
-    [ORG_GATE_KEY]: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "modules", "feature_locks", "active_addons", "is_demo", "timezone", "fiscal_year_start_month", "month_totals_on"], limit: 1 },
+    [ORG_GATE_KEY]: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "name", "modules", "feature_locks", "active_addons", "is_demo", "timezone", "fiscal_year_start_month", "month_totals_on", "payments_test_mode"], limit: 1 },
     funds: { collection: "finance_funds", filter: org, fields: ["id", "name", "kind", "status", "owner_visible", "opening_balance_date", "date_created"], limit: -1 },
-    expenses: financeRowSpecs(orgId).expenses,
-    pastYears: { collection: "past_years", filter: { ...org, source: { _eq: "statements" }, state: { _eq: "closed" }, shared_at: { _nnull: true }, unshared_at: { _null: true } }, fields: ["year"], limit: -1 },
+    // Recorded money as the Finances page counts it, in and out.
+    ...financeRowSpecs(orgId),
+    ...booksStartSpecs(orgId),
+    pastYears: { collection: "past_years", filter: { ...org, source: { _eq: "statements" } }, fields: ["year", "shared_at", "unshared_at"], limit: -1 },
     months: { collection: "month_totals", filter: org, fields: [...MONTH_TOTAL_FIELDS], limit: -1 },
   } as any)) as Record<string, any[]>;
   const row = rememberOrgGate(event, orgId, read) as Record<string, any> | null;
@@ -58,11 +66,18 @@ export async function readMonthContext(event: H3Event, orgId: string): Promise<M
   const operating = operatingFundOf(funds as never);
   const others = gateOn(row, "funds") ? funds.filter((f) => f.id !== operating && f.status !== "closed") : [];
   const rows = (read.months ?? []) as any[];
-  const yearsOf = (list: any[]) => new Set(list.map((m) => monthYear(m.month, startMonth)));
-  const typed = yearsOf(rows.filter((m) => !m.set_aside_at));
-  const setAside = yearsOf(rows.filter((m) => m.set_aside_at));
-  const recorded = recordedExpenseYears((read.expenses ?? []) as any[], funds, startMonth);
-  const shared = new Set((read.pastYears ?? []).map((y) => Number(y.year)));
+  const { allocations, requestTypes } = financeAllocations((read.allocations ?? []) as any[]);
+  const recorded = recordedMoneyMonths({
+    allocations,
+    requestTypes,
+    mode: modeOfOrg(row as never, isStripeLiveMode()),
+    expenses: (read.expenses ?? []) as any[],
+    coveredFees: coveredFeesOf(read.transactions as any[], { operatingFundId: operating, timeZone: orgTimeZone(row as never) }),
+    funds,
+  });
+  const bookStart = booksStartFrom(read);
+  const pastYears = (read.pastYears ?? []) as any[];
+  const shared = sharedMonthsOf(pastYears, startMonth, bookStart);
   return {
     orgId,
     userId,
@@ -71,9 +86,35 @@ export async function readMonthContext(event: H3Event, orgId: string): Promise<M
     today: localIsoDate(orgTimeZone(row as never), new Date()),
     funds: [{ id: null, name: funds.find((f) => f.id === operating)?.name || "Operating" }, ...others.map((f) => ({ id: String(f.id), name: String(f.name || "Fund") }))],
     rows,
-    factsOf: (year) => ({ typed: typed.has(year), setAside: setAside.has(year), recorded: recorded.has(year), shared: shared.has(year) }),
-    labelOf: (year) => fiscalYearLabel(year, startMonth),
+    factsOf: (month) => {
+      const typedRow = rows.find((r) => r.month === month);
+      return {
+        typed: !!typedRow && !typedRow.set_aside_at,
+        setAside: !!typedRow?.set_aside_at,
+        recorded: recorded.has(month),
+        shared: shared.has(month),
+        beforeStart: !!bookStart && month < bookStart.slice(0, 7),
+      };
+    },
+    bookStart,
+    statementYears: new Set(pastYears.map((y) => Number(y.year))),
   };
+}
+
+/** The months Past Years has records for: a row dated in one, or a statement covering it. A second request, only with a statements year. */
+export async function statementMonthsOf(ctx: MonthContext): Promise<Set<string>> {
+  if (!ctx.statementYears.size) return new Set();
+  const org = { organization: { _eq: ctx.orgId } };
+  const data = (await readItemsBatch({
+    rows: { collection: "bank_transactions", fields: ["id", "date"], filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, pastRowsFilter(ctx.bookStart)] }, limit: -1 },
+    imports: { collection: "bank_statement_imports", fields: ["account", "period_start", "period_end", "opening_balance", "closing_balance"], filter: { ...org, state: { _neq: "removed" } }, limit: -1 },
+  } as any)) as Record<string, any[]>;
+  const months = [
+    ...(data.rows ?? []).map((r) => String(r.date).slice(0, 7)),
+    // As the Finances route counts them: a statement with both balances.
+    ...(data.imports ?? []).filter((i) => i.account && i.period_start && i.period_end && i.opening_balance != null && i.closing_balance != null).flatMap((i) => monthsCovered({ start: String(i.period_start), end: String(i.period_end) })),
+  ];
+  return new Set(months.filter((m) => ctx.statementYears.has(monthYear(m, ctx.startMonth))));
 }
 
 export function monthParam(event: H3Event): string {

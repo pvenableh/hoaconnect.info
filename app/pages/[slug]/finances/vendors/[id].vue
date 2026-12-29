@@ -9,6 +9,7 @@
 import type { VendorPageYear } from "#core/shared/finance/vendor-page";
 import { EXPENSE_STATUSES } from "#core/app/composables/useExpenses";
 import { formatDay } from "#core/shared/ledger/entries";
+import { monthName } from "#core/shared/finance/month-totals";
 import { failureReason } from "#core/shared/failure-reason";
 import { money } from "~/components/Finances/money";
 
@@ -23,7 +24,7 @@ const { data, status, error, refresh } = await useAsyncData(
   () => `vendor-expenses-${selectedOrgId.value}-${vendorId.value}`,
   () =>
     selectedOrgId.value
-      ? $fetch<{ viewer: "board" | "owner"; name: string; years: VendorPageYear[]; beforeOpening?: number; typedYears?: string[] }>(`/api/org/vendors/${vendorId.value}/expenses`, { query: { orgId: selectedOrgId.value } })
+      ? $fetch<{ viewer: "board" | "owner"; name: string; years: VendorPageYear[]; beforeOpening?: number; typedMonths?: string[] }>(`/api/org/vendors/${vendorId.value}/expenses`, { query: { orgId: selectedOrgId.value } })
       : Promise.resolve(null),
   { server: false, watch: [selectedOrgId, vendorId] },
 );
@@ -33,6 +34,12 @@ const BACK: Record<string, { to: string; label: string }> = {
   directory: { to: "/vendors", label: "Vendors" },
   admin: { to: "/admin/vendors", label: "Vendors & management" },
 };
+const typedNote = computed(() => {
+  const names = (data.value?.typedMonths ?? []).map(monthName);
+  if (!names.length) return null;
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  return `Finances is showing typed figures for ${list}, so ${names.length > 1 ? "those months'" : "that month's"} expenses are not in it.`;
+});
 const back = computed(() => BACK[String(route.query.from ?? "")] ?? { to: "/finances", label: "Finances" });
 
 const STATUS_LABEL: Record<string, string> = Object.fromEntries(EXPENSE_STATUSES.map((s) => [s.value, s.label]));
@@ -85,7 +92,7 @@ const NuxtLink = resolveComponent("NuxtLink");
         </AppGroupedList>
       </section>
       <p v-if="data?.beforeOpening" class="type-meta px-4" data-testid="vendor-before-opening">{{ money(data.beforeOpening) }} of this was paid before a fund's opening date. Finances leaves it out: it is in the opening balance.</p>
-      <p v-if="data?.typedYears?.length" class="type-meta px-4" data-testid="vendor-typed-years">Finances is showing typed months for {{ data.typedYears.join(" and ") }}, so these expenses are not in it.</p>
+      <p v-if="typedNote" class="type-meta px-4" data-testid="vendor-typed-months">{{ typedNote }}</p>
     </PageContainer>
   </div>
 </template>

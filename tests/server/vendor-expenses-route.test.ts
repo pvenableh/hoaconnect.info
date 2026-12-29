@@ -15,6 +15,7 @@ let me: Record<string, unknown>;
 let org: Record<string, unknown>;
 let modules: Record<string, boolean>;
 let booksStart: string | null;
+let typedMonths: string[];
 let batches: any[];
 let calls: string[];
 
@@ -58,6 +59,7 @@ beforeEach(async () => {
   org = { id: ORG, fiscal_year_start_month: 1, owners_see_finances: true, owners_see_vendors: true };
   modules = { expenses: true, bank_feed: true };
   booksStart = null;
+  typedMonths = [];
   batches = [];
   calls = [];
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -105,6 +107,7 @@ beforeEach(async () => {
       bank: [{ expense: "e-new" }],
       startOrg: [{ id: ORG, books_start_date: booksStart }],
       startOpening: [],
+      typedMonths: typedMonths.map((month) => ({ month })),
     };
   });
 });
@@ -232,5 +235,17 @@ describe("the vendors that have a page", () => {
   it("the board gets every vendor with an expense", async () => {
     me = { role: "role-admin" };
     expect((await list()).vendorIds.sort()).toEqual([V.acme, V.jane, V.linked, V.legal, V.unpaid, V.old].sort());
+  });
+});
+
+describe("a month the board typed (docs/spec-finance-year-parts.md §5.3)", () => {
+  it("leaves only that month's expenses out for an owner, and names it for the board", async () => {
+    const before = titles(await one(V.acme));
+    typedMonths = ["2027-05", "2027-01"];
+    expect(titles(await one(V.acme))).toEqual(before.filter((t: string) => t !== "Roof patch"));
+    me = { role: "role-admin" };
+    const r = await one(V.acme);
+    expect(titles(r)).toContain("Roof patch");
+    expect(r.typedMonths).toEqual(["2027-05"]);
   });
 });

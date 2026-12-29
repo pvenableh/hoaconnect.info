@@ -5,12 +5,9 @@
  * kept from statements (fund Operating) with twelve uploaded 2025 rows; "chk"
  * is linked, with one feed row before the start and one after.
  */
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG, PERSONAS, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney } from "./__fixtures__/money-env";
-import { TYPED_MONTHS } from "#core/server/utils/past-year-rules";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/server/utils/directus-graphql", async (orig) => {
@@ -303,23 +300,12 @@ describe("years (§8.4)", () => {
   });
 });
 
-describe("the FD.6 mirror check (§8.4)", () => {
-  it("fails when a collection of typed monthly totals appears that this check does not name", () => {
-    const types = readFileSync(resolve(__dirname, "../../core/types/directus.ts"), "utf8");
-    const schema = /export interface Schema \{([\s\S]*?)\n\}/.exec(types)?.[1] ?? "";
-    const collections = [...schema.matchAll(/^\s*(\w+)\s*:/gm)].map((m) => m[1]!);
-    expect(collections).toContain("past_years");
-    const typed = collections.filter((c) => /typed|monthly_total|month_total|monthly_figure|month_figure|finance_month/.test(c));
-    expect(typed.filter((c) => c !== TYPED_MONTHS.collection)).toEqual([]);
-  });
-
-  it("a year with typed months in use refuses a worksheet year, by hand or on first label", async () => {
-    state.db.month_totals = [{ id: "t1", organization: ORG, month: "2025-03", set_aside_at: null }, { id: "t2", organization: ORG, month: "2024-03", set_aside_at: "2027-01-01" }];
-    expect(await refused(makeYear(2025))).toMatchObject({ status: 409, reason: "typed_totals", message: "2025 has monthly totals entered by the board." });
-    expect(await refused(setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]))).toMatchObject({ status: 409, reason: "typed_totals" });
-    expect(lines()).toHaveLength(0);
-    expect(state.db.past_years).toHaveLength(0);
-    expect((await makeYear(2024)).year.year).toBe(2024);
+describe("months the board typed (spec-finance-year-parts §2.3)", () => {
+  it("refuse no worksheet year, by hand or on first label", async () => {
+    state.db.month_totals = [{ id: "t1", organization: ORG, month: "2025-03", set_aside_at: null }];
+    expect((await makeYear(2025)).year.year).toBe(2025);
+    await setLines("up1", [{ amount: 500, kind: "owner_payment", unit: "u4b" }]);
+    expect(lines()).toHaveLength(1);
   });
 });
 

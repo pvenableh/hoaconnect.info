@@ -6,7 +6,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import { endedMonths, fieldKey, formOf, formTotal, MONTH_SECTIONS, monthName, monthYear, readForm, STATEMENT_NAMES_NOTE, typingRefusal, type MonthTotalsAnswer } from "#core/shared/finance/month-totals";
+import { endedMonths, fieldKey, formOf, formTotal, MONTH_SECTIONS, monthName, readForm, STATEMENT_NAMES_NOTE, typingRefusal, type MonthTotalsAnswer } from "#core/shared/finance/month-totals";
 import { failureReason } from "#core/shared/failure-reason";
 import { money } from "./money";
 
@@ -29,8 +29,17 @@ const error = ref("");
 
 const months = computed(() => [...new Set([...endedMonths(data.value?.today ?? "2000-01-01"), ...(data.value?.months ?? []).map((m) => m.month)])].sort().reverse());
 const typed = computed(() => data.value?.months.find((m) => m.month === month.value) ?? null);
-const year = computed(() => (month.value ? (data.value?.years.find((y) => y.year === monthYear(month.value, data.value!.startMonth)) ?? null) : null));
-const refusal = computed(() => (year.value ? typingRefusal(year.value.label, year.value) : null));
+const facts = computed(() => data.value?.facts[month.value] ?? null);
+const refusal = computed(() => (facts.value ? typingRefusal(monthName(month.value), facts.value) : null));
+/** What the board is told before typing over what Finances shows now (spec-finance-year-parts §3.4). */
+const notice = computed(() => {
+  const f = facts.value;
+  if (!f) return null;
+  const name = monthName(month.value);
+  if (f.typed) return f.recorded ? `${name} also has recorded money. Finances is showing the typed figures.` : null;
+  if (f.beforeStart && f.statements) return `Past Years has bank statements for ${name}. Finances will show what you type here instead.`;
+  return f.recorded ? `${name} has recorded money. Finances will show what you type here instead.` : null;
+});
 
 async function load() {
   error.value = "";
@@ -38,7 +47,7 @@ async function load() {
   try {
     const d = await $fetch<MonthTotalsAnswer>("/api/org/money/month-totals", { query: { orgId: props.orgId } });
     data.value = d;
-    const free = (m: string) => !d.months.some((t) => t.month === m) && !typingRefusal("", d.years.find((y) => y.year === monthYear(m, d.startMonth))!);
+    const free = (m: string) => !d.months.some((t) => t.month === m) && !typingRefusal("", d.facts[m]!);
     month.value = months.value.find(free) ?? months.value[0]!;
     start();
   } catch (e) {
@@ -102,10 +111,11 @@ async function remove() {
 }
 
 async function switchTo(source: "recorded" | "typed") {
-  const y = year.value!;
-  const body = source === "recorded" ? `Finances will show ${y.label}'s recorded money. Its typed months are kept, not shown. Say why.` : `Finances will show ${y.label}'s typed months in place of its recorded money. Say why.`;
-  const save = (reason: string) => $fetch("/api/org/money/month-totals/source", { method: "POST", body: { orgId: props.orgId, year: y.year, source, reason } });
-  if ((await prompt({ title: source === "recorded" ? "Use recorded money?" : "Use typed months?", body, required: true, maxLength: 300, confirmLabel: source === "recorded" ? "Use Recorded Money" : "Use Typed Months", save })) !== null) done(`${y.label} switched`, true);
+  const at = month.value;
+  const name = monthName(at);
+  const body = source === "recorded" ? `Finances will show ${name}'s recorded money. Its typed figures are kept, not shown. Say why.` : `Finances will show ${name}'s typed figures in place of its recorded money. Say why.`;
+  const save = (reason: string) => $fetch("/api/org/money/month-totals/source", { method: "POST", body: { orgId: props.orgId, month: at, source, reason } });
+  if ((await prompt({ title: source === "recorded" ? "Use recorded money?" : "Use typed months?", body, required: true, maxLength: 300, confirmLabel: source === "recorded" ? "Use Recorded Money" : "Use Typed Months", save })) !== null) done(`${name} switched`, true);
 }
 const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 </script>
@@ -130,10 +140,10 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           </div>
         </div>
 
-        <div v-if="refusal || (year?.typed && year.recorded)" class="space-y-2" data-testid="month-source">
-          <p class="text-sm t-text-muted">{{ refusal ?? `${year!.label} also has recorded expenses. Finances is showing the typed months.` }}</p>
-          <AppButton v-if="!refusal" type="button" variant="outline" size="sm" @click="switchTo('recorded')">Use Recorded Money</AppButton>
-          <AppButton v-else-if="year?.setAside && !year.shared" type="button" variant="outline" size="sm" @click="switchTo('typed')">Use Typed Months</AppButton>
+        <div v-if="refusal || notice" class="space-y-2" data-testid="month-source">
+          <p class="text-sm t-text-muted">{{ refusal ?? notice }}</p>
+          <AppButton v-if="facts?.typed && facts.recorded && !facts.beforeStart" type="button" variant="outline" size="sm" @click="switchTo('recorded')">Use Recorded Money</AppButton>
+          <AppButton v-else-if="facts?.setAside && !facts.shared" type="button" variant="outline" size="sm" @click="switchTo('typed')">Use Typed Months</AppButton>
         </div>
 
         <template v-if="!refusal">

@@ -22,7 +22,7 @@
  */
 import { isUuid } from "#core/shared/uuid";
 import { buildFinances, startMonthFrom } from "#core/shared/reporting/finances";
-import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart } from "#core/shared/bank/past-rows";
+import { FEED_ONLY, booksStartFrom, booksStartSpecs, isBeforeStart, pastRowsFilter } from "#core/shared/bank/past-rows";
 import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { mayTypeMonths, memberNamesOf, requireFinancesModule, requireFinancesViewer } from "#core/server/utils/finances-viewer";
 import { MONTH_TOTAL_FIELDS, typedMonthsFor } from "#core/server/utils/month-totals";
@@ -247,12 +247,11 @@ function booksOpeningOf(read: Record<string, any[] | undefined>): BooksOpening |
 /** The labelled bank rows as the worksheet reads them, each year's entries and months with records, and the statements behind the balances. */
 async function readStatementYears(orgId: string, years: Array<{ year: number; shared: boolean }>, startMonth: number, operatingFundId: string | null, bookStart: string | null) {
   const org = { organization: { _eq: orgId } };
-  const past = bookStart ? { _or: [{ source: { _eq: "upload" } }, { date: { _lt: bookStart } }] } : { source: { _eq: "upload" } };
   const data = (await readItemsBatch({
     rows: {
       collection: "bank_transactions",
       fields: ["id", "date", "amount", "account"],
-      filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, past] },
+      filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, pastRowsFilter(bookStart)] },
       limit: -1,
     },
     lines: { collection: "bank_row_lines", fields: ["row", "amount", "kind", "unit", "fund", "category", "for_months", "confirmed_by"], filter: org, limit: -1 },

@@ -551,6 +551,19 @@ YP.1 (2026-12-29):
     The opening's posted statement adjustments are read in the first request, as a year may have typed and
     recorded months and no statements.
 
+YP.2 (2026-12-29):
+
+19. **Recorded money is money in as well as out**, counted as Finances counts it. A month with only dues
+    received says so before it is typed, and can be switched to recorded money.
+20. **Use Recorded Money is refused for a month with no recorded money**, as well as before the start:
+    remove the typed figures instead.
+21. **A month already typed stays editable inside a shared range** (§4.2, third case). A set-aside month
+    that is shared says to shorten the sharing first, for typing and for Use Typed Months.
+22. **Until `shared_through` exists, a shared statements year shares every month before the start,**
+    closed or not (`sharedMonthsOf`). YP.5 narrows it.
+23. **The vendor page names only the typed months that hold a paid expense on that page.**
+24. **The month sheet's words (§3.4) went in with YP.2,** since the sheet had to change with the routes.
+
 ## 11. Texts this replaces
 
 YP.7 updates these; this spec does not edit them.

@@ -69,6 +69,7 @@ beforeAll(async () => {
   vi.stubGlobal("getTypedDirectus", () => ({ request: async (op: any) => request(op) }));
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => Object.fromEntries(Object.entries(specs).map(([k, s]) => [k, readSpec(state.db, s)])));
   vi.stubGlobal("isAppAdminSession", () => false);
+  vi.stubGlobal("isStripeLiveMode", () => true);
   vi.stubGlobal("isHoaAdminRole", (r: unknown) => r === "role-admin");
   vi.stubGlobal("isPropertyManagerRole", (r: unknown) => r === "role-pm");
   vi.stubGlobal("createAs", (await import("#core/server/utils/create-as")).createAs);
@@ -93,7 +94,8 @@ const put = (month: string, over: Record<string, unknown> = {}, file: Buffer | n
   return routes.put!(ev({ params: { month }, parts }));
 };
 const del = (month: string, reason?: string) => routes.del!(ev({ params: { month }, body: { orgId: ORG, reason } }));
-const source = (to: string, reason?: string) => routes.source!(ev({ body: { orgId: ORG, year: 2027, source: to, reason } }));
+const source = (month: string, to: string, reason?: string) => routes.source!(ev({ body: { orgId: ORG, month, source: to, reason } }));
+const sheet = () => routes.get!(ev({ query: { orgId: ORG } }));
 const refused = async (p: Promise<unknown>) => p.then(() => ({ statusCode: 200, message: "" }), (e: any) => ({ statusCode: e.statusCode, message: e.message }));
 const spend = (paid_date: string) => state.db.payment_expenses.push({ id: `e-${paid_date}`, organization: ORG, status: "paid", title: "Bill", amount: "77.00", category: "utilities", fund: null, paid_date, expense_date: paid_date });
 
@@ -169,30 +171,64 @@ describe("publishing", () => {
   });
 });
 
-describe("one source for a year", () => {
-  it("refuses a year with recorded expenses or a shared worksheet", async () => {
-    spend("2027-02-01");
-    expect(await refused(put("2027-03"))).toMatchObject({ statusCode: 409, message: expect.stringContaining("recorded expenses") });
-    state.db.past_years.push({ id: "py", organization: ORG, year: 2026, source: "statements", state: "closed", shared_at: "2027-01-01", unshared_at: null });
-    expect(await refused(put("2026-03"))).toMatchObject({ statusCode: 409, message: expect.stringContaining("Past Years") });
-    expect((await refused(put("2025-03"))).statusCode).toBe(200);
+describe("one source for a month (spec-finance-year-parts §2.3)", () => {
+  /** Books from April 2027, January to March in Past Years. */
+  const parts = (shared: boolean) => {
+    state.db.hoa_organizations[0].books_start_date = "2027-04-01";
+    state.db.past_years = [{ id: "py", organization: ORG, year: 2027, source: "statements", state: "working", shared_at: shared ? "2027-04-10" : null, unshared_at: null }];
+    state.db.bank_transactions = [{ id: "b1", organization: ORG, source: "upload", date: "2027-01-15", pending: false, removed_at: null }, { id: "b2", organization: ORG, source: "upload", date: "2027-02-15", pending: false, removed_at: null }];
+  };
+
+  it("a year holds a typed, a recorded and a statements month at once", async () => {
+    parts(false);
+    spend("2027-04-02");
+    expect((await refused(put("2027-02"))).statusCode).toBe(200);
+    const s = await sheet();
+    expect(s.facts["2027-01"]).toMatchObject({ typed: false, statements: true, beforeStart: true, shared: false });
+    expect(s.facts["2027-02"]).toMatchObject({ typed: true, statements: true });
+    expect(s.facts["2027-04"]).toMatchObject({ typed: false, recorded: true, beforeStart: false, statements: false });
+    expect(JSON.stringify(s)).not.toContain("77");
   });
 
-  it("a later expense leaves the year typed until it is switched, with a reason; then it takes no typing until switched back", async () => {
-    await put("2027-01");
-    expect(await refused(source("recorded", "x"))).toMatchObject({ statusCode: 409 });
-    spend("2027-04-01");
+  it("types over recorded money, in and out", async () => {
+    spend("2027-02-01");
+    state.db.payment_allocations = [{ id: "a", organization: ORG, kind: "payment", amount: "12.00", date: "2027-03-05", fund: null, payment_request: null, transaction: null }];
+    const s = await sheet();
+    expect(s.facts["2027-02"].recorded).toBe(true);
+    expect(s.facts["2027-03"].recorded).toBe(true);
     expect((await refused(put("2027-02"))).statusCode).toBe(200);
-    const sheet = await routes.get!(ev({ query: { orgId: ORG } }));
-    expect(sheet.years.find((y: any) => y.year === 2027)).toMatchObject({ typed: true, recorded: true });
-    expect(JSON.stringify(sheet)).not.toContain("77");
-    expect((await refused(source("recorded"))).statusCode).toBe(400);
-    await source("recorded", "Expenses are in now");
-    expect(state.db.month_totals.every((m: any) => m.set_aside_at && m.set_aside_reason === "Expenses are in now")).toBe(true);
-    expect(state.ledger.at(-1)).toMatchObject({ event_type: "month_source_changed", visibility: "board" });
-    expect(await refused(put("2027-03"))).toMatchObject({ statusCode: 409, message: "2027 uses recorded money. To type months for it again, choose Use Typed Months." });
-    await source("typed", "A mistake");
-    expect(state.db.month_totals.every((m: any) => m.set_aside_at === null)).toBe(true);
+  });
+
+  it("a shared month takes no typing; the month after the start does", async () => {
+    parts(true);
+    expect(await refused(put("2027-03"))).toMatchObject({ statusCode: 409, message: "March 2027 is shared with owners from Past Years. Shorten the sharing there before you type it." });
+    expect((await refused(put("2027-04"))).statusCode).toBe(200);
+    state.db.past_years[0].unshared_at = "2027-05-01";
     expect((await refused(put("2027-03"))).statusCode).toBe(200);
+  });
+
+  it("switches one month, with a reason, and only that month", async () => {
+    await put("2027-01");
+    await put("2027-02");
+    expect(await refused(source("2027-02", "recorded", "x"))).toMatchObject({ statusCode: 409, message: expect.stringContaining("no recorded money") });
+    spend("2027-02-03");
+    expect((await refused(source("2027-02", "recorded"))).statusCode).toBe(400);
+    await source("2027-02", "recorded", "Expenses are in now");
+    expect(state.db.month_totals.map((m: any) => [m.month, !!m.set_aside_at])).toEqual([["2027-01", false], ["2027-02", true]]);
+    expect(state.ledger.at(-1)).toMatchObject({ event_type: "month_source_changed", visibility: "board", summary: "Tess switched February 2027 on Finances to recorded money: Expenses are in now." });
+    expect(await refused(put("2027-02"))).toMatchObject({ statusCode: 409, message: "February 2027 uses recorded money. To use the typed figures again, choose Use Typed Months." });
+    expect((await refused(put("2027-03"))).statusCode).toBe(200);
+    await source("2027-02", "typed", "A mistake");
+    expect(state.db.month_totals.every((m: any) => !m.set_aside_at)).toBe(true);
+  });
+
+  it("offers no recorded money before the start, and no typed figures back into a shared month", async () => {
+    parts(false);
+    await put("2027-03");
+    spend("2027-03-03");
+    expect(await refused(source("2027-03", "recorded", "x"))).toMatchObject({ statusCode: 409, message: expect.stringContaining("before your books start") });
+    state.db.month_totals[0].set_aside_at = "2027-04-01";
+    state.db.past_years[0].shared_at = "2027-04-10";
+    expect(await refused(source("2027-03", "typed", "x"))).toMatchObject({ statusCode: 409, message: expect.stringContaining("Shorten the sharing") });
   });
 });

@@ -82,36 +82,38 @@ export function readMonthLines(raw: unknown, fundIds?: ReadonlySet<string>): Mon
 export const monthEntries = (month: string, lines: readonly MonthLine[]): LedgerEntry[] =>
   lines.map((l) => ({ date: `${month}-01`, direction: l.kind === "income" ? "in" : "out", amount: l.amount, category: l.category, fund: l.fund }) as LedgerEntry);
 
-// ── A year's source (spec §6.2) ─────────────────────────────────────────────
+// ── A month's source (spec-finance-year-parts §2.3) ─────────────────────────
 
-export interface YearFacts {
-  /** The year has typed months in use. */
+export interface MonthFacts {
+  /** The month has typed figures in use. */
   typed: boolean;
-  /** The year has typed months set aside: it was switched to recorded money. */
+  /** Its typed figures are set aside: it uses recorded money. */
   setAside: boolean;
-  /** The year has a recorded expense the page counts. */
+  /** It has recorded money the Finances page counts. */
   recorded: boolean;
-  /** The year's worksheet is shared. */
+  /** Owners read it from Past Years. */
   shared: boolean;
+  /** It is before the books' start. */
+  beforeStart: boolean;
 }
 
-/** Why a month of this year cannot be typed; null when it can. */
-export function typingRefusal(label: string, f: YearFacts): string | null {
+/** Why the month cannot be typed; null when it can. `name` is "April 2027". */
+export function typingRefusal(name: string, f: MonthFacts): string | null {
   if (f.typed) return null;
-  if (f.setAside) return `${label} uses recorded money. To type months for it again, choose Use Typed Months.`;
-  if (f.recorded) return `${label} already has recorded expenses, so its months can't be typed.`;
-  if (f.shared) return `${label} is shared from Past Years, so its months can't be typed.`;
+  if (f.shared) return `${name} is shared with owners from Past Years. Shorten the sharing there before you type it.`;
+  if (f.setAside) return `${name} uses recorded money. To use the typed figures again, choose Use Typed Months.`;
   return null;
 }
 
-/** Why the year cannot be switched to `to`; null when it can. */
-export function switchRefusal(label: string, to: "typed" | "recorded", f: YearFacts): string | null {
+/** Why the month cannot be switched to `to`; null when it can. */
+export function switchRefusal(name: string, to: "typed" | "recorded", f: MonthFacts): string | null {
   if (to === "recorded") {
-    if (!f.typed) return `${label} has no typed months in use.`;
-    return f.recorded ? null : `${label} has no recorded expenses to show. Remove its typed months instead.`;
+    if (!f.typed) return `${name} has no typed figures in use.`;
+    if (f.beforeStart) return `${name} is before your books start. Remove its typed figures instead.`;
+    return f.recorded ? null : `${name} has no recorded money to show. Remove its typed figures instead.`;
   }
-  if (f.typed || !f.setAside) return `${label} has no typed months set aside.`;
-  return f.shared ? `${label} is shared from Past Years. Take it back there first.` : null;
+  if (f.typed || !f.setAside) return `${name} has no typed figures set aside.`;
+  return f.shared ? `${name} is shared with owners from Past Years. Shorten the sharing there first.` : null;
 }
 
 /** What an edit changed, with the old figures, for the Community Ledger. */
@@ -137,7 +139,8 @@ export interface MonthTotalsAnswer {
   /** Open funds; Operating is first and its id is null. */
   funds: Array<{ id: string | null; name: string }>;
   months: Array<{ month: string; lines: MonthLine[]; closingBalance: number; setAside: boolean; statement: { fileId: string; title: string; open: boolean } | null }>;
-  years: Array<YearFacts & { year: number; label: string }>;
+  /** Every month the sheet offers. `statements`: Past Years has bank statements for it. */
+  facts: Record<string, MonthFacts & { statements: boolean }>;
 }
 
 export interface MonthForm {

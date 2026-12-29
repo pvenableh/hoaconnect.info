@@ -6,7 +6,7 @@
  *
  * `dryRun` answers what would load and what stops it. Otherwise all or
  * nothing: every home found, every row before the books' start, and no year
- * it touches from bank statements or typed monthly totals. It feeds Earlier
+ * it touches from bank statements. It feeds Earlier
  * history only: no fund figure, adjustment or brought-forward proposal.
  *
  * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks

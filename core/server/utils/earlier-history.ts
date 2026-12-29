@@ -30,7 +30,6 @@ import { startMonthOf } from "#core/server/utils/financial-reports";
 import { overridesOf, RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/past-rate-routes";
 import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
 import { yearScopeKey } from "#core/server/utils/past-lines";
-import { typedMonthsSpec, typedYearsOf } from "#core/server/utils/past-year-rules";
 import { unitWords } from "#core/server/utils/my-account";
 import { orgToday, ownedSinceRefusal, writeOwnedSince } from "#core/server/utils/owned-since";
 import { createAs, createManyAs } from "#core/server/utils/create-as";
@@ -418,8 +417,6 @@ export async function setShared(event: H3Event, orgId: string, year: number, sha
       ...(share
         ? {
             ...noStartSpecs(orgId),
-            ...typedMonthsSpec(orgId),
-            shOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
           }
         : {}),
     },
@@ -432,10 +429,6 @@ export async function setShared(event: H3Event, orgId: string, year: number, sha
     refusePast(409, "not_closed", `Close ${year} first: owners see a closed year only.`);
   }
   if (share && y!.source === "reference_ledger" && !read.shRef?.length) refusePast(409, "no_rows", `${year} has no earlier records loaded.`);
-  // One source for a year (docs/spec-finance-dashboard.md §6.2).
-  if (share && y!.source !== "reference_ledger" && typedYearsOf(read, startMonthOf(read.shOrg?.[0])).has(year)) {
-    refusePast(409, "typed_months", `Finances uses months the board typed for ${year}. Remove them there before you share this year.`);
-  }
   const noStart = share ? noStartProblem(noStartOf(read, year)) : null;
   if (noStart) refusePast(409, "no_start_date", noStart);
   const now = new Date().toISOString();
@@ -593,8 +586,7 @@ export async function streamNoteFile(event: H3Event, orgId: string, noteId: stri
 
 /**
  * Loads a reference ledger (§8.4): every row's home found, every row before
- * the books' start, and no year it touches a bank-statements year or a year
- * with typed monthly totals. Makes the `reference_ledger` years it needs;
+ * the books' start, and no year it touches a bank-statements year. Makes the `reference_ledger` years it needs;
  * writes every row under one `import_key`. All or nothing: a problem writes
  * nothing.
  */
@@ -607,7 +599,6 @@ export async function loadReference(event: H3Event, orgId: string, text: string,
       fiscalOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
       years: { collection: "past_years", fields: ["id", "year", "scope_key", "source", "state"], filter: org, limit: -1 },
       refUnits: { collection: "hoa_units", fields: ["id", "unit_number"], filter: org, limit: -1 },
-      ...typedMonthsSpec(orgId),
     },
   });
   const start = booksStartFrom(read);
@@ -620,11 +611,9 @@ export async function loadReference(event: H3Event, orgId: string, text: string,
   for (const r of matched.rows) if (r.date >= start!) problems.push({ line: r.line, problem: `Dated on or after your books start (${r.date}).` });
   const years = [...new Set(matched.rows.map((r) => yearOf(r.date)))].sort();
   const had = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
-  const typed = typedYearsOf(read, startMonth);
   const yearProblems = years.flatMap((y) => {
     const was = had.get(y);
     if (was && was.source !== "reference_ledger") return [`${y} is in Past Years from bank statements.`];
-    if (typed.has(y)) return [`${y} has monthly totals entered by the board.`];
     return [];
   });
   const summary = {

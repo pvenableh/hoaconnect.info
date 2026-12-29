@@ -14,6 +14,7 @@
  * Pure: no Directus, no clock.
  */
 import { balanceAt, type PastStatement } from "../bank/past-summary";
+import { fiscalYearRange } from "./reports";
 
 export type MonthSource = "typed" | "recorded" | "statements" | "none";
 
@@ -58,6 +59,20 @@ export const shiftMonth = (month: string, by: number): string => {
   const n = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + by;
   return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
 };
+
+/**
+ * The months owners read from Past Years: every month before the books' start of
+ * each statements year that is shared. A year is shared whole until YP.5.
+ */
+export function sharedMonthsOf(years: ReadonlyArray<{ year: unknown; shared_at?: unknown; unshared_at?: unknown }>, startMonth: number, start: string | null): Set<string> {
+  const months = years
+    .filter((y) => !!y.shared_at && !y.unshared_at)
+    .flatMap((y) => {
+      const first = fiscalYearRange(Number(y.year), startMonth).start.slice(0, 7);
+      return Array.from({ length: 12 }, (_, i) => shiftMonth(first, i));
+    });
+  return new Set(months.filter((m) => !start || m < start.slice(0, 7)));
+}
 
 /** Months a statement covers, as Past Years counts them: every month it touches. */
 export function monthsCovered(s: Pick<PastStatement, "start" | "end">): string[] {

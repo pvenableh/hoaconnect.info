@@ -4,8 +4,8 @@
  *
  * `year` is the fiscal year, numbered by the year it ends in (P9). It must
  * have months before the books' start. A year has one source: refused (409)
- * when it is a reference-ledger year, or when the board typed monthly totals
- * for it (FD.6, `typed_totals`); FD.6 refuses the other way round. Making a
+ * when it is a reference-ledger year. Months the board typed refuse nothing
+ * (docs/spec-finance-year-parts.md §2.3). Making a
  * year that is already a statements year answers it (`already: true`).
  *
  * Who: admins, the Treasurer and the Secretary (`records:keep`); then payments or funds, the

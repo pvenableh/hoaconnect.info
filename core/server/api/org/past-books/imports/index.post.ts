@@ -14,7 +14,7 @@
  *   422 unreadable                   rows that could not be read
  *   409 no_start                     no start date yet
  *   422 after_start                  rows dated on or after the start, named (`onlyBeforeStart` leaves them out)
- *   409 year_refused                 a year of the new rows is closed, has typed monthly totals, or another source
+ *   409 year_refused                 a year of the new rows is closed, or has another source
  *   422 does_not_add_up              the proof (rule 3) fails: the gap and the jump named
  *
  * A statement whose rows are all here already (the same file again, or a

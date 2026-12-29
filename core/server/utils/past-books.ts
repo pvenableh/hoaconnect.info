@@ -232,7 +232,7 @@ const STORED_FIELDS = ["id", "date", "amount", "name", "source", "external_id", 
 export function statementSpecs(orgId: string, accountId: string, clientKey?: string | null): Record<string, any> {
   const org = { organization: { _eq: orgId } };
   return {
-    // The start, the fiscal year, the years and the typed months: what refuses a year.
+    // The start, the fiscal year and the years: what refuses a year.
     ...yearSpecs(orgId),
     account: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "connection", "fund"], filter: { ...org, id: { _eq: accountId } }, limit: 1 },
     stored: {
@@ -343,7 +343,7 @@ export interface Prepared {
   /** The books' start, when rows from it on were left out. */
   laterFrom: string | null;
   /** The fiscal years of the rows to write that take no more. */
-  years: Array<{ year: number; reason: "closed" | "typed_totals" | "other_source"; message: string }>;
+  years: Array<{ year: number; reason: "closed" | "other_source"; message: string }>;
   incoming: IncomingRow[];
   afterStart: IncomingRow[];
   create: IncomingRow[];
@@ -397,7 +397,7 @@ function strayDaysUpTo(rows: ReadStatement["rows"], startMonth: number, stored: 
   return stored.some((s) => s.date < next) ? null : next;
 }
 
-/** Which fiscal years of the rows to write take no more: closed, typed monthly totals, or another source. */
+/** Which fiscal years of the rows to write take no more: closed, or another source. */
 function refusedYears(rows: readonly IncomingRow[], read: Record<string, any[]>, startMonth: number): Prepared["years"] {
   const out: Prepared["years"] = [];
   for (const year of [...new Set(rows.map((r) => fiscalYearOf(r.date, startMonth)))].sort()) {
@@ -406,7 +406,6 @@ function refusedYears(rows: readonly IncomingRow[], read: Record<string, any[]>,
       continue;
     }
     const reason = yearRefusal(year, read)?.reason;
-    if (reason === "typed_totals") out.push({ year, reason, message: `${year} has monthly totals entered by the board. Remove them first; a year is kept one way or the other.` });
     if (reason === "other_source") out.push({ year, reason, message: `${year} already holds earlier records loaded from another system.` });
   }
   return out;

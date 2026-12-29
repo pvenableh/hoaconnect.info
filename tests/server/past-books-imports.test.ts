@@ -189,14 +189,14 @@ describe("rows left out, and years that take no more (docs/spec-bank-history-imp
     expect([p.state, p.afterStart.length]).toEqual(["after_start", p.rowCount]);
   });
 
-  it("a closed year, typed monthly totals and another source each refuse, and say why", async () => {
+  it("a closed year and another source each refuse, and say why; typed months do not", async () => {
     state.db.past_years = [{ id: "y", organization: ORG, year: 2025, state: "closed", source: "statements" }];
     expect(await preview(form())).toMatchObject({ state: "year_refused", years: [{ year: 2025, reason: "closed" }] });
     expect(await refused(importIt(form()))).toMatchObject({ status: 409, reason: "year_refused", message: "2025 is closed, so nothing can be added to it. An admin can reopen it from Past Years." });
     expect(uploaded()).toHaveLength(0);
     state.db.past_years = [];
     state.db.month_totals = [{ id: "t", organization: ORG, month: "2025-03", set_aside_at: null }];
-    expect((await preview(form())).years[0].message).toBe("2025 has monthly totals entered by the board. Remove them first; a year is kept one way or the other.");
+    expect(await preview(form())).toMatchObject({ state: "ready", years: [] });
     state.db.month_totals = [];
     state.db.past_years = [{ id: "y", organization: ORG, year: 2025, state: "working", source: "reference_ledger" }];
     expect((await preview(form())).years[0].reason).toBe("other_source");

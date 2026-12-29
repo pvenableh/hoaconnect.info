@@ -10,8 +10,7 @@
  *     other side labels that row too.
  *   - `clearRows`: takes a row's lines off, and the other side's with them; an
  *     uploaded row's home goes with them.
- *   - `createPastYears`: a fiscal year in Past Years, refused while the board
- *     has typed monthly totals for it (past-year-rules.ts).
+ *   - `createPastYears`: a fiscal year in Past Years (past-year-rules.ts).
  *
  * Only rows before the books' start, or uploaded rows, take lines. A closed
  * year takes no write. Money in dollars at the edges, cents inside.

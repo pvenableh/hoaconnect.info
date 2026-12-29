@@ -1,12 +1,12 @@
 /**
- * Monthly totals typed by the board (docs/spec-finance-dashboard.md §6): a
- * year's one source, what the page shows for a typed year, the sheet's form
+ * Monthly totals typed by the board (docs/spec-finance-dashboard.md §6,
+ * docs/spec-finance-year-parts.md §2.3): a month's one source, what the page shows for a typed year, the sheet's form
  * and the Community Ledger's wording.
  */
 import { describe, expect, it } from "vitest";
-import { buildFinances, recordedExpenseYears, type FinancesInput } from "#core/shared/reporting/finances";
+import { buildFinances, recordedMoneyMonths, type FinancesInput } from "#core/shared/reporting/finances";
 import { financesCsv } from "#core/shared/finance/finances-csv";
-import { changedMonthLines, endedMonths, formOf, formTotal, monthEnd, monthYear, parseAmount, readForm, readMonthLines, switchRefusal, typingRefusal, type MonthLine, type YearFacts } from "#core/shared/finance/month-totals";
+import { changedMonthLines, endedMonths, formOf, formTotal, monthEnd, monthYear, parseAmount, readForm, readMonthLines, switchRefusal, typingRefusal, type MonthFacts, type MonthLine } from "#core/shared/finance/month-totals";
 import { buildMonthTotalsEntry } from "#core/shared/ledger/entries";
 import { ownerVendorYears } from "#core/shared/finance/vendor-page";
 
@@ -70,33 +70,39 @@ describe("one source for a month", () => {
     expect(build({ totalsOnly: true, expenses: [paid("2027-01-04", 5)], typedMonths: [typedMonth("2025-12", 5)] }).year).toBe(2027);
   });
 
-  it("an expense inside an opening balance does not make a year recorded", () => {
+  it("money inside an opening balance does not make a month recorded; money in does", () => {
     const funds = [{ ...FUNDS[0], opening_balance_date: "2027-03-01" }];
-    expect([...recordedExpenseYears([paid("2027-02-01", 5)], funds, 1)]).toEqual([]);
-    expect([...recordedExpenseYears([paid("2027-04-01", 5)], funds, 1)]).toEqual([2027]);
+    const months = (expenses: any[], allocations: any[] = []) => [...recordedMoneyMonths({ funds, expenses, allocations, requestTypes: new Map() })].sort();
+    expect(months([paid("2027-02-01", 5)])).toEqual([]);
+    expect(months([paid("2027-04-01", 5)], [{ kind: "payment", amount: 9, date: "2027-05-02", fund: null, payment_request: null }])).toEqual(["2027-04", "2027-05"]);
   });
 
-  it("an owner's vendor page leaves a typed year out", () => {
-    const base = { expenses: [paid("2026-02-01", 5), paid("2027-02-01", 6)], funds: FUNDS, startMonth: 1, booksStart: null, memberNames: new Set<string>() };
-    expect(ownerVendorYears(base).map((y) => y.year)).toEqual([2027, 2026]);
-    expect(ownerVendorYears({ ...base, typedYears: [2027] }).map((y) => y.year)).toEqual([2026]);
+  it("an owner's vendor page leaves out only the typed month", () => {
+    const base = { expenses: [paid("2026-02-01", 5), paid("2027-02-01", 6), paid("2027-03-01", 7)], funds: FUNDS, startMonth: 1, booksStart: null, memberNames: new Set<string>() };
+    expect(ownerVendorYears(base)!.map((y) => y.year)).toEqual([2027, 2026]);
+    expect(ownerVendorYears({ ...base, typedMonths: ["2027-02"] })!.map((y) => [y.year, y.paid])).toEqual([[2027, 7], [2026, 5]]);
   });
 });
 
-describe("refusals", () => {
-  const f = (over: Partial<YearFacts>): YearFacts => ({ typed: false, setAside: false, recorded: false, shared: false, ...over });
-  it("typing", () => {
-    expect(typingRefusal("2027", f({}))).toBeNull();
-    expect(typingRefusal("2027", f({ typed: true, recorded: true }))).toBeNull();
-    expect(typingRefusal("2027", f({ recorded: true }))).toContain("already has recorded expenses");
-    expect(typingRefusal("2027", f({ shared: true }))).toContain("Past Years");
-    expect(typingRefusal("2027", f({ setAside: true }))).toBe("2027 uses recorded money. To type months for it again, choose Use Typed Months.");
+describe("refusals (spec-finance-year-parts §2.3)", () => {
+  const f = (over: Partial<MonthFacts>): MonthFacts => ({ typed: false, setAside: false, recorded: false, shared: false, beforeStart: false, ...over });
+  const may = "May 2027";
+  it("typing: recorded money is allowed; a shared or set-aside month is not", () => {
+    expect(typingRefusal(may, f({}))).toBeNull();
+    expect(typingRefusal(may, f({ recorded: true }))).toBeNull();
+    // A month already typed may be changed, shared or not.
+    expect(typingRefusal(may, f({ typed: true, shared: true }))).toBeNull();
+    expect(typingRefusal(may, f({ shared: true }))).toBe("May 2027 is shared with owners from Past Years. Shorten the sharing there before you type it.");
+    expect(typingRefusal(may, f({ setAside: true }))).toBe("May 2027 uses recorded money. To use the typed figures again, choose Use Typed Months.");
   });
-  it("switching", () => {
-    expect(switchRefusal("2027", "recorded", f({ typed: true, recorded: true }))).toBeNull();
-    expect(switchRefusal("2027", "recorded", f({ typed: true }))).toContain("no recorded expenses");
-    expect(switchRefusal("2027", "typed", f({ setAside: true, recorded: true }))).toBeNull();
-    expect(switchRefusal("2027", "typed", f({}))).toContain("no typed months set aside");
+  it("switching one month", () => {
+    expect(switchRefusal(may, "recorded", f({ typed: true, recorded: true }))).toBeNull();
+    expect(switchRefusal(may, "recorded", f({ typed: true }))).toContain("no recorded money");
+    expect(switchRefusal(may, "recorded", f({ typed: true, recorded: true, beforeStart: true }))).toContain("before your books start");
+    expect(switchRefusal(may, "recorded", f({ recorded: true }))).toContain("no typed figures in use");
+    expect(switchRefusal(may, "typed", f({ setAside: true, recorded: true }))).toBeNull();
+    expect(switchRefusal(may, "typed", f({ setAside: true, shared: true }))).toContain("Shorten the sharing");
+    expect(switchRefusal(may, "typed", f({}))).toContain("no typed figures set aside");
   });
 });
 
