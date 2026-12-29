@@ -42,7 +42,7 @@ export default defineEventHandler(async (event) => {
         filter: { ...org, account: both },
         limit: -1,
       },
-      lines: { collection: "bank_row_lines", fields: ["id", "row"], filter: { ...org, row: { account: both } }, limit: -1 },
+      lines: { collection: "bank_row_lines", fields: ["id", "row", "kind", "amount"], filter: { ...org, row: { account: both } }, limit: -1 },
       imports: { collection: "bank_statement_imports", fields: ["id"], filter: { ...org, account: { _eq: fromId || "-" } }, limit: -1 },
     },
   });
@@ -65,6 +65,14 @@ export default defineEventHandler(async (event) => {
   if (twice.length) {
     refusePast(409, "rows_labelled_twice", "Some rows are labelled on both accounts. Clear one side's labels first.", {
       rows: twice.map((p) => ({ date: String(byId.get(p.linkedId)!.date).slice(0, 10), amount: Number(byId.get(p.linkedId)!.amount) })),
+    });
+  }
+
+  // The live books read a feed row's lines, and take no expense that is money in.
+  const refunds = pairs.filter((p) => linesOf(p.uploadedId).some((l) => l.kind === "expense" && Number(l.amount) > 0));
+  if (refunds.length) {
+    refusePast(409, "refunds_labelled", "Some refunds are labelled on the uploaded rows. Clear those labels first.", {
+      rows: refunds.map((p) => ({ date: String(byId.get(p.linkedId)!.date).slice(0, 10), amount: Number(byId.get(p.linkedId)!.amount) })),
     });
   }
 

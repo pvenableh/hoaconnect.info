@@ -228,6 +228,9 @@ A line with an amount whose sign disagrees with its kind is refused, except `tra
 and `unexplained`. A split's lines carry the row's sign; Σ lines = row amount to the cent, or 422
 `lines_do_not_add_up` with the difference.
 
+On an uploaded row an `expense` may also be money in: a vendor's refund or a returned payment
+(`docs/spec-bank-history-import.md` F18).
+
 A transfer that names its other row labels both at once, and clearing one clears both; pairs are
 found by the bank's transaction number first (`docs/spec-bank-history-import.md` §5).
 

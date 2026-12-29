@@ -10,6 +10,7 @@ import {
   HOME_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind, type RowState,
 } from "#core/shared/bank/row-lines";
 import type { Figure, YearSummary } from "#core/shared/bank/past-summary";
+import { groupIdOf } from "#core/shared/bank/past-payees";
 import type { Comparison } from "#core/shared/bank/old-records";
 import type { FundFigures } from "#core/shared/bank/past-year-figures";
 import { RATE_REFUSAL_TEXT, rateRefusal, type PastRate, type RateFrequency, type RateFundLine, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
@@ -117,6 +118,8 @@ export interface YearAnswer {
   canSuggest?: boolean;
   /** May confirm a helper's suggestion (PB.11a). */
   canConfirmHelper?: boolean;
+  /** May add a vendor from a line (money entry, Expenses on). */
+  canAddVendors?: boolean;
   helper?: HelperView | null;
   rows: PastRow[];
   units: Array<{ id: string; label: string }>;
@@ -153,14 +156,17 @@ export interface RowFilters {
   fund: string;
   /** YYYY-MM of the row's date. */
   month: string;
+  /** A payee group (`past-payees.ts`). */
+  payee: string;
 }
 
-export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "" });
+export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "", payee: "" });
 
 export function matchesFilters(row: PastRow, f: RowFilters): boolean {
   if (f.account && row.account !== f.account) return false;
   if (f.unit && row.unit !== f.unit && !row.lines.some((l) => l.unit === f.unit)) return false;
   if (f.fund && !row.lines.some((l) => l.fund === f.fund)) return false;
+  if (f.payee && groupIdOf(row) !== f.payee) return false;
   return !f.month || row.date.startsWith(f.month);
 }
 
@@ -195,11 +201,12 @@ const IN: LineKind[] = ["owner_payment", "paid_ahead", "bank_interest", "other_i
 const OUT: LineKind[] = ["expense", "bank_fee", "owner_refund", "transfer", "not_ours", "unexplained"];
 
 /** The kinds a row of this sign can take; rows of both signs share only the either-way ones. */
-export function kindsFor(signs: readonly number[]): LineKind[] {
-  const inOnly = signs.every((s) => s > 0);
-  if (inOnly) return IN;
+export function kindsFor(signs: readonly number[], uploaded = false): LineKind[] {
+  // On an uploaded row an expense may be money in: a refund or a returned payment.
+  const inward: LineKind[] = uploaded ? [...IN, "expense"] : IN;
+  if (signs.every((s) => s > 0)) return inward;
   if (signs.every((s) => s < 0)) return OUT;
-  return IN.filter((k) => OUT.includes(k));
+  return inward.filter((k) => OUT.includes(k));
 }
 
 export const OWNER_CATEGORIES = PAST_INCOME.filter((c) => (OWNER_PAYMENT_KEYS as readonly string[]).includes(c.key));
@@ -375,7 +382,7 @@ export const contextOf = (a: YearAnswer): EditorContext => ({
 export function refusalText(row: PastRow, lines: LineDraft[], ctx: EditorContext): string | null {
   const bad = lines.findIndex((l) => !Number.isInteger(l.amountCents) || l.forMonths?.some((m) => !Number.isInteger(m.cents)));
   if (bad >= 0) return lines.length > 1 ? `Line ${bad + 1}: Enter an amount.` : "Enter an amount.";
-  const r = lineRefusal({ amountCents: toCents(row.amount), date: row.date, source: "upload" }, lines, ctx);
+  const r = lineRefusal({ amountCents: toCents(row.amount), date: row.date, source: row.uploaded ? "upload" : "plaid" }, lines, ctx);
   if (!r) return null;
   const at = r.lineIndex != null && lines.length > 1 ? `Line ${r.lineIndex + 1}: ` : "";
   return `${at}${REFUSAL_TEXT[r.reason]}`;

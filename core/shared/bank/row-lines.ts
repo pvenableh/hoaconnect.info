@@ -6,7 +6,8 @@
  *     category and months.
  *   - Σ lines = the row's amount to the cent, or `lines_do_not_add_up` with
  *     the difference. A split's lines carry the row's sign; a kind that has a
- *     direction (money in or out) refuses a line of the other sign.
+ *     direction (money in or out) refuses a line of the other sign. On an
+ *     uploaded row an expense may be money in: a refund or a returned payment.
  *   - Only rows before the books' start, or uploaded rows, take lines
  *     (rule 1). A closed year takes none.
  *   - A line with `suggestedFrom` and no confirmation is a suggestion: every
@@ -69,6 +70,20 @@ const DIRECTION: Record<LineKind, 1 | -1 | 0> = {
   not_ours: 0,
   unexplained: 0,
 };
+
+/** A vendor's refund or a returned payment: an expense that is money in, on an uploaded row only. */
+const isRefund = (kind: LineKind, sign: number, uploaded: boolean) => kind === "expense" && sign > 0 && uploaded;
+
+const INTEREST_WORDS = /^interest\s+(payment|paid|earned|credit)\b/i;
+const FEE_WORDS = /\b(fee|service charge)\b/i;
+
+/** What the bank's own wording says a row is: its interest, or one of its fees. */
+export function bankOwnKind(name: string | null | undefined, amountCents: number): "bank_interest" | "bank_fee" | null {
+  const text = String(name ?? "").trim();
+  if (amountCents > 0) return INTEREST_WORDS.test(text) ? "bank_interest" : null;
+  if (amountCents === 0 || !FEE_WORDS.test(text)) return null;
+  return /orig co name:|payment to\b|\bzelle\b/i.test(text) ? null : "bank_fee";
+}
 
 /** Kinds that name a home. */
 export const HOME_KINDS: ReadonlySet<LineKind> = new Set(["owner_payment", "paid_ahead", "owner_refund"]);
@@ -196,7 +211,7 @@ export function lineRefusal(row: { amountCents: number; date: string; source: st
     if (l.note != null && String(l.note).length > MAX_NOTE) return at("bad_line");
     const dir = DIRECTION[l.kind];
     if (sign(l.amountCents) !== sign(row.amountCents)) return at("sign");
-    if (dir !== 0 && sign(l.amountCents) !== dir) return at("sign");
+    if (dir !== 0 && sign(l.amountCents) !== dir && !isRefund(l.kind, sign(l.amountCents), row.source === "upload")) return at("sign");
 
     if (HOME_KINDS.has(l.kind) && (!l.unitId || !ctx.units.has(l.unitId))) return at("needs_unit");
     if (l.memberId && ctx.members && !ctx.members.has(l.memberId)) return at("bad_line");
@@ -272,6 +287,8 @@ export interface SuggestFacts {
   pack?: { category: string } | null;
   /** The assistant's stored answer for a payee no person has answered (`assistantFact`). */
   assistant?: { kind: LearnKind; category: string | null } | null;
+  /** A returned payment (`Credit Return:`): what that payee has in memory for money out. */
+  refund?: { category: string | null; vendorId: string | null } | null;
 }
 
 /** A suggestion and how sure it is: only memory is ever strong. */
@@ -294,14 +311,15 @@ export function memoryReason(m: Pick<MemoryFact, "count" | "total" | "correctedO
  * equal it; the payee's memory; the vendor pack; the assistant's stored
  * answer. Each is a suggestion until a person confirms it.
  */
-export function suggestLines(row: { amountCents: number }, facts: SuggestFacts): SuggestedLine[] {
+export function suggestLines(row: { amountCents: number; name?: string | null; uploaded?: boolean }, facts: SuggestFacts): SuggestedLine[] {
   const amountCents = row.amountCents;
   const out: SuggestedLine[] = [];
   if (!amountCents) return out;
   const seen = new Set<string>();
   const push = (l: LineDraft, strength: SuggestedLine["strength"] = "suggest") => {
     const key = `${l.kind}:${l.unitId ?? ""}:${l.vendorId ?? ""}:${l.category ?? ""}:${l.otherRowId ?? ""}`;
-    if (seen.has(key) || (DIRECTION[l.kind] !== 0 && DIRECTION[l.kind] !== sign(amountCents))) return;
+    const wrongWay = DIRECTION[l.kind] !== 0 && DIRECTION[l.kind] !== sign(amountCents) && !isRefund(l.kind, sign(amountCents), !!row.uploaded);
+    if (seen.has(key) || wrongWay) return;
     seen.add(key);
     out.push({ ...l, strength });
   };
@@ -314,6 +332,9 @@ export function suggestLines(row: { amountCents: number }, facts: SuggestFacts):
     const hits = facts.dues.filter((d) => d.cents === amountCents);
     if (hits.length === 1) push({ amountCents, kind: "owner_payment", unitId: hits[0]!.unitId, category: "dues", suggestedFrom: "dues_amount", suggestedReason: "Equal to this home's dues" });
   }
+  if (facts.refund && amountCents > 0) {
+    push({ amountCents, kind: "expense", category: facts.refund.category, vendorId: facts.refund.vendorId, suggestedFrom: "same_payee", suggestedReason: "A returned payment" });
+  }
   const m = facts.memory;
   if (m && m.direction === direction) {
     push(
@@ -321,6 +342,8 @@ export function suggestLines(row: { amountCents: number }, facts: SuggestFacts):
       m.strength,
     );
   }
+  const bank = bankOwnKind(row.name, amountCents);
+  if (bank) push({ amountCents, kind: bank, category: FIXED_CATEGORY[bank], suggestedFrom: "pack", suggestedReason: "The bank's own words" });
   if (facts.pack && amountCents < 0) {
     push({ amountCents, kind: "expense", category: facts.pack.category, suggestedFrom: "pack", suggestedReason: `Usually ${expenseCategoryLabel(facts.pack.category)} for communities` });
   }

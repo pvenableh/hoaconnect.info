@@ -168,6 +168,9 @@ Rows 1 and 3 are money in and never reach 4 to 6 for a home: a deposit's memory 
 holds only interest, transfers and "not ours". A row that already carries stored suggested lines (a helper's, the past
 books review's, Split by Fund's) shows those, and the learner adds nothing on top.
 
+Past Years also suggests the bank's own words (interest, fees: `pack`) after memory, and groups every
+unlabelled row by payee, people included (`docs/spec-bank-history-import.md` F6, F14).
+
 **Vendor pack** (`core/shared/bank/vendor-pack.ts`, 3.1): entries `{ match: { mode: "prefix" | "exact", key }, category }`,
 longest match wins, categories only from `EXPENSE_CATEGORY_KEYS` (a test fails otherwise), vendor never (the
 community's directory is its own). Left out: Amazon, Home Depot, Lowe's, Walmart, Costco, Target, PayPal and Venmo as

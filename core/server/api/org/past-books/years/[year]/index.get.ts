@@ -14,6 +14,7 @@
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { accountFundOf } from "#core/shared/bank/row-lines";
+import { canEnterMoney } from "#core/server/utils/money-access";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { ORG_GATE_KEY, gateOn } from "#core/server/utils/addons";
 import { helpersReady, pastBooksGate, refusePast, suggestedByFields } from "#core/server/utils/past-books";
@@ -91,10 +92,14 @@ export default defineEventHandler(async (event) => {
     made?.state === "closed"
       ? null
       : suggestionsFor(data.rows ?? [], (id) => linesOf.has(id), (month) => duesPerBill(rates, facts, month), (r) => {
-          const found = memoryFactsFor(memory, { amount: r.amount, payeeKey: r.payee_key || payeeKey(r), name: r.name, merchant: r.merchant }, now, (id) => vendorNames.get(id) ?? null);
+          const factsFor = (amount: unknown) => memoryFactsFor(memory, { amount, payeeKey: r.payee_key || payeeKey(r), name: r.name, merchant: r.merchant }, now, (id) => vendorNames.get(id) ?? null);
+          const found = factsFor(r.amount);
+          // A returned payment takes what that payee's payments are.
+          const paid = Number(r.amount) > 0 && /^credit return:/i.test(String(r.name ?? "")) ? factsFor(-Number(r.amount)).memory : null;
+          const refund = paid?.kind === "expense" ? { category: paid.category ?? null, vendorId: paid.vendorId ?? null } : null;
           // A remembered fund is for Operating accounts: one payee paid from two accounts keeps each one's fund.
           const own = fundOfAccount.get(String(bankRefId(r.account) ?? ""));
-          return fundsOn && found.memory && own && own !== operating ? { ...found, memory: { ...found.memory, fundId: own } } : found;
+          return fundsOn && found.memory && own && own !== operating ? { ...found, refund, memory: { ...found.memory, fundId: own } } : { ...found, refund };
         }, {
           masks: new Map((data.accounts ?? []).flatMap((a) => (a.mask ? [[String(a.id), String(a.mask)] as const] : []))),
           // Its other side is gone or has nothing on it: a statement removed and uploaded again.
@@ -103,8 +108,11 @@ export default defineEventHandler(async (event) => {
             return !!l && !more && l.kind === "transfer" && !!bankRefId(l.confirmed_by) && !linesOf.has(String(bankRefId(l.other_row)));
           },
         });
+  // The picker adds through the vendor routes, which ask this.
+  const canAddVendors = viewer.access.canLabel && gateOn(read[ORG_GATE_KEY]?.[0], "expenses") && (await canEnterMoney(event, orgId));
   return {
     year,
+    canAddVendors,
     state: (made?.state ?? null) as string | null,
     source: (made?.source ?? null) as string | null,
     closedAt: (made?.closed_at ?? null) as string | null,

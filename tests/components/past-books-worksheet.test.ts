@@ -6,9 +6,14 @@
  * the Assistant (PB.8a): no button where the assistant is off, nothing written
  * until accepted, one `lines/bulk` request for accept-all.
  */
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { layoutFor } from "#core/shared/bank/bank-layouts";
+import { payeeKey } from "#core/shared/bank/payee-key";
+import { csvHeaders, readCsvStatement } from "#core/shared/bank/statement-import";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense, useId } from "vue";
+import { defineComponent, h, onBeforeUnmount, onMounted, ref, resolveComponent, shallowRef, Suspense, useId } from "vue";
 import { EmptyStandIn } from "../helpers/stand-ins";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
@@ -20,6 +25,8 @@ const confirm = vi.fn(async (_o: unknown) => true);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("shallowRef", shallowRef);
 vi.stubGlobal("useId", useId);
+vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
+vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useConfirm", () => ({ confirm }));
 const admin = ref(true);
@@ -53,7 +60,7 @@ const freshRows = () => [
   row("r7", "2026-05-01", -60, "PLUMBER", { lines: [line({ amount: -20, category: "maintenance", fund: "f-op" })] }),
 ];
 
-const world = { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, rows: freshRows() };
+const world = { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, rows: freshRows() };
 let calls: Array<{ url: string; method: string; body?: any; query?: any }> = [];
 /** Thrown by the next write. */
 let failWrite: Array<{ reason: string; message: string; rows?: unknown[] }> = [];
@@ -68,7 +75,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   if (url === "/api/org/past-books/years/2026") {
     return {
       year: 2026, state: world.state, closedAt: world.state === "closed" ? "2027-02-02" : null, closedBy: world.state === "closed" ? "Pat Lee" : null,
-      startDate: "2027-01-01", fundsOn: true, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, rows: world.rows,
+      startDate: "2027-01-01", fundsOn: true, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, canAddVendors: world.canAddVendors, rows: world.rows,
       units: [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }],
       funds: [{ id: "f-op", name: "Operating" }, { id: "f-sa", name: "Special assessment" }],
       vendors: [{ id: "v1", name: "Green Lawns" }],
@@ -77,6 +84,11 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   }
   if (url === "/api/org/past-books/years/2026/summary") return { year: 2026, rows: {}, grid: [], months: [], accounts: [] };
   if (url === "/api/org/past-books/accounts") return { canUpload: true, startDate: "2027-01-01", accounts: [{ id: "chk", name: "Operating checking", mask: "6789", linked: true, statements: false, imports: [] }] };
+
+  if (url === "/api/org/vendors") {
+    if (method === "GET") return { vendors: [], near: [] };
+    return { vendor: { id: "v-new", label: o.body.name, default_category: o.body.default_category } };
+  }
 
   const failure = failWrite.shift();
   if (failure) {
@@ -118,6 +130,8 @@ const { default: Row } = await import("../../app/components/PastBooks/Row.vue");
 const { default: LineEditor } = await import("../../app/components/PastBooks/LineEditor.vue");
 const { default: Review } = await import("../../app/components/PastBooks/Review.vue");
 const { default: Transfers } = await import("../../app/components/PastBooks/Transfers.vue");
+const { default: Payees } = await import("../../app/components/PastBooks/Payees.vue");
+const { default: VendorsPicker } = await import("../../app/components/Vendors/Picker.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots.actions?.()]) });
@@ -161,7 +175,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
+        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
         PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -654,5 +668,56 @@ describe("transfers (docs/spec-bank-history-import.md §5)", () => {
     await leave.trigger("click");
     await flushPromises();
     expect(calls.find((c) => c.method === "POST")?.body).toEqual({ orgId: "org-1", rowIds: ["t3"], label: { kind: "transfer", note: "From an account ending 4444, not in HOA Connect" } });
+  });
+});
+
+describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", () => {
+  const text = readFileSync(resolve(process.cwd(), "tests/fixtures/statements/Chase1111_Activity.csv"), "utf8");
+  const fixture = () =>
+    readCsvStatement(text, layoutFor(csvHeaders(text))!.map)
+      .rows.filter((r) => r.date >= "2025-01-01")
+      .map((r) => row(`n${r.n}`, r.date, r.cents / 100, r.name, { uploaded: true, payeeKey: payeeKey({ name: r.name }) }));
+
+  it("labels 44 rows of a payee with no built-in guess in one request, with a vendor added on the way", async () => {
+    world.rows = fixture() as ReturnType<typeof freshRows>;
+    world.canAddVendors = true;
+    const w = await open();
+    const hauling = w.get('[data-payee="out|harborview hauling"]');
+    expect(hauling.text()).toContain("HARBORVIEW HAULING · 44 rows");
+    expect(hauling.find('[data-testid="payee-confirm"]').exists()).toBe(false);
+    expect(hauling.get('[data-testid="payee-change"]').text()).toBe("Label All 44");
+    await hauling.get('[data-testid="payee-change"]').trigger("click");
+    const box = w.get('[data-payee="out|harborview hauling"]');
+    await box.get('[data-field="category"]').setValue("utilities");
+    const search = box.get('[data-field="vendor"] input');
+    expect((search.element as HTMLInputElement).value).toBe("HARBORVIEW HAULING");
+    await search.trigger("focus");
+    await flushPromises();
+    calls = [];
+    await box.get('[data-testid="vendor-add-new"]').trigger("click");
+    await flushPromises();
+    await box.get('[data-testid="editor-save"]').trigger("click");
+    await flushPromises();
+    const writes = calls.filter((c) => c.method === "POST");
+    expect(writes.map((c) => c.url)).toEqual(["/api/org/vendors", "/api/org/past-books/lines/bulk"]);
+    expect(writes[1]!.body.rowIds).toHaveLength(44);
+    expect(writes[1]!.body.label).toMatchObject({ kind: "expense", category: "utilities", vendor: "v-new" });
+    expect(w.find('[data-payee="out|harborview hauling"]').exists()).toBe(false);
+    world.canAddVendors = false;
+  });
+
+  it("groups the bank's fees, confirms them, and filters the list to one payee", async () => {
+    world.rows = fixture() as ReturnType<typeof freshRows>;
+    for (const r of world.rows as any[]) if (/SERVICE FEE/.test(r.name)) r.suggestion = { ...line({ amount: r.amount, kind: "bank_fee", category: "bank_fees", confirmed: false, suggestedFrom: "pack" }), id: "" };
+    const w = await open();
+    const fees = w.get('[data-payee="bank|fee"]');
+    expect(fees.text()).toContain("Bank fees · 12 rows · $180.00 out");
+    await fees.get('[data-testid="payee-see"]').trigger("click");
+    await flushPromises();
+    expect(ids(w)).toHaveLength(12);
+    calls = [];
+    await w.get('[data-payee="bank|fee"] [data-testid="payee-confirm"]').trigger("click");
+    await flushPromises();
+    expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ rowIds: expect.any(Array), label: { kind: "bank_fee" } });
   });
 });

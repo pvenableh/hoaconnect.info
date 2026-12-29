@@ -227,6 +227,8 @@ function categoryOf(l: PastLine): { key: string; label: string } {
   if (FIXED_LABELS[l.kind]) return { key: l.kind, label: FIXED_LABELS[l.kind]! };
   const key = l.category ?? (l.kind === "bank_fee" ? "bank_fees" : l.kind);
   const hit = [...PAST_INCOME, ...EXPENSE_CATEGORIES].find((c) => c.key === key);
+  // A refund or a returned payment: money in under an expense's category, on a line of its own.
+  if (l.kind === "expense" && l.cents > 0) return { key: `refund:${key}`, label: `Refunds: ${hit?.label ?? "Other"}` };
   return { key, label: hit?.label ?? "Other" };
 }
 

@@ -533,6 +533,14 @@ describe("This Is the Account I Uploaded (§2.2)", () => {
     expect(state.db.bank_accounts!.map((a) => a.id)).toEqual(["chk"]);
   });
 
+  it("refuses while a refund is labelled on an uploaded row the feed also has", async () => {
+    setUp();
+    state.db.bank_transactions!.find((r) => r.id === "up1")!.amount = 500;
+    state.db.bank_transactions!.find((r) => r.id === "feed1")!.amount = 500;
+    state.db.bank_row_lines = [{ id: "a", organization: ORG, row: "up1", kind: "expense", amount: 500 }];
+    expect(await refused(link())).toMatchObject({ status: 409, reason: "refunds_labelled", data: { rows: [{ date: "2025-11-03", amount: 500 }] } });
+  });
+
   it("refuses when both twins are labelled, naming the rows, and writes nothing", async () => {
     setUp();
     state.db.bank_row_lines = [{ id: "a", organization: ORG, row: "up1" }, { id: "b", organization: ORG, row: "feed1" }];

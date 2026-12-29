@@ -24,8 +24,7 @@
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank/bank";
 import { financeLevelOf } from "#core/shared/finance/levels";
-import { payeeOfRow } from "#core/shared/bank/payee-key";
-import type { QueueGroup } from "~/components/Bank/PayeeGroups.vue";
+import { groupIdOf, groupByPayee } from "#core/shared/bank/past-payees";
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import type { PastAccountsAnswer } from "./past-books";
@@ -265,8 +264,13 @@ const chips = computed(() => {
     { key: "unit", label: filters.unit ? names.value.unit(filters.unit) : "" },
     { key: "fund", label: filters.fund ? names.value.fund(filters.fund) : "" },
     { key: "month", label: filters.month ? monthLabel(filters.month) : "" },
+    { key: "payee", label: filters.payee ? payeeName(filters.payee) : "" },
   ].filter((c) => filters[c.key as keyof typeof filters]);
 });
+const payeeName = (id: string) => {
+  const mine = rows.value.filter((r) => groupIdOf(r) === id);
+  return groupByPayee(mine.map((r) => ({ ...r, lines: [] })))[0]?.label ?? "One payee";
+};
 const clearFilter = (key: string) => (filters[key as keyof typeof filters] = "");
 const clearFilters = () => Object.assign(filters, emptyFilters());
 
@@ -276,6 +280,8 @@ const toggle = (id: string) => (selected.value = selected.value.includes(id) ? s
 const selectedRows = computed(() => rows.value.filter((r) => selected.value.includes(r.id)));
 const allSelected = computed(() => !!shown.value.length && shown.value.every((r) => selected.value.includes(r.id)));
 const toggleAll = () => (selected.value = allSelected.value ? [] : shown.value.map((r) => r.id));
+/** Past the page: every row that matches. */
+const selectEvery = () => (selected.value = visible.value.map((r) => r.id));
 function openBulk() {
   openId.value = null;
   serverError.value = "";
@@ -578,47 +584,46 @@ async function clear(row: PastRow) {
   });
 }
 
+/** One label on many rows, in as many requests as the route needs; the count that went in. */
+async function labelMany(key: string, rowIds: readonly string[], label: Record<string, unknown>): Promise<number> {
+  let done = 0;
+  for (let i = 0; i < rowIds.length; i += 500) {
+    const chunk = rowIds.slice(i, i + 500);
+    if (!(await send(key, "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds: chunk, label }))) break;
+    done += chunk.length;
+  }
+  return done;
+}
+
 async function saveBulk(lines: Wire[]) {
   const { amount: _whole, forMonths: _months, ...label } = lines[0]!;
   const rowIds = [...selected.value];
-  if (!(await send("bulk", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds, label }))) return;
-  toast.success(`${rowIds.length} ${rowIds.length === 1 ? "row" : "rows"} labelled`);
+  const done = await labelMany("bulk", rowIds, label);
+  if (done) toast.success(`${done} ${done === 1 ? "row" : "rows"} labelled`);
+  if (done < rowIds.length) {
+    selected.value = rowIds.slice(done);
+    return;
+  }
   bulkOpen.value = false;
   selected.value = [];
 }
 
-// ── Payee groups (docs/spec-bank-learner.md §7) ──
-// Unlabelled money-out rows with one payee and one expense suggestion; never owner deposits (Q2) or a person's name.
-// Confirming is `lines/bulk` with the suggestion as the label, its source and reason kept on the confirmed lines
-// (`suggested_from`: same_payee, pack or assistant). Memory counts each row as a person's answer either way (spec §3.2).
-const groupSet = computed(() => {
-  const by = new Map<string, QueueGroup & { fund: string | null; from: string | null }>();
-  for (const r of rows.value) {
-    const s = r.suggestion;
-    if (r.lines.length || !s || s.kind !== "expense" || !s.category || r.amount >= 0 || !r.payeeKey) continue;
-    if (payeeOfRow({ name: r.name }).rail === "person") continue;
-    const id = `${r.payeeKey}|${s.category}|${s.vendor ?? ""}|${s.fund ?? ""}`;
-    const g = by.get(id) ?? { id, key: r.payeeKey, label: payeeOfRow({ name: r.name }).label || r.name, category: s.category, vendor: s.vendor, fund: s.fund, from: s.suggestedFrom ?? null, count: 0, total: 0, reason: s.suggestedReason ?? null, strong: true, rowIds: [] };
-    if (s.strength !== "strong") g.strong = false;
-    g.count += 1;
-    g.total += r.amount;
-    g.rowIds.push(r.id);
-    by.set(id, g);
-  }
-  return [...by.values()];
-});
-/** The group's own write is `send("bulk")`; this says which button was pressed. */
-const pressed = ref("");
-const groupSaving = { is: (key?: string) => saving.is("bulk") && (!key || pressed.value === key) };
-async function confirmGroups(list: Array<QueueGroup & { fund?: string | null; from?: string | null }>) {
-  let done = 0;
-  pressed.value = list.length === 1 ? list[0]!.id : "ticked";
-  for (const g of list) {
-    const label = { kind: "expense", category: g.category, vendor: g.vendor ?? null, fund: g.fund ?? null, suggestedFrom: g.from ?? null, suggestedReason: g.reason ?? null };
-    if (!(await send("bulk", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds: g.rowIds, label }))) break;
-    done += g.rowIds.length;
-  }
+// ── Who the money was with (F6) ──
+
+/** Answers true when every row of the group took the label. */
+async function labelPayee(rowIds: string[], label: Record<string, unknown>): Promise<boolean> {
+  const done = await labelMany("payee", rowIds, label);
   if (done) toast.success(`${done} ${done === 1 ? "row" : "rows"} labelled`);
+  return done === rowIds.length;
+}
+
+function seeRows(id: string) {
+  view.value = "all";
+  Object.assign(filters, emptyFilters(), { payee: id });
+}
+
+function addVendor(vendor: { id: string; name: string }) {
+  if (data.value && !data.value.vendors.some((v) => v.id === vendor.id)) data.value.vendors.push(vendor);
 }
 
 // ── Transfers between the community's own accounts (F10, F11) ──
@@ -830,6 +835,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
                 Select all shown
               </label>
+              <AppButton v-if="selectable && visible.length > shown.length" size="sm" variant="ghost" data-testid="select-every" @click="selectEvery">Select All {{ visible.length.toLocaleString("en-US") }}</AppButton>
               <template v-if="selected.length">
                 <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
                 <AppButton size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
@@ -894,6 +900,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 bulk
                 :saving="saving.is('bulk')"
                 :server-error="serverError"
+                :org-id="selectedOrgId!"
+                @vendor-added="addVendor"
                 @save="(lines) => saveBulk(lines)"
                 @close="bulkOpen = false"
               />
@@ -911,9 +919,18 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               @add-account="addThatAccount"
             />
 
-            <div v-if="editable && groupSet.length" class="ios-card p-4">
-              <BankPayeeGroups :groups="groupSet" :saving="groupSaving" :can-act="editable" @confirm="confirmGroups" />
-            </div>
+            <PastBooksPayees
+              v-if="editable"
+              :key="`payees-${data.year}`"
+              :year="data"
+              :org-id="selectedOrgId!"
+              :phone="phone"
+              :saving="saving.is('payee')"
+              :server-error="openId || bulkOpen ? '' : serverError"
+              :label="labelPayee"
+              @see="seeRows"
+              @vendor-added="addVendor"
+            />
 
             <div v-if="!visible.length" class="ios-card">
               <AppEmptyState icon="lucide:search" title="No rows match" description="Try another view or clear the filters." size="sm" />
@@ -953,6 +970,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                       :saving="saving.is('lines')"
                       :clearing="saving.is('clear')"
                       :server-error="serverError"
+                      :org-id="selectedOrgId!"
+                      @vendor-added="addVendor"
                       @save="(lines, o) => save(r, lines, o.next)"
                       @clear="clear(r)"
                       @close="close"
@@ -977,6 +996,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :saving="saving.is('lines')"
               :clearing="saving.is('clear')"
               :server-error="serverError"
+              :org-id="selectedOrgId!"
+              @vendor-added="addVendor"
               @save="(lines) => save(openRow!, lines, false)"
               @clear="clear(openRow)"
               @close="close"

@@ -172,6 +172,12 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 | C19 | Which finance level Past Years needs (F21) | Unchanged: Collect with Payments on, or Track. Records does not get it; the page now says so and links to Features |
 | C20 | Can S5 and S6 run side by side? | No: S6 starts when S5 is merged. E.3 and E.4 add to the payee panel that E.2 builds |
 
+**Taken by the run** (S5, 2026-12-29):
+
+| # | Question | Taken |
+|---|---|---|
+| C21 | May two transfers with different transaction numbers pair on amount and date? | No: the number identifies the transfer |
+
 ## 8. Progress
 
 ### S1: A.1 facts and A.2 answer sheet (2026-12-29)

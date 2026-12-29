@@ -426,3 +426,18 @@ describe("a transfer's two sides (docs/spec-bank-history-import.md F10)", () => 
     expect(rows.find((r: any) => r.id === "up21").suggestion).toMatchObject({ kind: "transfer", otherRow: "up22" });
   });
 });
+
+describe("a refund is an expense that is money in, on an uploaded row (F18)", () => {
+  it("saves on an uploaded row and not on a bank feed row", async () => {
+    const res = await setLines("up1", [{ amount: 500, kind: "expense", category: "utilities", fund: "f-op" }]);
+    expect(res.row.lines[0]).toMatchObject({ kind: "expense", amount: 500 });
+    expect(await refused(setLines("feed-before", [{ amount: 380, kind: "expense", category: "utilities", fund: "f-op" }]))).toMatchObject({ status: 422, reason: "sign" });
+  });
+
+  it("a returned payment is suggested with what the payee's payments are", async () => {
+    state.db.bank_transactions!.push(up(21, -80, "Online Payment 1 To Sample Locksmith 03/01"), up(22, 80, "Credit Return: Online Payment 1 To Sample Locksmith"));
+    await setLines("up21", [{ amount: -80, kind: "expense", category: "maintenance", fund: "f-op" }]);
+    const rows = ((await h.yearRows!(ev({ params: { year: "2025" }, query: { orgId: ORG } }))) as any).rows;
+    expect(rows.find((r: any) => r.id === "up22").suggestion).toMatchObject({ kind: "expense", category: "maintenance", suggestedReason: "A returned payment" });
+  });
+});

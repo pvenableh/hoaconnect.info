@@ -1,0 +1,151 @@
+<!--
+  Payees — the year's unlabelled rows by who the money was with, in Past Years
+  (docs/spec-bank-history-import.md F6). One answer labels all of a payee's
+  rows: the suggestion as it stands, or the bulk line editor under the payee.
+  The worksheet does the writing. A phone confirms only.
+-->
+<script setup lang="ts">
+import { money } from "~/components/Bank/bank";
+import { groupByPayee, type PayeeGroup } from "#core/shared/bank/past-payees";
+import {
+  KIND_LABELS, EXPENSE_CATEGORIES, OWNER_CATEGORIES, contextOf, draftsFor, namesOf, refusalText, toCents, toLineDraft, wireLine,
+  type PastRow, type YearAnswer,
+} from "./past-years";
+
+type Group = PayeeGroup<NonNullable<PastRow["suggestion"]>>;
+
+const props = defineProps<{
+  year: YearAnswer;
+  orgId: string;
+  phone?: boolean;
+  saving?: boolean;
+  serverError?: string;
+  /** Labels the rows with one line; true when all of them took it. */
+  label: (rowIds: string[], label: Record<string, unknown>) => Promise<boolean>;
+}>();
+const emit = defineEmits<{ see: [groupId: string]; "vendor-added": [vendor: { id: string; name: string }] }>();
+
+const FIRST = 10;
+const groups = computed<Group[]>(() => groupByPayee(props.year.rows));
+const every = ref(false);
+const shown = computed(() => (every.value ? groups.value : groups.value.slice(0, FIRST)));
+const names = computed(() => namesOf(props.year));
+const byId = computed(() => new Map(props.year.rows.map((r) => [r.id, r])));
+const rowsOf = (g: Group) => g.rowIds.map((id) => byId.value.get(id)!).filter(Boolean);
+
+/** Would the suggestion save as it stands, on every one of the rows? */
+const ready = computed(() => {
+  const ctx = contextOf(props.year);
+  return new Set(
+    shown.value
+      .filter((g) => g.suggestion && rowsOf(g).every((r) => {
+        const fund = props.year.accounts.find((a) => a.id === r.account)?.fund ?? null;
+        const lines = draftsFor({ ...r, lines: [] }, props.year).map((d) => toLineDraft(d, Math.sign(r.amount), fund, toCents(r.amount), props.year.fundsOn));
+        return !refusalText(r, lines, ctx);
+      }))
+      .map((g) => g.id),
+  );
+});
+
+const categoryLabel = (key: string) => [...EXPENSE_CATEGORIES, ...OWNER_CATEGORIES].find((c) => c.key === key)?.label ?? key;
+function suggestionText(g: Group): string {
+  const s = g.suggestion!;
+  return [
+    s.unit ? names.value.unit(s.unit) : "",
+    (s.kind === "expense" || s.kind === "owner_payment") && s.category ? categoryLabel(s.category) : KIND_LABELS[s.kind],
+    s.vendor ? names.value.vendor(s.vendor) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+const rowsWord = (n: number) => (n === 1 ? "1 row" : `${n.toLocaleString("en-US")} rows`);
+
+// ── Answering ──
+
+const root = ref<HTMLElement | null>(null);
+const openId = ref<string | null>(null);
+/** Whose button was pressed. */
+const pressed = ref("");
+
+/** The panel stays where it is and the next payee takes the focus. */
+async function answered(g: Group, at: number) {
+  openId.value = null;
+  await nextTick();
+  const next = shown.value[Math.min(at, shown.value.length - 1)];
+  if (next && next.id !== g.id) root.value?.querySelector<HTMLElement>(`[data-payee="${CSS.escape(next.id)}"] button`)?.focus();
+}
+
+async function send(g: Group, label: Record<string, unknown>) {
+  const at = shown.value.findIndex((x) => x.id === g.id);
+  pressed.value = g.id;
+  if (await props.label([...g.rowIds], label)) await answered(g, at);
+}
+
+function confirm(g: Group) {
+  const s = g.suggestion!;
+  const funds = new Set(rowsOf(g).map((r) => r.suggestion?.fund ?? null));
+  void send(g, {
+    kind: s.kind,
+    unit: s.unit ?? null,
+    category: s.category ?? null,
+    vendor: s.vendor ?? null,
+    // Rows from two accounts each keep their own account's fund.
+    fund: funds.size === 1 ? [...funds][0] : null,
+    suggestedFrom: s.suggestedFrom ?? null,
+    suggestedReason: s.suggestedReason ?? null,
+  });
+}
+
+function save(g: Group, lines: Array<ReturnType<typeof wireLine>>) {
+  const { amount: _whole, forMonths: _months, ...label } = lines[0]!;
+  void send(g, label);
+}
+</script>
+
+<template>
+  <section v-if="year.rows.length" ref="root" class="ios-card p-4 space-y-3" aria-labelledby="past-payees-title" data-testid="past-payees">
+    <div>
+      <h3 id="past-payees-title" class="text-sm font-medium t-text">Who the money was with</h3>
+      <p v-if="groups.length" class="text-sm t-text-muted">
+        Answer once for each. It labels all their rows, and is remembered for the next statement. {{ groups.length === 1 ? "1 payee" : `${groups.length} payees` }} left.
+      </p>
+      <p v-else class="text-sm t-text-muted">Every payee is labelled.</p>
+    </div>
+    <ul v-if="groups.length" class="divide-y rounded-xl border">
+      <li v-for="g in shown" :key="g.id" class="space-y-2 p-3" :data-payee="g.id">
+        <div class="flex flex-wrap items-start justify-between gap-2">
+          <div class="min-w-0 space-y-0.5">
+            <p class="text-sm t-text break-words tabular-nums">
+              <span class="font-medium">{{ g.label }}</span> · {{ rowsWord(g.rowIds.length) }} · {{ money(g.totalCents / 100) }} {{ g.direction }}
+            </p>
+            <p v-if="g.suggestion" class="text-xs t-text-muted">Suggested: {{ suggestionText(g) }}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <AppButton v-if="ready.has(g.id)" size="sm" variant="outline" :saving="saving && pressed === g.id" :disabled="saving" data-testid="payee-confirm" @click="confirm(g)">Confirm</AppButton>
+            <template v-if="!phone">
+              <AppButton size="sm" variant="ghost" :aria-expanded="openId === g.id" data-testid="payee-change" @click="openId = openId === g.id ? null : g.id">
+                {{ ready.has(g.id) ? "Change" : `Label All ${g.rowIds.length.toLocaleString("en-US")}` }}
+              </AppButton>
+              <AppButton size="sm" variant="ghost" data-testid="payee-see" @click="emit('see', g.id)">See the Rows</AppButton>
+            </template>
+          </div>
+        </div>
+        <PastBooksLineEditor
+          v-if="!phone && openId === g.id"
+          :year="year"
+          :rows="rowsOf(g)"
+          :seed="g.suggestion"
+          :org-id="orgId"
+          bulk
+          :saving="saving"
+          :server-error="serverError"
+          @save="(lines) => save(g, lines)"
+          @close="openId = null"
+          @vendor-added="(v) => emit('vendor-added', v)"
+        />
+      </li>
+    </ul>
+    <p v-if="serverError && !openId" role="alert" class="text-sm text-destructive">{{ serverError }}</p>
+    <AppButton v-if="groups.length > FIRST && !every" size="sm" variant="ghost" data-testid="payees-show-all" @click="every = true">Show All {{ groups.length }}</AppButton>
+  </section>
+</template>

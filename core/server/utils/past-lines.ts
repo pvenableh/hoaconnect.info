@@ -140,7 +140,7 @@ export function suggestionsFor(
   hasLines: (rowId: string) => boolean,
   dues: (month: string) => Array<{ unitId: string; cents: number }>,
   /** The payee's memory and the assistant's stored answer for a row (bank-learner.ts `memoryFactsFor`). */
-  memoryOf?: (row: Record<string, any>) => Pick<SuggestFacts, "memory" | "assistant" | "pack">,
+  memoryOf?: (row: Record<string, any>) => Pick<SuggestFacts, "memory" | "assistant" | "pack" | "refund">,
   /** Each account's last four, and the rows already a transfer with no other side, which may still be a partner. */
   transfers: { masks?: ReadonlyMap<string, string>; lone?: (rowId: string) => boolean } = {},
 ) {
@@ -162,7 +162,7 @@ export function suggestionsFor(
     open.flatMap((r) => {
       const id = String(r.id);
       const [best] = suggestLines(
-        { amountCents: cents(r.amount) },
+        { amountCents: cents(r.amount), name: r.name, uploaded: r.source === "upload" },
         { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)), ...memoryOf?.(r) },
       );
       return best ? [[id, draftOut(best)] as const] : [];

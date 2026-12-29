@@ -11,6 +11,7 @@
 -->
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";
+import { payeeOfRow } from "#core/shared/bank/payee-key";
 import { HOME_KINDS, type LineDraft, type LineKind } from "#core/shared/bank/row-lines";
 import {
   EXPENSE_CATEGORIES, OWNER_CATEGORIES, KIND_LABELS, amountText, blankLine, contextOf, draftsFor, kindsFor, leftCents, lineSummary, monthChoices, monthLabel,
@@ -31,24 +32,42 @@ const props = defineProps<{
   clearing?: boolean;
   /** What the server refused, if it did. */
   serverError?: string;
+  /** For the vendor search; without it the plain list shows. */
+  orgId?: string;
+  /** In bulk, the suggestion to start from. */
+  seed?: PastRow["suggestion"];
 }>();
 const emit = defineEmits<{
   save: [lines: Array<ReturnType<typeof wireLine>>, opts: { next: boolean }];
   clear: [];
   close: [];
+  /** A vendor picked or added that the year's answer does not list. */
+  "vendor-added": [vendor: { id: string; name: string }];
 }>();
 
 const row = computed(() => props.rows[0]!);
 const names = computed(() => namesOf(props.year));
-const kinds = computed(() => kindsFor(props.rows.map((r) => Math.sign(r.amount))));
+const signs = computed(() => props.rows.map((r) => Math.sign(r.amount)));
+const kinds = computed(() => kindsFor(signs.value, props.rows.every((r) => r.uploaded)));
+const moneyIn = computed(() => signs.value.every((s) => s > 0));
+const kindLabel = (k: LineKind) => (k === "expense" && moneyIn.value ? "Refund or returned payment" : KIND_LABELS[k]);
 const unitOptions = computed(() => props.year.units.map((u) => ({ value: u.id, label: u.label })));
 
 function firstDrafts(): DraftLine[] {
   if (!props.bulk) return draftsFor(row.value, props.year);
-  const [first] = draftsFor({ ...row.value, lines: [], suggestion: null, unit: null, vendor: null }, props.year);
+  const [first] = draftsFor({ ...row.value, lines: [], suggestion: props.seed ?? null, unit: null, vendor: null }, props.year);
   return [kinds.value.includes(first!.kind) ? first! : blankLine(kinds.value[0]!)];
 }
 const lines = ref<DraftLine[]>(firstDrafts());
+
+// ── The vendor (F13) ──
+const vendorSeed = computed(() => payeeOfRow({ name: row.value.name }).label);
+const vendorCategory = (l: DraftLine) => l.category || null;
+function picked(l: DraftLine, v: { id: string; label: string; default_category: string | null } | null) {
+  if (!v) return;
+  if (!props.year.vendors.some((x) => x.id === v.id)) emit("vendor-added", { id: v.id, name: v.label });
+  if (!l.category && v.default_category) l.category = v.default_category;
+}
 const refusal = ref("");
 const id = useId();
 
@@ -149,7 +168,7 @@ defineExpose({ focusField, submit, form: root });
               <Label :for="`${id}-kind-${l.key}`">What it is</Label>
               <!-- A category belongs to its kind. -->
               <select :id="`${id}-kind-${l.key}`" v-model="l.kind" :class="selectClass" data-field="kind" @change="l.category = ''">
-                <option v-for="k in kinds" :key="k" :value="k">{{ KIND_LABELS[k] }}</option>
+                <option v-for="k in kinds" :key="k" :value="k">{{ kindLabel(k) }}</option>
               </select>
             </div>
             <div v-if="HOME_KINDS.has(l.kind)" class="space-y-1" data-field="home">
@@ -177,7 +196,21 @@ defineExpose({ focusField, submit, form: root });
                 <option v-for="f in year.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
               </select>
             </div>
-            <div v-if="l.kind === 'expense' && year.vendors.length" class="space-y-1">
+            <!-- Enter in the search is not a save. -->
+            <div v-if="l.kind === 'expense' && year.canAddVendors && orgId" class="space-y-1" data-field="vendor" @keydown.enter.prevent.stop>
+              <Label :for="`${id}-vendor-${l.key}`">Vendor (optional)</Label>
+              <VendorsPicker
+                :org-id="orgId"
+                :input-id="`${id}-vendor-${l.key}`"
+                :model-value="l.vendor || null"
+                :label="l.vendor ? names.vendor(l.vendor) : ''"
+                :seed="vendorSeed"
+                :category="vendorCategory(l)"
+                @update:model-value="l.vendor = $event ?? ''"
+                @picked="picked(l, $event)"
+              />
+            </div>
+            <div v-else-if="l.kind === 'expense' && year.vendors.length" class="space-y-1">
               <Label :for="`${id}-vendor-${l.key}`">Vendor (optional)</Label>
               <select :id="`${id}-vendor-${l.key}`" v-model="l.vendor" :class="selectClass">
                 <option value="">None</option>
