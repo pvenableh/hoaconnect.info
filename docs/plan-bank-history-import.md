@@ -178,6 +178,14 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 |---|---|---|
 | C21 | May two transfers with different transaction numbers pair on amount and date? | No: the number identifies the transfer |
 
+**Taken by the run** (S6, 2026-12-29):
+
+| # | Question | Taken |
+|---|---|---|
+| C22 | Are transfers, interest and fees in "Still to explain"? | No: the bank names them, and each has its own panel or group. A row marked "not explained yet" is |
+| C23 | A sender on several homes, and several homes' dues equal the amount | The dues rule looks only at the sender's homes, and offers one only when it is the only match |
+| C24 | "Jane and Bob Sample" from the bank | A first name alone takes the last name that follows, so Jane Sample matches |
+
 ## 8. Progress
 
 ### S1: A.1 facts and A.2 answer sheet (2026-12-29)
