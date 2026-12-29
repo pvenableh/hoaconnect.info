@@ -723,6 +723,8 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     await box.get('[data-field="category"]').setValue("utilities");
     const search = box.get('[data-field="vendor"] input');
     expect((search.element as HTMLInputElement).value).toBe("HARBORVIEW HAULING");
+    // Text in the box is not a choice (F27).
+    expect(box.get('[data-testid="vendor-none"]').text()).toContain("No vendor chosen yet.");
     await search.trigger("focus");
     await flushPromises();
     calls = [];

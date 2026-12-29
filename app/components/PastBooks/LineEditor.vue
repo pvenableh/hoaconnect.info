@@ -234,6 +234,7 @@ defineExpose({ focusField, submit, form: root });
                 @update:model-value="l.vendor = $event ?? ''"
                 @picked="picked(l, $event)"
               />
+              <p v-if="!l.vendor" class="text-xs t-text-muted" data-testid="vendor-none">No vendor chosen yet. The name in the box is only a search.</p>
             </div>
             <div v-else-if="l.kind === 'expense' && year.vendors.length" class="space-y-1">
               <Label :for="`${id}-vendor-${l.key}`">Vendor (optional)</Label>
