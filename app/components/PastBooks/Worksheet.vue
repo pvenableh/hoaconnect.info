@@ -24,12 +24,12 @@
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank/bank";
 import { financeLevelOf } from "#core/shared/finance/levels";
-import { groupIdOf, groupByPayee } from "#core/shared/bank/past-payees";
+import { groupIdOf, groupByPayee, isStillToExplain } from "#core/shared/bank/past-payees";
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import type { PastAccountsAnswer } from "./past-books";
 import {
-  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, visibleRows,
+  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, toCents, visibleRows,
   type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
@@ -622,6 +622,20 @@ function seeRows(id: string) {
   Object.assign(filters, emptyFilters(), { payee: id });
 }
 
+function seeNameless() {
+  view.value = "explain";
+  Object.assign(filters, emptyFilters());
+}
+
+// ── Still to explain (E.4) ──
+const explainText = computed(() => {
+  const n = visible.value.length;
+  const total = money(visible.value.reduce((s, r) => s + Math.abs(toCents(r.amount)), 0) / 100);
+  const [count, wait, each] = n === 1 ? ["1 row", "It can wait", "it has"] : [`${n.toLocaleString("en-US")} rows`, "They can wait", "each has"];
+  return `${count}, ${total}, that the bank gives no name for. ${wait}: everything else can be labelled without ${n === 1 ? "it" : "them"}. The year can't be closed until ${each} an answer. A deposit slip or the month's management report says who paid.`;
+});
+const nothingToExplain = computed(() => view.value === "explain" && !rows.value.some(isStillToExplain));
+
 function addVendor(vendor: { id: string; name: string }) {
   if (data.value && !data.value.vendors.some((v) => v.id === vendor.id)) data.value.vendors.push(vendor);
 }
@@ -929,10 +943,16 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :server-error="openId || bulkOpen ? '' : serverError"
               :label="labelPayee"
               @see="seeRows"
+              @explain="seeNameless"
               @vendor-added="addVendor"
             />
 
-            <div v-if="!visible.length" class="ios-card">
+            <p v-if="view === 'explain' && visible.length" class="text-sm t-text-muted tabular-nums" data-testid="explain-text">{{ explainText }}</p>
+
+            <div v-if="nothingToExplain" class="ios-card">
+              <AppEmptyState icon="lucide:check" title="Nothing left to explain." size="sm" />
+            </div>
+            <div v-else-if="!visible.length" class="ios-card">
               <AppEmptyState icon="lucide:search" title="No rows match" description="Try another view or clear the filters." size="sm" />
             </div>
             <div v-else ref="list" class="ios-card" @keydown="onKeydown">

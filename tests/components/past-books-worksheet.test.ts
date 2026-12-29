@@ -213,7 +213,7 @@ describe("views and filters", () => {
   it("counts each view and keeps only its rows", async () => {
     const w = await open();
     expect(ids(w)).toHaveLength(7);
-    expect(w.findAll("nav")[1]!.findAll("[data-tab]").map((t) => t.text())).toEqual(["All 7", "Unlabelled 3", "Owner payments 1", "Expenses 2", "Ignored 1", "Needs a look 2"]);
+    expect(w.findAll("nav")[1]!.findAll("[data-tab]").map((t) => t.text())).toEqual(["All 7", "Unlabelled 3", "Still to explain 2", "Owner payments 1", "Expenses 2", "Ignored 1", "Needs a look 2"]);
     for (const [tab, want] of [["unlabelled", ["r1", "r2", "r6"]], ["owner", ["r4"]], ["expenses", ["r3", "r7"]], ["ignored", ["r5"]], ["look", ["r6", "r7"]]] as const) {
       await w.get(`[data-tab="${tab}"]`).trigger("click");
       expect(ids(w), tab).toEqual(want);
@@ -375,6 +375,38 @@ describe("the editor", () => {
     expect(w.get('[data-testid="editor-readonly"]').text()).toContain("Utilities");
     expect(w.find('[data-testid="editor-save"]').exists()).toBe(false);
     expect(editor(w).find("select").exists()).toBe(false);
+  });
+});
+
+describe("a deposit across homes (E.4)", () => {
+  const values = (w: VueWrapper) => amounts(w).map((a) => (a.element as HTMLInputElement).value);
+
+  it("adds homes in equal shares and saves three lines that add up to the cent", async () => {
+    world.rows = [row("d1", "2026-03-03", 1000, "REMOTE ONLINE DEPOSIT # 1")];
+    const w = await open();
+    await openRow(w, "d1");
+    await w.get('[data-testid="add-home"]').trigger("click");
+    await w.get('[data-testid="add-home"]').trigger("click");
+    expect(values(w)).toEqual(["333.33", "333.33", "333.34"]);
+    expect(w.get('[data-testid="editor-left"]').text()).toBe("$0.00 left");
+    const homes = w.findAll("[data-combobox]");
+    for (const [i, unit] of ["u4b", "u5a", "u4b"].entries()) await homes[i]!.setValue(unit);
+    await save(w);
+    expect(writes()[0]!.body.lines.map((l: any) => [l.kind, l.unit, l.amount])).toEqual([
+      ["owner_payment", "u4b", 333.33], ["owner_payment", "u5a", 333.33], ["owner_payment", "u4b", 333.34],
+    ]);
+  });
+
+  it("leaves typed amounts that do not add up, gives the new home what is left, and shares again on request", async () => {
+    world.rows = [row("d1", "2026-03-03", 1000, "REMOTE ONLINE DEPOSIT # 1")];
+    const w = await open();
+    await openRow(w, "d1");
+    await amounts(w)[0]!.setValue("600");
+    await w.get('[data-testid="add-home"]').trigger("click");
+    expect(values(w)).toEqual(["600", "400.00"]);
+    await amounts(w)[1]!.setValue("100");
+    await w.get('[data-testid="split-evenly"]').trigger("click");
+    expect(values(w)).toEqual(["500.00", "500.00"]);
   });
 });
 
@@ -716,6 +748,20 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     const box = w.get(`[data-payee="${id}"]`);
     expect((box.get('[data-field="kind"]').element as HTMLSelectElement).value).toBe("owner_payment");
     expect(box.get('[data-testid="remembered-note"]').text()).toBe("Remembered: later payments from this sender will be suggested for this home.");
+  });
+
+  it("lists what is left to explain: the fixture's five deposits, once its payees are labelled (E.4)", async () => {
+    world.rows = fixture() as ReturnType<typeof freshRows>;
+    for (const r of world.rows as any[]) if (r.payeeKey || !/DEPOSIT/.test(r.name)) r.lines = [line({ amount: r.amount, kind: "not_ours", note: "x" })];
+    const w = await open();
+    const link = w.get('[data-testid="payees-nameless"]');
+    expect(link.text()).toContain("5 rows have no name from the bank.");
+    await link.get('[data-testid="payees-explain"]').trigger("click");
+    await flushPromises();
+    expect(ids(w)).toHaveLength(5);
+    expect(w.get('[data-testid="explain-text"]').text()).toMatch(/^5 rows, \$[\d,]+\.00, that the bank gives no name for\. They can wait: /);
+    for (const r of world.rows as any[]) if (!r.lines.length) r.lines = [line({ amount: r.amount, kind: "other_income", note: "x" })];
+    expect((await open()).find('[data-testid="payees-nameless"]').exists()).toBe(false);
   });
 
   it("groups the bank's fees, confirms them, and filters the list to one payee", async () => {

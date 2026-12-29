@@ -6,7 +6,7 @@
 -->
 <script setup lang="ts">
 import { money } from "~/components/Bank/bank";
-import { groupByPayee, type PayeeGroup } from "#core/shared/bank/past-payees";
+import { groupByPayee, isStillToExplain, type PayeeGroup } from "#core/shared/bank/past-payees";
 import {
   KIND_LABELS, EXPENSE_CATEGORIES, OWNER_CATEGORIES, contextOf, draftsFor, namesOf, refusalText, toCents, toLineDraft, wireLine,
   type PastRow, type YearAnswer,
@@ -23,9 +23,10 @@ const props = defineProps<{
   /** Labels the rows with one line; true when all of them took it. */
   label: (rowIds: string[], label: Record<string, unknown>) => Promise<boolean>;
 }>();
-const emit = defineEmits<{ see: [groupId: string]; "vendor-added": [vendor: { id: string; name: string }] }>();
+const emit = defineEmits<{ see: [groupId: string]; explain: []; "vendor-added": [vendor: { id: string; name: string }] }>();
 
 const FIRST = 10;
+const nameless = computed(() => props.year.rows.filter(isStillToExplain).length);
 const groups = computed<Group[]>(() => groupByPayee(props.year.rows));
 const every = ref(false);
 const shown = computed(() => (every.value ? groups.value : groups.value.slice(0, FIRST)));
@@ -148,5 +149,9 @@ function save(g: Group, lines: Array<ReturnType<typeof wireLine>>) {
     </ul>
     <p v-if="serverError && !openId" role="alert" class="text-sm text-destructive">{{ serverError }}</p>
     <AppButton v-if="groups.length > FIRST && !every" size="sm" variant="ghost" data-testid="payees-show-all" @click="every = true">Show All {{ groups.length }}</AppButton>
+    <p v-if="nameless" class="text-sm t-text-muted" data-testid="payees-nameless">
+      {{ nameless === 1 ? "1 row has" : `${nameless.toLocaleString("en-US")} rows have` }} no name from the bank.
+      <AppButton size="sm" variant="ghost" data-testid="payees-explain" @click="emit('explain')">See Them</AppButton>
+    </p>
   </section>
 </template>

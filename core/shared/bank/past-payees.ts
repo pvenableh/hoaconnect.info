@@ -50,6 +50,15 @@ export function groupIdOf(row: GroupablePastRow<GroupSuggestion>): string | null
   return row.payeeKey ? `${row.amount > 0 ? "in" : "out"}|${row.payeeKey}` : null;
 }
 
+/**
+ * A row the bank gives no name for, and nothing suggests an answer to: a
+ * deposit slip, a withdrawal; or one a person marked "not explained yet" (E.4).
+ */
+export function isStillToExplain(row: { name: string; amount: number; lines: readonly { kind?: string | null }[]; payeeKey?: string | null; suggestion?: unknown }): boolean {
+  if (row.lines.length) return row.lines.some((l) => l.kind === "unexplained");
+  return !row.suggestion && !row.payeeKey && !transferTextOf(row.name) && !bankOwnKind(row.name, cents(row.amount));
+}
+
 const BANK_LABELS: Readonly<Record<string, string>> = { "bank|interest": "Interest from the bank", "bank|fee": "Bank fees" };
 const sameAs = (s: GroupSuggestion | null | undefined) => (s ? [s.kind, s.unit, s.category, s.vendor].map((v) => v ?? "").join("|") : "");
 

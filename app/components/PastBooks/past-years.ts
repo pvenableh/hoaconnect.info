@@ -10,7 +10,7 @@ import {
   HOME_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind, type RowState,
 } from "#core/shared/bank/row-lines";
 import type { Figure, YearSummary } from "#core/shared/bank/past-summary";
-import { groupIdOf } from "#core/shared/bank/past-payees";
+import { groupIdOf, isStillToExplain } from "#core/shared/bank/past-payees";
 import type { Comparison } from "#core/shared/bank/old-records";
 import type { FundFigures } from "#core/shared/bank/past-year-figures";
 import { RATE_REFUSAL_TEXT, rateRefusal, type PastRate, type RateFrequency, type RateFundLine, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
@@ -140,12 +140,13 @@ export function stateOf(row: PastRow): RowState {
 
 const hasKind = (row: PastRow, kinds: readonly LineKind[]) => row.lines.some((l) => l.confirmed && kinds.includes(l.kind));
 
-export type ViewKey = "all" | "unlabelled" | "owner" | "expenses" | "ignored" | "look";
+export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "ignored" | "look";
 
 export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow) => boolean }> = [
   { key: "all", label: "All", keep: () => true },
   // A suggestion counts as unlabelled until a person confirms it (§4.3).
   { key: "unlabelled", label: "Unlabelled", keep: (r) => ["unlabelled", "suggested"].includes(stateOf(r)) },
+  { key: "explain", label: "Still to explain", keep: isStillToExplain },
   { key: "owner", label: "Owner payments", keep: (r) => hasKind(r, ["owner_payment", "paid_ahead"]) },
   { key: "expenses", label: "Expenses", keep: (r) => hasKind(r, ["expense", "bank_fee"]) },
   { key: "ignored", label: "Ignored", keep: (r) => hasKind(r, ["not_ours"]) },

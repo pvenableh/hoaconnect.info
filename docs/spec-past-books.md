@@ -755,6 +755,8 @@ From bank statements. Not reviewed.                         Start of your books:
 
 A row opens an inline editor below it (not a sheet): kind, home (search), months (chips, proposed),
 fund lines, category, note; **Add Line** for a split, the remainder shown live ("$0.00 left").
+**Add a Home** and **Split Evenly** share a deposit across homes, and **Still to explain** lists the rows
+the bank gives no name for (`docs/spec-bank-history-import.md` §8).
 Keyboard: ↑/↓ rows, Enter opens, `h` home, `c` category, ⌘Enter confirms and moves on.
 
 **Summary** tab: per account and month table (opening, in, out, closing, proof dot); per fund and

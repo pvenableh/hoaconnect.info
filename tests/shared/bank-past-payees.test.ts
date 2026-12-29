@@ -3,7 +3,7 @@
  * (docs/spec-bank-history-import.md F6, F14, F18). Every name is made up.
  */
 import { describe, expect, it } from "vitest";
-import { groupByPayee } from "#core/shared/bank/past-payees";
+import { groupByPayee, isStillToExplain } from "#core/shared/bank/past-payees";
 import { yearSummary, type SummaryInput } from "#core/shared/bank/past-summary";
 import { payeeKey } from "#core/shared/bank/payee-key";
 import { bankOwnKind, suggestLines } from "#core/shared/bank/row-lines";
@@ -64,5 +64,20 @@ describe("a refund in the year's summary", () => {
       rows: [{ id: "a", accountId: "x", date: "2025-03-01", cents: 500, name: "Back", lines: [{ kind: "expense", cents: 500, category: "utilities", fundId: null, unitId: null, confirmed: true, forMonths: null }] }],
     } as unknown as SummaryInput);
     expect(summary.in).toEqual([expect.objectContaining({ key: "refund:utilities", label: "Refunds: Utilities", cents: 500 })]);
+  });
+});
+
+describe("isStillToExplain", () => {
+  it("keeps what the bank gives no name for, and what a person could not explain", () => {
+    expect(isStillToExplain(row("e", 900, "REMOTE ONLINE DEPOSIT #          1"))).toBe(true);
+    expect(isStillToExplain(row("w", -40, "WITHDRAWAL 03/02"))).toBe(true);
+    for (const r of [
+      row("s", 900, "REMOTE ONLINE DEPOSIT #          1", { kind: "owner_payment" }),
+      row("z", 500, "Zelle payment from TESSA MOORHEN"),
+      row("t", -100, "Online Transfer to MMA ...4444 transaction#: 9 01/05"),
+      row("f", -35, "DOMESTIC OUTGOING WIRE FEE"),
+      { ...row("l", 900, "REMOTE ONLINE DEPOSIT #          1"), lines: [{ kind: "not_ours" }] },
+    ]) expect(isStillToExplain(r), r.id).toBe(false);
+    expect(isStillToExplain({ ...row("u", 500, "Zelle payment from TESSA MOORHEN"), lines: [{ kind: "unexplained" }] })).toBe(true);
   });
 });

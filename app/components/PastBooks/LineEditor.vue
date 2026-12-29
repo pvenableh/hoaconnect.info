@@ -115,6 +115,21 @@ function addLine() {
 }
 const removeLine = (key: number) => (lines.value = lines.value.filter((l) => l.key !== key));
 
+// ── A deposit across homes (E.4) ──
+const acrossHomes = computed(() => !props.bulk && moneyIn.value && lines.value.some((l) => l.kind === "owner_payment"));
+/** Equal shares of the row, the odd cents on the last. */
+function splitEvenly() {
+  const shares = spreadOver(lines.value.map((l) => String(l.key)), Math.abs(toCents(row.value.amount)));
+  lines.value.forEach((l, i) => setAmount(l, shares[i]!.amount));
+}
+/** Lines that add up are all shared out again; else the new home takes what is left. */
+function addHome() {
+  const even = !left.value;
+  const last = lines.value.at(-1)!;
+  lines.value.push(blankLine("owner_payment", { fund: last.fund, category: last.category, amount: left.value > 0 ? amountText(left.value) : "" }));
+  if (even) splitEvenly();
+}
+
 const lineCents = (l: DraftLine) => (props.bulk ? 0 : Math.abs(signedCents(l.amount, 1) || 0));
 function setMonths(l: DraftLine, months: string[]) {
   l.months = spreadOver(months.sort(), lineCents(l));
@@ -252,7 +267,11 @@ defineExpose({ focusField, submit, form: root });
         </fieldset>
 
         <p v-if="bulk" class="text-sm t-text-muted">Each of the {{ rows.length }} rows gets this as one line, for its whole amount.</p>
-        <AppButton v-else type="button" size="sm" variant="ghost" data-testid="add-line" @click="addLine">Add Line</AppButton>
+        <div v-else class="flex flex-wrap items-center gap-2">
+          <AppButton type="button" size="sm" variant="ghost" data-testid="add-line" @click="addLine">Add Line</AppButton>
+          <AppButton v-if="acrossHomes" type="button" size="sm" variant="ghost" data-testid="add-home" @click="addHome">Add a Home</AppButton>
+          <AppButton v-if="acrossHomes && lines.length > 1" type="button" size="sm" variant="ghost" data-testid="split-evenly" @click="splitEvenly">Split Evenly</AppButton>
+        </div>
       </template>
 
       <p v-if="refusal || serverError" role="alert" class="text-sm text-destructive" data-testid="editor-error">{{ refusal || serverError }}</p>
