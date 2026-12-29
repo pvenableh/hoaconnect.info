@@ -89,7 +89,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | D.1 | Recognise the bank: Chase layout preset from the header row; `.qbo` and `.qfx` accepted; made-up Chase fixture and tests | S | A Chase file previews with no column questions |
 | D.2 | Pending rows left out and said so; closing balance from the newest finished row; stray days of an earlier year offered as "start from 1 January"; Past Years says which level turns it on (F21) | S | The 5129 fixture proves with no typing |
 | D.3 | Check or slip number and bank type kept on the row's note; the account's fund used when none is chosen (F4, F12); clearing a label and removing a statement or an account (F5, F17) | S | Seen on a row after upload; a group confirms with nothing labelled before; a cleared statement can be removed |
-| E.1 | Transfers between the community's own accounts paired on upload; transfers to an unknown account listed with the two choices | S | The three fixtures leave no unpaired transfer except the unknown account's |
+| E.1 | Transfers between the community's own accounts paired on upload and labelled with one press (C10); transfers to an unknown account listed with the two choices | S | The three fixtures leave no unpaired transfer except the unknown account's |
 | E.2 | Worksheet grouped by payee; one answer labels the group and is remembered; add a vendor from the line | S | 44 rows labelled in one action on the fixture |
 | E.3 | Owner names: Zelle sender matched to a unit's people by date; unknown sender asked once and remembered for the unit | S | Fixture senders land on the right units |
 | E.4 | Split one deposit across units; "still to explain" list | S | A deposit split three ways adds up and saves |
@@ -111,8 +111,8 @@ One fresh nested session per row. A session reads this plan's §1 to §3, its ro
 | S3 | C.1 | Opus | run 2 begins | no |
 | S4 | D.1, D.2, D.3 | Sonnet | S3 is in | no |
 | S5 | E.1, E.2 | Sonnet | S4 is merged | no |
-| S6 | E.3, E.4 | Sonnet | S4 is merged, alongside S5 on its own worktree branch | no |
-| S7 | F.1 | Opus | S5 and S6 are merged | no |
+| S6 | E.3, E.4 | Sonnet | S5 is merged (C20) | no |
+| S7 | F.1 | Opus | S6 is merged | no |
 | — | **Gate B**: Peter signs in to 1033 Lenox in the browser pane | | | yes |
 | S8 | G.1, G.2 | Sonnet | run 3 begins | yes, in that session |
 
@@ -170,6 +170,7 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 | C17 | What happens to a removed statement's file | Deleted with its draft report, unless the report was ever published. An empty account can be removed |
 | C18 | Can a year close with deposits that have no name? | No, as today: each needs an answer first |
 | C19 | Which finance level Past Years needs (F21) | Unchanged: Collect with Payments on, or Track. Records does not get it; the page now says so and links to Features |
+| C20 | Can S5 and S6 run side by side? | No: S6 starts when S5 is merged. E.3 and E.4 add to the payee panel that E.2 builds |
 
 ## 8. Progress
 
@@ -255,6 +256,8 @@ What the code says about run 1's findings:
 - Bill payments ("Online Payment … To X") are treated as payments to a person, so their vendors are never grouped.
 
 Where the plan was off: deposits with no name are 113, not 106 (7 are not check deposits), about 9% of all rows, so 90% labelled is close to the most these files allow. S5 and S6 share four files; the spec's §0 says which part each one edits.
+
+**Second review, on Opus (2026-12-29).** The causes of F1, F4 and F5 hold in the code. Changed in the spec: S6 now follows S5 (C20); relabelling leaves the old home behind just as clearing does (F5); pending rows are taken out before the closing balance is read (F3); the fund used when an account has none is the one the year's totals already use (F4); the bank's type words for a `.qbo`; and what clearing a label does not forget (F7).
 
 ### 1033 Lenox: level and start date (2026-12-29)
 

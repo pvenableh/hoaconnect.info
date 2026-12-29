@@ -1,6 +1,6 @@
 # Spec — Bring in bank history (C.1)
 
-Written 2026-12-29 from the trial's findings F1 to F20 and F21, added after it (`docs/plan-bank-history-import.md` §8) and a read of the code. Peter's calls C1 to C9 are in the plan's §7; calls this spec took are there too, C10 to C19.
+Written 2026-12-29 from the trial's findings F1 to F20 and F21, added after it (`docs/plan-bank-history-import.md` §8) and a read of the code. Peter's calls C1 to C9 are in the plan's §7; calls this spec took are there too, C10 to C20.
 
 This spec changes parts of `docs/spec-past-books.md` (§2.4, §2.6, §4.1) and `docs/spec-bank-learner.md` (§4). Where they differ, this one wins, and the package that builds the change corrects the older line.
 
@@ -19,9 +19,9 @@ This spec changes parts of `docs/spec-past-books.md` (§2.4, §2.6, §4.1) and `
 | E.4 | S6 | Split across homes; Still to Explain | §8 |
 | G.2 | S8 | The guide page | §9 |
 
-F4, F5 and F12 are in D.3, not E.2, because S5 and S6 both build on them and run side by side.
+F4, F5 and F12 are in D.3, not E.2, because S5 and S6 both build on them.
 
-**S5 and S6 share four files.** Each keeps to its part:
+**S6 starts after S5 is merged, not beside it (C20).** E.3 and E.4 add to `Payees.vue`, which E.2 creates, and E.3 is not done until an unknown sender can be answered there. They also share four files. Each keeps to its part:
 
 | File | S5 (E.1, E.2) | S6 (E.3, E.4) |
 |---|---|---|
@@ -58,7 +58,7 @@ Also `Chase3333_Activity.qbo`: the same rows as OFX 1.x, with `NAME` cut to 32 c
 
 ### F1 (blocks): a long description stops the whole import
 
-**Cause.** `NAME_MAX` in `core/shared/bank/statement-import.ts:71` is 255. The column `bank_transactions.name` holds 200.
+**Cause.** `NAME_MAX` in `core/shared/bank/statement-import.ts:71` is 255. The column `bank_transactions.name` holds 200 (`scripts/create-bank-feed.ts:301`). Directus refuses the whole request of rows.
 
 **Fix.** Set `NAME_MAX` to 200 and correct its comment. `statement-pdf.ts` uses the same constant. What is cut is trace numbers at the end; the original file stays attached. Widening the column would be a schema change and is not needed.
 
@@ -107,11 +107,11 @@ export interface LeftOut { pending: StatementRow[]; earlier: StatementRow[]; lat
 export function trimStatement(s: ReadStatement, cut: { from?: string | null; before?: string | null }): { statement: ReadStatement; leftOut: LeftOut };
 ```
 
-1. **Pending** rows go first (F3).
+1. **Pending** rows go first (F3), inside `readCsvStatement`: it takes the closing balance and `periodEnd` from the newest row, so they must be gone before that. It answers them as `pending` on `ReadStatement`, and `trimStatement` passes them on.
 2. Rows dated before `from` go to `earlier`. The opening balance grows by their sum, and `periodStart` becomes `from`.
 3. Rows dated on or after `before` go to `later`. The closing balance shrinks by their sum, and `periodEnd` becomes the day before `before`.
 
-The same sums apply to a CSV, an OFX file and typed balances, so `prepareStatement` cuts after it has settled the two balances. The proof, the dedupe and the running-balance check then run on what is left. A row keeps its `n`, so its stored id does not change.
+For the other two, the same sums apply to a CSV, an OFX file and typed balances, so `prepareStatement` cuts after it has settled the two balances. If a balance is still missing, `needs_balances` comes first. The "every row is late" check comes before both. The proof, the dedupe and the running-balance check then run on what is left. A row keeps its `n`, so its stored id does not change.
 
 `preparedOut` gains `leftOut: { pending, earlier, later }`, each a count, and `earlierFrom` and `laterFrom`, the two dates. The upload takes two new fields, `keepEarlier` and `onlyBeforeStart`, both `"1"` or absent. The import runs the same code as the preview, so both must send them.
 
@@ -203,15 +203,15 @@ Test the three cases, and that a 500 still shows Try Again.
 ### Check number and bank type (plan §3 item 12)
 
 - `StatementRow` gains `check` and `bankType`, both optional. A CSV reads them through the map; OFX reads `CHECKNUM` and `TRNTYPE`.
-- A pure `bankNote(row)` writes them to `bank_transactions.note` on import: "Slip 1042 · Check deposit". It says "Slip" for a row whose `Details` is `DSLIP` or whose type is a deposit, and "Check" otherwise.
-- Known Chase types get plain words in `bank-layouts.ts`: `ACCT_XFER` Account transfer, `ACH_CREDIT` and `ACH_DEBIT` Electronic payment, `ACH_PAYMENT` and `BILLPAY` Bill payment, `CHECK_DEPOSIT` Check deposit, `CHECK_PAID` Check, `DEPOSIT` Deposit, `FEE_TRANSACTION` Bank fee, `QUICKPAY_CREDIT`, `QUICKPAY_DEBIT`, `PARTNERFI_TO_CHASE` and `CHASE_TO_PARTNERFI` Zelle, `WIRE_INCOMING` Wire. Any other type is written in lower case with spaces.
+- A pure `bankNote(row)` writes them to `bank_transactions.note` on import: "Slip 1042 · Check deposit". The number is a "Slip" on money in and a "Check" on money out. At most 500 characters.
+- Known Chase types get plain words in `bank-layouts.ts`: `ACCT_XFER` Account transfer, `ACH_CREDIT` and `ACH_DEBIT` Electronic payment, `ACH_PAYMENT` and `BILLPAY` Bill payment, `CHECK_DEPOSIT` Check deposit, `CHECK_PAID` Check, `DEPOSIT` Deposit, `FEE_TRANSACTION` Bank fee, `QUICKPAY_CREDIT`, `QUICKPAY_DEBIT`, `PARTNERFI_TO_CHASE` and `CHASE_TO_PARTNERFI` Zelle, `WIRE_INCOMING` Wire. OFX has its own short list: `CHECK` Check, `DEP` and `DIRECTDEP` Deposit, `INT` Interest, `FEE` and `SRVCHG` Bank fee, `XFER` Account transfer; `CREDIT`, `DEBIT` and `OTHER` say nothing and are left out. Any other type is written in lower case with spaces.
 - The year route reads `note` and answers `bankNote`. `Row.vue` shows it in the muted line under the name. It is not one of the row's notes (`past_row_notes`), which are people's.
 
 ### F4 (blocks) and F12 (slows): "Choose a fund", though the account has one
 
 **Cause, one for both.** Adding an account with Operating chosen stores `fund: null`, because an empty fund reads as Operating everywhere else (`FundSelect.vue`). Past Years reads that null as no fund. So the label form starts at "No fund", and Confirm on a group is refused.
 
-**Fix.** A pure `accountFundOf(account, funds)` in `row-lines.ts`: the account's fund, else the fund of kind `operating`, else null.
+**Fix.** A pure `accountFundOf(account, funds)` in `row-lines.ts`: the account's fund, else `operatingOf(funds)` from `past-year-figures.ts`. The year's totals already count a line with no fund that way, so the label and the totals agree.
 - The year route reads `kind` on funds and answers each account's fund through it. `draftsFor` then starts right with no change.
 - `labelRows` builds its `accountFund` map through it (`labelSpecs` reads `kind` too).
 - `normaliseLine` fills an empty fund from the account for `expense` and `other_income` too, as it does for interest and fees. Then no route can be refused for a fund the account already has.
@@ -224,14 +224,18 @@ An owner payment with no fund stays not split, as today. Split by Fund and the r
 
 **Which fund is suggested.** In Past Years, payee memory's fund is used only for rows on an Operating account. On any other account the suggestion takes that account's fund, so one contractor paid from two accounts is not put in the wrong one.
 
+**Test.** On an account stored with no fund and funds on, a group confirms with nothing labelled before, and its lines carry Operating.
+
 ### F5 (blocks): Clear Label leaves the home behind
 
 **Cause.** `clearRows` takes the lines off and keeps the row's `unit`. The remove route counts a `unit` as a label.
 
 **Fix.**
-1. For an **uploaded** row, `clearRows` also empties `unit`, `vendor`, `party_by` and `party_at`, through `writeRowParties` with `party: null`. On an uploaded row only labelling sets them. A bank feed row keeps its party, as `spec-past-books.md` §4.1 says; add this exception there.
-2. The worksheet's `clear()` also sets `row.unit = null` for an uploaded row. The year route answers `uploaded: boolean`.
-3. **Removing a labelled statement** no longer means clearing hundreds of rows by hand. When the remove route refuses with `import_in_use`, the screen asks again:
+1. For an **uploaded** row, `clearRows` also empties `unit`, `vendor`, `party_by` and `party_at`, through `writeRowParties` with `party: null`. No screen but labelling sets them on an uploaded row. A bank feed row keeps its party, as `spec-past-books.md` §4.1 says; add this exception there.
+2. **Relabelling has the same fault.** `labelRows` leaves the old `unit` when the new lines name no home: an owner payment changed to other income keeps its home. For an uploaded row whose lines name no home, write `party: null` there too.
+3. The remove route stops counting an uploaded row that has a home or vendor and no lines. That frees rows cleared before this fix. `past-books-imports.test.ts` expects the old rule; change it.
+4. The worksheet's `clear()` also sets `row.unit = null` for an uploaded row. The year route answers `uploaded: boolean`.
+5. **Removing a labelled statement** no longer means clearing hundreds of rows by hand. When the remove route refuses with `import_in_use`, the screen asks again:
 
 > **Remove the statement and its labels?**
 > 212 of its rows are labelled. Those labels go too. This can't be undone.
@@ -422,7 +426,7 @@ Money in only, and only for a row that names someone. The first source that find
 
 - **One home** is a suggestion: `owner_payment` for that home, `suggestedFrom: "same_payee"`, never strong.
 - **Several homes** is no suggestion. If one of them has dues equal to the amount, the dues rule still offers that one. Otherwise the payee's line says "Jane Sample is on Unit 4 and Unit 7. Choose the home."
-- Source 1 comes first so that a corrected label wins over an older saved name, and a cleared one is forgotten.
+- Source 1 comes first so that a corrected label wins over an older saved name. Clearing a label does not take the name off the home: source 2 still offers it, as a suggestion only, until someone labels that sender otherwise or removes the name from the home.
 
 **Matching a person's name:**
 - The whole name, case, accents and punctuation aside: first and last name both present, as the first and last word, in either order ("SAMPLE JANE"). A middle name or initial between them is allowed.
