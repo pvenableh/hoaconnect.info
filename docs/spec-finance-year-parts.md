@@ -576,6 +576,27 @@ YP.3 (2026-12-29):
 29. **Covered online payment fees are a By vendor row, "Online payment fees",** with no link, so the rows
     add up to money out.
 
+YP.5 (2026-12-29):
+
+30. **A share sends `through` and `was`,** the last month the person saw shared (null: none). `was` is
+    held to strictly: any other value is 409 `sharing_changed`, even when the result would be the same.
+31. **Shortening asks for no readiness,** so a shared month the bank changed can always be taken back.
+    Only sharing and extending check the months, from the first one.
+32. **A month is not shortened past the first with bank rows:** that is Unshare, and the answer says so.
+33. **A wholly shared year also holds back later payments,** when the month they reached the bank in is
+    not shared in the next year. The page says "Payments that reached the bank after December 31, 2026
+    are not shown yet." A year shared before `shared_through` existed keeps showing them.
+34. **A part year does not say "No balance was carried into your account":** its later months may.
+35. **What the feed changed** (§4.2) is a row brought in or removed after the sharing, or one whose labels
+    no longer cover it. The row's own "last updated" is not used: a note or a match would trip it.
+36. **The shared refusal comes before the closed one,** since reopening alone would not open the month.
+37. **A past rate's title counts as a change,** since owners read it. The sheet answers `sharedMonths`.
+38. **A shared reference ledger also stops the start date moving to or before its months.** Moving the
+    start later on a year shared whole first writes the last month owners saw into `shared_through`, so
+    no month is shared without a check.
+39. **Balances for an owner's gaps are still worked out from every row.** Cutting them would show false
+    gaps; a gap is only answered between two months the owner can read.
+
 ## 11. Texts this replaces
 
 YP.7 updates these; this spec does not edit them.

@@ -10,7 +10,8 @@
  * its notes, and a helper's suggested line names the helper.
  *
  * A row with no lines, in an open year, carries `suggestion`, computed on each
- * read and never stored (docs/spec-bank-learner.md §5).
+ * read and never stored (docs/spec-bank-learner.md §5); none in a month
+ * shared with owners, which takes no label (`lockedMonths`).
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { accountFundOf } from "#core/shared/bank/row-lines";
@@ -20,7 +21,7 @@ import { ORG_GATE_KEY, gateOn } from "#core/server/utils/addons";
 import { helpersReady, pastBooksGate, refusePast, suggestedByFields } from "#core/server/utils/past-books";
 import { memberNameByUser, rowNoteOut, ROW_NOTE_FIELDS } from "#core/server/utils/past-helpers";
 import { LINE_FIELDS, lineOut, rowYearOf, suggestionsFor } from "#core/server/utils/past-lines";
-import { yearSpecs } from "#core/server/utils/past-year-rules";
+import { lockedMonthsIn, yearSpecs } from "#core/server/utils/past-year-rules";
 import { RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/past-rate-routes";
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
 import { memoryFactsFor, memoryIndex, memorySpec } from "#core/server/utils/bank-learner";
@@ -94,6 +95,7 @@ export default defineEventHandler(async (event) => {
   }
   const nameOf = memberNameByUser(read.members ?? []);
   const made = (read.years ?? []).find((y) => Number(y.year) === year);
+  const lockedMonths = [...lockedMonthsIn(read)].filter((m) => rowYearOf(`${m}-01`, read) === year).sort();
   const closer = read.closed?.[0]?.closed_by;
   const rates = (data.rates ?? []).map(pastRateOf);
   const facts = unitFactsOf(data.units ?? []);
@@ -158,6 +160,9 @@ export default defineEventHandler(async (event) => {
     canAddVendors,
     state: (made?.state ?? null) as string | null,
     source: (made?.source ?? null) as string | null,
+    /** The last month owners see, and every month that is read only for it. */
+    sharedThrough: lockedMonths.at(-1) ?? null,
+    lockedMonths,
     closedAt: (made?.closed_at ?? null) as string | null,
     closedBy: closer && typeof closer === "object" ? [closer.first_name, closer.last_name].filter(Boolean).join(" ") || null : null,
     startDate: start,
@@ -189,7 +194,7 @@ export default defineEventHandler(async (event) => {
         }),
         notes: (notesOf.get(String(r.id)) ?? []).map((n) => rowNoteOut(n, nameOf)),
         payeeKey: keyOf(r),
-        suggestion: suggestions?.get(String(r.id)) ?? null,
+        suggestion: lockedMonths.includes(String(r.date).slice(0, 7)) ? null : (suggestions?.get(String(r.id)) ?? null),
         /** Why no home is suggested, when the sender is on several. */
         homeChoice: suggestions?.has(String(r.id)) ? null : ((s) => (s && "choose" in s ? s.reason : null))(senders.get(String(r.id))),
       })),

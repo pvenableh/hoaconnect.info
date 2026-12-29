@@ -7,7 +7,7 @@
  * ahead and PB.A's pasted list already credited it; home 8 paid $800.00 ahead
  * and the pasted list credited $420.00.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ID, ORG, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney, type MoneyCapture } from "./__fixtures__/money-env";
 import { booksRowsFrom, checkBooks } from "#core/shared/money/books-check";
@@ -189,6 +189,7 @@ const failingRules = () => {
 };
 
 beforeAll(async () => {
+  vi.stubGlobal("useRuntimeConfig", () => ({ public: {} }));
   fake = stubGlobals(state);
   cap = await stubMoney(state);
   const funds = await import("#core/server/utils/funds");
@@ -205,7 +206,12 @@ beforeAll(async () => {
   for (const [name, path] of Object.entries(ROUTES)) h[name] = (await import(/* @vite-ignore */ path)).default;
 });
 
+afterEach(() => vi.useRealTimers());
+
+// 2026 is over: a month is shared once it has ended.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-01-05T15:00:00Z"));
   state.db = db();
   as(WHO.admin);
   fake.reset();
@@ -467,7 +473,7 @@ describe("the Secretary keeps the records (PB.9c)", () => {
   const withdraw = (id: string) => h.withdraw!(ev({ params: { id }, body: { orgId: ORG } }));
   const withdrawList = (approvalId: string) => h.withdrawList!(ev({ params: { approvalId }, body: { orgId: ORG } }));
   const hold = (approvalId: string, on: boolean) => h.hold!(ev({ params: { approvalId }, body: { orgId: ORG, hold: on } }));
-  const share = () => h.share!(ev({ params: year(), body: { orgId: ORG } }));
+  const share = () => h.share!(ev({ params: year(), body: { orgId: ORG, through: "2026-12", was: null } }));
   const single = () => h.single!(ev({ body: { orgId: ORG, clientKey: key(), kind: "fund", fundId: "f-sa", amount: 100, year: 2026, reason: "Confirmed by the accountant", documentId: DOC } }));
   /** Two of the committee who did not ask. */
   async function approveOthers(approvalId: string) {

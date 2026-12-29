@@ -15,6 +15,7 @@
  *   409 no_start                     no start date yet
  *   422 after_start                  rows dated on or after the start, named (`onlyBeforeStart` leaves them out)
  *   409 year_refused                 a year of the new rows is closed, or has another source
+ *   409 month_shared                 a new row is in a month shared with owners
  *   422 does_not_add_up              the proof (rule 3) fails: the gap and the jump named
  *
  * A statement whose rows are all here already (the same file again, or a
@@ -85,7 +86,7 @@ export default defineEventHandler(async (event) => {
   const p = prepareStatement(upload, read);
   if (p.state !== "ready") {
     const [code, text] = REFUSED[p.state];
-    refusePast(code, p.state, p.years[0]?.message ?? text, { preview: preparedOut(p) });
+    refusePast(code, p.years[0]?.reason === "month_shared" ? "month_shared" : p.state, p.years[0]?.message ?? text, { preview: preparedOut(p) });
   }
   const s = p.statement!;
 

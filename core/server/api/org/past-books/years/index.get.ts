@@ -12,7 +12,7 @@ import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/ut
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { pastBooksGate } from "#core/server/utils/past-books";
 import { rowYearOf } from "#core/server/utils/past-lines";
-import { yearSpecs } from "#core/server/utils/past-year-rules";
+import { lockedMonthsIn, yearSpecs } from "#core/server/utils/past-year-rules";
 import { cents } from "#core/shared/money/charge-corrections";
 import { rowState } from "#core/shared/bank/row-lines";
 
@@ -51,15 +51,20 @@ export default defineEventHandler(async (event) => {
   }
   const made = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
   for (const y of made.keys()) of(y);
+  const locked = [...lockedMonthsIn(read)].sort();
   const years = [...tally.entries()]
     .sort(([a], [b]) => b - a)
     .map(([year, t]) => {
       const y = made.get(year);
+      const lockedMonths = locked.filter((m) => rowYearOf(`${m}-01`, read) === year);
       return {
         year,
         id: y ? String(y.id) : null,
         source: y?.source ?? null,
         state: y?.state ?? null,
+        /** The last month owners see, and every month that is read only for it. */
+        sharedThrough: lockedMonths.at(-1) ?? null,
+        lockedMonths,
         rows: t.rows,
         labelled: t.rows - t.partly - t.unlabelled,
         partly: t.partly,

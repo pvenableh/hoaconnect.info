@@ -13,7 +13,8 @@
  *   - `createPastYears`: a fiscal year in Past Years (past-year-rules.ts).
  *
  * Only rows before the books' start, or uploaded rows, take lines. A closed
- * year takes no write. Money in dollars at the edges, cents inside.
+ * year takes no write, nor does a month shared with owners
+ * (docs/spec-finance-year-parts.md §4.2). Money in dollars at the edges, cents inside.
  */
 import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";
@@ -26,13 +27,14 @@ import { postLedgerSafely } from "#core/server/utils/ledger-post";
 import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } from "#core/server/utils/past-books";
-import { YEAR_FIELDS, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
+import { lockedMonthsIn, YEAR_FIELDS, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
 import { proposeTransferPairs, type FeedRow } from "#core/shared/bank/pairing";
 import { transferTextOf } from "#core/shared/bank/transfer-text";
 import { learnFromRows } from "#core/server/utils/bank-learner";
 import { answerFromLines } from "#core/shared/bank/payee-memory";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
+import { monthSharedText } from "#core/shared/bank/past-sharing";
 import {
   accountFundOf, homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
   type LineDraft, type LineKind, type LineRefusalReason, type SuggestedLine, type SuggestFacts,
@@ -261,8 +263,8 @@ const storedDraft = (l: Record<string, any>): LineDraft => ({
 const labelKey = (lines: readonly LineDraft[]) =>
   lines.map((l) => [l.kind, l.amountCents, l.unitId, l.fundId, l.category, l.vendorId, l.otherRowId].map((v) => v ?? "").join("|")).sort().join(";");
 
-type RowReason = LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled" | "helper_confirm" | "no_suggestion" | "suggestion_changed";
-const ROW_TEXT: Record<RowReason, string> = {
+type RowReason = LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled" | "helper_confirm" | "no_suggestion" | "suggestion_changed" | "month_shared";
+const ROW_TEXT: Record<Exclude<RowReason, "month_shared">, string> = {
   ...REFUSAL_TEXT,
   already_labelled: "That row is already labelled. Leave a note instead.",
   not_found: "That row is not in this community's bank rows.",
@@ -275,7 +277,7 @@ const ROW_TEXT: Record<RowReason, string> = {
 
 const STATUS: Partial<Record<RowReason, 403 | 404 | 409>> = {
   year_closed: 409, after_start: 409, not_found: 404, row_removed: 409, other_source: 409, already_labelled: 409, helper_confirm: 403,
-  no_suggestion: 409, suggestion_changed: 409,
+  no_suggestion: 409, suggestion_changed: 409, month_shared: 409,
 };
 
 interface RowProblem {
@@ -283,11 +285,16 @@ interface RowProblem {
   reason: RowReason;
   lineIndex?: number;
   gap?: number;
+  /** The row's month, for `month_shared`. */
+  month?: string;
 }
+
+const monthOf = (row: Record<string, any>): string => String(row.date).slice(0, 7);
 
 function refuseRows(problems: readonly RowProblem[]): never {
   const first = problems[0]!;
-  return refusePast(STATUS[first.reason] ?? 422, first.reason, problems.length > 1 ? `${problems.length} rows could not be labelled. ${ROW_TEXT[first.reason]}` : ROW_TEXT[first.reason], {
+  const text = first.reason === "month_shared" ? monthSharedText([first.month!]) : ROW_TEXT[first.reason];
+  return refusePast(STATUS[first.reason] ?? 422, first.reason, problems.length > 1 ? `${problems.length} rows could not be labelled. ${text}` : text, {
     rows: problems,
   });
 }
@@ -333,6 +340,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   const funds = (read.funds ?? []).map((f) => ({ id: String(f.id), kind: (f.kind ?? null) as string | null }));
   const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), ctx.fundsOn ? accountFundOf({ fund: bankRefId(a.fund) }, funds) : bankRefId(a.fund)]));
   const yearsByNumber = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
+  const locked = lockedMonthsIn(read);
 
   const problems: RowProblem[] = [];
   const ready: Array<{ row: Record<string, any>; lines: LineDraft[]; year: number }> = [];
@@ -350,6 +358,11 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
     const had = yearsByNumber.get(year);
     if (had && had.source !== "statements") {
       problems.push({ rowId: item.rowId, reason: "other_source" });
+      continue;
+    }
+    // Before the closed year: reopening alone would not open a shared month.
+    if (locked.has(monthOf(row))) {
+      problems.push({ rowId: item.rowId, reason: "month_shared", month: monthOf(row) });
       continue;
     }
     // A helper suggests only where nothing is confirmed yet (PB.11).
@@ -398,7 +411,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       continue;
     }
     if (other.removed_at || other.pending || bankRefId(other.account) === bankRefId(row.account) || cents(other.amount) !== -line!.amountCents) continue;
-    if ((oldOf.get(String(other.id)) ?? []).length) continue;
+    if ((oldOf.get(String(other.id)) ?? []).length || locked.has(monthOf(other))) continue;
     const year = rowYearOf(other.date, read);
     const had = yearsByNumber.get(year);
     if (had ? had.source !== "statements" || had.state === "closed" : !!yearRefusal(year, read)) continue;
@@ -507,19 +520,22 @@ export async function takeLinesOff(orgId: string, userId: string, rows: readonly
 }
 
 /**
- * Takes the rows' lines off (`takeLinesOff`). A closed year, or a row on or
- * after the start, is refused. The other side of a transfer is cleared too when
- * its one line points back and its year is open; `rows` names every row cleared.
+ * Takes the rows' lines off (`takeLinesOff`). A closed year, a month shared
+ * with owners, or a row on or after the start, is refused. The other side of a
+ * transfer is cleared too when its one line points back, its year is open and
+ * its month is not shared; `rows` names every row cleared.
  */
 export async function clearRows(event: H3Event, orgId: string, rowIds: readonly string[]): Promise<{ cleared: number; rows: string[]; viewer: PastBooksViewer }> {
   const { viewer, read } = await pastBooksGate(event, orgId, "canLabel", "Labelling past bank rows", { write: true, specs: labelSpecs(orgId, rowIds) });
   const start = booksStartFrom(read);
   const yearsByNumber = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
+  const locked = lockedMonthsIn(read);
   const problems: RowProblem[] = [];
   for (const id of rowIds) {
     const row = (read.rows ?? []).find((r) => String(r.id) === id);
     if (!row) problems.push({ rowId: id, reason: "not_found" });
     else if (!isPastRow({ date: String(row.date), source: row.source }, start)) problems.push({ rowId: id, reason: "after_start" });
+    else if (locked.has(monthOf(row))) problems.push({ rowId: id, reason: "month_shared", month: monthOf(row) });
     else if (yearsByNumber.get(rowYearOf(row.date, read))?.state === "closed") problems.push({ rowId: id, reason: "year_closed" });
   }
   if (problems.length) refuseRows(problems);
@@ -534,7 +550,7 @@ export async function clearRows(event: H3Event, orgId: string, rowIds: readonly 
       const lines = (more.lines ?? []).filter((l) => bankRefId(l.row) === String(other.id));
       const back = lines.length === 1 && lines[0]!.kind === "transfer" && own.includes(String(bankRefId(lines[0]!.other_row)));
       if (!back || !isPastRow({ date: String(other.date), source: other.source }, start)) continue;
-      if (yearsByNumber.get(rowYearOf(other.date, read))?.state === "closed") continue;
+      if (locked.has(monthOf(other)) || yearsByNumber.get(rowYearOf(other.date, read))?.state === "closed") continue;
       rows.push(other);
       old.push(String(lines[0]!.id));
     }

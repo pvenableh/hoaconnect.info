@@ -3235,12 +3235,19 @@ export function buildPastYearReopenedEntry(input: {
   };
 }
 
-/** "2026 in Past Years shared with owners by Pat Lee." / "… taken back from owners by Pat Lee." Board-only. */
+/**
+ * "2026 in Past Years shared with owners by Pat Lee." / "… taken back from
+ * owners by Pat Lee." Board-only. With `change`, by month
+ * (docs/spec-finance-year-parts.md §4.4): "January to February 2027 in Past
+ * Years shared with owners …", "March 2027 … added for owners …".
+ */
 export function buildPastYearSharedEntry(input: {
   readonly organizationId: string;
   readonly organizationName: string | null;
   readonly year: number;
   readonly shared: boolean;
+  /** The months this write shared, added or took back, in words, and the last month owners see now and saw before. */
+  readonly change?: { readonly months: string | null; readonly added: boolean; readonly through: string | null; readonly was: string | null };
   readonly actor: LedgerActor;
   readonly occurredAt: string;
 }): LedgerEntry {
@@ -3254,8 +3261,8 @@ export function buildPastYearSharedEntry(input: {
     actor_name: input.actor.name,
     actor_email: input.actor.email,
     visibility: defaultVisibilityFor(eventType),
-    summary: `${input.year} in Past Years ${input.shared ? "shared with owners" : "taken back from owners"} by ${input.actor.name}.`,
-    payload: { organization_name: input.organizationName, year: input.year },
+    summary: `${input.change?.months ?? input.year} in Past Years ${input.shared ? (input.change?.added ? "added for owners" : "shared with owners") : "taken back from owners"} by ${input.actor.name}.`,
+    payload: { organization_name: input.organizationName, year: input.year, ...(input.change ? { through: input.change.through, was: input.change.was } : {}) },
   };
 }
 

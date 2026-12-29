@@ -5,7 +5,7 @@
  * rents unit 1. Every home paid each month on the 2nd by Zelle; unit 1's June
  * was paid by the seller on Jun 2.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ID, ORG, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney, type MoneyCapture } from "./__fixtures__/money-env";
 import { booksRowsFrom, checkBooks } from "#core/shared/money/books-check";
@@ -49,8 +49,6 @@ function paid(unit: string, month: string, cents = 40_000) {
 function db(): Db {
   const base = seed();
   const rows = ["u1", "u2", "u3"].flatMap((u) => MONTHS.map((m) => paid(u, m)));
-  // A suggestion nobody confirmed: never shown.
-  rows.push({ ...paid("u2", "2026-12", 99_900), line: { ...paid("u2", "2026-12", 99_900).line, id: "l-sugg", row: "u2-2026-12-s", confirmed_by: null, suggested_from: "same_payee" } as any, row: { ...paid("u2", "2026-12", 99_900).row, id: "u2-2026-12-s", external_id: "upload:s" } });
   const member = (p: { userId: string; memberId: string; first: string }, type = "owner") => ({ id: p.memberId, organization: ORG, user: p.userId, first_name: p.first, last_name: "Home", status: "active", member_type: type });
   return {
     ...base,
@@ -90,6 +88,13 @@ function db(): Db {
   };
 }
 
+/** A row the feed brings after the sharing, its suggestion confirmed by nobody: never shown. */
+const suggested = () => {
+  const { row, line } = paid("u2", "2026-12", 99_900);
+  state.db.bank_transactions!.push({ ...row, id: "u2-2026-12-s", source: "plaid", external_id: "s" });
+  state.db.bank_row_lines!.push({ ...line, id: "l-sugg", row: "u2-2026-12-s", confirmed_by: null, suggested_from: "same_payee" });
+};
+
 const state: { who: Who; db: Db } = { who: WHO.admin, db: db() };
 let fake: ReturnType<typeof stubGlobals>;
 let cap: MoneyCapture;
@@ -115,7 +120,8 @@ const as = (who: Who) => (state.who = who);
 const refused = (p: Promise<any>) => p.then((v) => ({ ok: v }), (e) => ({ status: e.statusCode, reason: e.data?.reason, message: e.message }));
 const y26 = { year: "2026" };
 const mine = (query: Record<string, string> = {}) => h.mine!(ev({ query: { orgId: ORG, ...query } }));
-const share = () => h.share!(ev({ params: y26, body: { orgId: ORG } }));
+/** All of 2026, from not shared. */
+const share = (was: string | null = null) => h.share!(ev({ params: y26, body: { orgId: ORG, through: "2026-12", was } }));
 const unshare = () => h.unshare!(ev({ params: y26, body: { orgId: ORG } }));
 const close = () => {
   state.db.past_years![0]!.state = "closed";
@@ -140,6 +146,7 @@ const books = () => {
 };
 
 beforeAll(async () => {
+  vi.stubGlobal("useRuntimeConfig", () => ({ public: {} }));
   fake = stubGlobals(state);
   cap = await stubMoney(state);
   vi.stubGlobal("requireAnyModule", async () => undefined);
@@ -157,7 +164,12 @@ beforeAll(async () => {
   for (const [name, path] of Object.entries(ROUTES)) h[name] = (await import(/* @vite-ignore */ path)).default;
 });
 
+afterEach(() => vi.useRealTimers());
+
+// 2026 is over: a month is shared once it has ended.
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2027-01-05T15:00:00Z"));
   state.db = db();
   as(WHO.admin);
   fake.reset();
@@ -174,17 +186,18 @@ describe("an unshared year", () => {
     }
   });
 
-  it("cannot be shared until it is closed; then admins and the Treasurer share it, sending nothing", async () => {
-    expect(await refused(share())).toMatchObject({ status: 409, reason: "not_closed" });
-    close();
+  it("needs its months labelled, not closed; then admins and the Treasurer share it, sending nothing", async () => {
+    suggested();
+    expect(await refused(share())).toMatchObject({ status: 409, reason: "rows_not_labelled", message: "December 2026 has 1 row not labelled yet." });
+    state.db.bank_transactions!.pop();
     as(WHO.cy);
     expect((await refused(share())).status).toBe(403);
     as(WHO.ann);
     expect(await share()).toMatchObject({ shared: true, already: false });
-    expect(state.db.past_years![0]).toMatchObject({ shared_by: WHO.ann.userId, unshared_at: null });
+    expect(state.db.past_years![0]).toMatchObject({ state: "working", shared_by: WHO.ann.userId, unshared_at: null, shared_through: "2026-12" });
     expect(cap.notices).toEqual([]);
     expect(cap.ledger.map((e) => e.event_type)).toEqual(["past_year_shared"]);
-    expect(await share()).toMatchObject({ already: true });
+    expect(await share("2026-12")).toMatchObject({ already: true });
   });
 });
 
@@ -328,6 +341,7 @@ describe("a shared year, read by owners", () => {
   beforeEach(async () => {
     close();
     await share();
+    suggested();
   });
 
   it("a buyer from Jun 15 sees June onward, and not the seller's June payment", async () => {
@@ -381,8 +395,10 @@ describe("a shared year, read by owners", () => {
   });
 
   it("sharing leaves the books check and every live row as they were", async () => {
+    state.db.bank_row_lines!.pop();
     const before = { books: books(), charges: structuredClone(state.db.payment_requests), allocations: structuredClone(state.db.payment_allocations), adjustments: structuredClone(state.db.opening_adjustments) };
     await unshare();
+    state.db.bank_transactions!.pop();
     await share();
     expect({ books: books(), charges: state.db.payment_requests, allocations: state.db.payment_allocations, adjustments: state.db.opening_adjustments }).toEqual(before);
   });

@@ -6,9 +6,11 @@
  */
 import { booksStartFrom, booksStartSpecs } from "#core/server/utils/bank";
 import { fiscalYearRange } from "#core/shared/finance/reports";
+import { sharedMonthsOf } from "#core/shared/finance/month-sources";
+import { monthSharedText } from "#core/shared/bank/past-sharing";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 
-export const YEAR_FIELDS = ["id", "year", "scope_key", "source", "state", "closed_at"] as const;
+export const YEAR_FIELDS = ["id", "year", "scope_key", "source", "state", "closed_at", "shared_at", "unshared_at", "shared_through"] as const;
 
 /** What a past-books write reads beside the gate's: the start, the fiscal year, the years. */
 export function yearSpecs(orgId: string): Record<string, any> {
@@ -34,4 +36,20 @@ export function yearRefusal(year: number, read: Record<string, any[]>): { status
   const had = (read.years ?? []).find((y) => Number(y.year) === year);
   if (had && had.source !== "statements") return { status: 409, reason: "other_source", message: `${year} is in Past Years from a reference ledger.` };
   return null;
+}
+
+/**
+ * The statement months owners see (docs/spec-finance-year-parts.md §4.2), from
+ * a read holding `yearSpecs`. No write may change one, whether its year is
+ * closed, open or reopened.
+ */
+export const lockedMonthsIn = (read: Record<string, any[]>): Set<string> =>
+  sharedMonthsOf((read.years ?? []).filter((y) => y.source !== "reference_ledger"), startMonthOf(read.fiscalOrg?.[0]), booksStartFrom(read));
+
+/** 409 `month_shared` when any of these months is shared with owners. */
+export function refuseShared(months: Iterable<string>, locked: ReadonlySet<string>): void {
+  const hit = [...new Set(months)].filter((m) => locked.has(m)).sort();
+  if (!hit.length) return;
+  const message = monthSharedText(hit);
+  throw createError({ statusCode: 409, statusMessage: message, message, data: { reason: "month_shared", months: hit } });
 }

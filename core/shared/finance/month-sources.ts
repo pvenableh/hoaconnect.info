@@ -60,19 +60,29 @@ export const shiftMonth = (month: string, by: number): string => {
   return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, "0")}`;
 };
 
-/**
- * The months owners read from Past Years: every month before the books' start of
- * each statements year that is shared. A year is shared whole until YP.5.
- */
-export function sharedMonthsOf(years: ReadonlyArray<{ year: unknown; shared_at?: unknown; unshared_at?: unknown }>, startMonth: number, start: string | null): Set<string> {
-  const months = years
-    .filter((y) => !!y.shared_at && !y.unshared_at)
-    .flatMap((y) => {
-      const first = fiscalYearRange(Number(y.year), startMonth).start.slice(0, 7);
-      return Array.from({ length: 12 }, (_, i) => shiftMonth(first, i));
-    });
-  return new Set(months.filter((m) => !start || m < start.slice(0, 7)));
+/** A `past_years` row's sharing. `shared_through` empty on a shared year: every month before the books' start. */
+export interface SharedYear {
+  year: unknown;
+  shared_at?: unknown;
+  unshared_at?: unknown;
+  shared_through?: unknown;
 }
+
+/**
+ * The months of a past year owners see, which no write may change (§4.2): from
+ * the fiscal year's first month through `shared_through`, before the books'
+ * start. It includes months before the first with records, so nothing can add
+ * a new first month. Empty while the year is not shared.
+ */
+export function lockedMonthsOf(y: SharedYear, startMonth: number, start: string | null): string[] {
+  if (!y.shared_at || y.unshared_at) return [];
+  const first = fiscalYearRange(Number(y.year), startMonth).start.slice(0, 7);
+  const through = y.shared_through ? String(y.shared_through) : null;
+  return Array.from({ length: 12 }, (_, i) => shiftMonth(first, i)).filter((m) => (!start || m < start.slice(0, 7)) && (!through || m <= through));
+}
+
+/** The months owners read from Past Years, over every year given. */
+export const sharedMonthsOf = (years: readonly SharedYear[], startMonth: number, start: string | null): Set<string> => new Set(years.flatMap((y) => lockedMonthsOf(y, startMonth, start)));
 
 /** Months a statement covers, as Past Years counts them: every month it touches. */
 export function monthsCovered(s: Pick<PastStatement, "start" | "end">): string[] {

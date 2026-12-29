@@ -152,6 +152,14 @@ describe("1. the driving case", () => {
     for (const n of ["56000", "51500", "8500"]) expect(JSON.stringify(owner)).not.toContain(n);
   });
 
+  it("shared through February, an owner has no March and no line about April's opening (§7)", async () => {
+    state.db.past_years!.find((y) => y.id === "py-27")!.shared_through = "2027-02";
+    const owner = await get({}, PERSONAS.owner);
+    expect(sources(owner)).toEqual(["statements", "statements", "none", "recorded", null]);
+    expect(owner).toMatchObject({ moneyIn: 42_000, moneyOut: 26_750, gaps: [] });
+    expect(await get()).toMatchObject({ moneyIn: 56_500, moneyOut: 36_750, gaps: [{ from: "2027-03" }] });
+  });
+
   it("works for a year that starts in July", async () => {
     state.db.hoa_organizations!.find((o) => o.id === ORG)!.fiscal_year_start_month = 7;
     const a = await get();

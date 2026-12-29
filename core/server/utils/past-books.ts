@@ -35,7 +35,8 @@ import { createAs } from "#core/server/utils/create-as";
 import { storeRecordUpload } from "#core/server/utils/private-uploads";
 import { fiscalYearFor, startMonthOf } from "#core/server/utils/financial-reports";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
-import { yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
+import { monthSharedText } from "#core/shared/bank/past-sharing";
+import { lockedMonthsIn, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { deleteFiles } from "@directus/sdk";
 
 /** The largest statement file read (a year of a busy account is well under it). */
@@ -343,7 +344,7 @@ export interface Prepared {
   /** The books' start, when rows from it on were left out. */
   laterFrom: string | null;
   /** The fiscal years of the rows to write that take no more. */
-  years: Array<{ year: number; reason: "closed" | "other_source"; message: string }>;
+  years: Array<{ year: number; reason: "month_shared" | "closed" | "other_source"; message: string }>;
   incoming: IncomingRow[];
   afterStart: IncomingRow[];
   create: IncomingRow[];
@@ -397,10 +398,16 @@ function strayDaysUpTo(rows: ReadStatement["rows"], startMonth: number, stored: 
   return stored.some((s) => s.date < next) ? null : next;
 }
 
-/** Which fiscal years of the rows to write take no more: closed, or another source. */
+/** Which fiscal years of the new rows take no more: a month of them is shared with owners, closed, or another source. */
 function refusedYears(rows: readonly IncomingRow[], read: Record<string, any[]>, startMonth: number): Prepared["years"] {
   const out: Prepared["years"] = [];
+  const locked = lockedMonthsIn(read);
   for (const year of [...new Set(rows.map((r) => fiscalYearOf(r.date, startMonth)))].sort()) {
+    const shared = rows.filter((r) => fiscalYearOf(r.date, startMonth) === year).map((r) => r.date.slice(0, 7)).filter((m) => locked.has(m));
+    if (shared.length) {
+      out.push({ year, reason: "month_shared", message: monthSharedText(shared) });
+      continue;
+    }
     if ((read.years ?? []).some((y) => Number(y.year) === year && y.state === "closed")) {
       out.push({ year, reason: "closed", message: `${year} is closed, so nothing can be added to it. An admin can reopen it from Past Years.` });
       continue;

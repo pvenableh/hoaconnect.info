@@ -6,7 +6,8 @@
  * Refused while a row has a line (Past Years' labels) or a match (409
  * `import_in_use`, the rows named, `labelled` counted). `clearLabels` takes the
  * labels off first (needs the right to label too; a labelled row in a closed
- * year, or a matched row, is still refused). Then: the import is marked
+ * year, or a matched row, is still refused). Any row in a month shared with
+ * owners, labelled or not, refuses it (409 `month_shared`). Then: the import is marked
  * `removed` (with the reason), its rows are deleted, and its report and file:
  * deleted while never published, else withdrawn and kept. An import already
  * removed answers `already: true` and writes nothing.
@@ -18,7 +19,7 @@ import { deleteItems, updateItem } from "@directus/sdk";
 import { bankRefId, guardBank } from "#core/server/utils/bank";
 import { IMPORT_FIELDS, importOut, pastBooksGate, refusePast } from "#core/server/utils/past-books";
 import { ROW_FIELDS, rowYearOf, takeLinesOff } from "#core/server/utils/past-lines";
-import { yearSpecs } from "#core/server/utils/past-year-rules";
+import { lockedMonthsIn, refuseShared, yearSpecs } from "#core/server/utils/past-year-rules";
 import { deleteUnpublishedReport } from "#core/server/utils/financial-report-delete";
 import { REFUSAL_TEXT } from "#core/shared/bank/row-lines";
 
@@ -51,6 +52,7 @@ export default defineEventHandler(async (event) => {
   if (imp.state === "removed") return { import: importOut(imp), removed: 0, already: true };
 
   const rows = read.rows ?? [];
+  refuseShared(rows.map((r) => String(r.date).slice(0, 7)), lockedMonthsIn(read));
   const labelled = new Set((read.lines ?? []).map((l) => bankRefId(l.row)).filter(Boolean));
   const matched = rows.filter((r) => (r.match_kind ?? "none") !== "none");
   const inUse = rows.filter((r) => labelled.has(String(r.id)) || (r.match_kind ?? "none") !== "none");

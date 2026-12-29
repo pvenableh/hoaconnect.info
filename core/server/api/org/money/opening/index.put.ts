@@ -3,13 +3,17 @@
  * fileIds, note } (package 4.11, docs/spec-payments-desk.md §21.2). Saves the
  * draft opening; 409 once the books are open (every change is then an
  * adjustment, D-74). Answers `openingPlan`, so the sheet's figures are the
- * server's. Admin or the Treasurer (money:bill); QuickBooks leads → 409.
+ * server's. Admin or the Treasurer (money:bill); QuickBooks leads → 409. So
+ * does a start on or before a month Past Years shares with owners.
  */
 import { createItem, updateItem } from "@directus/sdk";
 import { z } from "zod";
 import { openingPlan, refusalWords, statementTotal, storedStatementLines, type FundLine, type StatementLine } from "#core/shared/money/opening";
 import { booksOpen, openingFileIds, readOpening, refuseOpening, requireOpeningWrite } from "#core/server/utils/opening";
 import { assertDocumentInOrg } from "#core/server/utils/unit-record-writes";
+import { startMonthOf } from "#core/server/utils/financial-reports";
+import { lockedMonthsOf } from "#core/shared/finance/month-sources";
+import { monthSpans } from "#core/shared/bank/past-sharing";
 import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const cents = z.number().int("Use whole cents.").min(-100_000_000_00).max(100_000_000_00);
@@ -48,9 +52,20 @@ export default defineEventHandler(async (event) => {
     allocations: { collection: "payment_allocations", filter: { ...org, kind: { _eq: "payment" } }, fields: ["id", "kind", "date", "transaction"], limit: -1 },
     expenses: { collection: "payment_expenses", filter: { ...org, status: { _eq: "paid" } }, fields: ["id", "status", "paid_date", "expense_date"], limit: -1 },
     transfers: { collection: "fund_transfers", filter: { ...org, status: { _eq: "done" } }, fields: ["id", "status", "date"], limit: -1 },
+    pastYears: { collection: "past_years", filter: { ...org, shared_at: { _nnull: true }, unshared_at: { _null: true } }, fields: ["id", "year", "source", "shared_at", "unshared_at", "shared_through"], limit: -1 },
   });
   const who = await requireOpeningWrite(event, ctx);
   if (booksOpen(ctx)) refuseOpening(409, "The books are open. Change an opening through an opening adjustment.", "books_open");
+
+  // Owners read Past Years up to the start: moving it back would take months from them unsaid.
+  const oldStart = ctx.opening?.startDate ?? null;
+  const sharedYears = (ctx.read.pastYears ?? []).map((y) => ({ y, months: lockedMonthsOf(y, startMonthOf(ctx.org), oldStart) }));
+  const lost = sharedYears.flatMap((s) => s.months).filter((m) => m >= startDate.slice(0, 7));
+  if (lost.length) {
+    refuseOpening(409, `${monthSpans(lost)} ${lost.length > 1 ? "are" : "is"} shared from Past Years. Take ${lost.length > 1 ? "them" : "it"} back first.`, "month_shared");
+  }
+  // A year shared whole has no last month stored. A later start would add months nobody checked, so the last one is written first.
+  const widened = oldStart ? sharedYears.filter((s) => s.y.source === "statements" && !s.y.shared_through && s.months.length && lockedMonthsOf(s.y, startMonthOf(ctx.org), startDate).length > s.months.length) : [];
 
   // A file not already on the draft must be one of the community's.
   const known = openingFileIds(ctx);
@@ -82,6 +97,7 @@ export default defineEventHandler(async (event) => {
     note: parsed.data.note ?? null,
   };
   const d = getTypedDirectus();
+  for (const s of widened) await d.request(updateItem("past_years" as any, s.y.id, { shared_through: s.months.at(-1) } as any));
   if (ctx.openingRow?.id) await d.request(updateItem("books_openings" as any, ctx.openingRow.id, row as any));
   else await d.request(createItem("books_openings" as any, { organization: orgId, created_by: who.userId, ...row } as any));
 

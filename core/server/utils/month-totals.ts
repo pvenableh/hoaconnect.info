@@ -54,7 +54,7 @@ export async function readMonthContext(event: H3Event, orgId: string): Promise<M
     // Recorded money as the Finances page counts it, in and out.
     ...financeRowSpecs(orgId),
     ...booksStartSpecs(orgId),
-    pastYears: { collection: "past_years", filter: { ...org, source: { _eq: "statements" } }, fields: ["year", "shared_at", "unshared_at"], limit: -1 },
+    pastYears: { collection: "past_years", filter: { ...org, source: { _eq: "statements" } }, fields: ["year", "shared_at", "unshared_at", "shared_through"], limit: -1 },
     months: { collection: "month_totals", filter: org, fields: [...MONTH_TOTAL_FIELDS], limit: -1 },
   } as any)) as Record<string, any[]>;
   const row = rememberOrgGate(event, orgId, read) as Record<string, any> | null;

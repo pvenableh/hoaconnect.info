@@ -1,6 +1,7 @@
 /**
  * GET /api/org/past-books/years/:year/owners?orgId — the year's Owners part
- * (package PB.7a): whether it is shared, why it cannot be yet, the homes to
+ * (package PB.7a): what owners see, the months it can be shared through and
+ * why the next cannot (docs/spec-finance-year-parts.md §3.5), the homes to
  * preview, the owners' Something Looks Wrong notes, and a reference ledger's
  * loads.
  *

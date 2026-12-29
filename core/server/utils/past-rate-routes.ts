@@ -4,7 +4,8 @@
  *   - `readPastRates` / `savePastRates`: the rates sheet. One batched read;
  *     a save checks every rate (`rateRefusal`) before anything is written,
  *     then deletes, creates and updates only what changed. A change whose
- *     effect reaches a closed year is refused.
+ *     effect reaches a closed year is refused, and so is one that changes what
+ *     a home owed in a month shared with owners.
  *   - `suggestPastRates`: monthly rates the confirmed owner payments suggest
  *     (§6.3). Writes nothing.
  *   - `splitByFund`: `proposeFundSplits` over the chosen rows (§6.2). Writes
@@ -29,7 +30,7 @@ import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast } from "#core/server/utils/past-books";
 import { LINE_FIELDS, MAX_BULK_ROWS } from "#core/server/utils/past-lines";
-import { YEAR_FIELDS, yearSpecs } from "#core/server/utils/past-year-rules";
+import { lockedMonthsIn, refuseShared, YEAR_FIELDS, yearSpecs } from "#core/server/utils/past-year-rules";
 import { partyUnitLabel } from "#core/server/utils/payment-names";
 
 const deleteItems = (...a: unknown[]) => (sdk as any).deleteItems(...a);
@@ -151,6 +152,8 @@ function sheetOf(read: Record<string, any[]>, rates: readonly PastRate[], canEdi
     canEdit,
     startDate: booksStartFrom(read),
     closedThrough: closedThroughOf(read),
+    /** Months owners see: a change to what a home owed in one is refused. */
+    sharedMonths: [...lockedMonthsIn(read)].sort(),
     rates: rates.map(rateOut),
     units: (read.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
     funds: (read.funds ?? []).filter((f) => f.status !== "closed").map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund"), kind: (f.kind ?? null) as string | null })),
@@ -162,6 +165,19 @@ export type RatesSheet = ReturnType<typeof sheetOf>;
 export async function readPastRates(event: H3Event, orgId: string): Promise<RatesSheet> {
   const { viewer, read } = await pastBooksGate(event, orgId, "canRead", "Past Years", { write: false, specs: rateSpecs(orgId) });
   return sheetOf(read, (read.rates ?? []).map(pastRateOf), viewer.access.canUpload);
+}
+
+/** The shared months in which any home's charges, as its owner reads them (title and amount), differ between two sets of rates. */
+function owedChanges(read: Record<string, any[]>, before: readonly PastRate[], after: readonly PastRate[]): string[] {
+  const months = [...lockedMonthsIn(read)].sort();
+  if (!months.length) return [];
+  const facts = unitFactsOf(read.units ?? []);
+  const owed = (rates: readonly PastRate[]) => {
+    const table = owedTable([...rates], facts, months, overridesOf(read.years ?? []));
+    return (month: string) => JSON.stringify([...table].map(([unit, list]) => [unit, (list.find((m) => m.month === month)?.lines ?? []).filter((l) => l.cents).map((l) => `${l.title}|${l.cents}`).sort()]).filter(([, l]) => l!.length));
+  };
+  const [was, is] = [owed(before), owed(after)];
+  return months.filter((m) => was(m) !== is(m));
 }
 
 const sameRate = (a: PastRate, b: PastRate) => JSON.stringify(rateRow(a)) === JSON.stringify(rateRow(b));
@@ -186,6 +202,8 @@ export async function savePastRates(event: H3Event, orgId: string, raw: unknown)
   const removed = [...stored.values()].filter((r) => !keep.has(r.id));
   const fresh = sent.filter((r) => !stored.has(r.id));
   const changed = sent.filter((r) => stored.has(r.id) && !sameRate(r, stored.get(r.id)!));
+
+  refuseShared(owedChanges(read, [...stored.values()], sent), lockedMonthsIn(read));
 
   // A change reaches every month from its earliest start: refused if a closed year is among them.
   const closedThrough = closedThroughOf(read);

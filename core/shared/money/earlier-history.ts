@@ -60,8 +60,20 @@ export interface EarlierHistoryInput {
   source: "statements" | "reference_ledger";
   unitId: string;
   unitLabel: string;
-  /** The fiscal year's months before the books' start (`monthsOfYear`). */
+  /** The fiscal year's months before the books' start (`monthsOfYear`), cut to the ones owners see. */
   months: readonly string[];
+  /**
+   * The last month owners see of the year (docs/spec-finance-year-parts.md
+   * §3.7): a payment dated after it is left out, even for a month they see.
+   * Null: the year was shared before sharing went by month, so nothing is cut.
+   */
+  through?: string | null;
+  /** Months after `through` owners see from a later year: a payment dated in one is shown. */
+  laterMonths?: ReadonlySet<string>;
+  /** Later months of this year, before the books' start, are not shared. */
+  part?: boolean;
+  /** Months before the books' start follow `through` that owners do not see, so a payment may be held back. */
+  moreToCome?: boolean;
   /** The owner's ownership of this home. Empty: the home is not theirs. */
   ownership: readonly Ownership[];
   /** Statements: the home's worksheet lines (any year; months decide). */
@@ -111,6 +123,8 @@ export interface EarlierYear {
   unitId: string;
   unitLabel: string;
   source: "statements" | "reference_ledger";
+  /** "2027", or "2027, through February" while later months are not shared. */
+  title: string;
   heading: string;
   /** "Shown from Jun 15, 2026, when the home became yours." */
   ownedWords: string | null;
@@ -123,7 +137,9 @@ export interface EarlierYear {
   /** owed − paid: above 0 short, below 0 paid more. */
   differenceCents: number;
   footWords: string;
-  /** Statements only: the link to the live account, or that nothing was carried. */
+  /** "Payments that reached the bank after February 28, 2027 are not shown yet." */
+  laterWords: string | null;
+  /** Statements only: the link to the live account, or, once the whole year is shared, that nothing was carried. */
   broughtForwardWords: string | null;
   /** The year changed after the board shared it: "Updated Mar 4". */
   updatedWords: string | null;
@@ -236,8 +252,13 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
   const owned = new Map(months.map((m) => [m, monthOwned(m, input.ownership)] as const));
   if (![...owned.values()].some((o) => o !== "none")) return null;
 
+  const through = input.source === "statements" ? (input.through ?? null) : null;
+  const part = !!through && input.part === true;
+  const throughWord = through ? MONTHS[Number(through.slice(5, 7)) - 1]! : "";
+  const cutAfter = through ? lastDayOf(through) : null;
   const base = {
     year: input.year,
+    title: part ? `${input.year}, through ${throughWord}` : String(input.year),
     unitId: input.unitId,
     unitLabel: input.unitLabel,
     source: input.source,
@@ -264,6 +285,7 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
       paidCents,
       differenceCents: owedCents - paidCents,
       footWords: footOf(owedCents, paidCents, "reference_ledger"),
+      laterWords: null,
       broughtForwardWords: null,
       updatedWords: updated(rows.map((r) => r.changedAt)),
     };
@@ -295,6 +317,8 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
     const date = l.rowDate.slice(0, 10);
     // Nothing from before or after the owner held the home: not the seller's, not the buyer's.
     if (!ownedOn(date, input.ownership)) continue;
+    // Nor from a month the board has not shared.
+    if (cutAfter && date > cutAfter && !input.laterMonths?.has(date.slice(0, 7))) continue;
     const method = methodWord(l);
     if (l.kind === OWNER_PAYMENT) {
       const parts = l.forMonths?.length ? l.forMonths : [{ month: date.slice(0, 7), cents: l.cents }];
@@ -324,6 +348,7 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
   const paidCents = list.reduce((s, m) => s + m.paidCents, 0);
   const carried = (input.broughtForward ?? []).filter((b) => b.cents > 0);
   const carriedCents = carried.reduce((s, b) => s + b.cents, 0);
+  const foot = footOf(owedCents, paidCents, "statements");
   const carriedOn = carried.map((b) => day(b.postedAt)).filter((d): d is string => !!d).sort()[0];
   return {
     ...base,
@@ -334,10 +359,11 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
     owedCents,
     paidCents,
     differenceCents: owedCents - paidCents,
-    footWords: footOf(owedCents, paidCents, "statements"),
+    footWords: part ? `Through ${throughWord}: ${foot[0]!.toLowerCase()}${foot.slice(1)}` : foot,
+    laterWords: cutAfter && (part || input.moreToCome) ? `Payments that reached the bank after ${throughWord} ${Number(cutAfter.slice(8))}, ${cutAfter.slice(0, 4)} are not shown yet.` : null,
     broughtForwardWords: carriedCents
       ? `${usdText(carriedCents)} was added to your account${carriedOn ? ` on ${dayText(carriedOn)}` : ""} as Balance brought forward.`
-      : NOTHING_CARRIED,
+      : part ? null : NOTHING_CARRIED,
     updatedWords: updated(used),
   };
 }

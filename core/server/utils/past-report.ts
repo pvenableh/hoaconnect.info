@@ -17,7 +17,7 @@ import { fiscalYearRange } from "#core/shared/finance/reports";
 import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
 import type { PastBooksAccess } from "#core/shared/bank/past-access";
 import { createPastYears, LINE_FIELDS, rowYearOf } from "#core/server/utils/past-lines";
-import { yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
+import { lockedMonthsIn, refuseShared, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
 import { monthsOfYear, openingOwedOf, yearSummary, type PastBankRow, type YearSummary } from "#core/shared/bank/past-summary";
 import { monthsBetween, owedTable, pastRateOf } from "#core/shared/bank/past-rates";
@@ -339,6 +339,9 @@ export async function saveYearInputs(event: H3Event, orgId: string, year: number
       const row = centsFromDollars(months, "Overrides", keys, true);
       if (row && Object.keys(row).length) out[unit] = row;
     }
+    const was = overridesOf(had ? [had] : []);
+    const changed = [...units].flatMap((u) => [...new Set([...Object.keys(was[u] ?? {}), ...Object.keys(out[u] ?? {})])].filter((m) => was[u]?.[m] !== out[u]?.[m]));
+    refuseShared(changed, lockedMonthsIn(read));
     patch.overrides = o === null ? null : out;
   }
   if (!Object.keys(patch).length) refusePast(400, "nothing_to_save", "Send what to save.");

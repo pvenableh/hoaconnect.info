@@ -24,6 +24,7 @@ import { gateOn, ORG_GATE_KEY } from "#core/server/utils/addons";
 import { bankRefId, booksStartFrom } from "#core/server/utils/bank";
 import { refusePast } from "#core/server/utils/past-books";
 import { LINE_FIELDS, rowYearOf } from "#core/server/utils/past-lines";
+import { lockedMonthsIn, refuseShared } from "#core/server/utils/past-year-rules";
 import { splitFromRead, splitSpecs } from "#core/server/utils/past-rate-routes";
 import { partyUnitLabel } from "#core/server/utils/payment-names";
 import { pastRateOf } from "#core/shared/bank/past-rates";
@@ -113,7 +114,11 @@ export function prepareReview(read: Record<string, any[]>, year: number, rawIds:
     const s = stateOf(byRow.get(String(r.id)) ?? [], cents(r.amount));
     return s === "unlabelled" || s === "suggested";
   };
-  const chosen = inYear.filter((r) => (asked ? asked.has(String(r.id)) : true) && open(r));
+  const locked = lockedMonthsIn(read);
+  const wanted = inYear.filter((r) => (asked ? asked.has(String(r.id)) : true) && open(r));
+  // Months owners see take no label, so they are not reviewed.
+  const chosen = wanted.filter((r) => !locked.has(String(r.date).slice(0, 7)));
+  if (!chosen.length) refuseShared(wanted.map((r) => String(r.date).slice(0, 7)), locked);
   if (!chosen.length) refusePast(400, "no_rows", asked ? "The chosen rows are already labelled." : "Every row of this year is labelled.");
 
   const units = read.units ?? [];

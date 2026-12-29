@@ -8,7 +8,9 @@
  * already holds (§2.3) keeps the feed's row: the uploaded twin's lines, unit or
  * vendor and note move onto it and the twin is deleted. The statements account
  * is then deleted. Refused while any pair has lines on both rows (409
- * `rows_labelled_twice`, the rows named): a person clears one side first.
+ * `rows_labelled_twice`, the rows named): a person clears one side first. Also
+ * refused (409 `month_shared`) when a pair is dated in two months and either is
+ * shared with owners: the labels would move between them.
  *
  * The order (lines, twins, rows, statements, account) leaves a retry able to
  * finish.
@@ -20,6 +22,7 @@ import { deleteItem, deleteItems, updateItem, updateItems } from "@directus/sdk"
 import { pairTwins } from "#core/shared/bank/statement-import";
 import { bankOrgId, bankRefId, guardBank, isStatementsAccount } from "#core/server/utils/bank";
 import { pastBooksGate, refusePast, storedRowsOf } from "#core/server/utils/past-books";
+import { lockedMonthsIn, refuseShared, yearSpecs } from "#core/server/utils/past-year-rules";
 import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 const CHUNK = 500;
@@ -35,6 +38,7 @@ export default defineEventHandler(async (event) => {
   const { read } = await pastBooksGate(event, orgId, "canUpload", "Linking an uploaded account", {
     write: true,
     specs: {
+      ...yearSpecs(orgId),
       accounts: { collection: "bank_accounts", fields: ["id", "mask", "status", "connection"], filter: { ...org, id: both }, limit: 2 },
       rows: {
         collection: "bank_transactions",
@@ -61,6 +65,8 @@ export default defineEventHandler(async (event) => {
   const lines = read.lines ?? [];
   const linesOf = (rowId: string) => lines.filter((l) => String(bankRefId(l.row)) === rowId);
   const byId = new Map(all.map((r) => [String(r.id), r]));
+  const monthOf = (id: string) => String(byId.get(id)!.date).slice(0, 7);
+  refuseShared(pairs.filter((p) => monthOf(p.uploadedId) !== monthOf(p.linkedId)).flatMap((p) => [monthOf(p.uploadedId), monthOf(p.linkedId)]), lockedMonthsIn(read));
   const twice = pairs.filter((p) => linesOf(p.uploadedId).length && linesOf(p.linkedId).length);
   if (twice.length) {
     refusePast(409, "rows_labelled_twice", "Some rows are labelled on both accounts. Clear one side's labels first.", {
