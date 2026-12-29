@@ -607,9 +607,16 @@ YP.6 (2026-12-29):
 43. **A statement whose dates reach a shared month shows the sentence in place of Remove,** and a rate
     starting on or before one shows it in place of Edit. The routes still decide.
 
+YP.7 (2026-12-29):
+
+44. **An owner never sees covered online payment fees apart.** The By vendor row of choice 29 is the
+    board's; an owner has the amount inside "No vendor yet", so the rows still add up to money out.
+45. **The fiscal year's first month cannot change while a past year is shared** (409 `year_shared`): it
+    decides which months a shared year holds, so moving it would show owners months nobody shared.
+
 ## 11. Texts this replaces
 
-YP.7 updates these; this spec does not edit them.
+Updated in YP.7, 2026-12-29.
 
 | Text | What changes |
 |---|---|

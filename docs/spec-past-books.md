@@ -406,9 +406,11 @@ adjustment.
 ### 7.5 `pastYearFigures(year)` (for FD.5)
 
 `core/shared/bank/past-year-figures.ts`: confirmed lines → `LedgerEntry[]` with income categories by
-§5's group key, `paid_ahead` and `transfer` and `not_ours` left out, `unexplained` and unlabelled
-dollars as one "Not yet labelled" entry, dated by `for_months` for owner payments (the year it was
-for, as plan-finance-dashboard §5 says) and by row date for everything else.
+§5's group key, `transfer` and `not_ours` left out, `unexplained` and unlabelled dollars as one "Not
+yet labelled" entry. Since 2026-12-29 ([spec-finance-year-parts.md](spec-finance-year-parts.md) §2.2)
+Finances asks with `datedBy: "bank"`: every entry is dated by its bank row, whatever month it was for,
+and `paid_ahead` counts as "Paid ahead" when it arrives. Without it, owner payments are dated by
+`for_months` and `paid_ahead` is left out.
 
 ---
 
@@ -454,9 +456,11 @@ fund figure, adjustment, `pastYearFigures`, chart or owner screen reads it. It a
 summary's PDF ("Compared with the treasurer's records: 32 agree, 4 differ") and the CSV pack as
 `past-<year>-compared.csv`.
 
-### 8.4 One source per year
+### 8.4 One source per year in Past Years
 
-A fiscal year's past money has one source:
+A fiscal year in Past Years is kept from bank statements or from a reference ledger, never both. Months
+the board typed (FD.6) no longer refuse either: on Finances each **month** has one source
+([spec-finance-year-parts.md](spec-finance-year-parts.md) §2, 2026-12-29).
 
 | Source | Record | Feeds |
 |---|---|---|
@@ -466,11 +470,8 @@ A fiscal year's past money has one source:
 
 - `past_years` is unique per (organization, year) (`scope_key` = `<org>:<year>`, as FD.1's
   `budgets.scope_key`), so statements and a reference ledger cannot share a year.
-- **FD.6 refuses** a typed month whose fiscal year has a *shared* worksheet (Peter, 2026-12-15;
-  `spec-finance-dashboard.md` §6.2). **The worksheet refuses** to make a `past_years` row for a year
-  with typed months in use (409 "2026 has monthly totals entered by the board."), and refuses to
-  share one. Each side checks the other in its own write. Built with FD.6: `TYPED_MONTHS` in
-  `core/server/utils/past-lines.ts`.
+- **Typing a month is refused** only while owners read that month from Past Years; starting, uploading to
+  or sharing a year with typed months is allowed (spec-finance-year-parts.md §2.3).
 - The comparison (§8.1) is allowed only on `statements` years and is not a source.
 - The worksheet year number is the **fiscal** year (`fiscalYearRange`, the year it ends in), the same
   numbering as FD and `hoa_financial_reports`. A year that the start date cuts (start not at the
@@ -496,7 +497,9 @@ A fiscal year's past money has one source:
 - **Close and reopen** a year: closing needs every statement month proved or explained, every row
   labelled or `not_ours`, and no open adjustment proposal for the year; it writes `closed_at/by`.
   Reopening is admin only, with a reason, a Community Ledger line, and leaves posted adjustments as
-  they are (a wrong one is answered by another, 4.11's rule).
+  they are (a wrong one is answered by another, 4.11's rule). Closing does not share a year and sharing
+  does not need it closed. Reopening takes nothing back from owners: shared months stay read only until
+  the sharing is shortened (spec-finance-year-parts.md §4).
 - **Books check rule 21**: confirmed lines sum to their rows; every `imported` import adds up; no
   `payment_allocations`, `payment_transactions` (by deposit) or `payment_requests` points at an
   uploaded row or a pre-start row via a deposit dated on or after the start; each posted adjustment
@@ -511,7 +514,9 @@ As the plan §2.7, with one pure reader `core/shared/money/earlier-history.ts`: 
 owner's `hoa_member_units` dates, the shared year's confirmed lines and owed table (or its reference
 rows); output months with owed, paid, paid-on date and method word (from `methodFromRow`), never
 `name`, payer, account or note. The owner route reads only `shared_at` not null and
-`unshared_at` null years. No balance, statement, notice or books-check reader imports it (a test
+`unshared_at` null years, and of a statements year only the months through `shared_through`: the board
+shares by month, closed or not, once each month is ready (spec-finance-year-parts.md §4). A payment that
+reached the bank after the shared months is left out, and the page says so. No balance, statement, notice or books-check reader imports it (a test
 greps for imports).
 
 ---

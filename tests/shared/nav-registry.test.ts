@@ -12,7 +12,6 @@ import {
   NAV_ENTRIES,
   LAYOUT_PAGES,
   ROUTE_ONLY_GATES,
-  coveredPrefixes,
   entriesForPath,
   homePathFor,
   isHub,

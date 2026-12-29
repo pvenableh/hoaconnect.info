@@ -105,7 +105,9 @@ describe("§6.3: no double count", () => {
     const a = build({ viewer: "owner", category: "bank_fees", ownersSeeVendors: true });
     expect(a.byCategory.find((r) => r.category === "bank_fees")?.total).toBe((1500 + sumCovered) / 100);
     expect(a.lines?.some((l) => l.title.startsWith("Online payment fees"))).toBe(false);
-    expect(a.byVendor?.reduce((s, v) => s + v.total, 0)).toBe(15);
+    // The vendor rows still add up to money out, with the fees never named or apart.
+    expect(a.byVendor).toEqual([expect.objectContaining({ kind: "no_vendor", total: (1500 + sumCovered) / 100 })]);
+    expect(a.moneyOut).toBe((1500 + sumCovered) / 100);
   });
 
   it("they are Operating's: picking another fund drops them", () => {

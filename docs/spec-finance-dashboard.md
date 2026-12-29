@@ -193,7 +193,7 @@ policy, full export only (its lines can name a fund owners do not see).
 | `lines` | JSON: `[{ kind: "income" \| "expense", category, fund, amount }]`. Income by group key, expense by category key (`categories.ts`); `fund` null is Operating. One column, so a month saves in one write and is never half there |
 | `closing_balance` | What the bank statement says the month ended with |
 | `statement` | The month's PDF, a `hoa_financial_reports` row |
-| `set_aside_at`, `set_aside_by`, `set_aside_reason` | Set on all of a year's months when the year is switched to recorded money (6.2) |
+| `set_aside_at`, `set_aside_by`, `set_aside_reason` | Set when the month is switched to recorded money (6.2) |
 | author and date fields | As `budgets` |
 
 And `hoa_organizations.month_totals_on` (boolean, default false), written only by these routes: true
@@ -202,42 +202,39 @@ Finances row shows at the Records level; the route is the gate.
 
 No field is added to `hoa_financial_reports`: its `audience` already holds a board-only report.
 
-### 6.2 One source for a year
+### 6.2 One source for a month
 
-For each fiscal year, the first of these that applies supplies the whole year, income included.
-Nothing is ever merged or summed across two.
+> Rewritten 2026-12-29: [spec-finance-year-parts.md](spec-finance-year-parts.md) §2 replaces the
+> 2026-12-15 rule that a **year** has one source.
 
-1. **Typed months**, while the year has any not set aside.
-2. **Recorded money**, when the page counts any for the year (as today).
-3. **A shared worksheet year** (FD.5).
+Each month of a fiscal year is supplied, income included, by the first of these that applies. Nothing
+is ever merged or summed across two within a month.
 
-- **Typing is refused (409)** for a year with a recorded expense the page counts (paid, not inside a
-  fund's opening balance), at any level, unless the year already has typed months in use; for a
-  year whose worksheet is shared; and for a month that has not ended.
-- **Sharing a worksheet year is refused (409)** while it has typed months in use.
-- **A paid expense recorded later changes nothing on the page.** The month sheet then says: "2027
-  also has recorded expenses. Finances is showing the typed months." No amount and no difference.
-- **Use Recorded Money** (Treasurer or admin, with a reason) sets the year's typed months aside.
-  It is offered only when the year has recorded expenses. The months are kept, not shown.
-- **A year that was switched takes no typing (409)**, whatever is recorded: "2027 uses recorded
-  money. To type months for it again, choose Use Typed Months." That action (same people, same
-  reason) clears the three `set_aside_*` fields and the kept months show again as they were. So a
-  mistaken switch can be undone, and typing a month can never change a year's source by itself.
+1. **Typed**, when the month is typed and not set aside.
+2. **Recorded money**, when the month is on or after the books' start.
+3. **Past Years bank statements**, when the month is before the start and has records there.
+4. **None**: "No records".
 
-**Accepted:** a community that recorded expenses and then moves down to Records mid-year cannot type
-that year; its recorded months still show, and typing starts with the next fiscal year.
+- **Typing is refused (409)** for a month owners read from Past Years, for a month set aside, and for
+  a month that has not ended. A month with recorded money can be typed; the sheet says so first.
+- **Sharing Past Years months over a typed one is allowed.** Finances shows the typed figures.
+- **Use Recorded Money** (Treasurer or admin, with a reason) sets one month's typed figures aside. It
+  is offered only for a month with recorded money, not before the start. **Use Typed Months** puts
+  them back as they were. Typing a month can never change its source by itself.
 
 ### 6.3 What the page shows
 
-The reader takes typed months in the past-year shape, `{ year, entries }`, so the numbers, charts,
-fund control, month tap, budget and CSV are the same code. For a typed year:
+The reader takes typed months in the past-year shape, so the numbers, charts, fund control, month tap,
+budget and CSV are the same code. The words are spec-finance-year-parts.md §3:
 
-- Tag: **"Entered by the board"**, in the year picker, under the numbers and in chart 3, whose bar is
-  striped as a worksheet year's is. A tapped category gives the total only. No vendor view, no
-  bank line, no opening balance line and no QuickBooks line.
-- **The current year ends at its last typed month**, not today. The numbers, the budget to date and
-  last year's bars all cover the same months: "January to March 2027".
-- A month not typed is zero in the chart; under the chart the page names the months that are typed.
+- One line per run of months says where it comes from: "April 2027: entered by the board". The year
+  picker's tag is **"Entered by the board"** when every month with a source is typed, and "More than
+  one source" when they differ. In chart 3 a bar is striped when any month behind it is not recorded.
+- A typed month has totals only: a tapped category gives one line for it, and By vendor one "totals
+  only" row. A period with no recorded month has no vendor view, bank line or QuickBooks line.
+- **The year ends at the earliest of its last day, today, and its last month with a source.** The
+  budget and last year's bars cover only months that have a source.
+- A month not typed is zero in the chart; the source lines name the months with no records.
 - Each typed month in the period gives its closing balance and, for whoever may open it, a link to
   the statement.
 - **Owners** see lines in owner-visible funds only.
@@ -286,13 +283,13 @@ Treasurer change `audience`, and writes the same Ledger line. It refuses (409) t
 change its type or dates: "This statement belongs to May 2027. Change it there." The upload sheet
 shows the sentence about names whenever the type is Bank statement and "Every member" is chosen.
 
-### 6.6 A vendor's page while a year is typed
+### 6.6 A vendor's page while a month is typed
 
-For owners, a typed year is left out of the vendor page, the same
-way a year before the books' start is (`ownerEntries`). A vendor with nothing left has no page (404)
-and no link. The board still sees every expense, with one line: "Finances is showing typed months
-for 2027, so these expenses are not in it." The Community Ledger still names each expense as it was
-recorded; it is a record of events and gives no year's total.
+For owners, expenses paid in a typed month are left out of the vendor page, as a year before the
+books' start is (`ownerEntries`). A vendor with nothing left has no page (404) and no link. The board
+still sees every expense, with one line naming the typed months that hold one: "Finances is showing
+typed figures for March 2027, so that month's expenses are not in it." The Community Ledger still
+names each expense as it was recorded; it is a record of events and gives no year's total.
 
 ### 6.7 Nothing else reads typed months
 
@@ -302,11 +299,11 @@ read `month_totals`. A budget started from last year's spending reads recorded m
 ### 6.8 Routes and reads
 
 `PUT` and `DELETE /api/org/money/month-totals/[month]`, `POST /api/org/money/month-totals/source`
-(`{ orgId, year, source: "typed" | "recorded", reason }`), and `GET /api/org/money/month-totals` for
+(`{ orgId, month, source: "typed" | "recorded", reason }`), and `GET /api/org/money/month-totals` for
 the sheet. Role first, then the module. The Finances route gains one spec in its one batch. The
 logic is in `core/shared/finance/month-totals.ts`; the sheet is the page's fifth and last child.
 
-**Tests owed:** three typed months at Records, read by an owner; 409 for each refusal in 6.2; typed
+**Tests owed** (as first built, by year; by month they are spec-finance-year-parts.md §8): three typed months at Records, read by an owner; 409 for each refusal in 6.2; typed
 months plus a later paid expense still show typed, and after the switch recorded money shows with
 nothing summed; a switched year refuses typing and comes back by Use Typed Months; typed 2025 beside
 live 2027; the current year ends at its last typed month; a hidden fund's line and a closed

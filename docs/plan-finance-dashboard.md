@@ -209,11 +209,14 @@ budget from a spreadsheet (twelve numbers are quicker to type).
 
 ## 5. Past years (stage two)
 
-When the board closes and shares a past year in the worksheet (plan-past-books-worksheet §2.7), it
-appears in the year picker and in chart 3, drawn muted and tagged **"From bank statements"**. Same
-categories, same cash basis, money paid ahead counted in the year it was for. Dollars not yet
+> Changed 2026-12-29: [spec-finance-year-parts.md](spec-finance-year-parts.md). Each month has its own
+> source, so one year can hold statement months and live ones.
+
+The board sees every month kept in the worksheet; owners see the ones the board shared, by month, with
+the year closed or not. A year from statements appears in the year picker and in chart 3, drawn muted and tagged **"From bank statements"**. Same
+categories, same cash basis: money is counted on the day it reached the bank, paid ahead included. Dollars not yet
 labelled show as one bar, "Not yet labelled". Tapping a past category gives the total only. A past
-year and a live year are shown side by side and never added together.
+year and a live year can stand side by side, and two sources are never added together within one month.
 
 The worksheet supplies one function, `pastYearFigures(year)`, in the live reader's shape. Stage two
 adds a data source and a tag. It adds no control and no chart. Past years carry no budget marks
@@ -230,17 +233,17 @@ in the spec, §6.
 - **The statement is the board's unless it says otherwise** (Peter, 2026-12-15). Owners always see the
   charts and the closing balance. They can open the PDF only if the board turns that on for the
   month: off by default, with a line saying a statement can show who paid and who was paid.
-- **One source per year** (Peter, 2026-12-15). While a year has typed months they supply all of it,
-  income included. An expense paid later does not switch it back: the Treasurer or admin does that
-  with **Use Recorded Money**, which takes a reason and goes to the Ledger. The first month cannot be
-  typed in a year that already has recorded expenses. The two are never merged.
+- **One source per month** (2026-12-29; it was one per year). A typed month supplies all of that month,
+  income included, over anything recorded in it, and the page says so. An expense paid later does not
+  switch it back: the Treasurer or admin does that with **Use Recorded Money**, for one month, which
+  takes a reason and goes to the Ledger. The two are never merged.
 - **Live months.** At the Records level (§3 of the spec: the page is off today) and at Collect for a
   community that does not enter expenses, typed months feed the page's three numbers and three
   charts, tagged **"Entered by the board"**. Budget opens at Records too. Tapping a category gives the total only (there are no
   rows to open), and the budget marks work as in §5a.
 - **Past years.** A typed past year appears in the year picker and chart 3 beside the live year,
   muted and tagged "Entered by the board", exactly as §5 places a worksheet year, and never added to
-  it. A past year comes from the worksheet or from typed totals, not both.
+  it. Months of one past year may come from the worksheet and from typed totals, each month from one.
 - **Not reconciliation.** The closing balance is shown with the month, not checked against a feed or
   the books. No matching, no notes, no variance workflow (§1).
 - Typed totals never reach a balance, statement, notice, aging or the books check.

@@ -182,7 +182,7 @@ export interface FinancesVendorRow {
   key: string;
   /** The directory vendor's id, for its page (/finances/vendors/<id>, whose route checks again); null for the groups. An owner has rows only while the community shows vendors, and an owner who was paid is in a group. */
   vendorId: string | null;
-  /** `fees`: covered online payment fees, which have no expense or vendor. `totals_only`: the months with no vendors (typed, or from statements), so the rows add up to money out. */
+  /** `fees`: covered online payment fees, which have no expense or vendor (board only; an owner has them in `no_vendor`). `totals_only`: the months with no vendors (typed, or from statements), so the rows add up to money out. */
   kind: "vendor" | "everyone_else" | "no_vendor" | "owner_refunds" | "fees" | "totals_only";
   name: string;
   total: number;
@@ -582,8 +582,10 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
       groups.set(key, g);
     };
     for (const e of inPeriod) {
-      if (e.direction !== "out" || !e.row) continue;
+      if (e.direction !== "out") continue;
       const c = cents(e.amount);
+      if (owner && "coveredFee" in e) add("~no_vendor", { vendorId: null, name: "No vendor yet", kind: "no_vendor" }, c);
+      if (!e.row) continue;
       if (owner && namesAnOwner(e.row, memberNames, people)) {
         add("~owner_refunds", { vendorId: null, name: "Refunds to owners", kind: "owner_refunds" }, c);
         continue;
@@ -603,8 +605,8 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
       const g = groups.get(k);
       if (g) rows.push({ group: k, vendorId: null, kind: g.kind, name: g.name, c: g.c });
     }
-    // Covered online payment fees have no expense behind them, and so no vendor.
-    const fees = inPeriod.reduce((c, e) => ("coveredFee" in e ? c + cents(e.amount) : c), 0);
+    // Covered online payment fees have no expense behind them, and so no vendor. An owner reads them inside "No vendor yet", never apart (docs/spec-payout-clarity.md §6.4).
+    const fees = owner ? 0 : inPeriod.reduce((c, e) => ("coveredFee" in e ? c + cents(e.amount) : c), 0);
     if (fees) rows.push({ group: null, vendorId: null, kind: "fees", name: "Online payment fees", c: fees });
     const unnamed = inPeriod.reduce((c, e) => (e.direction === "out" && !recordedIn.has(monthOf(e)) ? c + cents(e.amount) : c), 0);
     if (unnamed) rows.push({ group: null, vendorId: null, kind: "totals_only", name: `${monthRuns(totalsMonths)}, totals only`, c: unnamed });

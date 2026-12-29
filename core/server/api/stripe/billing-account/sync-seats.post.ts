@@ -5,7 +5,6 @@
 // a property is attached to / detached from the account, and exposed for manual
 // reconciliation. Owner / billing_admin only.
 import { z } from "zod";
-import { updateItem } from "@directus/sdk";
 
 const schema = z.object({ accountId: z.string().min(1) });
 

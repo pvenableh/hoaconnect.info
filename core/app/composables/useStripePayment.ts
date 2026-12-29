@@ -1,5 +1,3 @@
-import type { Ref } from 'vue';
-
 export interface PaymentIntentRequest {
 	amount: number; // Amount in cents
 	email: string;

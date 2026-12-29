@@ -244,3 +244,16 @@ describe("8. the review and the start date", () => {
     expect(state.db.past_years!.map((y) => y.shared_through)).toEqual([null, "2027-03"]);
   });
 });
+
+describe("the fiscal year's first month decides which months a shared year holds", () => {
+  it("stays put while a year is shared, and moves once none is", async () => {
+    const { assertFiscalStartFree } = await import("#core/server/utils/fiscal-start-guard");
+    const save = (patch: Record<string, unknown>) => refused(assertFiscalStartFree("hoa_organizations", "update", ORG, patch));
+    state.db = sharedMonthsDb();
+    expect(await save({ fiscal_year_start_month: 7 })).toEqual({ ok: undefined });
+    shareThrough(state.db, "2027-02");
+    expect(await save({ fiscal_year_start_month: 7 })).toMatchObject({ status: 409, reason: "year_shared" });
+    expect(await save({ fiscal_year_start_month: 1 })).toEqual({ ok: undefined });
+    expect(await save({ name: "Acme" })).toEqual({ ok: undefined });
+  });
+});

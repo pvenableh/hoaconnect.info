@@ -24,7 +24,6 @@ import {
   LAYOUT_PAGES,
   appPagesFor,
   phoneAppSlots,
-  placeEntry,
   ROUTE_ONLY_GATES,
   ROUTE_ONLY_PAGES,
   SETUP_HUB,

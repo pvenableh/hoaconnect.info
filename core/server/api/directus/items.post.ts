@@ -9,6 +9,7 @@ import { directusErrorStatus } from "#core/server/utils/directus-error-status";
 
 import { assertMeetingsInCallerCommunities } from "#core/server/utils/caller-library";
 import { assertUnchanged } from "#core/server/utils/assert-unchanged";
+import { assertFiscalStartFree } from "#core/server/utils/fiscal-start-guard";
 import { cleanRichTextWrite } from "#core/server/utils/rich-text-writes";
 import { markMeetingFiles } from "#core/server/utils/meeting-files";
 import { finishHeldCreate, holdAdminFileFields, setHeldFileFields } from "#core/server/utils/admin-file-writes";
@@ -192,6 +193,9 @@ export default defineEventHandler(async (event) => {
     if (operation === "update" && body.expect && id != null && !Array.isArray(id)) {
       await assertUnchanged(collection, id, body.expect);
     }
+
+    // The fiscal year's first month stays put while past years are shared with owners.
+    await assertFiscalStartFree(collection, operation, id, data);
 
     // Directus cannot check that a new meeting-file link points at the caller's
     // own community's meeting, so the HOA Admin policy no longer allows the
