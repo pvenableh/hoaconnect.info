@@ -348,3 +348,32 @@ describe("several monthly PDFs at once", () => {
     expect(statuses(w)).toEqual(["imported", "imported"]);
   });
 });
+
+describe("a bank it knows", () => {
+  async function chooseFile(name: string, accounts: any[]) {
+    answers = [{ ...base, bank: "Chase" }];
+    const w = mount(UploadSheet, {
+      props: { open: true, orgId: "org-1", accounts },
+      global: { components: { AppBottomSheet, AppButton, AppStatusDot, AppInput: pass, Label: pass, Icon: pass, NuxtLink: pass } },
+    });
+    const input = w.get('input[type="file"]');
+    expect(input.attributes("accept")).toContain(".qbo");
+    Object.defineProperty(input.element, "files", { value: [new File(["x"], name)], configurable: true });
+    await input.trigger("change");
+    await flushPromises();
+    return w;
+  }
+  const account = (id: string, mask: string) => ({ id, name: id, mask, linked: false, statements: true, imports: [] });
+
+  it("chooses the account the file names and says the columns are matched", async () => {
+    const w = await chooseFile("Chase3333_Activity.csv", [account("a", "1111"), account("b", "3333")]);
+    expect(calls[0]!.fields.accountId).toBe("b");
+    expect(w.get('[data-testid="upload-bank"]').text()).toBe("This is a Chase file. Its columns are already matched.");
+  });
+
+  it("says when no account here ends in those digits", async () => {
+    const w = await chooseFile("Chase9999_Activity.csv", [account("a", "1111"), account("b", "3333")]);
+    expect(calls).toHaveLength(0);
+    expect(w.get('[data-testid="upload-no-such-account"]').text()).toContain("ending 9999. Add that account first");
+  });
+});

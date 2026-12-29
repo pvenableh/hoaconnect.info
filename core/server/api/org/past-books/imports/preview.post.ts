@@ -3,9 +3,9 @@
  * statement and say what importing it would do (docs/spec-past-books.md §2,
  * §13). Writes nothing.
  *
- * Fields: `orgId`, `accountId`, `file` (CSV, OFX/QFX or PDF), and optionally
+ * Fields: `orgId`, `accountId`, `file` (CSV, OFX/QFX/QBO or PDF), and optionally
  * `pdfStatement` (JSON, a PDF's rows and balances as read and corrected),
- * `columnMap` (JSON; a CSV's columns, else the account's last import's),
+ * `columnMap` (JSON; a CSV's columns, else a recognised bank's, else the account's last import's),
  * `opening` and `closing` (dollars, for a CSV without a balance column) and
  * `includeNotInFeed` (JSON list of the lines a person ticked).
  *

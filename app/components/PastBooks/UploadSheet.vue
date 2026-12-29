@@ -20,6 +20,7 @@
 import { onBeforeUnmount } from "vue";
 import { usePdfBatch, type PdfBatchItem } from "./pdf-batch";
 import { settle, whyFix } from "#core/shared/bank/statement-batch";
+import { last4FromFileName } from "#core/shared/bank/bank-layouts";
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, money } from "~/components/Bank/bank";
 import type { PdfStatement } from "#core/shared/bank/statement-pdf";
@@ -128,10 +129,24 @@ function chooseFile(event: Event) {
   batch.clear();
   restart();
   file.value = chosen.length > 1 ? null : (chosen[0] ?? null);
+  if (!accountId.value && file.value) {
+    const named = withFileDigits(file.value.name);
+    if (named.length === 1) accountId.value = named[0]!.id;
+  }
   if (chosen.length < 2) return void read();
   if (!chosen.every(looksPdf)) error.value = "To upload several at once, choose PDF statements only. Upload a CSV or OFX on its own.";
   else void batch.add(chosen, accountId.value);
 }
+
+const withFileDigits = (name: string) => {
+  const last4 = last4FromFileName(name);
+  return last4 ? props.accounts.filter((a) => a.mask?.slice(-4) === last4) : [];
+};
+/** The file names an account that none here has: its last four. */
+const missingAccount = computed(() => {
+  const last4 = file.value && !accountId.value ? last4FromFileName(file.value.name) : null;
+  return last4 && !withFileDigits(file.value!.name).length ? last4 : null;
+});
 
 /** A batch month in the single-statement view: what was read, checked again (no credits). */
 function fixMonth(item: PdfBatchItem) {
@@ -260,6 +275,9 @@ function useColumns() {
     description: draft.description,
     ...(draft.mode === "amount" ? { amount: draft.amount } : { debit: draft.debit, credit: draft.credit }),
     balance: draft.balance || null,
+    // Not chosen here; kept when the file had them.
+    ...(preview.value?.columnMap?.check ? { check: preview.value.columnMap.check } : {}),
+    ...(preview.value?.columnMap?.bankType ? { bankType: preview.value.columnMap.bankType } : {}),
   };
   editingMap.value = false;
   ticked.value = [];
@@ -335,10 +353,13 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
             <option value="">Choose the account</option>
             <option v-for="a in accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
           </select>
+          <p v-if="missingAccount" class="text-xs t-text" data-testid="upload-no-such-account">
+            This file is for an account ending {{ missingAccount }}. Add that account first, or choose the one it belongs to.
+          </p>
         </div>
         <div v-if="!batch.active" class="space-y-1">
-          <Label for="pb-file">Statement file (CSV, OFX or PDF)</Label>
-          <input id="pb-file" type="file" multiple accept=".csv,.ofx,.qfx,.txt,.pdf,application/pdf" :class="selectClass" @change="chooseFile">
+          <Label for="pb-file">Statement file (CSV, OFX, QFX, QBO or PDF)</Label>
+          <input id="pb-file" type="file" multiple accept=".csv,.ofx,.qfx,.qbo,.txt,.pdf,application/pdf" :class="selectClass" @change="chooseFile">
           <p class="text-xs t-text-muted">Several monthly PDFs of one account can go in at once.</p>
         </div>
         <p v-if="listing && !accountId" class="text-sm t-text" data-testid="batch-account">Choose the account these statements are of.</p>
@@ -374,6 +395,8 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
         <p v-if="warnings.includes('mask_differs')" class="text-sm text-warning" data-testid="upload-mask">
           The file's account number ends in different digits than this account. Check you chose the right one.
         </p>
+
+        <p v-if="preview.bank" class="text-sm t-text" data-testid="upload-bank">This is a {{ preview.bank }} file. Its columns are already matched.</p>
 
         <p v-if="preview.state === 'needs_map' && phone" class="text-sm t-text" data-testid="upload-map-desk">Open on a computer to map columns.</p>
         <form v-else-if="showMapEditor" class="space-y-3" data-testid="upload-map" @submit.prevent="useColumns">

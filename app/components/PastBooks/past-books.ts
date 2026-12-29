@@ -47,6 +47,8 @@ export interface ColumnMapDraft {
   debit?: string | null;
   credit?: string | null;
   balance?: string | null;
+  check?: string | null;
+  bankType?: string | null;
 }
 
 export interface StatementPreview {
@@ -55,6 +57,8 @@ export interface StatementPreview {
   headers: string[];
   columnMap: ColumnMapDraft | null;
   mapProblem: string | null;
+  /** The bank whose layout named the columns. */
+  bank?: string | null;
   startDate: string | null;
   periodStart: string | null;
   periodEnd: string | null;

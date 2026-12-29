@@ -35,6 +35,9 @@ export interface ColumnMap {
   debit?: string | null;
   credit?: string | null;
   balance?: string | null;
+  /** The check or deposit slip number, and the bank's own type for the row: kept on the row's note. */
+  check?: string | null;
+  bankType?: string | null;
 }
 
 /** One statement row. `n` is its 1-based line in the file after the header (OFX: its place among the rows). */
@@ -67,8 +70,8 @@ export interface ReadStatement {
   accountLast4: string | null;
 }
 
-/** The longest description kept (`bank_transactions.name`). */
-export const NAME_MAX = 255;
+/** The longest description kept: `bank_transactions.name` holds 200, and a longer one refuses the whole request. */
+export const NAME_MAX = 200;
 
 // ── Small readers ───────────────────────────────────────────────────────────
 
@@ -189,6 +192,14 @@ export function columnMapProblem(map: Partial<ColumnMap> | null | undefined, hea
   if (split && !(has(map.debit) && has(map.credit))) return "Choose both the debit and the credit column.";
   if (map.balance != null && map.balance !== "" && !has(map.balance)) return "Choose the balance column, or none.";
   return null;
+}
+
+/** `map` without a check or bank type column that this file does not have. They are optional, so one is never a problem. */
+export function withKnownColumns(map: ColumnMap, headers: readonly string[]): ColumnMap {
+  const out = { ...map };
+  if (!out.check || !headers.includes(out.check)) delete out.check;
+  if (!out.bankType || !headers.includes(out.bankType)) delete out.bankType;
+  return out;
 }
 
 export function readCsvStatement(text: string, map: ColumnMap): ReadStatement {

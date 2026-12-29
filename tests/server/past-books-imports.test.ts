@@ -57,7 +57,9 @@ const h: Record<string, (e: any) => Promise<any>> = {};
 type Form = Record<string, unknown>;
 const parts = (form: Form) =>
   Object.entries(form).map(([name, v]) =>
-    name === "file" ? { name, filename: "statement.csv", data: Buffer.from(String(v)) } : { name, data: Buffer.from(typeof v === "string" ? v : JSON.stringify(v)) });
+    name === "file"
+      ? { name, filename: String(form.filename ?? "statement.csv"), data: Buffer.from(String(v)) }
+      : { name, data: Buffer.from(typeof v === "string" ? v : JSON.stringify(v)) });
 const ev = (o: { parts?: Form; query?: any; body?: any; params?: any }) => ({ __parts: o.parts ? parts(o.parts) : undefined, __query: o.query, __body: o.body, __params: o.params }) as any;
 const preview = (form: Form) => h.preview!(ev({ parts: { orgId: ORG, ...form } }));
 const importIt = (form: Form) => h.import!(ev({ parts: { orgId: ORG, clientKey: crypto.randomUUID(), ...form } }));
@@ -122,6 +124,28 @@ describe("a year of statements imports and adds up", () => {
     expect(await preview({ accountId: "old", file: file("year-signed.csv") })).toMatchObject({ state: "needs_map", headers: ["Date", "Description", "Amount", "Balance"] });
     await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED });
     expect((await preview({ accountId: "old", file: file("year-signed.csv") })).columnMap).toEqual(SIGNED);
+  });
+});
+
+describe("a Chase download (docs/spec-bank-history-import.md §2)", () => {
+  // Rows of 2025, before the start on 2026-01-01. "old" ends 1111, the reserve 3333.
+  const chase = (form: Form = {}) => ({ accountId: "old", file: file("Chase3333_Activity.csv"), filename: "Chase3333_Activity.csv", ...form });
+  beforeEach(() => {
+    state.db.bank_accounts!.find((a) => a.id === "old")!.mask = "3333";
+  });
+
+  it("needs no column question and says which bank", async () => {
+    expect(await preview(chase())).toMatchObject({ state: "ready", bank: "Chase", create: 24, warnings: [], columnMap: { date: "Posting Date", check: "Check or Slip #", bankType: "Type" } });
+    expect((await preview(chase({ columnMap: { date: "Posting Date", dateFormat: "MM/DD/YYYY", description: "Description", amount: "Amount", balance: "Balance" } }))).bank).toBeNull();
+  });
+
+  it("the QBO of the same account finds every row already here", async () => {
+    await importIt(chase());
+    expect(await preview({ accountId: "old", file: file("Chase3333_Activity.qbo"), filename: "Chase3333_Activity.qbo" })).toMatchObject({ state: "ready", create: 0, alreadyHere: 24, warnings: [] });
+  });
+
+  it("warns when the file's name ends in other digits than the account", async () => {
+    expect((await preview(chase({ filename: "Chase9999_Activity.csv" }))).warnings).toEqual(["mask_differs"]);
   });
 });
 

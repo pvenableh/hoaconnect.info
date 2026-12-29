@@ -54,7 +54,7 @@ const EXTENSION: Record<UploadKind, RegExp> = {
   png: /\.png$/i,
   webp: /\.webp$/i,
   csv: /\.(csv|txt)$/i,
-  ofx: /\.(ofx|qfx)$/i,
+  ofx: /\.(ofx|qfx|qbo)$/i,
   xlsx: /\.xlsx$/i,
 };
 

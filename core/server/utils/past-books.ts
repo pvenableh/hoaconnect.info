@@ -20,8 +20,9 @@ import { pastBooksAccess, type PastBooksAccess } from "#core/shared/bank/past-ac
 import { activeHelperGrant, canGrantHelpers, HELPER_LEVELS, type HelperLevel } from "#core/shared/bank/past-helpers";
 import {
   balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, readCsvStatement, readOfxStatement, proveImport,
-  statementTitle, uploadExternalId, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
+  statementTitle, uploadExternalId, withKnownColumns, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
 } from "#core/shared/bank/statement-import";
+import { last4FromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
 import { pdfStatementFrom, readPdfStatement, rowsInDoubt, type PdfStatement, type RowInDoubt } from "#core/shared/bank/statement-pdf";
 import { cents } from "#core/shared/money/charge-corrections";
 import { orgHatsFrom } from "#core/server/utils/money-access";
@@ -180,7 +181,7 @@ export async function readStatementUpload(event: H3Event): Promise<StatementUplo
   const orgId = field("orgId") ?? "";
   if (!orgId) throw createError({ statusCode: 400, statusMessage: "orgId is required" });
   const file = parts.find((p) => p.name === "file");
-  if (!file?.data?.length) refusePast(400, "file_required", "Choose the statement file (CSV, OFX or PDF).");
+  if (!file?.data?.length) refusePast(400, "file_required", "Choose the statement file (CSV, OFX, QFX, QBO or PDF).");
   if (file!.data.length > STATEMENT_MAX_BYTES) refusePast(413, "file_too_big", "That file is over 5 MB. Upload one statement period at a time.");
   const map = jsonField(field("columnMap"));
   if (map === undefined) refusePast(400, "bad_column_map", "The column map could not be read.");
@@ -274,8 +275,8 @@ export async function fileStatement(input: {
       accept: [kind],
       kindOf: () => kind,
       maxBytes: STATEMENT_MAX_BYTES,
-      missing: "Choose the statement file (CSV, OFX or PDF).",
-      wrongKind: "Choose a CSV, OFX or PDF statement.",
+      missing: "Choose the statement file (CSV, OFX, QFX, QBO or PDF).",
+      wrongKind: "Choose a CSV, OFX, QFX, QBO or PDF statement.",
       tooBig: "That file is over 5 MB. Upload one statement period at a time.",
       fallbackName: "statement",
     },
@@ -320,6 +321,8 @@ export interface Prepared {
   headers: string[];
   columnMap: ColumnMap | null;
   mapProblem: string | null;
+  /** The bank whose layout named the columns; null when the person or the account did. */
+  bank: string | null;
   start: string | null;
   openingCents: number | null;
   closingCents: number | null;
@@ -362,7 +365,7 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
   const account = read.account?.[0];
   const start = booksStartFrom(read);
   const base: Prepared = {
-    state: "ready", statement: null, headers: [], columnMap: null, mapProblem: null, start, openingCents: null, closingCents: null, incoming: [], afterStart: [],
+    state: "ready", statement: null, headers: [], columnMap: null, mapProblem: null, bank: null, start, openingCents: null, closingCents: null, incoming: [], afterStart: [],
     create: [], alreadyHere: [], notInFeed: [], notOnStatement: [], toWrite: [], horizon: null, proof: null, jump: null, doubt: [], warnings: [],
   };
 
@@ -374,17 +377,22 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
   } else if (looksLikeOfx(upload.text)) statement = readOfxStatement(upload.text);
   else {
     const headers = csvHeaders(upload.text);
-    const map = upload.columnMap ?? rememberedMap(read.imports ?? []);
+    const layout = upload.columnMap ? null : layoutFor(headers);
+    const chosen = upload.columnMap ?? layout?.map ?? rememberedMap(read.imports ?? []);
+    const map = chosen && typeof chosen === "object" ? withKnownColumns(chosen, headers) : chosen;
     const problem = columnMapProblem(map, headers);
     if (problem) return { ...base, state: "needs_map", headers, columnMap: map, mapProblem: problem };
     statement = readCsvStatement(upload.text, map!);
     base.headers = headers;
     base.columnMap = map;
+    base.bank = layout?.bank ?? null;
   }
   base.statement = statement;
   if (statement.problems.length || !statement.rows.length) return { ...base, state: "unreadable" };
 
-  if (statement.format === "ofx" && statement.accountLast4 && account?.mask && String(account.mask).slice(-4) !== statement.accountLast4) {
+  // An OFX file names its account; Chase names it in a CSV's file name. A warning, never a refusal.
+  const fileLast4 = statement.format === "ofx" ? statement.accountLast4 : statement.format === "csv" ? last4FromFileName(upload.filename) : null;
+  if (fileLast4 && account?.mask && String(account.mask).slice(-4) !== fileLast4) {
     base.warnings.push("mask_differs");
   }
 
@@ -456,6 +464,7 @@ export function preparedOut(p: Prepared) {
     headers: p.headers,
     columnMap: p.columnMap,
     mapProblem: p.mapProblem,
+    bank: p.bank,
     startDate: p.start,
     periodStart: s?.periodStart ?? null,
     periodEnd: s?.periodEnd ?? null,
