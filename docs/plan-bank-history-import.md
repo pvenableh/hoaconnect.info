@@ -97,7 +97,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | G.1 | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
 | G.2 | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
 
-Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb). E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36). E.3 ✓ (d8f9d959), E.4 ✓ (2828edca). F.1 ✓: no blockers; new findings F22 to F29, of which F23 should be fixed before G.1.
+Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb). E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36). E.3 ✓ (d8f9d959), E.4 ✓ (2828edca). F.1 ✓: no blockers; new findings F22 to F29, of which F23 should be fixed before G.1. F.1 ✓ (f2ca012f), F22 to F28 fixed (b761aad5), F29 open. Year parts YP.1 to YP.7 ✓ (de226204). Run 3 is next.
 
 ## 5. Sessions
 
