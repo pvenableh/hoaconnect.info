@@ -95,6 +95,13 @@ export default defineEventHandler(async (event) => {
           // A remembered fund is for Operating accounts: one payee paid from two accounts keeps each one's fund.
           const own = fundOfAccount.get(String(bankRefId(r.account) ?? ""));
           return fundsOn && found.memory && own && own !== operating ? { ...found, memory: { ...found.memory, fundId: own } } : found;
+        }, {
+          masks: new Map((data.accounts ?? []).flatMap((a) => (a.mask ? [[String(a.id), String(a.mask)] as const] : []))),
+          // Its other side is gone or has nothing on it: a statement removed and uploaded again.
+          lone: (id) => {
+            const [l, more] = linesOf.get(id) ?? [];
+            return !!l && !more && l.kind === "transfer" && !!bankRefId(l.confirmed_by) && !linesOf.has(String(bankRefId(l.other_row)));
+          },
         });
   return {
     year,

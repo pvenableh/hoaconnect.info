@@ -6,8 +6,10 @@
  *     checked before anything is written (`lineRefusal`), then one delete of
  *     the rows' old lines, one create of the new ones (and its author write),
  *     and the party writer for the rows whose lines name one home. A bulk label
- *     of any size is the same handful of requests.
- *   - `clearRows`: takes a row's lines off; an uploaded row's home goes with them.
+ *     of any size is the same handful of requests. A transfer that names its
+ *     other side labels that row too.
+ *   - `clearRows`: takes a row's lines off, and the other side's with them; an
+ *     uploaded row's home goes with them.
  *   - `createPastYears`: a fiscal year in Past Years, refused while the board
  *     has typed monthly totals for it (past-year-rules.ts).
  *
@@ -19,6 +21,7 @@ import * as sdk from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
 import { fiscalYearOf } from "#core/shared/finance/reports";
 import { gateOn, ORG_GATE_KEY } from "#core/server/utils/addons";
+import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { postLedgerSafely } from "#core/server/utils/ledger-post";
 import { createManyAs } from "#core/server/utils/create-as";
@@ -27,6 +30,7 @@ import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } fr
 import { YEAR_FIELDS, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
 import { proposeTransferPairs, type FeedRow } from "#core/shared/bank/pairing";
+import { transferTextOf } from "#core/shared/bank/transfer-text";
 import { learnFromRows } from "#core/server/utils/bank-learner";
 import { answerFromLines } from "#core/shared/bank/payee-memory";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
@@ -137,10 +141,18 @@ export function suggestionsFor(
   dues: (month: string) => Array<{ unitId: string; cents: number }>,
   /** The payee's memory and the assistant's stored answer for a row (bank-learner.ts `memoryFactsFor`). */
   memoryOf?: (row: Record<string, any>) => Pick<SuggestFacts, "memory" | "assistant" | "pack">,
+  /** Each account's last four, and the rows already a transfer with no other side, which may still be a partner. */
+  transfers: { masks?: ReadonlyMap<string, string>; lone?: (rowId: string) => boolean } = {},
 ) {
   const open = rows.filter((r) => !hasLines(String(r.id)));
+  const lone = transfers.lone ? rows.filter((r) => hasLines(String(r.id)) && transfers.lone!(String(r.id))) : [];
   const pairOf = new Map<string, string>();
-  for (const p of proposeTransferPairs(open as unknown as FeedRow[])) {
+  const textOf = (r: FeedRow) => transferTextOf((r as { name?: string | null }).name);
+  const pairs = proposeTransferPairs([...open, ...lone] as unknown as FeedRow[], {
+    refOf: (r) => textOf(r)?.ref ?? null,
+    maskOf: (r) => ({ own: transfers.masks?.get(String(bankRefId(r.account as any))) ?? null, named: textOf(r)?.last4 ?? null }),
+  });
+  for (const p of pairs) {
     pairOf.set(p.outId, p.inId);
     pairOf.set(p.inId, p.outId);
   }
@@ -307,9 +319,10 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   const confirming = items.every((i) => !!i.confirm);
   const need = suggest ? "canSuggest" : confirming ? "canConfirmHelper" : "canLabel";
   const doing = suggest ? "Suggesting labels" : confirming ? "Confirming a helper's suggestion" : "Labelling past bank rows";
+  const others = suggest ? [] : items.flatMap((i) => (i.lines ?? (i.whole ? [i.whole] : [])).map((l) => l.otherRowId ?? "")).filter((id) => id && !ids.includes(id));
   const { viewer, read } = await pastBooksGate(event, orgId, need, doing, {
     write: true,
-    specs: labelSpecs(orgId, ids),
+    specs: labelSpecs(orgId, [...new Set([...ids, ...others])]),
   });
   const ctx = contextOf(read);
   const oldOf = new Map<string, Record<string, any>[]>();
@@ -372,6 +385,27 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   }
   if (problems.length) refuseRows(problems);
 
+  // The other side of a transfer: the same write, when nothing is on it yet.
+  const taken = new Set(ids);
+  for (const { row, lines } of suggest ? [] : [...ready]) {
+    const [line] = lines;
+    if (lines.length !== 1 || line!.kind !== "transfer" || !line!.otherRowId || taken.has(line!.otherRowId)) continue;
+    const other = rowsById.get(line!.otherRowId);
+    if (!other) {
+      line!.otherRowId = null;
+      continue;
+    }
+    if (other.removed_at || other.pending || bankRefId(other.account) === bankRefId(row.account) || cents(other.amount) !== -line!.amountCents) continue;
+    if ((oldOf.get(String(other.id)) ?? []).length) continue;
+    const year = rowYearOf(other.date, read);
+    const had = yearsByNumber.get(year);
+    if (had ? had.source !== "statements" || had.state === "closed" : !!yearRefusal(year, read)) continue;
+    const back = [normaliseLine({ amountCents: cents(other.amount), kind: "transfer", otherRowId: String(row.id), suggestedFrom: line!.suggestedFrom, suggestedReason: line!.suggestedReason }, {})];
+    if (lineRefusal({ amountCents: cents(other.amount), date: String(other.date).slice(0, 10), source: other.source ?? "plaid" }, back, { ...ctx, yearClosed: false })) continue;
+    taken.add(String(other.id));
+    ready.push({ row: other, lines: back, year });
+  }
+
   // §4.1: one home → that home on the row, its wording remembered; several → none.
   const partyWrites: PartyWrite[] = [];
   const differs: string[] = [];
@@ -390,7 +424,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   }
 
   const years = await createPastYears(orgId, viewer.userId, ready.map((r) => r.year), read);
-  const old = (read.lines ?? []).map((l) => String(l.id));
+  const old = ready.flatMap(({ row }) => (oldOf.get(String(row.id)) ?? []).map((l) => String(l.id)));
   const at = new Date().toISOString();
   const byField = suggestedByFields().length > 0;
   /** The helper a row's suggestion came from, kept when it is confirmed. */
@@ -470,8 +504,12 @@ export async function takeLinesOff(orgId: string, userId: string, rows: readonly
   await postLedgerSafely(orgId);
 }
 
-/** Takes the rows' lines off (`takeLinesOff`). A closed year, or a row on or after the start, is refused. */
-export async function clearRows(event: H3Event, orgId: string, rowIds: readonly string[]): Promise<{ cleared: number; viewer: PastBooksViewer }> {
+/**
+ * Takes the rows' lines off (`takeLinesOff`). A closed year, or a row on or
+ * after the start, is refused. The other side of a transfer is cleared too when
+ * its one line points back and its year is open; `rows` names every row cleared.
+ */
+export async function clearRows(event: H3Event, orgId: string, rowIds: readonly string[]): Promise<{ cleared: number; rows: string[]; viewer: PastBooksViewer }> {
   const { viewer, read } = await pastBooksGate(event, orgId, "canLabel", "Labelling past bank rows", { write: true, specs: labelSpecs(orgId, rowIds) });
   const start = booksStartFrom(read);
   const yearsByNumber = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
@@ -483,7 +521,22 @@ export async function clearRows(event: H3Event, orgId: string, rowIds: readonly 
     else if (yearsByNumber.get(rowYearOf(row.date, read))?.state === "closed") problems.push({ rowId: id, reason: "year_closed" });
   }
   if (problems.length) refuseRows(problems);
+  const rows = [...(read.rows ?? [])];
   const old = (read.lines ?? []).map((l) => String(l.id));
-  await takeLinesOff(orgId, viewer.userId, read.rows ?? [], old);
-  return { cleared: old.length, viewer };
+  const own = rows.map((r) => String(r.id));
+  const partners = (read.lines ?? []).flatMap((l) => (l.kind === "transfer" && bankRefId(l.other_row) && !own.includes(String(bankRefId(l.other_row))) ? [String(bankRefId(l.other_row))] : []));
+  if (partners.length) {
+    const specs = labelSpecs(orgId, partners);
+    const more = (await guardBank(() => readItemsBatch({ rows: specs.rows, lines: specs.lines }))) as Record<string, any[]>;
+    for (const other of more.rows ?? []) {
+      const lines = (more.lines ?? []).filter((l) => bankRefId(l.row) === String(other.id));
+      const back = lines.length === 1 && lines[0]!.kind === "transfer" && own.includes(String(bankRefId(lines[0]!.other_row)));
+      if (!back || !isPastRow({ date: String(other.date), source: other.source }, start)) continue;
+      if (yearsByNumber.get(rowYearOf(other.date, read))?.state === "closed") continue;
+      rows.push(other);
+      old.push(String(lines[0]!.id));
+    }
+  }
+  await takeLinesOff(orgId, viewer.userId, rows, old);
+  return { cleared: old.length, rows: rows.map((r) => String(r.id)), viewer };
 }

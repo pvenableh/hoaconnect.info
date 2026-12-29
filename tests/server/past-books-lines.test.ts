@@ -388,3 +388,41 @@ describe("clearing a label takes an uploaded row's home with it (F5)", () => {
     expect(rows.find((r: any) => r.id === "feed-before")).toMatchObject({ uploaded: false, bankNote: null });
   });
 });
+
+describe("a transfer's two sides (docs/spec-bank-history-import.md F10)", () => {
+  const sides = () => {
+    state.db.bank_accounts!.push({ id: "sav", organization: ORG, connection: null, external_id: "manual:y", name: "Savings", mask: "2222", status: "statements", fund: "f-sa" });
+    state.db.bank_transactions!.push(
+      up(21, -700, "Online Transfer to MMA ...2222 transaction#: 5 03/05"),
+      up(22, 700, "Online Transfer from CHK ...1111 transaction#: 5", { account: "sav", date: "2025-03-21" }),
+    );
+  };
+
+  it("labelling one labels the other, and clearing one clears both", async () => {
+    sides();
+    const years = ((await h.yearRows!(ev({ params: { year: "2025" }, query: { orgId: ORG } }))) as any).rows;
+    expect(years.find((r: any) => r.id === "up21").suggestion).toMatchObject({ kind: "transfer", otherRow: "up22" });
+    const res = await setLines("up21", [{ amount: -700, kind: "transfer", otherRow: "up22" }]);
+    expect(res.row.id).toBe("up21");
+    expect(res.rows.map((r: any) => r.id)).toEqual(["up21", "up22"]);
+    expect(lines().map((l) => [l.row, l.other_row, l.amount])).toEqual([["up21", "up22", -700], ["up22", "up21", 700]]);
+    expect((await clear("up22")).rows.map((r: any) => r.id).sort()).toEqual(["up21", "up22"]);
+    expect(lines()).toHaveLength(0);
+  });
+
+  it("a side that is already labelled is left alone", async () => {
+    sides();
+    await setLines("up22", [{ amount: 700, kind: "other_income", note: "Gift", fund: "f-op" }]);
+    await setLines("up21", [{ amount: -700, kind: "transfer", otherRow: "up22" }]);
+    expect(lines().filter((l) => l.row === "up22")).toEqual([expect.objectContaining({ kind: "other_income" })]);
+    await clear("up21");
+    expect(lines()).toHaveLength(1);
+  });
+
+  it("a transfer with no other side is still offered as a partner", async () => {
+    sides();
+    await setLines("up22", [{ amount: 700, kind: "transfer" }]);
+    const rows = ((await h.yearRows!(ev({ params: { year: "2025" }, query: { orgId: ORG } }))) as any).rows;
+    expect(rows.find((r: any) => r.id === "up21").suggestion).toMatchObject({ kind: "transfer", otherRow: "up22" });
+  });
+});

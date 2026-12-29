@@ -228,6 +228,9 @@ A line with an amount whose sign disagrees with its kind is refused, except `tra
 and `unexplained`. A split's lines carry the row's sign; Σ lines = row amount to the cent, or 422
 `lines_do_not_add_up` with the difference.
 
+A transfer that names its other row labels both at once, and clearing one clears both; pairs are
+found by the bank's transaction number first (`docs/spec-bank-history-import.md` §5).
+
 ### 4.3 States
 
 A line is **confirmed** when `confirmed_by` is set. Lines with `suggested_from` (`assistant` ·

@@ -10,8 +10,9 @@ import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, reasonOf } from "~/components/Bank/bank";
 import type { PastAccount, PastAccountsAnswer, PastImport } from "./past-books";
 
-const props = defineProps<{ orgId: string; past: PastAccountsAnswer }>();
-const emit = defineEmits<{ changed: [] }>();
+/** `addMask`: open the add form with these last four digits (a transfer named an account that is not here). */
+const props = defineProps<{ orgId: string; past: PastAccountsAnswer; addMask?: string | null }>();
+const emit = defineEmits<{ changed: []; "add-opened": [] }>();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
 
@@ -33,6 +34,17 @@ function openAdd() {
   addError.value = "";
   addOpen.value = true;
 }
+
+watch(
+  () => props.addMask,
+  (last4) => {
+    if (!last4) return;
+    openAdd();
+    mask.value = last4;
+    emit("add-opened");
+  },
+  { immediate: true },
+);
 
 async function addAccount() {
   if (!name.value.trim()) return;

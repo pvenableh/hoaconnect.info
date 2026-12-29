@@ -559,11 +559,16 @@ async function clear(row: PastRow) {
   await saving.run("clear", async () => {
     serverError.value = "";
     try {
-      await $fetch(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, { method: "DELETE", query: orgQuery() });
-      row.lines = [];
-      if (row.uploaded) {
-        row.unit = null;
-        row.vendor = null;
+      const r = await $fetch<{ rows?: Array<{ id: string }> }>(`/api/org/past-books/rows/${encodeURIComponent(row.id)}/lines`, { method: "DELETE", query: orgQuery() });
+      // The other side of a transfer is cleared with it.
+      for (const id of new Set([row.id, ...(r.rows ?? []).map((x) => x.id)])) {
+        const one = rows.value.find((x) => x.id === id);
+        if (!one) continue;
+        one.lines = [];
+        if (one.uploaded) {
+          one.unit = null;
+          one.vendor = null;
+        }
       }
       if (openId.value === row.id) openId.value = null;
       toast.success("Label cleared");
@@ -614,6 +619,46 @@ async function confirmGroups(list: Array<QueueGroup & { fund?: string | null; fr
     done += g.rowIds.length;
   }
   if (done) toast.success(`${done} ${done === 1 ? "row" : "rows"} labelled`);
+}
+
+// ── Transfers between the community's own accounts (F10, F11) ──
+
+/** The most pairs in one request: both sides stay within the route's 500 rows. */
+const PAIRS_A_REQUEST = 200;
+
+/** One side of each pair; the route labels the other. */
+async function confirmPairs(ids: string[]) {
+  let done = 0;
+  for (let i = 0; i < ids.length; i += PAIRS_A_REQUEST) {
+    const sent = ids.slice(i, i + PAIRS_A_REQUEST).flatMap((id) => {
+      const r = rows.value.find((x) => x.id === id);
+      const s = r?.suggestion;
+      return r && s ? [{ rowId: id, lines: [{ amount: r.amount, kind: "transfer", otherRow: s.otherRow, suggestedFrom: s.suggestedFrom, suggestedReason: s.suggestedReason ?? null }] }] : [];
+    });
+    if (!(await send("transfers", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rows: sent }))) break;
+    done += sent.length;
+  }
+  if (done) toast.success(`${done.toLocaleString("en-US")} ${done === 1 ? "transfer" : "transfers"} labelled`);
+}
+
+/** A transfer with an account that is not in HOA Connect: still a transfer, with a note saying whose (C11). */
+async function leaveOut(groups: Array<{ rowIds: string[]; note: string }>) {
+  let done = 0;
+  all: for (const { rowIds, note } of groups) {
+    for (let i = 0; i < rowIds.length; i += 500) {
+      const chunk = rowIds.slice(i, i + 500);
+      if (!(await send("transfers", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds: chunk, label: { kind: "transfer", note } }))) break all;
+      done += chunk.length;
+    }
+  }
+  if (done) toast.success(`${done.toLocaleString("en-US")} ${done === 1 ? "transfer" : "transfers"} labelled`);
+}
+
+/** The last four to start the add form with. */
+const addMask = ref<string | null>(null);
+function addThatAccount(last4: string) {
+  statementsShown.value = true;
+  addMask.value = last4;
 }
 
 /** Past Years needs Payments or Funds: what turns it on, for whoever can. */
@@ -673,6 +718,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
           v-if="years.canUpload && past && (statementsShown || !years.years.length)"
           :org-id="selectedOrgId!"
           :past="past"
+          :add-mask="addMask"
+          @add-opened="addMask = null"
           @changed="load(true)"
         />
 
@@ -851,6 +898,18 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 @close="bulkOpen = false"
               />
             </div>
+
+            <PastBooksTransfers
+              v-if="editable"
+              :rows="rows"
+              :accounts="data.accounts"
+              :saving="saving.is('transfers')"
+              :can-add="!!years.canUpload && !!past"
+              :server-error="openId || bulkOpen ? '' : serverError"
+              @confirm="confirmPairs"
+              @leave-out="leaveOut"
+              @add-account="addThatAccount"
+            />
 
             <div v-if="editable && groupSet.length" class="ios-card p-4">
               <BankPayeeGroups :groups="groupSet" :saving="groupSaving" :can-act="editable" @confirm="confirmGroups" />

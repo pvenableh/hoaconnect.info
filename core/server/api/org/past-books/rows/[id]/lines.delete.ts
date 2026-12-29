@@ -11,6 +11,7 @@ export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") ?? "").trim();
   const q = getQuery(event);
   const orgId = await bankOrgId(event, q.orgId);
-  const { cleared } = await clearRows(event, orgId, [id]);
-  return { row: { id, state: "unlabelled", lines: [] }, cleared };
+  const { cleared, rows } = await clearRows(event, orgId, [id]);
+  const blank = (rowId: string) => ({ id: rowId, state: "unlabelled", lines: [] });
+  return { row: blank(id), rows: rows.map(blank), cleared };
 });

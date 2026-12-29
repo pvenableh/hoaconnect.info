@@ -117,6 +117,7 @@ const { default: Worksheet } = await import("../../app/components/PastBooks/Work
 const { default: Row } = await import("../../app/components/PastBooks/Row.vue");
 const { default: LineEditor } = await import("../../app/components/PastBooks/LineEditor.vue");
 const { default: Review } = await import("../../app/components/PastBooks/Review.vue");
+const { default: Transfers } = await import("../../app/components/PastBooks/Transfers.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots.actions?.()]) });
@@ -160,7 +161,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
+        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
         PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -626,5 +627,32 @@ describe("Past Years is off (docs/spec-bank-history-import.md F21)", () => {
     await open();
     expect(wrapper.find('[data-testid="past-off"]').exists()).toBe(false);
     expect(wrapper.text()).toContain("Try Again");
+  });
+});
+
+describe("transfers (docs/spec-bank-history-import.md §5)", () => {
+  const pairing = (otherRow: string) => ({ ...line({ amount: -500, kind: "transfer", otherRow, confirmed: false, suggestedFrom: "pairing" }), id: "" });
+
+  it("counts a pair once and confirms one side of each in one request", async () => {
+    world.rows = [
+      row("t1", "2026-03-03", -500, "Online Transfer to MMA ...2222 transaction#: 1 03/03", { suggestion: pairing("t2") }),
+      row("t2", "2026-03-03", 500, "Online Transfer from CHK ...6789 transaction#: 1", { account: "sav", suggestion: pairing("t1") }),
+      row("t3", "2026-03-09", 40, "Online Transfer from CHK ...4444 transaction#: 9"),
+    ];
+    const w = await open();
+    const panel = w.get('[data-testid="transfers"]');
+    expect(panel.text()).toContain("1 transfer, $500.00.");
+    expect(panel.text()).toContain("1 transfer came from an account ending 4444, which is not in HOA Connect.");
+    calls = [];
+    await panel.get('[data-testid="transfers-confirm"]').trigger("click");
+    await flushPromises();
+    expect(calls.filter((c) => c.method === "POST")).toEqual([
+      expect.objectContaining({ url: "/api/org/past-books/lines/bulk", body: { orgId: "org-1", rows: [{ rowId: "t1", lines: [expect.objectContaining({ kind: "transfer", otherRow: "t2", amount: -500 })] }] } }),
+    ]);
+    calls = [];
+    const leave = w.findAll("button").find((b) => b.text() === "Leave It Out")!;
+    await leave.trigger("click");
+    await flushPromises();
+    expect(calls.find((c) => c.method === "POST")?.body).toEqual({ orgId: "org-1", rowIds: ["t3"], label: { kind: "transfer", note: "From an account ending 4444, not in HOA Connect" } });
   });
 });

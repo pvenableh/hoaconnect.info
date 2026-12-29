@@ -21,5 +21,6 @@ export default defineEventHandler(async (event) => {
   const body = (await readBody(event).catch(() => null)) ?? {};
   const orgId = await bankOrgId(event, body.orgId);
   const res = await labelRows(event, orgId, [{ rowId: id, lines: linesFrom(body.lines) }], { replaceParty: body.replaceParty === true });
-  return { row: res.rows[0], remembered: res.remembered };
+  // `rows` carries the other side of a transfer, labelled in the same write.
+  return { row: res.rows.find((r) => r.id === id), rows: res.rows, remembered: res.remembered };
 });
