@@ -29,7 +29,6 @@ const FIRST = 10;
 const nameless = computed(() => props.year.rows.filter(isStillToExplain).length);
 const groups = computed<Group[]>(() => groupByPayee(props.year.rows));
 const every = ref(false);
-const shown = computed(() => (every.value ? groups.value : groups.value.slice(0, FIRST)));
 const names = computed(() => namesOf(props.year));
 const byId = computed(() => new Map(props.year.rows.map((r) => [r.id, r])));
 const rowsOf = (g: Group) => g.rowIds.map((id) => byId.value.get(id)!).filter(Boolean);
@@ -38,7 +37,7 @@ const rowsOf = (g: Group) => g.rowIds.map((id) => byId.value.get(id)!).filter(Bo
 const ready = computed(() => {
   const ctx = contextOf(props.year);
   return new Set(
-    shown.value
+    groups.value
       .filter((g) => g.suggestion && rowsOf(g).every((r) => {
         const fund = props.year.accounts.find((a) => a.id === r.account)?.fund ?? null;
         const lines = draftsFor({ ...r, lines: [] }, props.year).map((d) => toLineDraft(d, Math.sign(r.amount), fund, toCents(r.amount), props.year.fundsOn));
@@ -47,6 +46,9 @@ const ready = computed(() => {
       .map((g) => g.id),
   );
 });
+/** Those with an answer to confirm first, so none hides behind Show All (F26). */
+const ordered = computed(() => [...groups.value].sort((a, b) => Number(ready.value.has(b.id)) - Number(ready.value.has(a.id))));
+const shown = computed(() => (every.value ? ordered.value : ordered.value.slice(0, FIRST)));
 
 const categoryLabel = (key: string) => [...EXPENSE_CATEGORIES, ...OWNER_CATEGORIES].find((c) => c.key === key)?.label ?? key;
 function suggestionText(g: Group): string {

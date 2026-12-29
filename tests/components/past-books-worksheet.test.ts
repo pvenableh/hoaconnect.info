@@ -772,6 +772,13 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     expect(w.get('[data-row="p2"]').text()).toContain("Unit 4B");
   });
 
+  it("lists payees with an answer to confirm first, however few their rows (F26)", async () => {
+    world.rows = fixture() as ReturnType<typeof freshRows>;
+    for (const r of world.rows as any[]) if (/SERVICE FEE/.test(r.name)) r.suggestion = { ...line({ amount: r.amount, kind: "bank_fee", category: "bank_fees", confirmed: false, suggestedFrom: "pack" }), id: "" };
+    const w = await open();
+    expect(w.findAll("[data-payee]")[0]!.attributes("data-payee")).toBe("bank|fee");
+  });
+
   it("asks once for an unknown sender's home, says it is remembered, and names the homes when there are several (F7)", async () => {
     world.rows = fixture() as ReturnType<typeof freshRows>;
     for (const r of world.rows as any[]) if (/TESSA MOORHEN/i.test(r.name)) r.homeChoice = "Tessa Moorhen is on Unit 4B and Unit 5A. Choose the home.";
