@@ -1,6 +1,6 @@
 # Spec — Bring in bank history (C.1)
 
-Written 2026-12-29 from the trial's findings F1 to F20 (`docs/plan-bank-history-import.md` §8) and a read of the code. Peter's calls C1 to C9 are in the plan's §7; calls this spec took are there too, C10 to C18.
+Written 2026-12-29 from the trial's findings F1 to F20 and F21, added after it (`docs/plan-bank-history-import.md` §8) and a read of the code. Peter's calls C1 to C9 are in the plan's §7; calls this spec took are there too, C10 to C19.
 
 This spec changes parts of `docs/spec-past-books.md` (§2.4, §2.6, §4.1) and `docs/spec-bank-learner.md` (§4). Where they differ, this one wins, and the package that builds the change corrects the older line.
 
@@ -11,7 +11,7 @@ This spec changes parts of `docs/spec-past-books.md` (§2.4, §2.6, §4.1) and `
 | Package | Session | Findings and items | Section |
 |---|---|---|---|
 | D.1 | S4 | F1, F9, F15; account from the file name | §2 |
-| D.2 | S4 | F2, F3, F8, F16, F19 (with C3) | §3 |
+| D.2 | S4 | F2, F3, F8, F16, F19 (with C3), F21 | §3 |
 | D.3 | S4 | Check number and bank type; F4, F5, F12, F17, F20 | §4 |
 | E.1 | S5 | F10, F11 | §5 |
 | E.2 | S5 | F6, F13, F14, F18 | §6 |
@@ -167,7 +167,34 @@ This stays a refusal. The date decides which rows are history, so it cannot be g
 - The upload sheet's `no_start` state says the same, with the same link.
 - `StatementAccounts.vue`: "Choose your books' start date first. Only the months before it are uploaded."
 
-Saving a draft opening with a date is enough: `booksStartFrom` reads it. D.2 checks that the page saves the date with no bank lines typed. If it does not, record that in the plan's §8 and leave it. For 1033, Peter sets the date before run 3 (C5).
+**A saved draft date is enough.** The books do not have to be open and `books_start_date` can stay empty: `booksStartFrom` reads the draft's date. Nothing on these screens may ask for the books to be opened. 1033 has a draft date of 2027-04-01 since 2026-12-29 (C5).
+
+**The draft needs one named account line.** `books_openings` has no date column, so the date is kept on each statement line (`storedStatementLines`). With no lines the date is lost. The page already asks for a name on every line and will not remove the last one; keep both. Balances can stay at zero.
+
+- On the opening page, under the start date: "To save the date for Past Years, name one bank account below and press Save Draft. The balances can wait." Shown only while no date is saved.
+- `PUT /api/org/money/opening` accepts an empty `statementLines` and answers `saved: true` although the date is not kept. Refuse it: "Name at least one bank account, so the start date is kept."
+- Test: a draft with one line at zero and no `books_start_date` gives a start, and the upload is not `no_start`.
+
+### F21 (slows): Past Years is off, and nothing says what turns it on
+
+**Cause.** Past Years needs Payments or Funds on (`requireAnyModule(["payments", "funds"])`). The Records level has neither. The nav hides the entry and the routes answer 404 `module_off`, whose only words are "Not found". The opening page has the same gate, so the level comes before the start date.
+
+**Collect is enough**, with its Payments switch on; Track also works. The gate stays as it is (C19).
+
+`Worksheet.vue` reads the refusal's `reason`. For `module_off` it replaces "Past Years isn't available" and its Try Again button. Title: "Past Years is off".
+
+| Who and when | Words | Button |
+|---|---|---|
+| Admin, level is Records | "Your community is on Records, which only holds posted reports. Choose Collect or Track to bring in your bank history." | **Choose a Level**, to `/admin/settings/features` |
+| Admin, any other level | "Turn on Payments in Features to use Past Years." | **Open Features**, same page |
+| Anyone else | "An admin can turn it on in Setup › Features." | none |
+
+- The level comes from `financeLevelOf` on the community's `modules`, already loaded on the client. A lock by HOA Connect is explained on the Features page.
+- Any other failure keeps today's title and Try Again.
+- So that an admin on Records can learn it exists, the Collect card's text in `core/shared/finance/levels.ts` becomes: "Dues, charges, online payments, expenses and past years' bank statements, with reports posted beside them."
+- Never change the level from Past Years: it turns on other pages too.
+
+Test the three cases, and that a 500 still shows Try Again.
 
 **Done when** `Chase1111_Activity.csv` proves with nothing typed, its 2 pending and 8 stray rows left out and said so.
 
@@ -446,7 +473,7 @@ Title: "Bring in your bank history". Put it where the app's other help is; if th
 
 1. In Chase: open the account, choose Download account activity, file type CSV, and the longest range it offers. Do it once for each account.
 2. Banks give about two years. For older years, upload the PDF statements.
-3. Add each account and its fund, then upload its file.
+3. Past Years needs the Collect or Track level (Setup › Features) and a start date for your books. A saved draft is enough. Then add each account and its fund, and upload its file.
 4. Confirm the transfers, then answer once for each payee.
 5. What is left has no name from the bank. Deposit slips say who paid.
 6. A loan payment is an expense, category Other, with the lender as its vendor.

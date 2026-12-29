@@ -87,7 +87,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | B.2 | Score the product's suggestions against the answer sheet: how many payees got the right unit, vendor and category untouched | S | One table in §8 |
 | C.1 | Spec the fixes gate A keeps: `docs/spec-bank-history-import.md`, by finding number, with the words on screen | O | Each kept finding has a section a builder can follow |
 | D.1 | Recognise the bank: Chase layout preset from the header row; `.qbo` and `.qfx` accepted; made-up Chase fixture and tests | S | A Chase file previews with no column questions |
-| D.2 | Pending rows left out and said so; closing balance from the newest finished row; stray days of an earlier year offered as "start from 1 January" | S | The 5129 fixture proves with no typing |
+| D.2 | Pending rows left out and said so; closing balance from the newest finished row; stray days of an earlier year offered as "start from 1 January"; Past Years says which level turns it on (F21) | S | The 5129 fixture proves with no typing |
 | D.3 | Check or slip number and bank type kept on the row's note; the account's fund used when none is chosen (F4, F12); clearing a label and removing a statement or an account (F5, F17) | S | Seen on a row after upload; a group confirms with nothing labelled before; a cleared statement can be removed |
 | E.1 | Transfers between the community's own accounts paired on upload; transfers to an unknown account listed with the two choices | S | The three fixtures leave no unpaired transfer except the unknown account's |
 | E.2 | Worksheet grouped by payee; one answer labels the group and is remembered; add a vendor from the line | S | 44 rows labelled in one action on the fixture |
@@ -140,7 +140,7 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 **Gate A passed 2026-12-29: Peter accepts C1 to C9**, with what run 1 added:
 - C1: 5129 Operating, 5872 40-Year Special Assessment, 7011 Reserve.
 - C4: the old listings name no payer, so try the scanned monthly management reports (payments by unit); the rest stay in "still to explain".
-- C5: books start 2027-04-01. The field is empty today; Peter sets it before run 3.
+- C5: books start 2027-04-01. Met on 2026-12-29 by a saved draft; `books_start_date` stays empty until the books open (§8).
 - C7: nothing to remove.
 - C9: fix every finding that blocks or slows; polish only where it is a one-line change.
 
@@ -169,6 +169,7 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 | C16 | Clearing a label | On an uploaded row it clears the home too. Removing a labelled statement offers to remove its labels with it |
 | C17 | What happens to a removed statement's file | Deleted with its draft report, unless the report was ever published. An empty account can be removed |
 | C18 | Can a year close with deposits that have no name? | No, as today: each needs an answer first |
+| C19 | Which finance level Past Years needs (F21) | Unchanged: Collect with Payments on, or Track. Records does not get it; the page now says so and links to Features |
 
 ## 8. Progress
 
@@ -223,6 +224,7 @@ The "under an hour, 90% in bulk" bar is not met: one confirm labels one payee gr
 | F18 | slows | No loan-payment kind, and no kind for a returned payment or a vendor refund (from the kind lists; S1 raised the same) | none |
 | F19 | polish | The last days of 2024 open a 2024 year of 8 rows | none |
 | F20 | polish | The year picker goes back to the newest year on every reload | none |
+| F21 | slows | A community on the Records finance level has no Past Years: the page says "Past Years isn't available" (404 `module_off`) and nothing says which setting turns it on. 1033 Lenox was on Records. Added 2026-12-29, after the trial | none |
 
 **B.2 score** (suggestions as first offered, before any labelling, against `work/row-proposals.csv`, 2025 rows):
 
@@ -243,7 +245,7 @@ By payee (payee and direction, transfers aside): **0 of 73** fully right; **2 of
 
 ### S3: C.1 spec (2026-12-29)
 
-`docs/spec-bank-history-import.md` is written. All 20 findings have a package. No code changed and nothing was run in the app; causes come from reading the code.
+`docs/spec-bank-history-import.md` is written. All 21 findings have a package (F21 was added later the same day, to D.2). No code changed and nothing was run in the app; causes come from reading the code.
 
 What the code says about run 1's findings:
 - **F4 and F12 are one fault.** An account added with Operating is stored with no fund, and Past Years reads that as "no fund".
@@ -253,3 +255,11 @@ What the code says about run 1's findings:
 - Bill payments ("Online Payment … To X") are treated as payments to a person, so their vendors are never grouped.
 
 Where the plan was off: deposits with no name are 113, not 106 (7 are not check deposits), about 9% of all rows, so 90% labelled is close to the most these files allow. S5 and S6 share four files; the spec's §0 says which part each one edits.
+
+### 1033 Lenox: level and start date (2026-12-29)
+
+Reported by the run 2 conductor; S3 did not look at 1033.
+
+- Peter had 1033 switched from Records to **Track**.
+- A **draft** start date of 2027-04-01 is saved on the Open the books screen, with one placeholder account line ("Operating checking", 5129, zero balances). `books_start_date` stays empty and the books are not open. Past Years reads the draft date, so G.1's need for a date is met.
+- **Keep that line until the books open.** The draft's date is stored on its account lines, so a draft with no lines has no date (spec, F2). Its zero balances must be replaced with the real ones before anyone opens the books.
