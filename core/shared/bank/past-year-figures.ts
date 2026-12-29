@@ -179,8 +179,14 @@ const ENTRY_CATEGORY: Record<string, string> = { bank_fee: "bank_fees", owner_re
  * were for, everything else by the row's date. Paid ahead, transfers and Not
  * ours are left out; Not explained yet and unlabelled money are one "Not yet
  * labelled" entry per direction.
+ *
+ * `datedBy: "bank"` is what Finances reads (docs/spec-finance-year-parts.md
+ * §2.2): every line on its bank row's day, whatever months it was for, so a
+ * row is in one month only. Paid ahead then counts when it arrives, and "Not
+ * yet labelled" is one entry per direction and month.
  */
-export function pastYearFigures(input: { year: number; startMonth: number; rows: readonly PastBankRow[]; operatingFundId?: string | null }): LedgerEntry[] {
+export function pastYearFigures(input: { year: number; startMonth: number; rows: readonly PastBankRow[]; operatingFundId?: string | null; datedBy?: "month_for" | "bank" }): LedgerEntry[] {
+  if (input.datedBy === "bank") return figuresByBankDate(input);
   const out: LedgerEntry[] = [];
   const open = { in: 0, out: 0 };
   const lastDay = { in: "", out: "" };
@@ -213,6 +219,33 @@ export function pastYearFigures(input: { year: number; startMonth: number; rows:
   }
   for (const side of ["in", "out"] as const) {
     if (open[side]) out.push({ date: lastDay[side], direction: side, amount: open[side] / 100, category: "not_labelled", label: "Not yet labelled", fund: null });
+  }
+  return out;
+}
+
+/** The year's entries, each on the day its bank row has. */
+function figuresByBankDate(input: { year: number; startMonth: number; rows: readonly PastBankRow[]; operatingFundId?: string | null }): LedgerEntry[] {
+  const out: LedgerEntry[] = [];
+  const open = new Map<string, { date: string; cents: number }>();
+  for (const r of input.rows) {
+    if (fiscalYearOf(r.date, input.startMonth) !== input.year) continue;
+    for (const l of r.lines) {
+      if (!l.cents || !l.confirmed || ["transfer", "not_ours", "unexplained"].includes(l.kind)) continue;
+      const category =
+        l.kind === "paid_ahead" ? "paid_ahead"
+        : l.kind === "owner_payment" ? pastIncomeGroupOf(l.category ?? "dues")
+        : l.cents > 0 ? pastIncomeGroupOf(l.category ?? l.kind)
+        : (l.category ?? ENTRY_CATEGORY[l.kind] ?? "other");
+      out.push({ date: r.date, direction: l.cents > 0 ? "in" : "out", amount: Math.abs(l.cents) / 100, category, fund: l.fundId ?? input.operatingFundId ?? null });
+    }
+    const left = unlabelledCents(r);
+    if (!left) continue;
+    const key = `${left > 0 ? "in" : "out"}:${r.date.slice(0, 7)}`;
+    const had = open.get(key);
+    open.set(key, { date: had && had.date > r.date ? had.date : r.date, cents: (had?.cents ?? 0) + Math.abs(left) });
+  }
+  for (const [key, { date, cents }] of open) {
+    out.push({ date, direction: key.startsWith("in") ? "in" : "out", amount: cents / 100, category: "not_labelled", label: "Not yet labelled", fund: null });
   }
   return out;
 }

@@ -49,7 +49,8 @@ describe("a shared past year", () => {
     expect(live.moneyIn).toBe(400);
     expect(live.moneyOut).toBe(120);
     expect(past.months.reduce((s, m) => s + m.expense, 0)).toBe(560);
-    expect(past.period.kind).toBe("year");
+    // YP.1 (§2.6): the year ends with its last month that has records.
+    expect(past.period).toMatchObject({ kind: "year_to_date", end: "2026-06-30" });
   });
 
   it("shows dollars not yet labelled as one bar each way", () => {
@@ -70,7 +71,8 @@ describe("a shared past year", () => {
 
   it("takes a budget entered for that year", () => {
     const past = buildFinances(base({ year: 2026, budgets: [{ fund: null, state: "adopted", lines: [{ kind: "expense", category: "insurance", amount: "1200", months: null }] }] }));
-    expect(past.budget).toMatchObject({ expense: 1200, status: "under" });
+    // YP.1 (§2.5): only the four months with records, March to June, are budgeted.
+    expect(past.budget).toMatchObject({ expense: 400, status: "over" });
   });
 
   it("is absent when it was not shared, for an owner as for the board", () => {

@@ -21,8 +21,8 @@ export interface BudgetLineLike {
   months?: unknown;
 }
 
-/** A period inside one fiscal year: one month, or the year to date through a month (both by fiscal index 0–11). */
-export type BudgetPeriod = { kind: "month"; index: number } | { kind: "to_date"; through: number };
+/** A period inside one fiscal year, by fiscal index 0–11: one month, the year to date through a month, or a list of months (those with records). */
+export type BudgetPeriod = { kind: "month"; index: number } | { kind: "to_date"; through: number } | { kind: "months"; indexes: readonly number[] };
 
 const toCents = (v: unknown): number => {
   const n = typeof v === "number" ? v : parseFloat(String(v ?? ""));
@@ -66,6 +66,7 @@ const clampIndex = (i: number) => Math.min(11, Math.max(0, Math.trunc(Number(i) 
 export function linePeriodCents(line: BudgetLineLike, period: BudgetPeriod): number {
   const months = lineMonthsCents(line);
   if (period.kind === "month") return months[clampIndex(period.index)]!;
+  if (period.kind === "months") return [...new Set(period.indexes)].reduce((s, i) => s + (months[i] ?? 0), 0);
   const through = clampIndex(period.through);
   return months.slice(0, through + 1).reduce((s, c) => s + c, 0);
 }

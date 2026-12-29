@@ -528,6 +528,29 @@ Each is the recommendation, already written into the spec. Peter confirmed 1 to 
 9. **Reference ledgers are still shared whole.** They have no readiness check by month.
 10. **No reason is asked for shortening**, as for Unshare today. The Community Ledger records who and when.
 
+### Taken by the run
+
+YP.1 (2026-12-29):
+
+11. **At the Records level a month needs a counted row to be recorded, with or without a start date.**
+    Otherwise a typed year in a community that once opened its books would run on to today at $0.
+12. **A year in which no month has a source keeps its calendar:** it runs to today (or its last day) and
+    its budget to date is shown. Otherwise a new community's budget would vanish until its first row.
+    A single picked month with no records has no budget.
+13. **Which gaps are listed.** Each month of the period is compared with the month before it, so the year's
+    first month is compared with last year's last. A picked month is compared at both its ends. A month
+    with no records is compared only after a month that has some, and before a later one that year:
+    nothing is "missing" before the first records. Two months with no records are not compared.
+14. **A gap is "explained" only where the later month is the recorded start month.** Typed April against
+    March statements compares two bank balances, so uncleared checks say nothing about it.
+15. **The opening note** is left out when any typed or statements month of the period is before the fund's
+    opening. A fund opened mid-year, after recorded months, still gets its note.
+16. **"Typed over recorded" is told to an owner** only when some of the recorded money is in a fund they see.
+17. **A month not begun** answers `source: null`, apart from `"none"` ("No records").
+18. **`bank_accounts` is not read for the balances:** the accounts are the ones the rows and statements name.
+    The opening's posted statement adjustments are read in the first request, as a year may have typed and
+    recorded months and no statements.
+
 ## 11. Texts this replaces
 
 YP.7 updates these; this spec does not edit them.

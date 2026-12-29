@@ -71,6 +71,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   money_approvals: { organization: "hoa_organizations", expense: "payment_expenses", charge: "payment_requests", transfer: "fund_transfers", requested_by: "directus_users", opening_adjustment: "opening_adjustments" },
   // tests/server/money-opening-route.test.ts (docs/spec-payments-desk.md §21)
   opening_adjustments: { organization: "hoa_organizations", fund: "finance_funds", member: "hoa_members", approval: "money_approvals", requested_by: "directus_users" },
+  // tests/server/finance-year-parts-route.test.ts (docs/spec-finance-year-parts.md)
+  budget_lines: { budget: "budgets" },
   // tests/server/fund-transfers.test.ts (docs/spec-funds.md)
   fund_transfers: { organization: "hoa_organizations", from_fund: "finance_funds", to_fund: "finance_funds", approval: "money_approvals" },
   money_approval_decisions: { approval: "money_approvals", decided_by: "directus_users" },

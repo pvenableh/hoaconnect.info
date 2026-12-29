@@ -11,7 +11,8 @@
  * `owners_see_finances` off. Tenants and managers without the grant: 403.
  * Then the expenses module, or a community that types its months (404 when neither).
  *
- * Shared past years (docs/plan-finance-dashboard.md §5) come in as `pastYearFigures` entries: figures only, no row, payer or vendor. Their bank rows are read, in a second request, only when a year is shared.
+ * Past Years statement months (docs/spec-finance-year-parts.md §2) come in as `pastYearFigures` entries dated by bank day: figures only, no row, payer or vendor.
+ * Owners read shared years only; the board reads every statements year, shared or not. Their bank rows and statements are a second request, only when there is such a year.
  *
  * One Directus request (readItemsBatch): memberships, the community, funds,
  * allocations (with the charge's type nested), paid expenses (with the
@@ -32,6 +33,11 @@ import { operatingFundOf } from "#core/shared/funds/balances";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { pastYearFigures } from "#core/shared/bank/past-year-figures";
 import { capabilitiesFor } from "#core/shared/permissions";
+import { monthsCovered, type BooksOpening } from "#core/shared/finance/month-sources";
+import { monthYear } from "#core/shared/finance/month-totals";
+import type { PastStatement } from "#core/shared/bank/past-summary";
+import { adjustmentOf, openingOf, statementTotalNow } from "#core/shared/money/opening";
+import { cents } from "#core/shared/money/charge-corrections";
 import { moneyPosition } from "#core/shared/reporting/position";
 
 const idOf = (v: unknown): string | null =>
@@ -57,6 +63,7 @@ export default defineEventHandler(async (event) => {
   // The year before too: late on New Year's Eve it is already next year in UTC.
   const budgetYears = yearArg ? [yearArg] : [nowYear - 1, nowYear, nowYear + 1];
   const members = orgMembersSpec(orgId);
+  const startSpecs = booksStartSpecs(orgId);
   const read = await readItemsBatch<string>({
     members: { ...members, fields: [...members.fields!, "member_type", ...RESIDENCY_UNIT_FIELDS] },
     org: {
@@ -106,15 +113,18 @@ export default defineEventHandler(async (event) => {
     // Every name a vendor goes by, its old ones included: an owner's copy of a title never holds one while vendors are hidden.
     vendors: { collection: "hoa_vendors", filter: { organization: { _eq: orgId } }, fields: ["company", "name"], limit: -1 },
     vendorNames: { collection: "payment_names", filter: { organization: { _eq: orgId }, vendor: { _nnull: true } }, fields: ["name"], limit: -1 },
-    ...booksStartSpecs(orgId),
-    // Past years the board closed and shared with owners (plan §5): the only ones Finances ever shows, to anyone.
+    ...startSpecs,
+    // The opening's cash, for the balances between months: what the start date needs, and the total.
+    startOpening: { ...startSpecs.startOpening, fields: [...startSpecs.startOpening.fields, "statement_total"] },
+    openingAdjustments: { collection: "opening_adjustments", filter: { organization: { _eq: orgId }, kind: { _eq: "statement" }, status: { _eq: "posted" } }, fields: ["id", "kind", "status", "amount"], limit: -1 },
+    // Every statements year; an owner's answer is cut to the shared ones below. Closed or open makes no difference.
     pastYears: {
       collection: "past_years",
-      filter: { organization: { _eq: orgId }, source: { _eq: "statements" }, state: { _eq: "closed" }, shared_at: { _nnull: true }, unshared_at: { _null: true } },
-      fields: ["year"],
+      filter: { organization: { _eq: orgId }, source: { _eq: "statements" } },
+      fields: ["year", "shared_at", "unshared_at"],
       limit: -1,
     },
-    // Months the board typed and has not set aside (spec §6): they supply their whole year.
+    // Months the board typed and has not set aside: each supplies its own month.
     typedMonths: { collection: "month_totals", filter: { organization: { _eq: orgId }, set_aside_at: { _null: true } }, fields: [...MONTH_TOTAL_FIELDS], limit: -1 },
   });
 
@@ -151,10 +161,12 @@ export default defineEventHandler(async (event) => {
   const bankOn = gateOn(gate, "bank_feed");
 
   const bookStart = booksStartFrom(read);
-  const sharedYears = ((read.pastYears ?? []) as any[]).map((y) => Number(y.year)).filter(Number.isInteger);
-  const pastYears = sharedYears.length
-    ? await sharedPastYears(orgId, sharedYears, startMonthFrom(org?.fiscal_year_start_month), operatingFundOf(funds as never), bookStart)
-    : [];
+  const statementYears = ((read.pastYears ?? []) as any[])
+    .map((y) => ({ year: Number(y.year), shared: !!y.shared_at && !y.unshared_at }))
+    .filter((y) => Number.isInteger(y.year) && (viewer === "board" || y.shared));
+  const past = statementYears.length
+    ? await readStatementYears(orgId, statementYears, startMonthFrom(org?.fiscal_year_start_month), operatingFundOf(funds as never), bookStart)
+    : null;
   const mode = modeOfOrg(org as never, isStripeLiveMode());
   const coveredFees = coveredFeesOf(read.transactions as any[], { operatingFundId: operatingFundOf(funds as never), timeZone: orgTimeZone(org as never) });
   const answer = buildFinances({
@@ -177,12 +189,13 @@ export default defineEventHandler(async (event) => {
     vendorNames: [...(read.vendors ?? []).flatMap((v: any) => [v.company, v.name]), ...(read.vendorNames ?? []).map((n: any) => n.name)].filter(Boolean),
     bankRows: bankOn ? ((read.bank ?? []) as any[]).filter((r) => !isBeforeStart(r, bookStart)) : null,
     quickbooksLeads: org?.quickbooks_leads === true,
-    pastYears,
+    booksStart: bookStart,
+    pastYears: past?.years,
+    balances: { statements: past?.statements ?? [], rows: past?.rows ?? [], books: booksOpeningOf(read) },
     typedMonths: typedMonthsFor(read.typedMonths ?? [], viewer),
     totalsOnly: !recordsExpenses,
     coveredFees,
   });
-  // Spec §2: a period that ends before the books start says when they start (4.11).
   // Where things stand today, whatever year, fund or month is picked: the board's alone (owners see no cash or bills).
   const position =
     viewer === "board"
@@ -199,7 +212,9 @@ export default defineEventHandler(async (event) => {
           leads: org?.quickbooks_leads === true,
         })
       : null;
-  return { ...answer, position, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !answer.pastYears.includes(answer.year) && !answer.typedMonths && answer.period.end < bookStart };
+  // A period wholly before the books' start, with no month from anywhere, says when they start (4.11).
+  const anySource = answer.months.some((m) => m.source && m.source !== "none" && `${m.month}-01` >= answer.period.start && `${m.month}-01` <= answer.period.end);
+  return { ...answer, position, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !anySource && answer.period.end < bookStart };
 });
 
 /**
@@ -215,8 +230,22 @@ async function bankCashOf(event: any, orgId: string, members: any[], accounts: a
   return counted.length ? counted.reduce((s, a) => s + Math.round(Number(a.balance_current) * 100), 0) / 100 : null;
 }
 
-/** The labelled bank rows of the shared years, as the worksheet reads them, and each year's entries. */
-async function sharedPastYears(orgId: string, years: number[], startMonth: number, operatingFundId: string | null, bookStart: string | null) {
+/** The opening as the balances between months need it; null before a community has one. */
+function booksOpeningOf(read: Record<string, any[] | undefined>): BooksOpening | null {
+  const opening = openingOf(read.startOpening?.[0] ?? null, read.startOrg?.[0]?.books_start_date ?? null);
+  if (!opening) return null;
+  const sum = (key: "unclearedCents" | "inTransitCents") => opening.statementLines.reduce((s, l) => s + l[key], 0);
+  return {
+    open: opening.state === "open",
+    startDate: opening.startDate,
+    totalCents: statementTotalNow(opening, (read.openingAdjustments ?? []).map(adjustmentOf)),
+    unclearedCents: sum("unclearedCents"),
+    inTransitCents: sum("inTransitCents"),
+  };
+}
+
+/** The labelled bank rows as the worksheet reads them, each year's entries and months with records, and the statements behind the balances. */
+async function readStatementYears(orgId: string, years: Array<{ year: number; shared: boolean }>, startMonth: number, operatingFundId: string | null, bookStart: string | null) {
   const org = { organization: { _eq: orgId } };
   const past = bookStart ? { _or: [{ source: { _eq: "upload" } }, { date: { _lt: bookStart } }] } : { source: { _eq: "upload" } };
   const data = (await readItemsBatch({
@@ -227,6 +256,7 @@ async function sharedPastYears(orgId: string, years: number[], startMonth: numbe
       limit: -1,
     },
     lines: { collection: "bank_row_lines", fields: ["row", "amount", "kind", "unit", "fund", "category", "for_months", "confirmed_by"], filter: org, limit: -1 },
+    imports: { collection: "bank_statement_imports", fields: ["account", "period_start", "period_end", "opening_balance", "closing_balance"], filter: { ...org, state: { _neq: "removed" } }, limit: -1 },
   })) as Record<string, any[]>;
   const lines = new Map<string, any[]>();
   for (const l of data.lines ?? []) lines.set(String(idOf(l.row)), [...(lines.get(String(idOf(l.row))) ?? []), l]);
@@ -246,5 +276,19 @@ async function sharedPastYears(orgId: string, years: number[], startMonth: numbe
       confirmed: !!idOf(l.confirmed_by),
     })),
   }));
-  return years.map((year) => ({ year, entries: pastYearFigures({ year, startMonth, rows, operatingFundId }) }));
+  const statements: PastStatement[] = (data.imports ?? [])
+    .filter((i) => idOf(i.account) && i.period_start && i.period_end && i.opening_balance != null && i.closing_balance != null)
+    .map((i) => ({ accountId: idOf(i.account)!, start: String(i.period_start).slice(0, 10), end: String(i.period_end).slice(0, 10), openingCents: cents(i.opening_balance), closingCents: cents(i.closing_balance) }));
+  // A month has records when a row is dated in it or a statement covers it.
+  const withRecords = [...new Set([...rows.map((r) => r.date.slice(0, 7)), ...statements.flatMap(monthsCovered)])];
+  return {
+    rows,
+    statements,
+    years: years.map(({ year, shared }) => ({
+      year,
+      shared,
+      months: withRecords.filter((m) => monthYear(m, startMonth) === year),
+      entries: pastYearFigures({ year, startMonth, rows, operatingFundId, datedBy: "bank" }),
+    })),
+  };
 }

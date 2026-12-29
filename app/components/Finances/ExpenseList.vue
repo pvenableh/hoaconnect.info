@@ -27,7 +27,7 @@ const { buildOrgPath } = useOrgNavigation();
       <li v-for="(l, i) in lines" :key="i" class="flex items-baseline justify-between gap-3 py-2">
         <span class="min-w-0">
           <span class="type-body block truncate">{{ l.title }}</span>
-          <span class="type-meta">{{ l.payments != null ? monthName(l.date.slice(0, 7)) : formatDay(l.date) }}<template v-if="showVendor && l.vendor"> · {{ l.vendor }}</template></span>
+          <span class="type-meta">{{ l.payments != null || l.totalOf ? monthName(l.date.slice(0, 7)) : formatDay(l.date) }}<template v-if="showVendor && l.vendor"> · {{ l.vendor }}</template></span>
         </span>
         <span class="type-body tabular-nums shrink-0">{{ money(l.amount) }}</span>
       </li>

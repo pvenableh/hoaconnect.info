@@ -11,7 +11,7 @@ let me: Record<string, unknown>;
 let org: Record<string, unknown>;
 let modules: Record<string, boolean>;
 let batches: any[];
-let sharedYears: Array<{ year: number }>;
+let sharedYears: Array<{ year: number; shared_at?: string | null; unshared_at?: string | null }>;
 let months: any[];
 let bankAccounts: any[];
 
@@ -162,7 +162,8 @@ describe("GET /api/org/money/finances", () => {
     expect(r.incomeByType.map((i: any) => i.key)).toEqual(["dues", "fees"]);
     expect(r.byVendor).toBeNull();
     expect(r.atBankNoCategory).toBeNull();
-    expect(r.budget).toMatchObject({ expense: 300, status: "under" });
+    // YP.1 (§2.5): the first recorded row is February's, so January has no records and no budget.
+    expect(r.budget).toMatchObject({ expense: 200, status: "under" });
     expect(r.lines).toEqual([{ date: "2027-03-02", title: "Refund to an owner", amount: 40 }]);
     const json = JSON.stringify(r);
     for (const id of ["m-1", "m-2", "v-1", "e-1", "e-2", "c-1", "f-res", "Jane Doe"]) expect(json).not.toContain(id);
@@ -230,13 +231,17 @@ describe("shared past years (FD.5)", () => {
   it("reads no past rows, and the owner sees no 2026, when nothing is shared", async () => {
     const r = await call({ orgId: LENOX, year: "2026" });
     expect(batches).toHaveLength(1);
-    expect(batches[0].pastYears.filter).toMatchObject({ shared_at: { _nnull: true }, unshared_at: { _null: true }, state: { _eq: "closed" } });
+    // YP.1 (§5.1): every statements year is read, closed or not, and an owner's answer is cut to the shared ones.
+    expect(batches[0].pastYears.filter).toEqual({ organization: { _eq: LENOX }, source: { _eq: "statements" } });
+    sharedYears = [{ year: 2026, shared_at: null }, { year: 2025, shared_at: "2027-01-01T00:00:00Z", unshared_at: "2027-01-02T00:00:00Z" }];
+    await call({ orgId: LENOX, year: "2026" });
+    expect(batches).toHaveLength(2);
     expect(r.pastYears).toEqual([]);
     expect(r.moneyIn).toBe(0);
   });
 
   it("a shared 2026 reads beside live 2027 for an owner: figures only, unlabelled money one bar, no ids or names", async () => {
-    sharedYears = [{ year: 2026 }];
+    sharedYears = [{ year: 2026, shared_at: "2027-01-05T00:00:00Z", unshared_at: null }];
     const r = await call({ orgId: LENOX, year: "2026" });
     expect(batches).toHaveLength(2);
     expect(r.pastYears).toEqual([2026]);
@@ -269,7 +274,8 @@ describe("months the board typed (docs/spec-finance-dashboard.md §6)", () => {
     months = [typed("2027-01", "board"), typed("2027-02", "owners")];
     const r = await call({ orgId: LENOX, category: "utilities" });
     expect(batches.at(-1).typedMonths.filter).toEqual({ organization: { _eq: LENOX }, set_aside_at: { _null: true } });
-    expect(r).toMatchObject({ moneyIn: 2000, moneyOut: 600, byVendor: null, totalsOnly: true, lines: [], canTypeMonths: false });
+    // YP.1 (§2.3): March, not typed, shows its recorded $160.00; February's recorded money stays out.
+    expect(r).toMatchObject({ moneyIn: 2000, moneyOut: 760, byVendor: null, totalsOnly: true, lines: [], canTypeMonths: false });
     expect(r.typedMonths.map((m: any) => [m.month, m.closingBalance, m.statement])).toEqual([["2027-01", 5000, null], ["2027-02", 5000, "file-2027-02"]]);
     const json = JSON.stringify(r);
     for (const hidden of ["file-2027-01", "rep-", "4321", "e-1", "Acme"]) expect(json).not.toContain(hidden);

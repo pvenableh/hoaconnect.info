@@ -19,7 +19,8 @@ const rows = computed(() =>
 <template>
   <section class="ios-card p-4 space-y-3" aria-labelledby="fin-compare">
     <h2 id="fin-compare" class="type-card">This year and last</h2>
-    <p v-if="!rows.length" class="type-meta">Nothing was paid in this period this year or last.</p>
+    <p v-if="!data.comparedMonths.length" class="type-meta">Last year has no records for these months.</p>
+    <p v-else-if="!rows.length" class="type-meta">Nothing was paid in this period this year or last.</p>
     <BarRows v-else :rows="rows" before-label="last year" label="Spending this year and last year, by category" :past-value="!!pastThis" :past-before="!!pastLast" />
     <p v-if="pastThis || pastLast" class="type-meta" data-testid="finances-compare-tag">
       Striped bars: {{ [pastThis ? `this year, ${pastThis}` : "", pastLast ? `last year, ${pastLast}` : ""].filter(Boolean).join("; ") }}. Not added to the other year.

@@ -246,8 +246,8 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <p class="type-meta">{{ fourth.note }}</p>
             </div>
           </section>
-          <p v-if="sourceTag" class="type-meta font-medium" data-testid="finances-source">{{ sourceTag }}. Figures only: no payers, vendors or individual expenses.</p>
-          <p class="type-meta">{{ shownMonth ? monthName + " only" : data.typedMonths && data.period.kind === "year_to_date" ? "Through the last month typed" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
+          <p v-if="sourceTag" class="type-meta font-medium" data-testid="finances-source">{{ sourceTag }}. {{ data.totalsOnly ? "Figures only: no payers, vendors or individual expenses." : "Months from bank statements or entered by the board show totals only." }}</p>
+          <p class="type-meta">{{ shownMonth ? monthName + " only" : data.typedYears.includes(data.year) && data.period.kind === "year_to_date" ? "Through the last month typed" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
           <p v-if="openingNote" class="type-meta" data-testid="finances-opening">{{ openingNote }}</p>
 
           <section class="ios-card p-4 space-y-2" aria-labelledby="fin-months">
