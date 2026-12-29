@@ -236,7 +236,7 @@ describe("shared past years (FD.5)", () => {
     sharedYears = [{ year: 2026, shared_at: null }, { year: 2025, shared_at: "2027-01-01T00:00:00Z", unshared_at: "2027-01-02T00:00:00Z" }];
     await call({ orgId: LENOX, year: "2026" });
     expect(batches).toHaveLength(2);
-    expect(r.pastYears).toEqual([]);
+    expect(r.yearSources[2026] ?? []).not.toContain("statements");
     expect(r.moneyIn).toBe(0);
   });
 
@@ -244,7 +244,7 @@ describe("shared past years (FD.5)", () => {
     sharedYears = [{ year: 2026, shared_at: "2027-01-05T00:00:00Z", unshared_at: null }];
     const r = await call({ orgId: LENOX, year: "2026" });
     expect(batches).toHaveLength(2);
-    expect(r.pastYears).toEqual([2026]);
+    expect(r.yearSources[2026]).toEqual(["statements"]);
     expect(r.years).toEqual(expect.arrayContaining([2027, 2026]));
     expect(r.moneyIn).toBe(800);
     expect(r.moneyOut).toBe(560);
@@ -254,7 +254,7 @@ describe("shared past years (FD.5)", () => {
     const json = JSON.stringify(r);
     for (const id of ["r-1", "r-2", "a-1", "unit-4B", "u-9", "f-res"]) expect(json).not.toContain(id);
     const live = await call({ orgId: LENOX, year: "2027" });
-    expect(live.pastYears).toEqual([2026]);
+    expect(live.yearSources[2026]).toEqual(["statements"]);
     expect(live.thisYearAndLast.find((t: any) => t.category === "insurance")).toMatchObject({ thisYear: 0, lastYear: 500 });
     expect(live.moneyOut).toBe(160);
   });

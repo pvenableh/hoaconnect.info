@@ -564,6 +564,18 @@ YP.2 (2026-12-29):
 23. **The vendor page names only the typed months that hold a paid expense on that page.**
 24. **The month sheet's words (§3.4) went in with YP.2,** since the sheet had to change with the routes.
 
+YP.3 (2026-12-29):
+
+25. **A period wholly recorded in HOA Connect has no source lines,** as before. The CSV still has a
+    "Source" row for each month.
+26. **Months with no records are named in the source lines** (§3.1), not a second time under the chart.
+27. **The line above the chart** reads "Year to date" unless the next month has begun and has no records;
+    then "Through March". It replaces "Through the last month typed".
+28. **"Compares …" is said only when the comparison covers fewer months than the period.** It replaces the
+    line about the months typed for last year.
+29. **Covered online payment fees are a By vendor row, "Online payment fees",** with no link, so the rows
+    add up to money out.
+
 ## 11. Texts this replaces
 
 YP.7 updates these; this spec does not edit them.

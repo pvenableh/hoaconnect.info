@@ -182,8 +182,8 @@ export interface FinancesVendorRow {
   key: string;
   /** The directory vendor's id, for its page (/finances/vendors/<id>, whose route checks again); null for the groups. An owner has rows only while the community shows vendors, and an owner who was paid is in a group. */
   vendorId: string | null;
-  /** `totals_only`: the months with no vendors (typed, or from statements), so the rows add up to money out. */
-  kind: "vendor" | "everyone_else" | "no_vendor" | "owner_refunds" | "totals_only";
+  /** `fees`: covered online payment fees, which have no expense or vendor. `totals_only`: the months with no vendors (typed, or from statements), so the rows add up to money out. */
+  kind: "vendor" | "everyone_else" | "no_vendor" | "owner_refunds" | "fees" | "totals_only";
   name: string;
   total: number;
 }
@@ -236,14 +236,10 @@ export interface FinancesAnswer {
   gaps: MonthGap[];
   /** The months of the period that this year and last are compared over: those with records in both. */
   comparedMonths: string[];
-  /** Of `years`, those built only from bank statements (`yearSources` says more; goes in YP.3). */
-  pastYears: number[];
-  /** Of `years`, those built only from months the board typed (goes in YP.3). */
-  typedYears: number[];
+  /** Whether a compared month, this year's or last year's, is from statements or typed. */
+  comparedFromTotals: { thisYear: boolean; lastYear: boolean };
   /** The typed months inside the period, in order; null with none. */
   typedMonths: Array<{ month: string; label: string; closingBalance: number; statement: string | null }> | null;
-  /** Last year is typed and some months of the compared span were not: the months that were. Null otherwise. */
-  lastYearTyped: string[] | null;
   /** No vendors and no expense lines to open: a tapped category gives its total only. */
   totalsOnly: boolean;
   startMonth: number;
@@ -607,6 +603,9 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
       const g = groups.get(k);
       if (g) rows.push({ group: k, vendorId: null, kind: g.kind, name: g.name, c: g.c });
     }
+    // Covered online payment fees have no expense behind them, and so no vendor.
+    const fees = inPeriod.reduce((c, e) => ("coveredFee" in e ? c + cents(e.amount) : c), 0);
+    if (fees) rows.push({ group: null, vendorId: null, kind: "fees", name: "Online payment fees", c: fees });
     const unnamed = inPeriod.reduce((c, e) => (e.direction === "out" && !recordedIn.has(monthOf(e)) ? c + cents(e.amount) : c), 0);
     if (unnamed) rows.push({ group: null, vendorId: null, kind: "totals_only", name: `${monthRuns(totalsMonths)}, totals only`, c: unnamed });
     byVendor = rows.map((r, i) => {
@@ -657,9 +656,6 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   }
   const yearSources: Record<number, MonthSource[]> = {};
   for (const y of new Set([...years, year])) yearSources[y] = [...new Set(fiscalMonths(y, startMonth).filter(hasSource).map((m) => sourceOf(m)!))];
-  const only = (source: MonthSource) => [...years].filter((y) => yearSources[y]!.length === 1 && yearSources[y]![0] === source).sort((a, b) => b - a);
-  const typedYears = only("typed");
-
   // A tapped category's lines.
   let detail: FinancesLine[] | null = null;
   if (input.category || (input.vendor && (!owner || input.ownersSeeVendors))) {
@@ -715,9 +711,6 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   }
 
   const spanOf = (start: string, end: string) => typed.filter((m) => `${m.month}-01` >= start && `${m.month}-01` <= end);
-  const monthsIn = (start: string, end: string) => (Number(end.slice(0, 4)) - Number(start.slice(0, 4))) * 12 + Number(end.slice(5, 7)) - Number(start.slice(5, 7)) + 1;
-  const lastTyped = typedYears.includes(year - 1) ? spanOf(lastStart, lastEnd) : null;
-
   // Months before a fund's opening that are typed or from statements are shown, so there is nothing to say about them.
   const openings = funds
     .filter((f) => (!fund || f.id === fund) && dayOf(f.opening_balance_date) > period.start && !totalsMonths.some((m) => `${m}-01` < dayOf(f.opening_balance_date)))
@@ -753,10 +746,11 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     yearSources,
     gaps,
     comparedMonths,
-    pastYears: only("statements"),
-    typedYears,
+    comparedFromTotals: {
+      thisYear: comparedMonths.some((m) => sourceOf(m) !== "recorded"),
+      lastYear: comparedMonths.some((m) => sourceOf(shiftMonth(m, -12)) !== "recorded"),
+    },
     typedMonths: typedIn.length ? typedIn.map((m) => ({ month: m.month, label: monthName(m.month), closingBalance: m.closingBalance, statement: m.statement })) : null,
-    lastYearTyped: lastTyped && lastTyped.length < monthsIn(lastStart, lastEnd) ? lastTyped.map((m) => monthName(m.month)) : null,
     totalsOnly,
     startMonth,
     fund,

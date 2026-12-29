@@ -5,7 +5,8 @@
  * not. Pure.
  */
 import { toCsv } from "../export/csv";
-import { yearSourceTag, type FinancesAnswer } from "../reporting/finances";
+import type { FinancesAnswer } from "../reporting/finances";
+import { comparedLine, fullYear, gapText, sourceLines, stripedLine } from "./source-words";
 
 /**
  * A spreadsheet runs a cell that starts with = + - @ (or a tab or return) as a
@@ -25,8 +26,13 @@ export function financesCsv(a: FinancesAnswer): string {
 
   const period = a.period.kind === "month" ? (a.months.find((m) => m.month === a.period.month)?.label ?? a.period.start) : `${a.yearLabel}, ${a.period.start} to ${a.period.end}`;
   add("Period", period, null);
-  const source = yearSourceTag(a, a.year);
-  if (source) add("Source", source, null);
+  // One row a month, in the words the page uses for its run; a period wholly recorded here still names each month.
+  const said = new Map(sourceLines(a).flatMap((l) => l.keys.map((k) => [k, l.words] as const)));
+  for (const m of a.months) {
+    if (m.month < a.period.start.slice(0, 7) || m.month > a.period.end.slice(0, 7) || !m.source) continue;
+    add("Source", `${fullYear(m.month)}: ${said.get(m.month) ?? "recorded in HOA Connect"}`, null);
+  }
+  for (const g of a.gaps) add("Balance difference", gapText(g), g.difference);
   for (const m of a.typedMonths ?? []) add("Closing balance", m.label, m.closingBalance);
   add("Totals", "Money in", a.moneyIn);
   add("Totals", "Money out", a.moneyOut);
@@ -36,6 +42,7 @@ export function financesCsv(a: FinancesAnswer): string {
   for (const m of a.months) add("By month, money out", m.label, m.expense);
   for (const c of a.byCategory) add("Where it went, by category", c.label, c.total, c.budget);
   for (const v of a.byVendor ?? []) add("Where it went, by vendor", v.name, v.total);
+  for (const note of [comparedLine(a), stripedLine(a)]) if (note) add("This year and last", note, null);
   for (const t of a.thisYearAndLast) add("This year and last", t.label, t.thisYear, null, t.lastYear);
   for (const i of a.incomeByType) add("Where it came from", i.label, i.total);
   return toCsv(["Section", "Name", "Amount", "Budget", "Last year"], rows);

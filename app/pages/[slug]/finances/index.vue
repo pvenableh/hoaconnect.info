@@ -8,6 +8,7 @@
  */
 import { toast } from "vue-sonner";
 import { financesCsv } from "#core/shared/finance/finances-csv";
+import { gapText, periodWords, sourceLines, totalsLine } from "#core/shared/finance/source-words";
 import { fiscalYearLabel, yearSourceTag, type FinancesAnswer } from "#core/shared/reporting/finances";
 import { formatDay } from "#core/shared/ledger/entries";
 import { failureReason } from "#core/shared/failure-reason";
@@ -104,8 +105,10 @@ const pickedTitle = computed(() => {
 });
 /** The picked vendor's own page, all years; the groups have none. */
 const pickedVendor = computed(() => (view.value === "vendor" ? (data.value?.byVendor?.find((v) => v.key === picked.value)?.vendorId ?? null) : null));
-/** "Entered by the board" or "From bank statements": figures with no rows behind them. */
-const sourceTag = computed(() => (data.value ? yearSourceTag(data.value, data.value.year) : null));
+// Where each month's figures come from, and where the balances do not meet.
+const sources = computed(() => (data.value ? sourceLines(data.value) : []));
+const sourcesNote = computed(() => (data.value ? totalsLine(data.value) : null));
+const fromStatementsOnly = computed(() => data.value?.yearSources[data.value.year]?.join() === "statements");
 const typing = ref(false);
 const { getAuthUrl } = useDirectusFiles();
 // A past year has no vendors: leave a vendor view that is no longer there.
@@ -194,7 +197,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
             </select>
           </label>
-          <AppButton v-if="data.canTypeMonths && data.totalsOnly && !data.pastYears.includes(data.year)" variant="outline" @click="typing = true">Type Monthly Totals</AppButton>
+          <AppButton v-if="data.canTypeMonths && data.totalsOnly && !fromStatementsOnly" variant="outline" @click="typing = true">Type Monthly Totals</AppButton>
         </div>
 
         <MonthCheckLine v-if="board && selectedOrgId" :org-id="selectedOrgId" />
@@ -246,8 +249,17 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <p class="type-meta">{{ fourth.note }}</p>
             </div>
           </section>
-          <p v-if="sourceTag" class="type-meta font-medium" data-testid="finances-source">{{ sourceTag }}. {{ data.totalsOnly ? "Figures only: no payers, vendors or individual expenses." : "Months from bank statements or entered by the board show totals only." }}</p>
-          <p class="type-meta">{{ shownMonth ? monthName + " only" : data.typedYears.includes(data.year) && data.period.kind === "year_to_date" ? "Through the last month typed" : data.period.kind === "year_to_date" ? "Year to date" : "The whole year" }} · {{ period }}</p>
+          <div v-if="sources.length" class="space-y-0.5" data-testid="finances-source">
+            <p v-for="l in sources" :key="l.months" class="type-meta"><span class="font-medium t-text">{{ l.months }}:</span> {{ l.words }}</p>
+            <p v-if="sourcesNote" class="type-meta">{{ sourcesNote }}</p>
+          </div>
+          <ul v-if="data.gaps.length" class="space-y-1" data-testid="finances-gaps">
+            <li v-for="g in data.gaps" :key="g.to" class="type-meta flex items-start gap-2 !text-warning">
+              <Icon name="lucide:triangle-alert" class="w-4 h-4 shrink-0 mt-px" aria-hidden="true" />
+              <span>{{ gapText(g) }}</span>
+            </li>
+          </ul>
+          <p class="type-meta">{{ periodWords(data) }} · {{ period }}</p>
           <p v-if="openingNote" class="type-meta" data-testid="finances-opening">{{ openingNote }}</p>
 
           <section class="ios-card p-4 space-y-2" aria-labelledby="fin-months">

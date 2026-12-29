@@ -35,7 +35,7 @@ const base = (over: Partial<FinancesInput> = {}): FinancesInput => ({
 describe("a shared past year", () => {
   it("sits beside live 2027 in chart 3, and in the picker, tagged", () => {
     const live = buildFinances(base({ year: 2027 }));
-    expect(live.pastYears).toEqual([2026]);
+    expect(live.yearSources[2026]).toEqual(["statements"]);
     expect(live.years).toEqual([2027, 2026]);
     const ins = live.thisYearAndLast.find((t) => t.category === "insurance")!;
     expect(ins).toMatchObject({ thisYear: 120, lastYear: 500 });
@@ -78,7 +78,7 @@ describe("a shared past year", () => {
   it("is absent when it was not shared, for an owner as for the board", () => {
     for (const viewer of ["owner", "board"] as const) {
       const r = buildFinances(base({ viewer, pastYears: [], year: 2026 }));
-      expect(r.pastYears).toEqual([]);
+      expect(r.yearSources[2026]).not.toContain("statements");
       expect(r.years).toEqual([2027]);
       expect(r.moneyOut).toBe(0);
     }
@@ -91,7 +91,7 @@ describe("a shared past year", () => {
 
   it("yields to a year with live money in it, never merging", () => {
     const r = buildFinances(base({ year: 2026, pastYears: [{ year: 2027, entries: past2026.entries.map((e) => ({ ...e, date: e.date.replace("2026", "2027") })) }] }));
-    expect(r.pastYears).toEqual([]);
+    expect(r.yearSources[2026]).not.toContain("statements");
     const live = buildFinances(base({ year: 2027, pastYears: [{ year: 2027, entries: past2026.entries.map((e) => ({ ...e, date: e.date.replace("2026", "2027") })) }] }));
     expect(live.moneyIn).toBe(400);
   });
@@ -112,7 +112,7 @@ describe("a shared past year", () => {
     const pastEntries = [{ date: "2026-03-10", direction: "out" as const, amount: 500, category: "insurance", fund: OP }];
     for (const fund of [null, OP, "f-res"]) {
       const r = buildFinances(base({ year: 2026, funds: opened, expenses: [stray], allocations: [], pastYears: [{ year: 2026, entries: pastEntries }], fund }));
-      expect(r.pastYears).toEqual([2026]);
+      expect(r.yearSources[2026]).toEqual(["statements"]);
       expect(r.moneyOut).toBe(fund === "f-res" ? 0 : 500);
     }
   });

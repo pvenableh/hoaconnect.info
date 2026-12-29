@@ -9,6 +9,7 @@ import { financesCsv } from "#core/shared/finance/finances-csv";
 import { monthSourceOf, monthsCovered, shiftMonth, type MonthFacts } from "#core/shared/finance/month-sources";
 import { linePeriodCents } from "#core/shared/finance/budget";
 import { monthEnd } from "#core/shared/finance/month-totals";
+import { comparedLine, fullYear, gapText, periodWords, sourceLines, stripedLine, totalsLine } from "#core/shared/finance/source-words";
 import { pastYearFigures } from "#core/shared/bank/past-year-figures";
 
 const FUNDS = [
@@ -78,7 +79,10 @@ describe.each([["2027-01", 1], ["2026-07", 7]] as const)("1. the driving case, a
     expect(three.yearSources[w.year]).toEqual(["statements", "recorded"]);
     expect(yearSourceTag(three, w.year)).toBe("More than one source");
     expect(yearSourceTag(three, w.year - 1)).toBe("From bank statements");
-    expect(financesCsv(three)).toContain("More than one source");
+    const csv = financesCsv(three);
+    expect(csv).toContain(`Source,${fullYear(w.m(0))}: from bank statements,`);
+    expect(csv).toContain(`Source,${fullYear(w.m(3))}: recorded in HOA Connect,`);
+    expect(csv).toMatch(/Balance difference,"The balances do not match/);
   });
 
   it("paid ahead is in once, in the month it arrived; its posted credit adds nothing", () => {
@@ -316,5 +320,37 @@ describe("6. months with no records", () => {
   it("the opening note is for a period with nothing else before the opening", () => {
     expect(hole.build().openings).toEqual([]);
     expect(hole.build({ pastYears: [] }).openings).toHaveLength(2);
+  });
+});
+
+describe("the words on screen (§3)", () => {
+  const w = world("2027-01", 1);
+
+  it("says one line per run of months, and the totals line", () => {
+    const a = w.build();
+    expect(sourceLines(a).map((l) => `${l.months}: ${l.words}`)).toEqual(["January to March 2027: from bank statements", "April 2027: recorded in HOA Connect"]);
+    expect(totalsLine(a)).toContain("show totals only");
+    expect(periodWords(a)).toBe("Year to date");
+    expect(comparedLine(a)).toBeNull();
+    expect(stripedLine(a)).toBeNull();
+  });
+
+  it("tags unshared statements and typed-over-recorded months", () => {
+    const a = world("2027-01", 1, {}, { shared: false }).build({ typedMonths: [typedMonth("2027-04", 1, 1, 1)] });
+    expect(sourceLines(a).map((l) => l.words)).toEqual(["from bank statements, not shared with owners", "entered by the board. Money recorded for this month is not counted."]);
+  });
+
+  it("words each gap", () => {
+    const [g] = w.build().gaps;
+    expect(gapText(g!)).toMatch(/^The balances do not match between March and April 2027\. March ended with \$/);
+    expect(gapText({ ...g!, difference: null, endedWith: null, beganWith: null })).toBe("The balances do not match between March and April 2027. The board can tell you more.");
+    expect(gapText({ ...g!, kind: "unknown", reason: "no_statement", reasonMonth: "2027-03" })).toBe("March and April 2027 can't be compared: no statement gives March's closing balance.");
+  });
+
+  it("covered payment fees are a vendor row, so the rows add up to money out", () => {
+    const fee = { date: `${w.m(3)}-10`, direction: "out" as const, amount: 5, category: "bank_fees", fund: null, coveredFee: { paymentId: "p1" } };
+    const a = w.build({ coveredFees: [fee] });
+    expect(a.byVendor!.find((v) => v.kind === "fees")?.total).toBe(5);
+    expect(sum(a.byVendor!)).toBe(a.moneyOut);
   });
 });

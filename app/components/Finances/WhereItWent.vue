@@ -24,7 +24,7 @@ const rows = computed<BarRow[]>(() => {
       key: v.key,
       label: v.name,
       value: v.total,
-      inert: v.kind === "everyone_else" || v.kind === "totals_only",
+      inert: v.kind === "everyone_else" || v.kind === "fees" || v.kind === "totals_only",
       // The board's untidied bar opens the tidy list (an admin's page); a board seat just lists the expenses.
       to: v.kind === "no_vendor" && props.canTidy ? buildOrgPath("/admin/settings/property-management") : undefined,
     }));

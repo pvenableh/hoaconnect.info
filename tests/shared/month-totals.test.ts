@@ -23,13 +23,13 @@ const build = (over: Partial<FinancesInput> = {}) =>
 describe("one source for a month", () => {
   it("three typed months: an owner sees their figures, balances and nothing to open", () => {
     const a = build({ totalsOnly: true, typedMonths: [typedMonth("2027-03", 300), typedMonth("2027-01", 100), typedMonth("2027-02", 200, { closingBalance: -20, statement: "file-feb" })] });
-    expect(a).toMatchObject({ year: 2027, moneyIn: 3000, moneyOut: 600, typedYears: [2027], totalsOnly: true, byVendor: null, openings: [], period: { kind: "year_to_date", start: "2027-01-01", end: "2027-03-31" } });
+    expect(a).toMatchObject({ year: 2027, moneyIn: 3000, moneyOut: 600, yearSources: { 2027: ["typed"] }, totalsOnly: true, byVendor: null, openings: [], period: { kind: "year_to_date", start: "2027-01-01", end: "2027-03-31" } });
     expect(a.typedMonths).toEqual([
       { month: "2027-01", label: "January 2027", closingBalance: 5000, statement: null },
       { month: "2027-02", label: "February 2027", closingBalance: -20, statement: "file-feb" },
       { month: "2027-03", label: "March 2027", closingBalance: 5000, statement: null },
     ]);
-    expect(financesCsv(a)).toContain("Entered by the board");
+    expect(financesCsv(a)).toContain("Source,January 2027: entered by the board,");
   });
 
   it("an expense in a typed month changes nothing, one in a later month counts (YP.1 §2.3); after the switch recorded money shows", () => {
@@ -41,15 +41,15 @@ describe("one source for a month", () => {
     expect(typed.moneyOut).toBe(177);
     expect(typed.lines!.map((l) => l.amount)).toEqual([77, 100]);
     const switched = build({ viewer: "board", expenses, typedMonths: [] });
-    expect(switched).toMatchObject({ moneyOut: 77, moneyIn: 0, typedYears: [], typedMonths: null });
+    expect(switched).toMatchObject({ moneyOut: 77, moneyIn: 0, typedMonths: null });
   });
 
   it("typed 2025 beside live 2027, and typed over a shared past year", () => {
     const a = build({ year: 2026, expenses: [paid("2027-02-01", 50), paid("2026-02-01", 40)], typedMonths: [typedMonth("2025-02", 10)], pastYears: [{ year: 2025, entries: [{ date: "2025-02-01", direction: "out", amount: 999, category: "utilities", fund: null } as any] }] });
     expect(a.years).toEqual(expect.arrayContaining([2027, 2026, 2025]));
-    expect(a.pastYears).toEqual([]);
+    expect(a.yearSources[2026]).not.toContain("statements");
     expect(a.thisYearAndLast.find((r) => r.category === "utilities")).toMatchObject({ thisYear: 40, lastYear: 10 });
-    expect(a.lastYearTyped).toEqual(["February 2025"]);
+    expect(a.comparedMonths).toEqual(["2026-02"]);
   });
 
   it("the comparison covers only months with records in both years (YP.1 §2.5)", () => {
