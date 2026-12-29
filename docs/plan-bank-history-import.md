@@ -88,7 +88,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | C.1 | Spec the fixes gate A keeps: `docs/spec-bank-history-import.md`, by finding number, with the words on screen | O | Each kept finding has a section a builder can follow |
 | D.1 | Recognise the bank: Chase layout preset from the header row; `.qbo` and `.qfx` accepted; made-up Chase fixture and tests | S | A Chase file previews with no column questions |
 | D.2 | Pending rows left out and said so; closing balance from the newest finished row; stray days of an earlier year offered as "start from 1 January" | S | The 5129 fixture proves with no typing |
-| D.3 | Check or slip number and bank type kept on the row's note | S | Seen on a row after upload |
+| D.3 | Check or slip number and bank type kept on the row's note; the account's fund used when none is chosen (F4, F12); clearing a label and removing a statement or an account (F5, F17) | S | Seen on a row after upload; a group confirms with nothing labelled before; a cleared statement can be removed |
 | E.1 | Transfers between the community's own accounts paired on upload; transfers to an unknown account listed with the two choices | S | The three fixtures leave no unpaired transfer except the unknown account's |
 | E.2 | Worksheet grouped by payee; one answer labels the group and is remembered; add a vendor from the line | S | 44 rows labelled in one action on the fixture |
 | E.3 | Owner names: Zelle sender matched to a unit's people by date; unknown sender asked once and remembered for the unit | S | Fixture senders land on the right units |
@@ -97,7 +97,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | G.1 | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
 | G.2 | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
 
-Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed; run 2 is next.
+Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding.
 
 ## 5. Sessions
 
@@ -155,6 +155,20 @@ For Peter at gate A. Each has the answer the run takes if he says nothing differ
 | C7 | Typed totals already in 2025 or 2026 for 1033, if A.1 finds any | Peter removes them in the app before G.1; the run does not |
 | C8 | Which test community hosts the trial | `payments-test` |
 | C9 | Which findings to fix | All that block or slow; polish only where it is a one-line change |
+
+**Taken by the run** (S3, 2026-12-29; `docs/spec-bank-history-import.md`). Peter can change any of them:
+
+| # | Question | Taken |
+|---|---|---|
+| C10 | Are paired transfers labelled on upload, or on one press? | One press, "Confirm All", for every pair. §3 item 7 said "without asking"; but nothing in Past Years counts until a person confirms it, and the Secretary may upload but not label |
+| C11 | What is a transfer with an account that is not in HOA Connect? | Still a transfer, with the note "From an account ending …, not in HOA Connect". Not "Not ours", as §3 item 7 had it: that would say the money is not the community's |
+| C12 | A loan-payment kind (F18) | Left out: it needs a new stored choice, which is a schema change. Until then an expense, category Other, with the lender as vendor |
+| C13 | A vendor's refund or a returned payment (F18) | An expense on money in, on uploaded rows only; it lowers what was spent. No new kind |
+| C14 | Stray days of an earlier year | Left out by default when 7 days or fewer, with a tick box to keep them |
+| C15 | Which fund a label takes when none is chosen | The account's fund; Operating when the account has none. A remembered fund is used only on Operating accounts |
+| C16 | Clearing a label | On an uploaded row it clears the home too. Removing a labelled statement offers to remove its labels with it |
+| C17 | What happens to a removed statement's file | Deleted with its draft report, unless the report was ever published. An empty account can be removed |
+| C18 | Can a year close with deposits that have no name? | No, as today: each needs an answer first |
 
 ## 8. Progress
 
@@ -226,3 +240,16 @@ The "under an hour, 90% in bulk" bar is not met: one confirm labels one payee gr
 By payee (payee and direction, transfers aside): **0 of 73** fully right; **2 of 73** (FPL, Waste Management) got the right category on every row, with no vendor. No suggestion was wrong. **The unit and vendor score is zero partly by construction:** `payments-test` has none of 1033's units, people or vendors, so this is a floor, not what 1033 will see. F.1 should repeat on the same community to compare, or first give it made-up units and vendors in the same shape.
 
 **Left behind in `payments-test`.** All trial rows, statements and labels are removed and the 2026 data is untouched. Still there: three empty accounts named "Trial Chase …" (••5129, ••5872, ••7011); three withdrawn reports **with their statement files, which name 1033 owners** (F17); payee memory from the few trial labels; and 2025 was reopened and closed again, so it now reads closed 2026-12-29.
+
+### S3: C.1 spec (2026-12-29)
+
+`docs/spec-bank-history-import.md` is written. All 20 findings have a package. No code changed and nothing was run in the app; causes come from reading the code.
+
+What the code says about run 1's findings:
+- **F4 and F12 are one fault.** An account added with Operating is stored with no fund, and Past Years reads that as "no fund".
+- **F6 is partly wrong.** Ticking rows does bring up "Label 3 Rows"; the trial's picture shows a payee group's box ticked, not a row's. The gap is that payees without a built-in guess are never offered. E.2 checks the button in the browser first.
+- **F7:** the sender's name is saved on the home, but Past Years never reads it back.
+- **F11:** pairs drop out when two transfers share a day and an amount. In the real files the bank's transaction number settles all 149 pairs.
+- Bill payments ("Online Payment … To X") are treated as payments to a person, so their vendors are never grouped.
+
+Where the plan was off: deposits with no name are 113, not 106 (7 are not check deposits), about 9% of all rows, so 90% labelled is close to the most these files allow. S5 and S6 share four files; the spec's §0 says which part each one edits.
