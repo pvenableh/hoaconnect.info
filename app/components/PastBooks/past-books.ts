@@ -52,7 +52,7 @@ export interface ColumnMapDraft {
 }
 
 export interface StatementPreview {
-  state: "ready" | "needs_reading" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "does_not_add_up";
+  state: "ready" | "needs_reading" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "year_refused" | "does_not_add_up";
   format: "csv" | "ofx" | "pdf" | null;
   headers: string[];
   columnMap: ColumnMapDraft | null;
@@ -68,6 +68,13 @@ export interface StatementPreview {
   rowCount: number;
   problems: Array<{ line: number; text: string }>;
   afterStart: PreviewRow[];
+  /** Rows of the file that are not uploaded. */
+  leftOut?: { pending: number; earlier: number; later: number };
+  /** Rows of an earlier year's last days, and the day history would start on without them. */
+  stray?: number;
+  earlierFrom?: string | null;
+  laterFrom?: string | null;
+  years?: Array<{ year: number; reason: string; message: string }>;
   create: number;
   alreadyHere: number;
   notInFeed: PreviewRow[];

@@ -6,7 +6,7 @@
  * the Assistant (PB.8a): no button where the assistant is off, nothing written
  * until accepted, one `lines/bulk` request for accept-all.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense, useId } from "vue";
 import { EmptyStandIn } from "../helpers/stand-ins";
@@ -22,7 +22,11 @@ vi.stubGlobal("shallowRef", shallowRef);
 vi.stubGlobal("useId", useId);
 vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useConfirm", () => ({ confirm }));
-vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org-1") }));
+const admin = ref(true);
+const orgModules = ref<Record<string, unknown>>({});
+let yearsFail: unknown = null;
+vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org-1"), isAdmin: admin }));
+vi.stubGlobal("useModules", () => ({ modules: orgModules }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/acme${p}` }));
 const aiOn = ref(true);
 vi.stubGlobal("useAiAccess", () => ({ can: (surface: string) => surface === "assistant" && aiOn.value }));
@@ -54,6 +58,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   const method = o.method ?? "GET";
   calls.push({ url, method, body: o.body, query: o.query });
   if (url === "/api/org/past-books/years") {
+    if (yearsFail) throw yearsFail;
     return { startDate: "2027-01-01", canLabel: world.canLabel, canUpload: world.canUpload, years: [{ year: 2026, state: world.state, rows: world.rows.length, labelled: 3, partly: 1, unlabelled: 3, notLabelled: 0 }] };
   }
   if (url === "/api/org/past-books/years/2026") {
@@ -575,5 +580,47 @@ describe("a save that is still running", () => {
     await flushPromises();
     expect(w.find('[data-testid="line-editor"]').exists()).toBe(true);
     expect(error(w)).toContain("That year was just closed.");
+  });
+});
+
+describe("Past Years is off (docs/spec-bank-history-import.md F21)", () => {
+  const off = Object.assign(new Error("Not found"), { statusCode: 404, data: { data: { reason: "module_off" } } });
+  const text = () => wrapper.get('[data-testid="past-off"]').text();
+  afterEach(() => {
+    yearsFail = null;
+    admin.value = true;
+    orgModules.value = {};
+  });
+
+  it("tells an admin on Records to choose a level", async () => {
+    yearsFail = off;
+    orgModules.value = { finance_level: "records" };
+    await open();
+    expect(text()).toContain("Past Years is off");
+    expect(text()).toContain("Your community is on Records");
+    expect(text()).toContain("Choose a Level");
+  });
+
+  it("tells an admin on another level to turn on Payments", async () => {
+    yearsFail = off;
+    orgModules.value = { finance_level: "collect", payments: false };
+    await open();
+    expect(text()).toContain("Turn on Payments in Features to use Past Years.");
+    expect(text()).toContain("Open Features");
+  });
+
+  it("tells anyone else an admin can, with no button", async () => {
+    yearsFail = off;
+    admin.value = false;
+    await open();
+    expect(text()).toContain("An admin can turn it on in Setup › Features.");
+    expect(text()).not.toContain("Open Features");
+  });
+
+  it("any other failure still offers Try Again", async () => {
+    yearsFail = Object.assign(new Error("boom"), { statusCode: 500 });
+    await open();
+    expect(wrapper.find('[data-testid="past-off"]').exists()).toBe(false);
+    expect(wrapper.text()).toContain("Try Again");
   });
 });

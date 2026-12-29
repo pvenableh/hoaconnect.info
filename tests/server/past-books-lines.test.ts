@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG, PERSONAS, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney } from "./__fixtures__/money-env";
-import { TYPED_MONTHS } from "#core/server/utils/past-lines";
+import { TYPED_MONTHS } from "#core/server/utils/past-year-rules";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/server/utils/directus-graphql", async (orig) => {

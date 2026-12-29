@@ -13,7 +13,8 @@
  */
 import { bankOrgId } from "#core/server/utils/bank";
 import { pastBooksGate } from "#core/server/utils/past-books";
-import { createPastYears, yearSpecs } from "#core/server/utils/past-lines";
+import { createPastYears } from "#core/server/utils/past-lines";
+import { yearSpecs } from "#core/server/utils/past-year-rules";
 
 export default defineEventHandler(async (event) => {
   const body = (await readBody(event).catch(() => null)) ?? {};

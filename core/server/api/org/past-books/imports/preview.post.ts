@@ -6,8 +6,11 @@
  * Fields: `orgId`, `accountId`, `file` (CSV, OFX/QFX/QBO or PDF), and optionally
  * `pdfStatement` (JSON, a PDF's rows and balances as read and corrected),
  * `columnMap` (JSON; a CSV's columns, else a recognised bank's, else the account's last import's),
- * `opening` and `closing` (dollars, for a CSV without a balance column) and
- * `includeNotInFeed` (JSON list of the lines a person ticked).
+ * `opening` and `closing` (dollars, for a CSV without a balance column),
+ * `includeNotInFeed` (JSON list of the lines a person ticked), `keepEarlier`
+ * ("1": keep the stray days of an earlier year) and `onlyBeforeStart` ("1":
+ * leave out the rows dated on or after the start). `leftOut` counts what is not
+ * uploaded: pending, earlier, later.
  *
  * Answers `state`:
  *   needs_reading    a PDF sent without `pdfStatement`: read it first (read-pdf)
@@ -15,6 +18,7 @@
  *   unreadable       rows whose date or amount could not be read (`problems`)
  *   no_start         the community has no start date yet
  *   after_start      rows dated on or after the start (`afterStart`): only the past is uploaded
+ *   year_refused     a year of the new rows takes no more (`years`)
  *   needs_balances   no opening or closing balance in the file: type them
  *   does_not_add_up  the proof (rule 3) fails: `proof.gap`, and `proof.jump` where the balance column jumps;
  *                    for a PDF, `doubt`: every row where its running balance jumps

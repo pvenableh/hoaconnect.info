@@ -28,7 +28,8 @@ import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast } from "#core/server/utils/past-books";
-import { LINE_FIELDS, MAX_BULK_ROWS, YEAR_FIELDS, yearSpecs } from "#core/server/utils/past-lines";
+import { LINE_FIELDS, MAX_BULK_ROWS } from "#core/server/utils/past-lines";
+import { YEAR_FIELDS, yearSpecs } from "#core/server/utils/past-year-rules";
 import { partyUnitLabel } from "#core/server/utils/payment-names";
 
 const deleteItems = (...a: unknown[]) => (sdk as any).deleteItems(...a);

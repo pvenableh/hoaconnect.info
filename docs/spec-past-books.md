@@ -67,7 +67,8 @@ A `bank_transactions` row with:
 | `pending` | false; `match_kind` `none`; `merchant`, `category_hint` null |
 
 Before writing, the import route checks the account's start and refuses any row dated on or after it
-(422 `after_start`, the rows named). An OFX re-upload replays on `external_id` (FITID) and adds nothing.
+(422 `after_start`, the rows named), unless the person asks to upload only the earlier rows. Pending
+rows, stray days of an earlier year and closed years: `docs/spec-bank-history-import.md` §3. An OFX re-upload replays on `external_id` (FITID) and adds nothing.
 
 ### 2.2 An account with no link
 
@@ -107,7 +108,8 @@ The rule is pure: `dedupeImport(incoming, stored, { horizon })` in
 ### 2.4 Formats (PB.2, PB.8)
 
 - **CSV**: a `column_map` per account (date column and format `MM/DD/YYYY` · `YYYY-MM-DD` ·
-  `M/D/YY`; description; one signed amount column, or debit and credit; balance, optional), remembered
+  `M/D/YY`; description; one signed amount column, or debit and credit; balance, optional; a known
+  bank's header row, Chase's for now, needs no map, and `.qbo` is read as OFX), remembered
   on the account's latest import and offered next time. Quoted cells, commas in quotes, `$`, `(12.00)`
   negatives, a trailing total line refused as a row. Opening and closing balance: from the balance
   column when present (first row's balance − its amount; last row's balance), else typed.

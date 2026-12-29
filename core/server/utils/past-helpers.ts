@@ -30,7 +30,8 @@ import { loadFeatureOrg } from "#core/server/utils/features";
 import { inOrgModulesQueue } from "#core/server/utils/org-modules-queue";
 import { seatsOfMembers } from "#core/server/utils/money-approvals";
 import { HELPER_FIELDS, helpersReady, pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
-import { rowYearOf, yearSpecs } from "#core/server/utils/past-lines";
+import { rowYearOf } from "#core/server/utils/past-lines";
+import { yearSpecs } from "#core/server/utils/past-year-rules";
 
 // ── Names and answers ───────────────────────────────────────────────────────
 

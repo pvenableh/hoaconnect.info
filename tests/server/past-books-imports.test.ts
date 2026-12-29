@@ -7,6 +7,7 @@
  * $43,210.99 and closing $237,868.22 (tests/fixtures/statements).
  */
 import { readFileSync } from "node:fs";
+import { storedStatementLines } from "#core/shared/money/opening";
 import { resolve } from "node:path";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ID, ORG, PERSONAS, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
@@ -146,6 +147,64 @@ describe("a Chase download (docs/spec-bank-history-import.md §2)", () => {
 
   it("warns when the file's name ends in other digits than the account", async () => {
     expect((await preview(chase({ filename: "Chase9999_Activity.csv" }))).warnings).toEqual(["mask_differs"]);
+  });
+});
+
+describe("rows left out, and years that take no more (docs/spec-bank-history-import.md §3)", () => {
+  const form = (extra: Form = {}) => ({ accountId: "old", file: file("Chase1111_Activity.csv"), filename: "Chase1111_Activity.csv", ...extra });
+
+  it("proves with nothing typed: 2 pending rows and 8 stray days left out and said so", async () => {
+    const p = await preview(form());
+    expect(p).toMatchObject({ state: "ready", create: 184, leftOut: { pending: 2, earlier: 8, later: 0 }, stray: 8, earlierFrom: "2025-01-01", periodStart: "2025-01-01", proof: { addsUp: true } });
+    const res = await importIt(form());
+    expect(res).toMatchObject({ written: 184, import: { periodStart: "2025-01-01", opening: p.opening, closing: p.closing } });
+    expect(uploaded().every((r) => r.date >= "2025-01-01")).toBe(true);
+  });
+
+  it("keeps the earlier rows when asked", async () => {
+    expect(await preview(form({ keepEarlier: "1" }))).toMatchObject({ state: "ready", create: 192, leftOut: { earlier: 0 }, stray: 8, periodStart: "2024-12-30" });
+  });
+
+  it("an account that already holds earlier rows keeps them all", async () => {
+    state.db.bank_transactions!.push({ id: "was", organization: ORG, account: "old", source: "upload", date: "2024-11-01", amount: 1, pending: false, removed_at: null });
+    expect(await preview(form())).toMatchObject({ stray: 0, create: 192 });
+  });
+
+  it("late rows: refused until asked to upload only the earlier ones", async () => {
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.books_start_date = "2025-07-01";
+    const p = await preview(form());
+    expect(p.state).toBe("after_start");
+    expect(p.afterStart.length).toBeLessThan(p.rowCount);
+    expect((await refused(importIt(form()))).reason).toBe("after_start");
+    const cut = await preview(form({ onlyBeforeStart: "1" }));
+    expect(cut).toMatchObject({ state: "ready", leftOut: { later: p.afterStart.length }, laterFrom: "2025-07-01", periodEnd: "2025-06-30", proof: { addsUp: true } });
+    expect((await importIt(form({ onlyBeforeStart: "1" }))).written).toBe(cut.create);
+  });
+
+  it("every row late stays refused", async () => {
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.books_start_date = "2024-01-01";
+    const p = await preview(form({ onlyBeforeStart: "1" }));
+    expect([p.state, p.afterStart.length]).toEqual(["after_start", p.rowCount]);
+  });
+
+  it("a closed year, typed monthly totals and another source each refuse, and say why", async () => {
+    state.db.past_years = [{ id: "y", organization: ORG, year: 2025, state: "closed", source: "statements" }];
+    expect(await preview(form())).toMatchObject({ state: "year_refused", years: [{ year: 2025, reason: "closed" }] });
+    expect(await refused(importIt(form()))).toMatchObject({ status: 409, reason: "year_refused", message: "2025 is closed, so nothing can be added to it. An admin can reopen it from Past Years." });
+    expect(uploaded()).toHaveLength(0);
+    state.db.past_years = [];
+    state.db.month_totals = [{ id: "t", organization: ORG, month: "2025-03", set_aside_at: null }];
+    expect((await preview(form())).years[0].message).toBe("2025 has monthly totals entered by the board. Remove them first; a year is kept one way or the other.");
+    state.db.month_totals = [];
+    state.db.past_years = [{ id: "y", organization: ORG, year: 2025, state: "working", source: "reference_ledger" }];
+    expect((await preview(form())).years[0].reason).toBe("other_source");
+  });
+
+  it("a saved draft date is enough: the books need not be open", async () => {
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.books_start_date = null;
+    const line = { bankAccountId: null, label: "Operating", mask: null, endingCents: 0, unclearedCents: 0, inTransitCents: 0 };
+    state.db.books_openings = [{ id: "bo", organization: ORG, state: "draft", statement_lines: storedStatementLines([line], "2026-01-01") }];
+    expect(await preview(form())).toMatchObject({ state: "ready", startDate: "2026-01-01" });
   });
 });
 

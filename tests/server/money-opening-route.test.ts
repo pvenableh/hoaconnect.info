@@ -277,3 +277,13 @@ describe("the fund opening lock", () => {
     expect(fundRow(F.res).opening_balance).toBe(30000);
   });
 });
+
+describe("saving a draft (the start date is kept on its lines)", () => {
+  it("refuses a draft with no bank account named", async () => {
+    as(WHO.ann);
+    const put = (await import("#core/server/api/org/money/opening/index.put")).default;
+    const body = { orgId: ORG, startDate: "2027-04-01", statementLines: [], fundLines: [], fileIds: [] };
+    await expect(put(ev({ body }) as any)).rejects.toMatchObject({ statusCode: 400, message: "Name at least one bank account, so the start date is kept." });
+    expect(writes()).toHaveLength(0);
+  });
+});

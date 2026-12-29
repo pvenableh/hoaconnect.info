@@ -154,6 +154,7 @@ export function whyFix(reading: BatchReading): string {
   if (reading.state === "does_not_add_up") return "It does not add up.";
   if (reading.state === "unreadable") return "Some rows could not be read.";
   if (reading.state === "needs_balances") return "The opening or closing balance could not be read.";
+  if (reading.state === "year_refused") return "A year in it takes no more rows.";
   if (reading.state === "after_start") return "It has rows on or after your books' start.";
   if (reading.state !== "ready") return "It could not be checked.";
   return reading.warnings.includes("mask_differs") ? "Its account number ends in different digits than this account." : "";

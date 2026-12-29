@@ -11,7 +11,8 @@
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { pastBooksGate } from "#core/server/utils/past-books";
-import { rowYearOf, yearSpecs } from "#core/server/utils/past-lines";
+import { rowYearOf } from "#core/server/utils/past-lines";
+import { yearSpecs } from "#core/server/utils/past-year-rules";
 import { cents } from "#core/shared/money/charge-corrections";
 import { rowState } from "#core/shared/bank/row-lines";
 

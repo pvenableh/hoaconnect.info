@@ -43,6 +43,9 @@ const error = ref("");
 const opening = ref("");
 const closing = ref("");
 const ticked = ref<number[]>([]);
+/** The person kept the earlier year's stray days; asked to upload only the rows before the start. */
+const keepEarlier = ref(false);
+const onlyBeforeStart = ref(false);
 /** The column map sent; null until the person chooses, so the account's last one is used. */
 const sentMap = ref<ColumnMapDraft | null>(null);
 const editingMap = ref(false);
@@ -91,6 +94,8 @@ function restart() {
   opening.value = "";
   closing.value = "";
   ticked.value = [];
+  keepEarlier.value = false;
+  onlyBeforeStart.value = false;
   sentMap.value = null;
   editingMap.value = false;
   clientKey = crypto.randomUUID();
@@ -184,6 +189,8 @@ function form(): FormData {
   if (opening.value.trim()) f.append("opening", opening.value.replace(/[$,\s]/g, ""));
   if (closing.value.trim()) f.append("closing", closing.value.replace(/[$,\s]/g, ""));
   if (ticked.value.length) f.append("includeNotInFeed", JSON.stringify(ticked.value));
+  if (keepEarlier.value) f.append("keepEarlier", "1");
+  if (onlyBeforeStart.value) f.append("onlyBeforeStart", "1");
   if (pdf.value) f.append("pdfStatement", JSON.stringify(pdf.value));
   return f;
 }
@@ -284,6 +291,16 @@ function useColumns() {
   void read();
 }
 
+function leaveOutEarlier(on: boolean) {
+  keepEarlier.value = !on;
+  ticked.value = [];
+  void read();
+}
+function onlyEarlier() {
+  onlyBeforeStart.value = true;
+  void read();
+}
+
 function tick(line: number, on: boolean) {
   ticked.value = on ? [...ticked.value, line] : ticked.value.filter((n) => n !== line);
   void read();
@@ -316,6 +333,7 @@ async function importIt() {
 }
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+const everyRowLate = computed(() => !!preview.value && preview.value.afterStart.length >= preview.value.rowCount);
 const signed = (v: number) => `${v < 0 ? "−" : ""}${money(Math.abs(v))}`;
 /** What the rows add, from the proof: closing − opening − gap. */
 const rowsSum = computed(() => {
@@ -443,8 +461,8 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
         </form>
 
         <div v-if="preview.state === 'no_start'" class="space-y-1 text-sm t-text" data-testid="upload-no-start">
-          <p>Set your start date first. Past Years holds what happened before it.</p>
-          <NuxtLink :to="buildOrgPath('/admin/payments/opening')" class="t-text-accent hover:underline">Open the opening record</NuxtLink>
+          <p>When do your books start? Past Years holds what happened before that day. Choose it once, then upload your statements.</p>
+          <NuxtLink :to="buildOrgPath('/admin/payments/opening')" class="t-text-accent hover:underline">Choose the Start Date</NuxtLink>
         </div>
 
         <div v-if="preview.state === 'unreadable' && preview.format !== 'pdf'" class="space-y-1 text-sm" data-testid="upload-unreadable">
@@ -454,12 +472,22 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           </ul>
         </div>
 
-        <div v-if="preview.state === 'after_start'" class="space-y-1 text-sm" data-testid="upload-after-start">
-          <p class="text-destructive">{{ count(preview.afterStart.length, "row") }} on or after your books' start, {{ fdate(preview.startDate) }}. Upload only the months before it.</p>
-          <ul class="t-text-muted tabular-nums">
-            <li v-for="r in preview.afterStart.slice(0, 10)" :key="r.line">{{ fdate(r.date) }} · {{ r.name }} · {{ signed(r.amount) }}</li>
-          </ul>
+        <div v-if="preview.state === 'after_start'" class="space-y-2 text-sm" data-testid="upload-after-start">
+          <p v-if="everyRowLate" class="text-destructive">Every row in this file is dated on or after {{ fdate(preview.startDate) }}, when your books start, so there is nothing to upload here.</p>
+          <template v-else>
+            <p class="text-destructive">{{ count(preview.afterStart.length, "row") }} {{ preview.afterStart.length === 1 ? "is" : "are" }} dated on or after {{ fdate(preview.startDate) }}, when your books start. Those belong in your books, not here.</p>
+            <AppButton type="button" size="sm" variant="outline" :disabled="checking" data-testid="upload-only-earlier" @click="onlyEarlier">Upload Only the Earlier Rows</AppButton>
+          </template>
         </div>
+
+        <div v-if="preview.state === 'year_refused'" role="alert" class="space-y-1 text-sm text-destructive" data-testid="upload-year-refused">
+          <p v-for="y in preview.years ?? []" :key="y.year">{{ y.message }}</p>
+        </div>
+
+        <label v-if="preview.stray && preview.earlierFrom" class="flex items-start gap-2 text-sm t-text" data-testid="upload-stray">
+          <input type="checkbox" class="mt-1" :checked="!keepEarlier" :disabled="checking" @change="leaveOutEarlier(($event.target as HTMLInputElement).checked)">
+          <span>Leave out {{ count(preview.stray, "row") }} from before {{ fdate(preview.earlierFrom) }}, so your history starts on the first day of the year.</span>
+        </label>
 
         <form v-if="needsBalances" class="space-y-3" data-testid="upload-balances" @submit.prevent="read">
           <p class="text-sm t-text">The file has no balances. Type the statement's opening and closing balance.</p>
@@ -489,6 +517,14 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           <p data-testid="upload-counts">
             {{ count(preview.toWrite, "new row") }} to import.
             <template v-if="preview.alreadyHere">{{ count(preview.alreadyHere, "row") }} {{ preview.alreadyHere === 1 ? "is" : "are" }} already here.</template>
+          </p>
+          <p v-if="preview.leftOut?.pending" data-testid="upload-pending">
+            {{ preview.leftOut.pending === 1
+              ? "1 row is still pending at the bank and was left out. It will come in with your next download."
+              : `${preview.leftOut.pending} rows are still pending at the bank and were left out. They will come in with your next download.` }}
+          </p>
+          <p v-if="preview.leftOut?.later" data-testid="upload-later">
+            {{ count(preview.leftOut.later, "row") }} dated {{ fdate(preview.laterFrom ?? null) }} or later {{ preview.leftOut.later === 1 ? "was" : "were" }} left out.
           </p>
 
           <div v-if="preview.notInFeed.length" class="space-y-1" data-testid="upload-not-in-feed">

@@ -68,6 +68,8 @@ export interface ReadStatement {
   periodEnd: string | null;
   /** OFX: the last four of BANKACCTID. */
   accountLast4: string | null;
+  /** CSV: rows the bank has not finished (a blank balance at the newest end). Not in `rows`. */
+  pending?: StatementRow[];
 }
 
 /** The longest description kept: `bank_transactions.name` holds 200, and a longer one refuses the whole request. */
@@ -248,7 +250,10 @@ export function readCsvStatement(text: string, map: ColumnMap): ReadStatement {
     rows.push({ n, date, cents: amount, name: cleanName(cell(at.name)), balanceCents });
   });
 
-  const ordered = inDateOrder(rows);
+  // The bank's newest rows may still be pending: no balance yet. Taken out before
+  // the closing balance is read, which is the newest finished row's.
+  const pending = at.balance >= 0 ? pendingRows(rows) : [];
+  const ordered = inDateOrder(pending.length ? rows.filter((r) => !pending.includes(r)) : rows);
   const first = ordered[0];
   const last = ordered[ordered.length - 1];
   return {
@@ -261,7 +266,57 @@ export function readCsvStatement(text: string, map: ColumnMap): ReadStatement {
     periodStart: first?.date ?? null,
     periodEnd: last?.date ?? null,
     accountLast4: null,
+    ...(pending.length ? { pending } : {}),
   };
+}
+
+/**
+ * In file order, the unbroken run of blank balances at the newest end, when some
+ * other row has a balance. The newest end is the top when the first row is dated
+ * after the last, the bottom when before, and whichever end has the blanks when
+ * the two are dated alike.
+ */
+function pendingRows(rows: readonly StatementRow[]): StatementRow[] {
+  if (!rows.some((r) => r.balanceCents != null)) return [];
+  const first = rows[0]!;
+  const last = rows[rows.length - 1]!;
+  const atTop = first.date > last.date || (first.date === last.date && first.balanceCents == null);
+  const newestFirst = atTop ? rows : rows.slice().reverse();
+  return newestFirst.slice(0, newestFirst.findIndex((r) => r.balanceCents != null));
+}
+
+// ── Rows left out ───────────────────────────────────────────────────────────
+
+export interface LeftOut {
+  /** Still pending at the bank. */
+  pending: StatementRow[];
+  /** Stray days of an earlier year. */
+  earlier: StatementRow[];
+  /** On or after the books' start. */
+  later: StatementRow[];
+}
+
+const dayBefore = (d: string) => new Date(Date.parse(`${d}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * A statement without the rows dated before `from` and on or after `before`,
+ * its balances moved by their sums so what is left still proves. A row keeps
+ * its `n`, so its stored id does not change.
+ */
+export function trimStatement(s: ReadStatement, cut: { from?: string | null; before?: string | null }): { statement: ReadStatement; leftOut: LeftOut } {
+  const { from, before } = cut;
+  const earlier = from ? s.rows.filter((r) => r.date < from) : [];
+  const later = before ? s.rows.filter((r) => r.date >= before && !(from && r.date < from)) : [];
+  const sum = (rows: readonly StatementRow[]) => rows.reduce((t, r) => t + r.cents, 0);
+  const statement: ReadStatement = {
+    ...s,
+    rows: earlier.length || later.length ? s.rows.filter((r) => !earlier.includes(r) && !later.includes(r)) : s.rows,
+    openingCents: s.openingCents == null ? null : s.openingCents + sum(earlier),
+    closingCents: s.closingCents == null ? null : s.closingCents - sum(later),
+    periodStart: earlier.length ? from! : s.periodStart,
+    periodEnd: later.length ? dayBefore(before!) : s.periodEnd,
+  };
+  return { statement, leftOut: { pending: s.pending ?? [], earlier, later } };
 }
 
 // ── OFX / QFX ───────────────────────────────────────────────────────────────

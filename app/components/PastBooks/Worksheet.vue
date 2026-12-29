@@ -23,6 +23,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank/bank";
+import { financeLevelOf } from "#core/shared/finance/levels";
 import { payeeOfRow } from "#core/shared/bank/payee-key";
 import type { QueueGroup } from "~/components/Bank/PayeeGroups.vue";
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
@@ -35,8 +36,9 @@ import {
 
 type Wire = ReturnType<typeof wireLine>;
 
-const { selectedOrgId } = await useSelectedOrg();
+const { selectedOrgId, isAdmin } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
+const { modules } = useModules();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
 const { can: canUseAi } = useAiAccess();
@@ -47,6 +49,8 @@ const past = ref<PastAccountsAnswer | null>(null);
 const chosen = ref<number | null>(null);
 const loading = ref(true);
 const failed = ref("");
+/** Why the read failed, when the server said so. */
+const failedReason = ref<string | null>(null);
 
 const view = ref<ViewKey>("all");
 const filters = reactive(emptyFilters());
@@ -151,6 +155,7 @@ const refreshYear = () => load(true);
 async function load(keepYear = false) {
   if (!selectedOrgId.value) return;
   failed.value = "";
+  failedReason.value = null;
   if (!keepYear) loading.value = true;
   try {
     const list = await $fetch<YearsAnswer>("/api/org/past-books/years", { query: orgQuery() });
@@ -163,6 +168,7 @@ async function load(keepYear = false) {
     past.value = list.canUpload ? await $fetch<PastAccountsAnswer>("/api/org/past-books/accounts", { query: orgQuery() }) : null;
   } catch (e) {
     failed.value = errorOf(e);
+    failedReason.value = reasonOf(e);
   } finally {
     loading.value = false;
   }
@@ -598,6 +604,16 @@ async function confirmGroups(list: Array<QueueGroup & { fund?: string | null; fr
   if (done) toast.success(`${done} ${done === 1 ? "row" : "rows"} labelled`);
 }
 
+/** Past Years needs Payments or Funds: what turns it on, for whoever can. */
+const pastOff = computed(() => {
+  if (failedReason.value !== "module_off") return null;
+  if (!isAdmin.value) return { text: "An admin can turn it on in Setup › Features.", button: null };
+  if (financeLevelOf(modules.value) === "records") {
+    return { text: "Your community is on Records, which only holds posted reports. Choose Collect or Track to bring in your bank history.", button: "Choose a Level" };
+  }
+  return { text: "Turn on Payments in Features to use Past Years.", button: "Open Features" };
+});
+
 const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.value}/summary.${kind}?orgId=${encodeURIComponent(selectedOrgId.value ?? "")}`;
 </script>
@@ -617,6 +633,13 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
       </AppPageHeader>
 
       <div v-if="loading" class="py-16 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading past years" /></div>
+      <div v-else-if="pastOff" class="ios-card" data-testid="past-off">
+        <AppEmptyState icon="lucide:history" title="Past Years is off" :description="pastOff.text" size="sm">
+          <template v-if="pastOff.button" #actions>
+            <AppButton as-child variant="outline"><NuxtLink :to="buildOrgPath('/admin/settings/features')">{{ pastOff.button }}</NuxtLink></AppButton>
+          </template>
+        </AppEmptyState>
+      </div>
       <div v-else-if="failed" class="ios-card">
         <AppEmptyState icon="lucide:history" title="Past Years isn't available" :description="failed" size="sm">
           <template #actions><AppButton variant="outline" @click="load()">Try Again</AppButton></template>
@@ -629,8 +652,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
         <PastBooksHelpers v-if="years.canGrant && helpersShown" :org-id="selectedOrgId!" />
         <p v-if="years.startDate" class="text-sm t-text-muted">Start of your books: {{ fdate(years.startDate) }}</p>
         <div v-else class="ios-card" data-testid="past-no-start">
-          <AppEmptyState icon="lucide:history" title="Set your start date first" description="Past Years holds what happened before it." size="sm">
-            <template #actions><AppButton as-child variant="outline"><NuxtLink :to="buildOrgPath('/admin/payments/opening')">Open the Opening Record</NuxtLink></AppButton></template>
+          <AppEmptyState icon="lucide:history" title="When do your books start?" description="Past Years holds what happened before that day. Choose it once, then upload your statements." size="sm">
+            <template #actions><AppButton as-child variant="outline"><NuxtLink :to="buildOrgPath('/admin/payments/opening')">Choose the Start Date</NuxtLink></AppButton></template>
           </AppEmptyState>
         </div>
 

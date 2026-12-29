@@ -377,3 +377,38 @@ describe("a bank it knows", () => {
     expect(w.get('[data-testid="upload-no-such-account"]').text()).toContain("ending 9999. Add that account first");
   });
 });
+
+describe("rows left out", () => {
+  const stray = { ...base, rowCount: 34, leftOut: { pending: 2, earlier: 8, later: 0 }, stray: 8, earlierFrom: "2025-01-01" };
+
+  it("says what is pending, and a cleared box keeps the earlier year's rows", async () => {
+    const w = await upload(stray, { ...stray, leftOut: { pending: 2, earlier: 0, later: 0 } });
+    expect(w.get('[data-testid="upload-pending"]').text()).toBe("2 rows are still pending at the bank and were left out. They will come in with your next download.");
+    const box = w.get('[data-testid="upload-stray"] input');
+    expect(w.get('[data-testid="upload-stray"]').text()).toContain("Leave out 8 rows from before");
+    expect((box.element as HTMLInputElement).checked).toBe(true);
+    await box.setValue(false);
+    await flushPromises();
+    expect(calls[1]!.fields.keepEarlier).toBe("1");
+    expect((w.get('[data-testid="upload-stray"] input').element as HTMLInputElement).checked).toBe(false);
+  });
+
+  it("offers only the earlier rows, then says how many were left out", async () => {
+    const late = { ...base, state: "after_start", rowCount: 600, proof: null, afterStart: Array.from({ length: 426 }, (_, i) => ({ line: i })) };
+    const w = await upload(late, { ...base, leftOut: { pending: 0, earlier: 0, later: 426 }, laterFrom: "2026-01-01" });
+    expect(w.get('[data-testid="upload-after-start"]').text()).toContain("426 rows are dated on or after");
+    await w.get('[data-testid="upload-only-earlier"]').trigger("click");
+    await flushPromises();
+    expect(calls[1]!.fields.onlyBeforeStart).toBe("1");
+    expect(w.get('[data-testid="upload-later"]').text()).toContain("426 rows dated Jan 1, 2026 or later were left out.");
+  });
+
+  it("has no button when every row is late, and names a closed year", async () => {
+    const all = await upload({ ...base, state: "after_start", rowCount: 2, proof: null, afterStart: [{ line: 1 }, { line: 2 }] });
+    expect(all.get('[data-testid="upload-after-start"]').text()).toContain("so there is nothing to upload here");
+    expect(all.find('[data-testid="upload-only-earlier"]').exists()).toBe(false);
+    const closed = await upload({ ...base, state: "year_refused", years: [{ year: 2025, reason: "closed", message: "2025 is closed." }] });
+    expect(closed.get('[data-testid="upload-year-refused"]').text()).toBe("2025 is closed.");
+    expect(importButton(closed).disabled).toBe(true);
+  });
+});

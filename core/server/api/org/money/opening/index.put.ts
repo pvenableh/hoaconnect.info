@@ -28,6 +28,8 @@ const body = z
           inTransitCents: cents.min(0).default(0),
         })
       )
+      // The draft has no date column: the start is kept on each line.
+      .min(1, "Name at least one bank account, so the start date is kept.")
       .max(20),
     fundLines: z.array(z.object({ fundId: z.string().min(1), cents })).max(100),
     fileIds: z.array(z.string().min(1)).max(10),

@@ -78,7 +78,7 @@ async function remove(a: PastAccount, i: PastImport) {
         <h2 id="past-statements" class="type-card t-text">Past statements</h2>
         <p class="text-sm t-text-muted">
           <template v-if="past.startDate">Upload statements from before your books start on {{ fdate(past.startDate) }}. Nothing here goes into your books.</template>
-          <template v-else>Set your books' start date first. Only months before it are uploaded.</template>
+          <template v-else>Choose your books' start date first. Only the months before it are uploaded.</template>
         </p>
       </div>
       <div v-if="past.canUpload" class="flex flex-wrap gap-2">

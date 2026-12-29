@@ -9,7 +9,7 @@
  *     of any size is the same handful of requests.
  *   - `clearRows`: takes a row's lines off; its party stays.
  *   - `createPastYears`: a fiscal year in Past Years, refused while the board
- *     has typed monthly totals for it (FD.6; §8.4's mirror check).
+ *     has typed monthly totals for it (past-year-rules.ts).
  *
  * Only rows before the books' start, or uploaded rows, take lines. A closed
  * year takes no write. Money in dollars at the edges, cents inside.
@@ -17,19 +17,19 @@
 import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
-import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
+import { fiscalYearOf } from "#core/shared/finance/reports";
 import { gateOn, ORG_GATE_KEY } from "#core/server/utils/addons";
-import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
+import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { postLedgerSafely } from "#core/server/utils/ledger-post";
 import { createManyAs } from "#core/server/utils/create-as";
 import { startMonthOf } from "#core/server/utils/financial-reports";
 import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } from "#core/server/utils/past-books";
+import { YEAR_FIELDS, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
 import { proposeTransferPairs, type FeedRow } from "#core/shared/bank/pairing";
 import { learnFromRows } from "#core/server/utils/bank-learner";
 import { answerFromLines } from "#core/shared/bank/payee-memory";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
-import { monthYear } from "#core/shared/finance/month-totals";
 import {
   homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
   type LineDraft, type LineKind, type LineRefusalReason, type SuggestedLine, type SuggestFacts,
@@ -40,25 +40,6 @@ const deleteItems = (...a: unknown[]) => (sdk as any).deleteItems(...a);
 /** The most rows one bulk label takes (§13). */
 export const MAX_BULK_ROWS = 500;
 
-// ── FD.6's typed monthly totals (§8.4) ───────────────────────────────────────
-
-/**
- * Where the board's typed monthly totals are (docs/spec-finance-dashboard.md
- * §6). Only months in use count: a year switched to recorded money has none.
- * The test `past-books-lines.test.ts` › "the FD.6 mirror check" fails when
- * another collection of typed months appears without being named here.
- */
-export const TYPED_MONTHS = { collection: "month_totals" } as const;
-
-export function typedMonthsSpec(orgId: string): Record<string, any> {
-  return {
-    typedMonths: { collection: TYPED_MONTHS.collection, fields: ["id", "month"], filter: { organization: { _eq: orgId }, set_aside_at: { _null: true } }, limit: -1 },
-  };
-}
-
-/** The fiscal years whose typed monthly totals are in use. */
-export const typedYearsOf = (read: Record<string, any[]>, startMonth: number): Set<number> => new Set((read.typedMonths ?? []).map((r) => monthYear(String(r.month), startMonth)));
-
 // ── Reads ───────────────────────────────────────────────────────────────────
 
 export const LINE_FIELDS = [
@@ -67,18 +48,6 @@ export const LINE_FIELDS = [
 ] as const;
 
 const ROW_FIELDS = ["id", "date", "amount", "name", "merchant", "source", "account", "unit", "vendor", "pending", "removed_at", "payee_key", "learned"] as const;
-export const YEAR_FIELDS = ["id", "year", "scope_key", "source", "state", "closed_at"] as const;
-
-/** What a past-books write reads beside the gate's: the start, the fiscal year, the years, FD.6's typed months. */
-export function yearSpecs(orgId: string): Record<string, any> {
-  const org = { organization: { _eq: orgId } };
-  return {
-    ...booksStartSpecs(orgId),
-    fiscalOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
-    years: { collection: "past_years", fields: [...YEAR_FIELDS], filter: org, limit: -1 },
-    ...typedMonthsSpec(orgId),
-  };
-}
 
 function labelSpecs(orgId: string, rowIds: readonly string[]): Record<string, any> {
   const org = { organization: { _eq: orgId } };
@@ -219,25 +188,6 @@ export const yearScopeKey = (orgId: string, year: number) => `${orgId}:${year}`;
 
 /** The fiscal year a row is in (the year it ends in). */
 export const rowYearOf = (date: string, read: Record<string, any[]>): number => fiscalYearOf(String(date).slice(0, 10), startMonthOf(read.fiscalOrg?.[0]));
-
-/**
- * Why a year cannot be made a statements year, or null: no start, a year with
- * no month before the start, a year with typed monthly totals (FD.6), a year
- * that already has another source.
- */
-export function yearRefusal(year: number, read: Record<string, any[]>): { status: 409 | 400; reason: string; message: string } | null {
-  if (!Number.isInteger(year) || year < 1990 || year > 2100) return { status: 400, reason: "bad_year", message: "Choose a year." };
-  const start = booksStartFrom(read);
-  if (!start) return { status: 409, reason: "no_start", message: "Choose the day your books start first." };
-  if (fiscalYearRange(year, startMonthOf(read.fiscalOrg?.[0])).start >= start) {
-    return { status: 409, reason: "after_start", message: `${year} is not before your books start.` };
-  }
-  const had = (read.years ?? []).find((y) => Number(y.year) === year);
-  // A worksheet begun before the months were typed goes on; sharing it is what is refused (setShared).
-  if (!had && typedYearsOf(read, startMonthOf(read.fiscalOrg?.[0])).has(year)) return { status: 409, reason: "typed_totals", message: `${year} has monthly totals entered by the board.` };
-  if (had && had.source !== "statements") return { status: 409, reason: "other_source", message: `${year} is in Past Years from a reference ledger.` };
-  return null;
-}
 
 /** Makes the statements years not yet made; answers every year's row by number. */
 export async function createPastYears(orgId: string, userId: string, years: readonly number[], read: Record<string, any[]>): Promise<Map<number, Record<string, any>>> {

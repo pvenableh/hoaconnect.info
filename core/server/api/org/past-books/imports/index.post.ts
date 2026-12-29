@@ -13,7 +13,8 @@
  *   400 needs_map / needs_balances   the columns or balances are not given
  *   422 unreadable                   rows that could not be read
  *   409 no_start                     no start date yet
- *   422 after_start                  rows dated on or after the start, named
+ *   422 after_start                  rows dated on or after the start, named (`onlyBeforeStart` leaves them out)
+ *   409 year_refused                 a year of the new rows is closed, has typed monthly totals, or another source
  *   422 does_not_add_up              the proof (rule 3) fails: the gap and the jump named
  *
  * A statement whose rows are all here already (the same file again, or a
@@ -55,6 +56,7 @@ const REFUSED = {
   unreadable: [422, "Some rows could not be read. Check the dates and amounts."],
   no_start: [409, "Choose your books' start date first: only the months before it are uploaded."],
   after_start: [422, "This statement has rows on or after your books' start. Upload only the months before it."],
+  year_refused: [409, "A year in this statement takes no more rows, so nothing was imported."],
   does_not_add_up: [422, "This statement does not add up, so nothing was imported."],
 } as const;
 
@@ -82,7 +84,7 @@ export default defineEventHandler(async (event) => {
   const p = prepareStatement(upload, read);
   if (p.state !== "ready") {
     const [code, text] = REFUSED[p.state];
-    refusePast(code, p.state, text, { preview: preparedOut(p) });
+    refusePast(code, p.state, p.years[0]?.message ?? text, { preview: preparedOut(p) });
   }
   const s = p.statement!;
 

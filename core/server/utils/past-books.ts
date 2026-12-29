@@ -20,7 +20,7 @@ import { pastBooksAccess, type PastBooksAccess } from "#core/shared/bank/past-ac
 import { activeHelperGrant, canGrantHelpers, HELPER_LEVELS, type HelperLevel } from "#core/shared/bank/past-helpers";
 import {
   balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, readCsvStatement, readOfxStatement, proveImport,
-  statementTitle, uploadExternalId, withKnownColumns, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
+  statementTitle, trimStatement, uploadExternalId, withKnownColumns, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
 } from "#core/shared/bank/statement-import";
 import { last4FromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
 import { pdfStatementFrom, readPdfStatement, rowsInDoubt, type PdfStatement, type RowInDoubt } from "#core/shared/bank/statement-pdf";
@@ -30,10 +30,12 @@ import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approva
 import { ORG_GATE_KEY, orgGateSpecs, rememberOrgGate, requireAnyModule } from "#core/server/utils/addons";
 import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
 import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
-import { bankRefId, booksStartFrom, booksStartSpecs, guardBank } from "#core/server/utils/bank";
+import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { createAs } from "#core/server/utils/create-as";
 import { storeRecordUpload } from "#core/server/utils/private-uploads";
-import { fiscalYearFor } from "#core/server/utils/financial-reports";
+import { fiscalYearFor, startMonthOf } from "#core/server/utils/financial-reports";
+import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
+import { yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { deleteFiles } from "@directus/sdk";
 
 /** The largest statement file read (a year of a busy account is well under it). */
@@ -145,6 +147,10 @@ export interface StatementUpload {
   closingCents: number | null;
   /** Lines (`n`) of "Not in the bank feed" rows a person ticked. */
   includeNotInFeed: number[];
+  /** Keep the stray days of an earlier year (left out otherwise). */
+  keepEarlier: boolean;
+  /** Upload only the rows before the books' start. */
+  onlyBeforeStart: boolean;
   /** The file is a PDF (sniffed, not by its name). */
   isPdf: boolean;
   /** A PDF's rows and balances: what the assistant read, as the board corrected them. Stripped. */
@@ -170,7 +176,7 @@ const moneyField = (v: string | undefined, name: string): number | null => {
   return cents(n);
 };
 
-/** The multipart body: `orgId`, `accountId`, `file`, and optionally `clientKey`, `columnMap`, `opening`, `closing`, `includeNotInFeed`, `pdfStatement`. */
+/** The multipart body: `orgId`, `accountId`, `file`, and optionally `clientKey`, `columnMap`, `opening`, `closing`, `includeNotInFeed`, `keepEarlier`, `onlyBeforeStart`, `pdfStatement`. */
 export async function readStatementUpload(event: H3Event): Promise<StatementUpload> {
   await requireUserSession(event);
   const parts = (await readMultipartFormData(event)) ?? [];
@@ -205,6 +211,8 @@ export async function readStatementUpload(event: H3Event): Promise<StatementUplo
     openingCents: moneyField(field("opening"), "opening"),
     closingCents: moneyField(field("closing"), "closing"),
     includeNotInFeed: (ticks as number[] | null) ?? [],
+    keepEarlier: field("keepEarlier") === "1",
+    onlyBeforeStart: field("onlyBeforeStart") === "1",
     isPdf,
     pdf,
   };
@@ -224,8 +232,8 @@ const STORED_FIELDS = ["id", "date", "amount", "name", "source", "external_id", 
 export function statementSpecs(orgId: string, accountId: string, clientKey?: string | null): Record<string, any> {
   const org = { organization: { _eq: orgId } };
   return {
-    ...booksStartSpecs(orgId),
-    fiscalOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
+    // The start, the fiscal year, the years and the typed months: what refuses a year.
+    ...yearSpecs(orgId),
     account: { collection: "bank_accounts", fields: ["id", "name", "mask", "status", "connection", "fund"], filter: { ...org, id: { _eq: accountId } }, limit: 1 },
     stored: {
       collection: "bank_transactions",
@@ -313,7 +321,7 @@ export async function fileStatement(input: {
 
 // ── Prepare: parse, check, dedupe, prove ────────────────────────────────────
 
-export type PrepareState = "ready" | "needs_reading" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "does_not_add_up";
+export type PrepareState = "ready" | "needs_reading" | "needs_map" | "needs_balances" | "unreadable" | "no_start" | "after_start" | "year_refused" | "does_not_add_up";
 
 export interface Prepared {
   state: PrepareState;
@@ -326,6 +334,16 @@ export interface Prepared {
   start: string | null;
   openingCents: number | null;
   closingCents: number | null;
+  balancesFromFile: boolean;
+  /** What the file held that is not uploaded. */
+  leftOut: { pending: number; earlier: number; later: number };
+  /** Rows of an earlier year's last days: how many, and the day history would start on instead. */
+  stray: number;
+  earlierFrom: string | null;
+  /** The books' start, when rows from it on were left out. */
+  laterFrom: string | null;
+  /** The fiscal years of the rows to write that take no more. */
+  years: Array<{ year: number; reason: "closed" | "typed_totals" | "other_source"; message: string }>;
   incoming: IncomingRow[];
   afterStart: IncomingRow[];
   create: IncomingRow[];
@@ -361,11 +379,45 @@ export function storedRowsOf(rows: readonly any[]): Array<StoredRow & { importId
   }));
 }
 
+/** The most days of an earlier year that count as stray. */
+const STRAY_DAYS = 7;
+
+/**
+ * A file that opens with a few days of an earlier fiscal year: the first day of
+ * the next one, else null. Not when the account already holds rows before it.
+ */
+function strayDaysUpTo(rows: ReadStatement["rows"], startMonth: number, stored: readonly StoredRow[]): string | null {
+  const first = rows[0];
+  const last = rows[rows.length - 1];
+  if (!first || !last) return null;
+  const year = fiscalYearOf(first.date, startMonth);
+  if (fiscalYearOf(last.date, startMonth) <= year) return null;
+  const next = fiscalYearRange(year + 1, startMonth).start;
+  if ((Date.parse(next) - Date.parse(first.date)) / 86_400_000 > STRAY_DAYS) return null;
+  return stored.some((s) => s.date < next) ? null : next;
+}
+
+/** Which fiscal years of the rows to write take no more: closed, typed monthly totals, or another source. */
+function refusedYears(rows: readonly IncomingRow[], read: Record<string, any[]>, startMonth: number): Prepared["years"] {
+  const out: Prepared["years"] = [];
+  for (const year of [...new Set(rows.map((r) => fiscalYearOf(r.date, startMonth)))].sort()) {
+    if ((read.years ?? []).some((y) => Number(y.year) === year && y.state === "closed")) {
+      out.push({ year, reason: "closed", message: `${year} is closed, so nothing can be added to it. An admin can reopen it from Past Years.` });
+      continue;
+    }
+    const reason = yearRefusal(year, read)?.reason;
+    if (reason === "typed_totals") out.push({ year, reason, message: `${year} has monthly totals entered by the board. Remove them first; a year is kept one way or the other.` });
+    if (reason === "other_source") out.push({ year, reason, message: `${year} already holds earlier records loaded from another system.` });
+  }
+  return out;
+}
+
 export function prepareStatement(upload: StatementUpload, read: Record<string, any[]>): Prepared {
   const account = read.account?.[0];
   const start = booksStartFrom(read);
   const base: Prepared = {
-    state: "ready", statement: null, headers: [], columnMap: null, mapProblem: null, bank: null, start, openingCents: null, closingCents: null, incoming: [], afterStart: [],
+    state: "ready", statement: null, headers: [], columnMap: null, mapProblem: null, bank: null, start, openingCents: null, closingCents: null, balancesFromFile: false, leftOut: { pending: 0, earlier: 0, later: 0 }, stray: 0, earlierFrom: null, laterFrom: null,
+    years: [], incoming: [], afterStart: [],
     create: [], alreadyHere: [], notInFeed: [], notOnStatement: [], toWrite: [], horizon: null, proof: null, jump: null, doubt: [], warnings: [],
   };
 
@@ -396,35 +448,60 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
     base.warnings.push("mask_differs");
   }
 
+  base.leftOut.pending = statement.pending?.length ?? 0;
   // A balance from the file wins; a typed one fills a file without.
   const openingCents = statement.openingCents ?? upload.openingCents;
   const closingCents = statement.closingCents ?? upload.closingCents;
+  base.balancesFromFile = statement.openingCents != null && statement.closingCents != null;
   base.openingCents = openingCents;
   base.closingCents = closingCents;
 
-  const incoming: IncomingRow[] = statement.rows.map((r) => ({
-    ...r,
-    externalId: statement.format === "ofx" ? uploadExternalId({ format: "ofx", accountId: String(account?.id ?? upload.accountId), importId: "", n: r.n, fitid: r.fitid }) : null,
-  }));
-  base.incoming = incoming;
+  const incomingOf = (rows: ReadStatement["rows"]): IncomingRow[] =>
+    rows.map((r) => ({
+      ...r,
+      externalId: statement.format === "ofx" ? uploadExternalId({ format: "ofx", accountId: String(account?.id ?? upload.accountId), importId: "", n: r.n, fitid: r.fitid }) : null,
+    }));
+  base.incoming = incomingOf(statement.rows);
   if (!start) return { ...base, state: "no_start" };
-  base.afterStart = incoming.filter((r) => r.date >= start);
-  if (base.afterStart.length) return { ...base, state: "after_start" };
+  base.afterStart = base.incoming.filter((r) => r.date >= start);
+  // Every row late: nothing to upload, whatever else the file lacks.
+  if (base.afterStart.length === base.incoming.length) return { ...base, state: "after_start" };
   if (openingCents == null || closingCents == null) return { ...base, state: "needs_balances" };
+  if (base.afterStart.length && !upload.onlyBeforeStart) return { ...base, state: "after_start" };
 
   const stored = storedRowsOf(read.stored ?? []);
+  const startMonth = startMonthOf(read.fiscalOrg?.[0]);
+  const strayFrom = strayDaysUpTo(statement.rows, startMonth, stored);
+  const late = base.afterStart.length > 0;
+  const cut = trimStatement(
+    { ...statement, openingCents, closingCents },
+    { from: strayFrom && !upload.keepEarlier ? strayFrom : null, before: late ? start : null },
+  );
+  base.stray = strayFrom ? statement.rows.filter((r) => r.date < strayFrom).length : 0;
+  base.earlierFrom = strayFrom;
+  base.laterFrom = late ? start : null;
+  base.leftOut = { pending: base.leftOut.pending, earlier: cut.leftOut.earlier.length, later: cut.leftOut.later.length };
+  // What is left is what is proved, written and filed.
+  const kept = cut.statement;
+  base.statement = kept;
+  base.openingCents = kept.openingCents;
+  base.closingCents = kept.closingCents;
+  const incoming = incomingOf(kept.rows);
+  base.incoming = incoming;
+
   const horizon = feedHorizon(stored, !!bankRefId(account?.connection));
-  const d = dedupeImport(incoming, stored, { horizon, periodStart: statement.periodStart, periodEnd: statement.periodEnd });
+  const d = dedupeImport(incoming, stored, { horizon, periodStart: kept.periodStart, periodEnd: kept.periodEnd });
   const ticked = new Set(upload.includeNotInFeed);
   const toWrite = [...d.create, ...d.notInFeed.filter((r) => ticked.has(r.n))];
 
   // Rule 3: over stored rows in the period, plus what this import writes.
-  const from = statement.periodStart!;
-  const to = statement.periodEnd!;
+  const from = kept.periodStart!;
+  const to = kept.periodEnd!;
   const inPeriod = stored.filter((s) => s.date >= from && s.date <= to).map((s) => s.cents);
-  const proof = proveImport({ openingCents, closingCents, rowCents: [...inPeriod, ...toWrite.map((r) => r.cents)] });
-  const jump = balanceJump(statement.rows, statement.openingCents);
-  const doubt = statement.format === "pdf" && !proof.addsUp ? rowsInDoubt(statement.rows, openingCents, closingCents) : [];
+  const proof = proveImport({ openingCents: kept.openingCents!, closingCents: kept.closingCents!, rowCents: [...inPeriod, ...toWrite.map((r) => r.cents)] });
+  const jump = balanceJump(kept.rows, statement.openingCents == null ? null : kept.openingCents);
+  const doubt = statement.format === "pdf" && !proof.addsUp ? rowsInDoubt(kept.rows, kept.openingCents, kept.closingCents) : [];
+  const years = refusedYears(toWrite, read, startMonth);
   return {
     ...base,
     horizon,
@@ -436,7 +513,8 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
     proof,
     jump,
     doubt,
-    state: proof.addsUp ? "ready" : "does_not_add_up",
+    years,
+    state: years.length ? "year_refused" : proof.addsUp ? "ready" : "does_not_add_up",
   };
 }
 
@@ -470,7 +548,12 @@ export function preparedOut(p: Prepared) {
     periodEnd: s?.periodEnd ?? null,
     opening: dollars(p.openingCents),
     closing: dollars(p.closingCents),
-    balancesFromFile: !!s && s.openingCents != null && s.closingCents != null,
+    balancesFromFile: p.balancesFromFile,
+    leftOut: p.leftOut,
+    stray: p.stray,
+    earlierFrom: p.earlierFrom,
+    laterFrom: p.laterFrom,
+    years: p.years,
     rowCount: s?.rows.length ?? 0,
     problems: s?.problems ?? [],
     skipped: s?.skipped ?? [],

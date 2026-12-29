@@ -10,7 +10,7 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, ofxDate, parseCsv, parseMoney, parseStatementDate, proveImport,
-  readCsvStatement, readOfxStatement, uploadExternalId, type ColumnMap, type StoredRow,
+  readCsvStatement, readOfxStatement, trimStatement, uploadExternalId, type ColumnMap, type StoredRow,
 } from "#core/shared/bank/statement-import";
 
 const file = (name: string) => readFileSync(resolve(__dirname, "../fixtures/statements", name), "utf8");
@@ -167,5 +167,44 @@ describe("dedupeImport (§2.3)", () => {
   it("uploaded rows get ids that cannot collide with Plaid's", () => {
     expect(uploadExternalId({ format: "csv", accountId: "a", importId: "i", n: 7 })).toBe("upload:i:7");
     expect(uploadExternalId({ format: "ofx", accountId: "a", importId: "i", n: 7, fitid: "F9" })).toBe("ofx:a:F9");
+  });
+});
+
+describe("pending rows: a blank balance at the newest end", () => {
+  const HEAD = "Date,Description,Amount,Balance";
+  const read = (...lines: string[]) => readCsvStatement([HEAD, ...lines].join("\n"), SIGNED);
+
+  it("leaves them out, and the closing balance is the newest finished row's", () => {
+    const s = read("03/05/2025,PENDING B,-1.00,", "03/05/2025,PENDING A,-2.00,", "03/02/2025,B,-5.00,105.00", "03/01/2025,A,10.00,110.00");
+    expect(s.pending?.map((r) => r.name)).toEqual(["PENDING B", "PENDING A"]);
+    expect([s.rows.length, s.closingCents, s.openingCents, s.periodEnd]).toEqual([2, 10500, 10000, "2025-03-02"]);
+  });
+
+  it("finds them at the bottom of an oldest-first file, and by the blanks when the ends share a day", () => {
+    expect(read("03/01/2025,A,10.00,110.00", "03/02/2025,P,-5.00,").pending?.map((r) => r.name)).toEqual(["P"]);
+    expect(read("03/01/2025,A,10.00,110.00", "03/01/2025,P,-5.00,").pending?.map((r) => r.name)).toEqual(["P"]);
+    expect(read("03/01/2025,P,-5.00,", "03/01/2025,A,10.00,110.00").pending?.map((r) => r.name)).toEqual(["P"]);
+  });
+
+  it("a file with no balances still has them all, and a blank in the middle stays", () => {
+    expect(read("03/02/2025,A,1.00,", "03/01/2025,B,1.00,").pending).toBeUndefined();
+    const s = read("03/03/2025,C,1.00,103.00", "03/02/2025,B,1.00,", "03/01/2025,A,1.00,101.00");
+    expect([s.pending, s.rows.length]).toEqual([undefined, 3]);
+  });
+});
+
+describe("rows left out keep the proof", () => {
+  const s = readCsvStatement("Date,Description,Amount,Balance\n12/31/2024,A,10.00,110.00\n01/02/2025,B,-5.00,105.00\n01/09/2025,C,20.00,125.00", SIGNED);
+
+  it("moves the opening past the earlier rows and the closing back over the later ones", () => {
+    const { statement, leftOut } = trimStatement(s, { from: "2025-01-01", before: "2025-01-09" });
+    expect([leftOut.earlier.length, leftOut.later.length]).toEqual([1, 1]);
+    expect([statement.openingCents, statement.closingCents, statement.periodStart, statement.periodEnd]).toEqual([11000, 10500, "2025-01-01", "2025-01-08"]);
+    expect(statement.rows.map((r) => r.n)).toEqual([2]);
+    expect(proveImport({ openingCents: statement.openingCents!, closingCents: statement.closingCents!, rowCents: statement.rows.map((r) => r.cents) }).addsUp).toBe(true);
+  });
+
+  it("changes nothing when nothing is cut", () => {
+    expect(trimStatement(s, {}).statement).toMatchObject({ openingCents: s.openingCents, closingCents: s.closingCents, periodStart: s.periodStart, periodEnd: s.periodEnd });
   });
 });

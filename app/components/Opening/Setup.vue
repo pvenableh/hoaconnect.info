@@ -138,6 +138,7 @@ async function openBooks() {
         <DateInput id="op-start" v-model="startDate" data-testid="opening-start" />
         <p v-if="!firstOfMonth" class="text-xs text-destructive">Pick the first day of a month.</p>
       </div>
+      <p v-if="!record.startDate" class="text-sm t-text-muted" data-testid="opening-save-date">To save the date for Past Years, name one bank account below and press Save Draft. The balances can wait.</p>
     </section>
 
     <section class="ios-card p-4 sm:p-6 space-y-4">
