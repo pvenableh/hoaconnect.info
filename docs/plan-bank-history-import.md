@@ -97,7 +97,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | G.1 | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
 | G.2 | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
 
-Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb), not yet tried in the app. E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36), not yet tried in the app.
+Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb), not yet tried in the app. E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36), not yet tried in the app. E.3 ✓ (d8f9d959), E.4 ✓ (2828edca), not yet tried in the app.
 
 ## 5. Sessions
 
