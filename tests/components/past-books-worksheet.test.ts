@@ -60,7 +60,7 @@ const freshRows = () => [
   row("r7", "2026-05-01", -60, "PLUMBER", { lines: [line({ amount: -20, category: "maintenance", fund: "f-op" })] }),
 ];
 
-const world = { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, rows: freshRows() };
+const world = { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, rows: freshRows(), moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }> };
 let calls: Array<{ url: string; method: string; body?: any; query?: any }> = [];
 /** Thrown by the next write. */
 let failWrite: Array<{ reason: string; message: string; rows?: unknown[] }> = [];
@@ -79,7 +79,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
       units: [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }],
       funds: [{ id: "f-op", name: "Operating" }, { id: "f-sa", name: "Special assessment" }],
       vendors: [{ id: "v1", name: "Green Lawns" }],
-      accounts: [{ id: "chk", name: "Operating checking", mask: "6789", fund: "f-op" }],
+      accounts: [{ id: "chk", name: "Operating checking", mask: "6789", fund: "f-op" }, ...world.moreAccounts],
     };
   }
   if (url === "/api/org/past-books/years/2026/summary") return { year: 2026, rows: {}, grid: [], months: [], accounts: [] };
@@ -199,7 +199,7 @@ const save = async (w: VueWrapper) => {
 const amounts = (w: VueWrapper) => w.findAll('[data-testid="line-editor"] input[data-field="amount"]');
 
 beforeEach(() => {
-  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", rows: freshRows() });
+  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", rows: freshRows(), moreAccounts: [] });
   calls = [];
   failWrite = [];
   phone.value = false;
@@ -425,7 +425,7 @@ describe("bulk", () => {
     expect(writes()).toHaveLength(1);
     expect(writes()[0]).toMatchObject({ url: "/api/org/past-books/lines/bulk", method: "POST" });
     expect(writes()[0]!.body.rowIds).toEqual(["r2", "r7"]);
-    expect(writes()[0]!.body.label).toMatchObject({ kind: "expense", category: "maintenance", fund: "f-op" });
+    expect(writes()[0]!.body.label).toMatchObject({ kind: "expense", category: "maintenance", fund: null });
     expect(writes()[0]!.body.label).not.toHaveProperty("amount");
     expect(toast.success).toHaveBeenCalledWith("2 rows labelled");
   });
@@ -736,6 +736,25 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     expect(writes[1]!.body.label).toMatchObject({ kind: "expense", category: "utilities", vendor: "v-new" });
     expect(w.find('[data-payee="out|harborview hauling"]').exists()).toBe(false);
     world.canAddVendors = false;
+  });
+
+  it("Label All keeps each row's account fund, unless one is picked for all (F23)", async () => {
+    world.moreAccounts = [{ id: "res", name: "Reserve savings", mask: "1111", fund: "f-sa" }];
+    const paid = (id: string, account: string) => row(id, "2026-03-03", -100, "PAINTER", { account, payeeKey: "painter" });
+    world.rows = [paid("p1", "res"), paid("p2", "res"), paid("p3", "chk")] as ReturnType<typeof freshRows>;
+    const w = await open();
+    const box = () => w.get('[data-payee="out|painter"]');
+    await box().get('[data-testid="payee-change"]').trigger("click");
+    await box().get('[data-field="category"]').setValue("maintenance");
+    expect((box().get('[data-field="fund"]').element as HTMLSelectElement).value).toBe("");
+    expect(box().get('[data-testid="fund-note"]').text()).toBe("Each row keeps its own account's fund.");
+    await box().get('[data-field="fund"]').setValue("f-op");
+    expect(box().get('[data-testid="fund-note"]').text()).toBe("Every row goes to Operating.");
+    await box().get('[data-field="fund"]').setValue("");
+    calls = [];
+    await box().get('[data-testid="editor-save"]').trigger("click");
+    await flushPromises();
+    expect(writes()[0]!.body.label).toMatchObject({ kind: "expense", fund: null });
   });
 
   it("asks once for an unknown sender's home, says it is remembered, and names the homes when there are several (F7)", async () => {

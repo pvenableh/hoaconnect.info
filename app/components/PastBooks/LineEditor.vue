@@ -58,7 +58,10 @@ const oneSender = computed(() => !!props.bulk && moneyIn.value && !!row.value.pa
 function firstDrafts(): DraftLine[] {
   if (!props.bulk) return draftsFor(row.value, props.year);
   const [first] = draftsFor({ ...row.value, lines: [], suggestion: props.seed ?? null, unit: null, vendor: null }, props.year);
-  return [kinds.value.includes(first!.kind) ? first! : blankLine(kinds.value[0]!)];
+  const line = kinds.value.includes(first!.kind) ? first! : blankLine(kinds.value[0]!);
+  // Empty is each row's own account fund. A fund shows only when every row's suggestion names it, as Confirm sends it.
+  const funds = new Set(props.rows.map((r) => r.suggestion?.fund ?? null));
+  return [{ ...line, fund: funds.size === 1 ? ([...funds][0] ?? "") : "" }];
 }
 const lines = ref<DraftLine[]>(firstDrafts());
 
@@ -89,7 +92,8 @@ function submit(next: boolean) {
     return;
   }
   refusal.value = "";
-  const made = lineDrafts(row.value).map(wireLine);
+  // In bulk the account's fund is not filled in here: the route gives each row its own.
+  const made = (props.bulk ? lines.value.map((d) => toLineDraft(d, Math.sign(row.value.amount) || 1, null, toCents(row.value.amount), props.year.fundsOn)) : lineDrafts(row.value)).map(wireLine);
   // A bulk label is one line with no amount: the route gives each row the whole of its own.
   emit("save", made, { next });
 }
@@ -213,6 +217,9 @@ defineExpose({ focusField, submit, form: root });
                 <option value="">{{ l.kind === "owner_payment" ? "No fund" : "The account's fund" }}</option>
                 <option v-for="f in year.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
               </select>
+              <p v-if="bulk" class="text-xs t-text-muted" data-testid="fund-note">
+                {{ l.fund ? `Every row goes to ${names.fund(l.fund)}.` : l.kind === "owner_payment" ? "No fund is set on any row." : "Each row keeps its own account's fund." }}
+              </p>
             </div>
             <!-- Enter in the search is not a save. -->
             <div v-if="l.kind === 'expense' && year.canAddVendors && orgId" class="space-y-1" data-field="vendor" @keydown.enter.prevent.stop>
