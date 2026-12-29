@@ -97,7 +97,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | G.1 | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
 | G.2 | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
 
-Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Waiting at gate A.
+Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed; run 2 is next.
 
 ## 5. Sessions
 
@@ -136,6 +136,13 @@ No schema change is planned. If a session finds it needs a field, it stops that 
 ## 7. Calls
 
 For Peter at gate A. Each has the answer the run takes if he says nothing different.
+
+**Gate A passed 2026-12-29: Peter accepts C1 to C9**, with what run 1 added:
+- C1: 5129 Operating, 5872 40-Year Special Assessment, 7011 Reserve.
+- C4: the old listings name no payer, so try the scanned monthly management reports (payments by unit); the rest stay in "still to explain".
+- C5: books start 2027-04-01. The field is empty today; Peter sets it before run 3.
+- C7: nothing to remove.
+- C9: fix every finding that blocks or slows; polish only where it is a one-line change.
 
 | # | Question | Proposed |
 |---|---|---|
