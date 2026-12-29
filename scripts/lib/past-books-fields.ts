@@ -251,6 +251,8 @@ export const NEW_COLLECTIONS: ReadonlyArray<{ collection: string; icon: string; 
       stamp("shared_at", "When owners were shown it."),
       m2o("shared_by", "directus_users", "Who shared it."),
       stamp("unshared_at", "When sharing was taken back."),
+      // Added to a live community by scripts/add-shared-through.ts.
+      str("shared_through", "The last month owners see, YYYY-MM. Empty on a shared year: all of it.", 7),
       ...authorFields(),
     ],
   },

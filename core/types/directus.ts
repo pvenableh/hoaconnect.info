@@ -4361,6 +4361,8 @@ export interface PastYear {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	/** @description The last month owners see, YYYY-MM. Empty on a shared year: all of it. */
+	shared_through?: string | null;
 }
 
 export interface PayeeMemory {

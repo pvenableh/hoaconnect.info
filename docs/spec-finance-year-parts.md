@@ -421,7 +421,7 @@ exists, instead of only when one is shared. It gains two small specs; no extra r
 - **Owners at the Records level:** Finances still appears for them only once a month is typed. Shared
   statement months alone do not turn it on.
 
-## 6. The schema change (proposed, not applied)
+## 6. The schema change (applied 2026-12-29, YP.4)
 
 | Collection | Field | Type | Null | Default | Note on the field |
 |---|---|---|---|---|---|
