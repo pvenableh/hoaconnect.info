@@ -9,7 +9,7 @@ export type GuideScreen =
   | "ways-to-pay" | "payment-setup" | "dues" | "funds" | "bank-setup" | "quickbooks"
   | "payments" | "receivables" | "bank" | "transfers" | "opening" | "go-live"
   | "expenses" | "reports" | "bookkeeping" | "money-approvals" | "communities"
-  | "owner-pay" | "owner-account";
+  | "past-years" | "owner-pay" | "owner-account";
 
 export interface GuideStep {
   /** One sentence or two short ones; may use {community} {system} {recorder}. */

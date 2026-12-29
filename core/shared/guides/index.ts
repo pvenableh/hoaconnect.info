@@ -34,6 +34,7 @@ export const SCREEN_NAMES: Readonly<Record<GuideScreen, string>> = {
   bookkeeping: "Bookkeeping",
   "money-approvals": "Approvals",
   communities: "Your Communities",
+  "past-years": "Past Years",
   "owner-pay": "Paying Your Bill",
   "owner-account": "Your Account",
 };

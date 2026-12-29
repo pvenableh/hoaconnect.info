@@ -94,10 +94,10 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | E.3 | Owner names: Zelle sender matched to a unit's people by date; unknown sender asked once and remembered for the unit | S | Fixture senders land on the right units |
 | E.4 | Split one deposit across units; "still to explain" list | S | A deposit split three ways adds up and saves |
 | F.1 | Review D and E against the spec; then repeat the trial (B.1) on the test community and fill the same timings and score | O | §8 shows before and after; blockers are zero |
-| G.1 | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
-| G.2 | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
+| G.1 ✓ | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
+| G.2 ✓ | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
 
-Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb). E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36). E.3 ✓ (d8f9d959), E.4 ✓ (2828edca). F.1 ✓: no blockers; new findings F22 to F29, of which F23 should be fixed before G.1. F.1 ✓ (f2ca012f), F22 to F28 fixed (b761aad5), F29 open. Year parts YP.1 to YP.7 ✓ (de226204). Run 3 is next.
+Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb). E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36). E.3 ✓ (d8f9d959), E.4 ✓ (2828edca). F.1 ✓: no blockers; new findings F22 to F29, of which F23 should be fixed before G.1. F.1 ✓ (f2ca012f), F22 to F28 fixed (b761aad5), F29 open. Year parts YP.1 to YP.7 ✓ (de226204). Run 3: G.1 ✓ and G.2 ✓ (§8 S8); F30 to F33 open.
 
 ## 5. Sessions
 
@@ -346,3 +346,50 @@ By payee (of 73, transfers aside): fully right **0 → 2** (interest, fees); rig
 **Left behind in `payments-test`.** This session's four uploads (one of them made up), their files and labels, and its own account are gone. 2025 is closed again with its 11 rows; 2026 was not touched. Still there from S7: one vendor, "F1 Trial Insurance" (no screen deletes a vendor), and payee memory and saved sender names from the trial's labels.
 
 **S2's leftovers were not touched.** By the code, **Remove Account** on each of the three "Trial Chase" accounts would delete the account with its withdrawn report and statement file. Not pressed; it waits for Peter's yes. No screen clears payee memory.
+
+### S8: G.1 the real import, G.2 checks (2026-12-29)
+
+1033 Lenox, through its own screens, with Peter signed in and saying yes before the first upload. Nothing was shared, closed or posted to the books, the books were not opened, the assistant stayed off and no email was sent. 605 Lincoln was not touched. Board-only draft reports and the three statement files (which name owners) are stored with the community.
+
+**Uploaded.** Three accounts added (5129 Operating, 5872 40-Year Special Assessment, 7011 Reserve). 1,213 rows. Left out: 4, 3 and 1 rows before 2025, and 2 pending rows on 5129. Each file's proof adds up:
+
+| Account | Rows | From → to | Opening → closing |
+|---|---|---|---|
+| 5129 | 914 | 1 Jan 2025 → 22 Dec 2026 | $46,086.55 → $33,749.92 |
+| 5872 | 243 | 1 Jan 2025 → 8 Dec 2026 | $38,844.08 → $65,419.38 |
+| 7011 | 56 | 1 Jan 2025 → 30 Nov 2026 | $12,537.02 → $51,867.11 |
+
+**Labelled**, rows per account and year (labelled of all):
+
+| Account | 2025 | 2026 |
+|---|---|---|
+| 5129 | 422 of 490 | 376 of 424 |
+| 5872 | 100 of 145 | 85 of 98 |
+| 7011 | 26 of 34 | 22 of 22 |
+| All | 548 of 669 | 483 of 544 |
+
+**Totals by kind**, rows and money:
+
+| Kind | 2025 | 2026 |
+|---|---|---|
+| Owner payments | 150, $240,992.63 | 120, $114,564.79 |
+| Expenses | 191, $224,623.47 | 171, $188,313.17 |
+| Other income | 13, $26,607.52 | 15, $9,885.69 |
+| Interest | 24, $7.28 | 22, $10.30 |
+| Bank fees | 13, $105.00 | 13, $52.50 |
+| Transfers out / in | 78, $241,766.40 / 79, $242,957.40 | 71, $38,749.83 / 71, $38,749.83 |
+| Not labelled, in | 99, $349,338.58 | 58, $83,307.33 |
+| Not labelled, out | 22, $352,067.22 | 3, $7,175.00 |
+
+28 vendors added. Every row the answer sheet answers is stored as it says (checked by year, account, kind, home, category and vendor). The one extra transfer in 2025 is the 8053 row (C2, C11). A home's history was read on screen: its 2026 payments match the file.
+
+**Still to explain.** The tab shows 78 rows for 2025 and 35 for 2026. All unlabelled rows (182) are what the sheet leaves for Peter: check and counter deposits with no name, owner-named payees it marks "ask Peter", the invoice-payout deposits, the three large loan payments, the contractor payments on 5872 and others, one unit's reimbursements, and a withdrawal. None was guessed.
+
+**Found on the real data.**
+
+| # | Severity | Finding |
+|---|---|---|
+| F30 | blocks | **"Confirm All" paired vendor bill payments with unrelated deposits.** Two $700 bill payments to the management company were offered as transfers with two $700 check deposits on another account, and saved with the rest. Both pairs cleared by hand. A bill payment to a vendor should not pair without the bank's transfer wording |
+| F31 | slows | Confirming a suggested owner payment saves no category and no fund, so the Summary calls them "Owner payments", not dues. Left so; the sheet's Dues and Operating are on the few rows labelled by hand |
+| F32 | slows | A suggestion with a category and no vendor shows **Confirm**, and saves no vendor |
+| F33 | polish | The payee panel moves up when the counts above it change height, so a second press can land on the next payee's Confirm |

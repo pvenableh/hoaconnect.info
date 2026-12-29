@@ -100,4 +100,20 @@ export const COMMON_GUIDES: readonly Guide[] = [
       { text: "Read what changes for members before you apply it." },
     ],
   },
+  {
+    id: "bank-history",
+    title: "Bring in your bank history",
+    summary: "Download your bank's files, upload them, and answer once for each name.",
+    screens: ["past-years"],
+    audience: ["admin", "treasurer", "manager"],
+    setups: "all",
+    steps: [
+      { text: "In Chase, open each account and download its activity as a CSV file, with the longest date range offered." },
+      { text: "Banks give about two years. For older years, upload the PDF statements." },
+      { text: "Past Years needs the Collect or Track level and a start date for your books. A saved draft is enough." },
+      { text: "Add each account and its fund, upload its file, then confirm the transfers between your accounts." },
+      { text: "Answer once for each name. Rows with no name stay unanswered; your deposit slips say who paid." },
+      { text: "A loan payment is an expense, category Other, with the lender as vendor. Rows already uploaded are skipped." },
+    ],
+  },
 ];
