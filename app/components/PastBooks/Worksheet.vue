@@ -22,6 +22,7 @@
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
+import type { Ref } from "vue";
 import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank/bank";
 import { financeLevelOf } from "#core/shared/finance/levels";
 import { groupIdOf, groupByPayee, isStillToExplain } from "#core/shared/bank/past-payees";
@@ -282,11 +283,19 @@ const allSelected = computed(() => !!shown.value.length && shown.value.every((r)
 const toggleAll = () => (selected.value = allSelected.value ? [] : shown.value.map((r) => r.id));
 /** Past the page: every row that matches. */
 const selectEvery = () => (selected.value = visible.value.map((r) => r.id));
+const bulkBox = ref<HTMLElement | null>(null);
+/** The top of the list: its view tabs. */
+const rowsTop = ref<HTMLElement | null>(null);
+const bringUp = async (el: Ref<HTMLElement | null>) => {
+  await nextTick();
+  el.value?.scrollIntoView?.({ block: "start" });
+};
 function openBulk() {
   openId.value = null;
   serverError.value = "";
   splitShown.value = null;
   bulkOpen.value = true;
+  void bringUp(bulkBox);
 }
 
 // ── Split by Fund (§6.2) ────────────────────────────────────────────────────
@@ -641,11 +650,13 @@ async function labelPayee(rowIds: string[], label: Record<string, unknown>): Pro
 function seeRows(id: string) {
   view.value = "all";
   Object.assign(filters, emptyFilters(), { payee: id });
+  void bringUp(rowsTop);
 }
 
 function seeNameless() {
   view.value = "explain";
   Object.assign(filters, emptyFilters());
+  void bringUp(rowsTop);
 }
 
 // ── Still to explain (E.4) ──
@@ -833,7 +844,35 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
           </template>
 
           <div v-else ref="rowsPart" class="space-y-4">
-            <AppTabLine v-model="view" :items="tabs" label="Rows" />
+            <PastBooksTransfers
+              v-if="editable"
+              :rows="rows"
+              :accounts="data.accounts"
+              :saving="saving.is('transfers')"
+              :can-add="!!years.canUpload && !!past"
+              :server-error="openId || bulkOpen ? '' : serverError"
+              @confirm="confirmPairs"
+              @leave-out="leaveOut"
+              @add-account="addThatAccount"
+            />
+
+            <PastBooksPayees
+              v-if="editable"
+              :key="`payees-${data.year}`"
+              :year="data"
+              :org-id="selectedOrgId!"
+              :phone="phone"
+              :saving="saving.is('payee')"
+              :server-error="openId || bulkOpen ? '' : serverError"
+              :label="labelPayee"
+              @see="seeRows"
+              @explain="seeNameless"
+              @vendor-added="addVendor"
+            />
+
+            <div ref="rowsTop" class="scroll-mt-[calc(var(--app-chrome-h,4rem)+0.5rem)]">
+              <AppTabLine v-model="view" :items="tabs" label="Rows" />
+            </div>
             <AppFilterSheet :chips="chips" @remove="clearFilter" @clear="clearFilters">
               <div class="space-y-1">
                 <Label for="py-account">Account</Label>
@@ -865,7 +904,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               </div>
             </AppFilterSheet>
 
-            <div v-if="(selectable || canReview) && visible.length" class="flex flex-wrap items-center gap-3 text-sm">
+            <!-- With rows ticked the buttons stay in reach, however far down the ticked row is. -->
+            <div v-if="(selectable || canReview) && visible.length" class="flex flex-wrap items-center gap-3 text-sm" :class="selected.length ? 'sticky top-[var(--app-chrome-h,0px)] z-10 t-bg py-2' : ''" data-testid="selection-bar">
               <label v-if="selectable" class="flex items-center gap-2">
                 <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
                 Select all shown
@@ -927,7 +967,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               </div>
             </section>
 
-            <div v-if="bulkOpen && selectedRows.length" class="ios-card p-4" data-testid="bulk-editor">
+            <div v-if="bulkOpen && selectedRows.length" ref="bulkBox" class="ios-card p-4 scroll-mt-[calc(var(--app-chrome-h,4rem)+4rem)]" data-testid="bulk-editor">
               <PastBooksLineEditor
                 :key="selected.join()"
                 :year="data"
@@ -941,32 +981,6 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 @close="bulkOpen = false"
               />
             </div>
-
-            <PastBooksTransfers
-              v-if="editable"
-              :rows="rows"
-              :accounts="data.accounts"
-              :saving="saving.is('transfers')"
-              :can-add="!!years.canUpload && !!past"
-              :server-error="openId || bulkOpen ? '' : serverError"
-              @confirm="confirmPairs"
-              @leave-out="leaveOut"
-              @add-account="addThatAccount"
-            />
-
-            <PastBooksPayees
-              v-if="editable"
-              :key="`payees-${data.year}`"
-              :year="data"
-              :org-id="selectedOrgId!"
-              :phone="phone"
-              :saving="saving.is('payee')"
-              :server-error="openId || bulkOpen ? '' : serverError"
-              :label="labelPayee"
-              @see="seeRows"
-              @explain="seeNameless"
-              @vendor-added="addVendor"
-            />
 
             <p v-if="view === 'explain' && visible.length" class="text-sm t-text-muted tabular-nums" data-testid="explain-text">{{ explainText }}</p>
 

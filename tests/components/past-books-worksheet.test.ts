@@ -804,9 +804,14 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     const w = await open();
     const fees = w.get('[data-payee="bank|fee"]');
     expect(fees.text()).toContain("Bank fees · 12 rows · $180.00 out");
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
     await fees.get('[data-testid="payee-see"]').trigger("click");
     await flushPromises();
     expect(ids(w)).toHaveLength(12);
+    // The page moves to the rows, which sit under the payees (F25).
+    expect(scrolled).toHaveBeenCalled();
+    delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     calls = [];
     await w.get('[data-payee="bank|fee"] [data-testid="payee-confirm"]').trigger("click");
     await flushPromises();
