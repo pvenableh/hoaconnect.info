@@ -30,8 +30,10 @@ describe("lines add up to the row", () => {
 });
 
 describe("signs", () => {
-  it("money in labelled as an expense is refused", () => {
-    expect(lineRefusal(deposit, [{ amountCents: 50000, kind: "expense", category: "landscaping", fundId: "f-op" }], ctx())).toEqual({ reason: "sign", lineIndex: 0 });
+  it("money in labelled as an expense is a refund on an uploaded row, and refused on a feed row", () => {
+    const refund = [{ amountCents: 50000, kind: "expense" as const, category: "landscaping", fundId: "f-op" }];
+    expect(lineRefusal({ ...deposit, source: "upload" }, refund, ctx())).toBeNull();
+    expect(lineRefusal({ ...deposit, source: "plaid", date: "2025-03-01" }, refund, ctx())).toEqual({ reason: "sign", lineIndex: 0 });
   });
 
   it("a line against the row's sign is refused, even for a kind with no direction", () => {
