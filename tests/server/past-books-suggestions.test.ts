@@ -37,8 +37,8 @@ function db(): Db {
     ],
     bank_transactions: [
       up("dues", "chk", 400, "2025-03-03"),
-      up("out", "chk", -900, "2025-04-01"),
-      up("in", "sav", 900, "2025-04-02"),
+      up("out", "chk", -900, "2025-04-01", { name: "Transfer to Savings" }),
+      up("in", "sav", 900, "2025-04-02", { name: "Transfer from Checking" }),
       up("held", "chk", 400, "2025-05-05"),
       up("plain", "chk", -55, "2025-06-06"),
       up("home", "chk", 70, "2025-07-07", { unit: "u4b" }),

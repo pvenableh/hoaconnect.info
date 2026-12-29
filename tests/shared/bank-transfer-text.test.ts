@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { layoutFor } from "#core/shared/bank/bank-layouts";
 import { proposeTransferPairs, type PairRow } from "#core/shared/bank/pairing";
 import { csvHeaders, readCsvStatement } from "#core/shared/bank/statement-import";
-import { transferTextOf } from "#core/shared/bank/transfer-text";
+import { mayBeTransfer, transferTextOf } from "#core/shared/bank/transfer-text";
 
 const rows = ["1111", "2222", "3333"].flatMap((mask) => {
   const text = readFileSync(resolve(__dirname, `../fixtures/statements/Chase${mask}_Activity.csv`), "utf8");
@@ -39,5 +39,19 @@ describe("the three fixtures", () => {
     const named = { "o": "2222" } as Record<string, string>;
     expect(proposeTransferPairs([row("o", "1111", -5), row("i", "3333", 5)], { maskOf: (r) => ({ own: String(r.account), named: named[r.id] ?? null }) })).toEqual([]);
     expect(proposeTransferPairs([row("o", "1111", -5), row("i", "3333", 5)], { refOf: (r) => r.id })).toEqual([]);
+  });
+});
+
+describe("mayBeTransfer", () => {
+  it("leaves out a row that names who was paid or who paid", () => {
+    expect(mayBeTransfer({ name: "Online Payment 20000000001 To Greenleaf Management LLC 10/09" })).toBe(false);
+    expect(mayBeTransfer({ name: "Zelle payment from Cole Coowner ABC123" })).toBe(false);
+  });
+
+  it("keeps the bank's transfers and rows that name no one", () => {
+    expect(mayBeTransfer({ name: "Online Transfer to MMA ...2222 transaction#: 20000000001 03/05" })).toBe(true);
+    expect(mayBeTransfer({ name: "Transfer to Savings" })).toBe(true);
+    expect(mayBeTransfer({ name: "REMOTE ONLINE DEPOSIT # 1" })).toBe(true);
+    expect(mayBeTransfer({ name: "" })).toBe(true);
   });
 });

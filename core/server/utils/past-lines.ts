@@ -30,7 +30,7 @@ import { pastBooksGate, refusePast, suggestedByFields, type PastBooksViewer } fr
 import { lockedMonthsIn, YEAR_FIELDS, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { writeRowParties, type PartyWrite } from "#core/server/utils/bank-party";
 import { proposeTransferPairs, type FeedRow } from "#core/shared/bank/pairing";
-import { transferTextOf } from "#core/shared/bank/transfer-text";
+import { mayBeTransfer, transferTextOf } from "#core/shared/bank/transfer-text";
 import { learnFromRows } from "#core/server/utils/bank-learner";
 import { answerFromLines } from "#core/shared/bank/payee-memory";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
@@ -152,7 +152,7 @@ export function suggestionsFor(
   const lone = transfers.lone ? rows.filter((r) => hasLines(String(r.id)) && transfers.lone!(String(r.id))) : [];
   const pairOf = new Map<string, string>();
   const textOf = (r: FeedRow) => transferTextOf((r as { name?: string | null }).name);
-  const pairs = proposeTransferPairs([...open, ...lone] as unknown as FeedRow[], {
+  const pairs = proposeTransferPairs([...open.filter(mayBeTransfer), ...lone] as unknown as FeedRow[], {
     refOf: (r) => textOf(r)?.ref ?? null,
     maskOf: (r) => ({ own: transfers.masks?.get(String(bankRefId(r.account as any))) ?? null, named: textOf(r)?.last4 ?? null }),
   });
