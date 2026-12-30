@@ -785,7 +785,8 @@ fund is not its bank account's fund (else Operating) is marked on its row, "Paid
 checking ••1234" for money out, "Received in …" for money in. Transfers, paid ahead, Not ours and
 Not explained yet are never marked, nor is a line with no fund. The **Another fund's account** view
 lists these rows and shows only when there are some; `past-<year>.csv` has the same words in its
-last column. It is a note for reference, not a fault.
+last column. The year summary PDF says only how many rows there are ("14 payments moved through
+another fund's account. The year's CSV lists them."). It is a note for reference, not a fault.
 
 **Homes**: the grid (§7.3), with **Bring Forward Balances** and **Post Paid-Ahead Credits**.
 **Rates**: the rate list, Add Rate, Suggest From Payments. **Compare**: paste or upload, the table

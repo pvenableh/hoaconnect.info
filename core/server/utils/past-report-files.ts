@@ -59,6 +59,8 @@ export function summaryDoc(r: PastReport): MoneyPdfDoc {
     );
   }
   notes.push(...fundNotes(r));
+  const through = r.otherFundRows;
+  if (through) notes.push(`${through} ${through === 1 ? "payment" : "payments"} moved through another fund's account. The year's CSV lists ${through === 1 ? "it" : "them"}.`);
   const compare = r.compare;
   const differing = compare?.homes.filter((h) => h.reason !== "agrees") ?? [];
   if (compare) {

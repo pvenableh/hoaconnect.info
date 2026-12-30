@@ -23,7 +23,7 @@ import { lockedMonthsIn, refuseShared, yearRefusal, yearSpecs } from "#core/serv
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
 import { monthsOfYear, openingOwedOf, yearSummary, type PastBankRow, type YearSummary } from "#core/shared/bank/past-summary";
 import { monthsBetween, owedTable, pastRateOf } from "#core/shared/bank/past-rates";
-import { fundFigures, type FundFigures } from "#core/shared/bank/past-year-figures";
+import { fundFigures, throughOtherFund, type FundFigures } from "#core/shared/bank/past-year-figures";
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
 import { overridesOf, RATE_FIELDS, UNIT_FACT_FIELDS, YEAR_INPUT_FIELDS } from "#core/server/utils/past-rate-routes";
 import { compareOldRecords, matchHomes, oldRecordsOf, parseOldRecords, type Comparison, type OldRecords } from "#core/shared/bank/old-records";
@@ -57,6 +57,8 @@ export interface PastReport extends YearSummary {
   hasRates: boolean;
   /** What each fund should hold (§7.4). */
   fundFigures: FundFigures;
+  /** The year's rows with a line whose money moved through another fund's account. */
+  otherFundRows: number;
   /** The year's typed first-day fund balances, cents; null when not typed. */
   openingFundsTyped: Record<string, number> | null;
 }
@@ -257,6 +259,10 @@ function pastReportOf({ read, viewer, start, data }: PastBase, year: number): Pa
       : [],
   );
 
+  const otherFundRows = bankRows.filter(
+    (r) => rowYearOf(r.date, read) === year && r.lines.some((l) => throughOtherFund(l, accountFunds.get(r.accountId ?? "") ?? null)),
+  ).length;
+
   return {
     report: {
       ...summary,
@@ -270,6 +276,7 @@ function pastReportOf({ read, viewer, start, data }: PastBase, year: number): Pa
       ),
       hasRates: rates.length > 0,
       fundFigures: figures,
+      otherFundRows,
       openingFundsTyped: worksheetYears.find((y) => y.year === year)?.openingFunds ?? null,
     },
     read,

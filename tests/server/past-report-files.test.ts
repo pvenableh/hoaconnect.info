@@ -15,7 +15,7 @@ function report(notSplit = 0): PastReport {
     shouldHoldCents: 0, accountIds: [], heldCents: null, heldBy: [], elsewhereCents: 0, ...over,
   });
   return {
-    year: 2026, orgName: "Acme", startDate: "2027-01-01", canEditRecords: true, closed: false, compare: null, rows: {}, hasRates: true,
+    year: 2026, orgName: "Acme", startDate: "2027-01-01", canEditRecords: true, closed: false, compare: null, rows: {}, hasRates: true, otherFundRows: 0,
     openingFundsTyped: null, openingCents: 0, closingCents: 0, totalIn: fig(0), totalOut: fig(0), in: [], out: [], notLabelled: [],
     accounts: [{ accountId: "chk", label: "Operating checking ••6789", openingCents: 0, in: fig(0), out: fig(0), closingCents: 0, months: [], openingCheck: null }],
     fundFigures: {
@@ -51,6 +51,13 @@ describe("the summary PDF's fund figures", () => {
   it("names owner payments not split by fund", () => {
     expect(summaryDoc(report(150_000)).notes).toContain("Owner payments not split by fund: $1,500.00. The fund figures leave them out until they are split.");
     expect(summaryDoc(report()).notes.some((n) => n.includes("not split"))).toBe(false);
+  });
+
+  it("says how many payments moved through another fund's account, and nothing when none did", () => {
+    const notes = (n: number) => summaryDoc({ ...report(), otherFundRows: n }).notes.filter((x) => x.includes("another fund's account."));
+    expect(notes(14)).toEqual(["14 payments moved through another fund's account. The year's CSV lists them."]);
+    expect(notes(1)).toEqual(["1 payment moved through another fund's account. The year's CSV lists it."]);
+    expect(notes(0)).toEqual([]);
   });
 
   it("draws no fund table when there are no funds", () => {
