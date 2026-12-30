@@ -7,6 +7,7 @@
 <script setup lang="ts">
 import { money } from "~/components/Bank/bank";
 import { groupByPayee, isStillToExplain, type PayeeGroup } from "#core/shared/bank/past-payees";
+import { needsVendor } from "#core/shared/bank/row-lines";
 import {
   KIND_LABELS, EXPENSE_CATEGORIES, OWNER_CATEGORIES, contextOf, draftsFor, namesOf, refusalText, toCents, toLineDraft, wireLine,
   type PastRow, type YearAnswer,
@@ -20,8 +21,8 @@ const props = defineProps<{
   phone?: boolean;
   saving?: boolean;
   serverError?: string;
-  /** Labels the rows with one line; true when all of them took it. */
-  label: (rowIds: string[], label: Record<string, unknown>) => Promise<boolean>;
+  /** Labels each part's rows with its one line; true when all of them took it. */
+  label: (parts: Array<{ rowIds: string[]; label: Record<string, unknown> }>) => Promise<boolean>;
 }>();
 const emit = defineEmits<{ see: [groupId: string]; explain: []; "vendor-added": [vendor: { id: string; name: string }] }>();
 
@@ -39,6 +40,7 @@ const ready = computed(() => {
   return new Set(
     groups.value
       .filter((g) => g.suggestion && rowsOf(g).every((r) => {
+        if (needsVendor(r.suggestion)) return false;
         const fund = props.year.accounts.find((a) => a.id === r.account)?.fund ?? null;
         const lines = draftsFor({ ...r, lines: [] }, props.year).map((d) => toLineDraft(d, Math.sign(r.amount), fund, toCents(r.amount), props.year.fundsOn));
         return !refusalText(r, lines, ctx);
@@ -51,11 +53,16 @@ const ordered = computed(() => [...groups.value].sort((a, b) => Number(ready.val
 const shown = computed(() => (every.value ? ordered.value : ordered.value.slice(0, FIRST)));
 
 const categoryLabel = (key: string) => [...EXPENSE_CATEGORIES, ...OWNER_CATEGORIES].find((c) => c.key === key)?.label ?? key;
+/** "Dues", or "Dues and Special assessment" when two accounts' rows differ. */
+function ownerText(g: Group): string {
+  const found = [...new Set(rowsOf(g).map((r) => r.suggestion?.category).filter(Boolean))] as string[];
+  return found.length ? found.map(categoryLabel).join(" and ") : KIND_LABELS.owner_payment;
+}
 function suggestionText(g: Group): string {
   const s = g.suggestion!;
   return [
     s.unit ? names.value.unit(s.unit) : "",
-    (s.kind === "expense" || s.kind === "owner_payment") && s.category ? categoryLabel(s.category) : KIND_LABELS[s.kind],
+    s.kind === "owner_payment" ? ownerText(g) : s.kind === "expense" && s.category ? categoryLabel(s.category) : KIND_LABELS[s.kind],
     s.vendor ? names.value.vendor(s.vendor) : "",
   ]
     .filter(Boolean)
@@ -78,30 +85,48 @@ async function answered(g: Group, at: number) {
   if (next && next.id !== g.id) root.value?.querySelector<HTMLElement>(`[data-payee="${CSS.escape(next.id)}"] button`)?.focus();
 }
 
-async function send(g: Group, label: Record<string, unknown>) {
+/** The panel does not move when the counts above it change height (F33). */
+async function send(g: Group, parts: Array<{ rowIds: string[]; label: Record<string, unknown> }>) {
   const at = shown.value.findIndex((x) => x.id === g.id);
   pressed.value = g.id;
-  if (await props.label([...g.rowIds], label)) await answered(g, at);
+  const top = () => root.value?.getBoundingClientRect().top ?? 0;
+  const was = top();
+  const ok = await props.label(parts);
+  if (ok) await answered(g, at);
+  await nextTick();
+  const moved = top() - was;
+  if (moved) window.scrollBy({ top: moved, behavior: "instant" });
 }
 
 function confirm(g: Group) {
   const s = g.suggestion!;
-  const funds = new Set(rowsOf(g).map((r) => r.suggestion?.fund ?? null));
-  void send(g, {
-    kind: s.kind,
-    unit: s.unit ?? null,
-    category: s.category ?? null,
-    vendor: s.vendor ?? null,
-    // Rows from two accounts each keep their own account's fund.
-    fund: funds.size === 1 ? [...funds][0] : null,
-    suggestedFrom: s.suggestedFrom ?? null,
-    suggestedReason: s.suggestedReason ?? null,
-  });
+  // Dues and assessments are saved apart, each with its own account's category and fund (F31).
+  const parts = new Map<string, PastRow[]>();
+  for (const r of rowsOf(g)) {
+    const key = s.kind === "owner_payment" ? `${r.suggestion?.category ?? ""}|${r.suggestion?.fund ?? ""}` : "";
+    parts.set(key, [...(parts.get(key) ?? []), r]);
+  }
+  void send(g, [...parts.values()].map((rows) => {
+    const funds = new Set(rows.map((r) => r.suggestion?.fund ?? null));
+    return {
+      rowIds: rows.map((r) => r.id),
+      label: {
+        kind: s.kind,
+        unit: s.unit ?? null,
+        category: s.kind === "owner_payment" ? (rows[0]!.suggestion?.category ?? null) : (s.category ?? null),
+        vendor: s.vendor ?? null,
+        // Rows from two accounts each keep their own account's fund.
+        fund: funds.size === 1 ? [...funds][0] : null,
+        suggestedFrom: s.suggestedFrom ?? null,
+        suggestedReason: s.suggestedReason ?? null,
+      },
+    };
+  }));
 }
 
 function save(g: Group, lines: Array<ReturnType<typeof wireLine>>) {
   const { amount: _whole, forMonths: _months, ...label } = lines[0]!;
-  void send(g, label);
+  void send(g, [{ rowIds: [...g.rowIds], label }]);
 }
 </script>
 

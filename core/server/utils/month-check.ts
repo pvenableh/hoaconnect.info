@@ -10,8 +10,8 @@ import { ledgerScope } from "../../shared/ledger/books/scope";
 import { bankCheck, pickBankBalance, type BankCheck, type BankLedgerLine, type BankSideRow } from "../../shared/ledger/close/bank-check";
 import { lastDayOf } from "../../shared/ledger/close/months";
 import { describeSource } from "../../shared/ledger/close/entry-words";
-import { daysBetween } from "../../shared/bank/pairing";
-import { proposeTransferPairs } from "../../shared/bank/pairing";
+import { daysBetween, proposeTransferPairs } from "../../shared/bank/pairing";
+import { mayBeTransfer } from "../../shared/bank/transfer-text";
 import { cents } from "../../shared/money/charge-corrections";
 import { readMany, type LedgerClient } from "./ledger-writer";
 
@@ -51,7 +51,7 @@ export async function loadMonthCheck(client: LedgerClient, orgId: string, period
     orgs: ["hoa_organizations", ["id", "slug", "modules", "payment_setup"], { id: { _eq: orgId } }],
     accounts: ["bank_accounts", ["id", "name", "mask", "status", "balance_current", "balance_at", "fund"], org],
     lines: ["ledger_lines", ["id", "entry", "entry_date", "amount_cents", "bank_account", "account"], { ...org, account: { _eq: "1000" }, entry_date: { _lte: monthEnd } }],
-    rows: ["bank_transactions", ["id", "account", "date", "amount", "name", "merchant", "pending", "removed_at", "match_kind", "deposit", "transfer", "expense", "payout"], { ...org, removed_at: { _null: true } }],
+    rows: ["bank_transactions", ["id", "account", "date", "amount", "name", "merchant", "category_hint", "pending", "removed_at", "match_kind", "deposit", "transfer", "expense", "payout"], { ...org, removed_at: { _null: true } }],
     rowLines: ["bank_row_lines", ["row", "kind", "category", "amount"], { row: { ...org } }],
     statements: ["bank_statement_imports", ["id", "account", "period_end", "closing_balance", "adds_up"], org],
     saved: ["ledger_bank_checks", ["bank_account", "bank_balance_cents", "bank_balance_source", "typed_by", "items"], { ...org, period: { _eq: period } }],
@@ -87,7 +87,7 @@ export async function loadMonthCheck(client: LedgerClient, orgId: string, period
     for (const [collection, got] of Object.entries(stale)) for (const r of got) sourceRows.set(`${collection}:${r.id}`, r);
   }
 
-  const pairs = proposeTransferPairs(rows.filter((r) => !r.pending));
+  const pairs = proposeTransferPairs(rows.filter((r) => !r.pending && mayBeTransfer(r)));
   const pairOf = new Map<string, string>();
   for (const p of pairs) {
     pairOf.set(p.outId, p.inId);

@@ -36,7 +36,7 @@ import { answerFromLines } from "#core/shared/bank/payee-memory";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
 import { monthSharedText } from "#core/shared/bank/past-sharing";
 import {
-  accountFundOf, homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
+  accountFundOf, homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, ownerPaymentDefaults, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
   type LineDraft, type LineKind, type LineRefusalReason, type SuggestedLine, type SuggestFacts,
 } from "#core/shared/bank/row-lines";
 
@@ -147,6 +147,8 @@ export function suggestionsFor(
   transfers: { masks?: ReadonlyMap<string, string>; lone?: (rowId: string) => boolean } = {},
   /** Whose home the sender of a money-in row is (past-homes.ts). */
   homeOf?: (row: Record<string, any>) => SuggestFacts["home"],
+  /** The fund of a row's account and its kind: what a suggested owner payment is into. */
+  accountOf?: (row: Record<string, any>) => { fundId: string | null; fundKind: string | null },
 ) {
   const open = rows.filter((r) => !hasLines(String(r.id)));
   const lone = transfers.lone ? rows.filter((r) => hasLines(String(r.id)) && transfers.lone!(String(r.id))) : [];
@@ -169,7 +171,7 @@ export function suggestionsFor(
         { amountCents: cents(r.amount), name: r.name, uploaded: r.source === "upload" },
         { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)), home: homeOf?.(r), ...memoryOf?.(r) },
       );
-      return best ? [[id, draftOut(best)] as const] : [];
+      return best ? [[id, draftOut(accountOf ? ownerPaymentDefaults(best, accountOf(r)) : best)] as const] : [];
     }),
   );
 }

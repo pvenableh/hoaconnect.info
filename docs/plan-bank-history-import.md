@@ -1,6 +1,6 @@
 # Plan — Bring in bank history: the Chase files for 1033 Lenox, done the way a user would
 
-Status: **all three runs done, 2026-12-29.** Open: F29, F31 to F33 (§8). Conductor prompt: `docs/prompts/bank-history-import-conductor.md`.
+Status: **all three runs done, 2026-12-29.** Open: F29 (§8). Conductor prompt: `docs/prompts/bank-history-import-conductor.md`.
 
 Behind this plan (a session reads only the part its row names):
 - `docs/spec-past-books.md` — Past Years: upload, the balance proof, what a row is, one source per year, sharing.
@@ -97,7 +97,7 @@ O = Opus, S = Sonnet, H = Haiku. Never Fable.
 | G.1 ✓ | The real import into 1033 Lenox, through the screens, with Peter signed in. Order: 5129, 5872, 7011. Label by payee from the answer sheet Peter approved. Stops for Peter's yes before the first upload | S | Three accounts in; each closing balance equals the file's; counts in §8 |
 | G.2 ✓ | Check: rows per account and year, totals by kind, the "still to explain" list, one unit's history read on screen. Guide page "Bring in your bank history". Full suite and typecheck, once | S | §8 filled; suite and typecheck clean |
 
-Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb). E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36). E.3 ✓ (d8f9d959), E.4 ✓ (2828edca). F.1 ✓: no blockers; new findings F22 to F29, of which F23 should be fixed before G.1. F.1 ✓ (f2ca012f), F22 to F28 fixed (b761aad5), F29 open. Year parts YP.1 to YP.7 ✓ (de226204). Run 3: G.1 ✓ and G.2 ✓ (§8 S8); F31 to F33 open, F30 fixed.
+Run 1 (2026-12-29): A.1, A.2, B.1 and B.2 ✓. See §8. Gate A passed. Run 2: C.1 ✓; the spec's §0 says which package builds each finding. D.1 ✓ (d1530854), D.2 ✓ (5b283b8b), D.3 ✓ (dfa288cb). E.1 ✓ (97c4d28e), E.2 ✓ (b6d170c5, ad2a7f36). E.3 ✓ (d8f9d959), E.4 ✓ (2828edca). F.1 ✓: no blockers; new findings F22 to F29, of which F23 should be fixed before G.1. F.1 ✓ (f2ca012f), F22 to F28 fixed (b761aad5), F29 open. Year parts YP.1 to YP.7 ✓ (de226204). Run 3: G.1 ✓ and G.2 ✓ (§8 S8); F30 to F33 fixed.
 
 ## 5. Sessions
 
@@ -389,7 +389,7 @@ By payee (of 73, transfers aside): fully right **0 → 2** (interest, fees); rig
 
 | # | Severity | Finding |
 |---|---|---|
-| F30 | blocks | **"Confirm All" paired vendor bill payments with unrelated deposits.** Two $700 bill payments to the management company were offered as transfers with two $700 check deposits on another account, and saved with the rest. Both pairs cleared by hand. A bill payment to a vendor should not pair without the bank's transfer wording. **Fixed** in Past Years: a row that names who was paid or who paid is offered as a transfer only if the bank calls it one. The Bank page's own match proposals, confirmed one at a time, still pair on amount and date |
-| F31 | slows | Confirming a suggested owner payment saves no category and no fund, so the Summary calls them "Owner payments", not dues. Left so; the sheet's Dues and Operating are on the few rows labelled by hand |
-| F32 | slows | A suggestion with a category and no vendor shows **Confirm**, and saves no vendor |
-| F33 | polish | The payee panel moves up when the counts above it change height, so a second press can land on the next payee's Confirm |
+| F30 | blocks | **"Confirm All" paired vendor bill payments with unrelated deposits.** Two $700 bill payments to the management company were offered as transfers with two $700 check deposits on another account, and saved with the rest. Both pairs cleared by hand. A bill payment to a vendor should not pair without the bank's transfer wording. **Fixed** in Past Years: a row that names who was paid or who paid is offered as a transfer only if the bank calls it one. The Bank page's match proposals and the month check now follow the same rule, and also take the feed's own transfer category |
+| F31 | slows | Confirming a suggested owner payment saves no category and no fund, so the Summary calls them "Owner payments", not dues. Left so; the sheet's Dues and Operating are on the few rows labelled by hand **Fixed:** a suggested owner payment is dues, or an assessment on a special assessment account, with that account's fund. Rows confirmed before this keep no category |
+| F32 | slows | A suggestion with a category and no vendor shows **Confirm**, and saves no vendor **Fixed:** a guessed expense with no vendor offers Label All, not Confirm; a remembered answer still confirms |
+| F33 | polish | The payee panel moves up when the counts above it change height, so a second press can land on the next payee's Confirm **Fixed** by scrolling with the panel; not tried in a browser |

@@ -294,6 +294,23 @@ export interface SuggestFacts {
   refund?: { category: string | null; vendorId: string | null } | null;
 }
 
+/**
+ * What a suggested owner payment is when nothing says: dues, or an assessment
+ * on a special assessment fund's account; and that account's fund (F31).
+ */
+export function ownerPaymentDefaults<L extends LineDraft>(line: L, account: { fundId: string | null; fundKind: string | null }): L {
+  if (line.kind !== "owner_payment") return line;
+  return { ...line, category: line.category ?? (account.fundKind === "special_assessment" ? "assessment" : "dues"), fundId: line.fundId ?? account.fundId };
+}
+
+/**
+ * An expense the pack or the assistant guessed names no vendor, so it is not
+ * confirmed in one press: the person picks or adds one (F32). A remembered
+ * answer with none is a person's own choice.
+ */
+export const needsVendor = (s: { kind: string; vendor?: string | null; suggestedFrom?: string | null } | null | undefined): boolean =>
+  s?.kind === "expense" && !s.vendor && s.suggestedFrom !== "same_payee";
+
 /** A suggestion and how sure it is: only memory is ever strong. */
 export type SuggestedLine = LineDraft & { strength: "strong" | "suggest" };
 

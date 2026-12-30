@@ -31,6 +31,7 @@
 import { likelyPairKind, openTransferForPair } from "#core/shared/funds/sweep";
 import { readSweepState } from "#core/server/utils/fund-sweep";
 import { proposeTransferPairs } from "#core/shared/bank/pairing";
+import { mayBeTransfer } from "#core/shared/bank/transfer-text";
 import { proposeDepositMatches, type DepositFacts } from "#core/shared/bank/deposit-match";
 import { expenseCandidates } from "#core/shared/bank/expense-match";
 import { depositTotals } from "#core/shared/receivables/deposits";
@@ -138,7 +139,7 @@ export default defineEventHandler(async (event) => {
     });
   }
   // ── Payers (W.4): open inflows in no deposit or transfer proposal ──
-  const proposed = proposeTransferPairs(open);
+  const proposed = proposeTransferPairs(open.filter(mayBeTransfer) as any);
   const taken = new Set<string>([
     ...(deposits as Array<{ transaction: { id: string } }>).map((d) => String(d.transaction.id)),
     ...proposed.flatMap((p) => [p.outId, p.inId]),

@@ -71,8 +71,8 @@ function db(): Db {
     bank_transactions: [
       tx("out1", { date: "2026-12-03", amount: "-5000.00", name: "Transfer to savings" }),
       tx("in1", { account: "sav", date: "2026-12-05", amount: "5000.00", name: "Transfer from checking" }),
-      tx("out2", { date: "2026-11-20", amount: "-75.00" }),
-      tx("in2", { account: "petty", date: "2026-11-20", amount: "75.00" }),
+      tx("out2", { date: "2026-11-20", amount: "-75.00", name: "To petty cash", category_hint: "TRANSFER_OUT" }),
+      tx("in2", { account: "petty", date: "2026-11-20", amount: "75.00", name: "Online transfer" }),
       tx("dep", { date: "2026-12-06", amount: "4310.00", name: "Branch deposit" }),
       tx("exp", { date: "2026-11-10", amount: "-120.00", name: "Lawn Co" }),
       tx("pend", { date: "2026-12-06", amount: "-5000.00", pending: true }),

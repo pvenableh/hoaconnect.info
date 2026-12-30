@@ -658,10 +658,19 @@ async function saveBulk(lines: Wire[]) {
 // ── Who the money was with (F6) ──
 
 /** Answers true when every row of the group took the label. */
-async function labelPayee(rowIds: string[], label: Record<string, unknown>): Promise<boolean> {
-  const done = await labelMany("payee", rowIds, label);
+async function labelPayee(parts: Array<{ rowIds: string[]; label: Record<string, unknown> }>): Promise<boolean> {
+  let done = 0;
+  let all = true;
+  for (const { rowIds, label } of parts) {
+    const took = await labelMany("payee", rowIds, label);
+    done += took;
+    if (took < rowIds.length) {
+      all = false;
+      break;
+    }
+  }
   if (done) toast.success(`${done} ${done === 1 ? "row" : "rows"} labelled`);
-  return done === rowIds.length;
+  return all;
 }
 
 function seeRows(id: string) {

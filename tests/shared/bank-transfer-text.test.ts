@@ -55,3 +55,10 @@ describe("mayBeTransfer", () => {
     expect(mayBeTransfer({ name: "" })).toBe(true);
   });
 });
+
+describe("a feed's own category", () => {
+  it("calls a row a transfer when the bank's words do not", () => {
+    expect(mayBeTransfer({ name: "To Sample Savings", category_hint: "TRANSFER_OUT" })).toBe(true);
+    expect(mayBeTransfer({ name: "Online Payment 1 To Sample Management", category_hint: "GENERAL_SERVICES" })).toBe(false);
+  });
+});

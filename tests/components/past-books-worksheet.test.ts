@@ -827,3 +827,23 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     expect(calls.find((c) => c.method === "POST")?.body).toMatchObject({ rowIds: expect.any(Array), label: { kind: "bank_fee" } });
   });
 });
+
+describe("a sender who pays dues and an assessment", () => {
+  const owed = (category: string, fund: string, suggestedFrom = "same_payee") => ({ ...line({ kind: "owner_payment", unit: "u4b", category, fund, confirmed: false, suggestedFrom }), id: "" });
+  const paid = (id: string, account: string, suggestion: unknown) => row(id, "2026-03-03", 400, "ZELLE FROM TESSA MOORHEN", { account, payeeKey: "tessa moorhen", uploaded: true, suggestion });
+
+  it("confirms once and saves each account's category and fund (F31)", async () => {
+    world.rows = [paid("d1", "chk", owed("dues", "f-op")), paid("d2", "sav", owed("assessment", "f-sa"))];
+    world.moreAccounts = [{ id: "sav", name: "Special assessment", mask: "2222", fund: "f-sa" }];
+    const w = await open();
+    const payee = w.get('[data-payee="in|tessa moorhen"]');
+    expect(payee.text()).toContain("Dues and Assessments");
+    calls = [];
+    await payee.get('[data-testid="payee-confirm"]').trigger("click");
+    await flushPromises();
+    expect(calls.filter((c) => c.method === "POST").map((c) => c.body)).toEqual([
+      expect.objectContaining({ rowIds: ["d1"], label: expect.objectContaining({ category: "dues", fund: "f-op" }) }),
+      expect.objectContaining({ rowIds: ["d2"], label: expect.objectContaining({ category: "assessment", fund: "f-sa" }) }),
+    ]);
+  });
+});

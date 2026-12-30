@@ -152,6 +152,10 @@ export default defineEventHandler(async (event) => {
           const found = homeOfSender({ name: String(r.name || r.merchant || ""), date: String(r.date).slice(0, 10), payeeKey: keyOf(r) }, homeFacts);
           senders.set(String(r.id), found);
           return found;
+        }, (r) => {
+          const own = fundOfAccount.get(String(bankRefId(r.account) ?? "")) ?? null;
+          const kind = funds.find((f) => f.id === (own ?? operating))?.kind ?? null;
+          return { fundId: fundsOn ? own : null, fundKind: kind };
         });
   // The picker adds through the vendor routes, which ask this.
   const canAddVendors = viewer.access.canLabel && gateOn(read[ORG_GATE_KEY]?.[0], "expenses") && (await canEnterMoney(event, orgId));

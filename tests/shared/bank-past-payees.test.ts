@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { groupByPayee, isStillToExplain } from "#core/shared/bank/past-payees";
 import { yearSummary, type SummaryInput } from "#core/shared/bank/past-summary";
 import { payeeKey } from "#core/shared/bank/payee-key";
-import { bankOwnKind, suggestLines } from "#core/shared/bank/row-lines";
+import { bankOwnKind, needsVendor, ownerPaymentDefaults, suggestLines } from "#core/shared/bank/row-lines";
 import { packCategory } from "#core/shared/bank/vendor-pack";
 
 const row = (id: string, amount: number, name: string, suggestion: any = null) => ({ id, name, amount, lines: [], payeeKey: payeeKey({ name }), suggestion });
@@ -36,6 +36,13 @@ describe("groupByPayee", () => {
     const one = groupByPayee([row("a", -5, "Sample Waste", sugg("v1")), row("b", -6, "Sample Waste", sugg("v1"))]);
     expect(one[0]!.suggestion).toMatchObject({ vendor: "v1" });
     expect(groupByPayee([row("a", -5, "Sample Waste", sugg("v1")), row("b", -6, "Sample Waste", sugg("v2"))])[0]!.suggestion).toBeNull();
+  });
+
+  it("is one answer when a sender's home pays dues and an assessment, and two for two expense categories", () => {
+    const owed = (category: string) => ({ kind: "owner_payment", unit: "u1", category });
+    expect(groupByPayee([row("a", 5, "Tessa Moorhen", owed("dues")), row("b", 6, "Tessa Moorhen", owed("assessment"))])[0]!.suggestion).toMatchObject({ unit: "u1" });
+    const spent = (category: string) => ({ kind: "expense", category, vendor: "v1" });
+    expect(groupByPayee([row("a", -5, "Sample Waste", spent("utilities")), row("b", -6, "Sample Waste", spent("maintenance"))])[0]!.suggestion).toBeNull();
   });
 });
 
@@ -79,5 +86,23 @@ describe("isStillToExplain", () => {
       { ...row("l", 900, "REMOTE ONLINE DEPOSIT #          1"), lines: [{ kind: "not_ours" }] },
     ]) expect(isStillToExplain(r), r.id).toBe(false);
     expect(isStillToExplain({ ...row("u", 500, "Zelle payment from TESSA MOORHEN"), lines: [{ kind: "unexplained" }] })).toBe(true);
+  });
+});
+
+describe("what a suggestion is saved with", () => {
+  const line = { amountCents: 100, kind: "owner_payment" as const, unitId: "u1" };
+
+  it("fills an owner payment's category and fund from its account, and leaves what is said", () => {
+    expect(ownerPaymentDefaults(line, { fundId: "op", fundKind: "operating" })).toMatchObject({ category: "dues", fundId: "op" });
+    expect(ownerPaymentDefaults(line, { fundId: "sa", fundKind: "special_assessment" })).toMatchObject({ category: "assessment", fundId: "sa" });
+    expect(ownerPaymentDefaults({ ...line, category: "late_fee", fundId: "res" }, { fundId: "op", fundKind: "operating" })).toMatchObject({ category: "late_fee", fundId: "res" });
+    expect(ownerPaymentDefaults({ amountCents: -100, kind: "expense" as const }, { fundId: "op", fundKind: "operating" })).not.toHaveProperty("fundId");
+  });
+
+  it("asks for a vendor on a guessed expense, not on one a person answered", () => {
+    expect(needsVendor({ kind: "expense", suggestedFrom: "pack" })).toBe(true);
+    expect(needsVendor({ kind: "expense", vendor: "v1", suggestedFrom: "pack" })).toBe(false);
+    expect(needsVendor({ kind: "expense", suggestedFrom: "same_payee" })).toBe(false);
+    expect(needsVendor({ kind: "bank_fee", suggestedFrom: "pack" })).toBe(false);
   });
 });

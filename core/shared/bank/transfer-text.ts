@@ -20,10 +20,11 @@ const SAYS_TRANSFER = /\b(?:transfer|xfer|trf|tfr)\b/i;
 /**
  * Whether a row may be half of a transfer between the community's accounts.
  * One that names who it paid, or who paid it, is not, unless the bank calls it
- * a transfer: two $700 bill payments once paired with two $700 check deposits.
+ * a transfer (in its words, or in the feed's category): two $700 bill payments
+ * once paired with two $700 check deposits.
  */
-export function mayBeTransfer(row: { name?: string | null; merchant?: string | null }): boolean {
+export function mayBeTransfer(row: { name?: string | null; merchant?: string | null; category_hint?: string | null }): boolean {
   const name = String(row.name ?? "");
   if (PERSON_APP.test(name)) return false;
-  return SAYS_TRANSFER.test(name) || !payeeOfRow(row).key;
+  return SAYS_TRANSFER.test(name) || /^transfer/i.test(String(row.category_hint ?? "")) || !payeeOfRow(row).key;
 }

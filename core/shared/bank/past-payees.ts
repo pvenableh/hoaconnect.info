@@ -60,7 +60,8 @@ export function isStillToExplain(row: { name: string; amount: number; lines: rea
 }
 
 const BANK_LABELS: Readonly<Record<string, string>> = { "bank|interest": "Interest from the bank", "bank|fee": "Bank fees" };
-const sameAs = (s: GroupSuggestion | null | undefined) => (s ? [s.kind, s.unit, s.category, s.vendor].map((v) => v ?? "").join("|") : "");
+/** Dues into one account and an assessment into another are one answer: the sender's home. */
+const sameAs = (s: GroupSuggestion | null | undefined) => (s ? [s.kind, s.unit, s.kind === "owner_payment" ? null : s.category, s.vendor].map((v) => v ?? "").join("|") : "");
 
 /** Most rows first, then most money. */
 export function groupByPayee<S extends GroupSuggestion>(rows: readonly GroupablePastRow<S>[]): PayeeGroup<S>[] {
