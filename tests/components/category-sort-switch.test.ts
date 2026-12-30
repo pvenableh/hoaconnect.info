@@ -23,7 +23,6 @@ vi.stubGlobal("useAsyncData", async (_k: unknown, fn: () => Promise<unknown>) =>
 
 const { default: CategoryManager } = await import("../../app/components/Documents/CategoryManager.vue");
 const { default: AppSwitch } = await import("../../app/components/App/Switch.vue");
-const { Switch } = await import("../../app/components/ui/switch");
 
 const category = (sort_by_date: boolean) => ({
   id: "c1",

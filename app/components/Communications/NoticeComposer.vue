@@ -38,6 +38,7 @@ import {
   type NoticePreset,
 } from "#core/shared/email/notice";
 import { failureReason } from "#core/shared/failure-reason";
+import { CC_TOKEN_BOARD, CC_TOKEN_PROPERTY_MANAGER, ccEntryLabel, isValidEmail } from "#core/shared/email/cc";
 
 const props = defineProps<{
   orgId: string | null;
@@ -65,6 +66,13 @@ const chosen = ref<string[]>([]);
 const emailType = ref<EmailType>("basic");
 const emailClass = ref<EmailClass>("community");
 const attachments = ref<{ id: string; filename: string }[]>([]);
+// CC and BCC are set at the desk too; they are kept, shown and saved here so a save never clears them.
+const copies = reactive<{ cc: string[]; bcc: string[] }>({ cc: [], bcc: [] });
+const newCopy = reactive<{ cc: string; bcc: string }>({ cc: "", bcc: "" });
+const copyFields = [
+  { key: "cc", label: "CC" },
+  { key: "bcc", label: "BCC" },
+] as const;
 const savedId = ref<string | undefined>(props.emailId);
 
 watch(
@@ -82,6 +90,8 @@ watch(
     } else if (isNoticePreset(e.recipient_filter)) {
       audience.value = e.recipient_filter;
     }
+    copies.cc = Array.isArray(e.cc) ? [...e.cc] : [];
+    copies.bcc = Array.isArray(e.bcc) ? [...e.bcc] : [];
     attachments.value = (Array.isArray(e.attachments) ? e.attachments : [])
       .map((a: any) => a?.directus_files_id)
       .filter((f: any) => f && typeof f === "object" && f.id)
@@ -91,7 +101,8 @@ watch(
 );
 
 // ── Someone else on this draft ────────────────────────────────────────────
-const typed = () => JSON.stringify([subject.value, body.value, audience.value, chosen.value, attachments.value.map((a) => a.id)]);
+const typed = () =>
+  JSON.stringify([subject.value, body.value, audience.value, chosen.value, attachments.value.map((a) => a.id), copies.cc, copies.bcc]);
 const loaded = ref<string | null>(null);
 watch(
   () => props.email,
@@ -147,6 +158,26 @@ const toggleChosen = (id: string) => {
   else chosen.value.push(id);
 };
 
+// ── CC and BCC ─────────────────────────────────────────────────────────────
+const toggleCopyGroup = (field: "cc" | "bcc", token: string) => {
+  const i = copies[field].indexOf(token);
+  if (i > -1) copies[field].splice(i, 1);
+  else copies[field].push(token);
+};
+const removeCopy = (field: "cc" | "bcc", value: string) => {
+  copies[field] = copies[field].filter((v) => v !== value);
+};
+const addCopy = (field: "cc" | "bcc") => {
+  const value = newCopy[field].trim().toLowerCase();
+  if (!value) return;
+  if (!isValidEmail(value)) {
+    toast.error("Enter a valid email address");
+    return;
+  }
+  if (!copies[field].includes(value)) copies[field].push(value);
+  newCopy[field] = "";
+};
+
 // ── Attachment ─────────────────────────────────────────────────────────────
 const fileInput = ref<HTMLInputElement | null>(null);
 const uploadSaving = useSaving();
@@ -196,6 +227,8 @@ const saveFields = () => ({
   contentMode: "visual" as const,
   includeBoardFooter: true,
   attachmentIds: attachments.value.length ? attachments.value.map((a) => a.id) : undefined,
+  cc: copies.cc.length ? [...copies.cc] : undefined,
+  bcc: copies.bcc.length ? [...copies.bcc] : undefined,
   ...targeting(),
 });
 
@@ -342,6 +375,52 @@ defineExpose({ send, schedule, saveDraft });
       />
     </AppGroupedList>
     <input ref="fileInput" type="file" class="hidden" data-testid="notice-file" @change="attach" />
+
+    <div v-for="f in copyFields" :key="f.key" class="space-y-2" :data-testid="`notice-${f.key}`">
+      <Label>{{ f.label }}</Label>
+      <div class="flex gap-2">
+        <AppButton
+          v-for="g in [CC_TOKEN_BOARD, CC_TOKEN_PROPERTY_MANAGER]"
+          :key="g"
+          type="button"
+          size="sm"
+          :variant="copies[f.key].includes(g) ? 'default' : 'outline'"
+          :aria-pressed="copies[f.key].includes(g)"
+          @click="toggleCopyGroup(f.key, g)"
+        >
+          {{ ccEntryLabel(g) }}
+        </AppButton>
+      </div>
+      <div v-if="copies[f.key].length" class="flex flex-wrap gap-1.5">
+        <span
+          v-for="entry in copies[f.key].filter((v) => v !== CC_TOKEN_BOARD && v !== CC_TOKEN_PROPERTY_MANAGER)"
+          :key="entry"
+          class="type-meta inline-flex items-center gap-1"
+        >
+          {{ entry }}
+          <AppButton
+            variant="ghost"
+            size="icon-sm"
+            :aria-label="`Remove ${entry}`"
+            data-testid="notice-copy-remove"
+            @click="removeCopy(f.key, entry)"
+          >
+            <Icon name="lucide:x" />
+          </AppButton>
+        </span>
+      </div>
+      <div class="flex gap-2">
+        <AppInput
+          v-model="newCopy[f.key]"
+          type="email"
+          placeholder="name@example.com"
+          :aria-label="`Add to ${f.label}`"
+          :data-testid="`notice-${f.key}-input`"
+          @keydown.enter.prevent="addCopy(f.key)"
+        />
+        <AppButton type="button" variant="outline" :data-testid="`notice-${f.key}-add`" @click="addCopy(f.key)">Add</AppButton>
+      </div>
+    </div>
 
     <p v-if="problem" class="type-meta text-destructive" role="alert" data-testid="notice-problem">{{ problem }}</p>
 
