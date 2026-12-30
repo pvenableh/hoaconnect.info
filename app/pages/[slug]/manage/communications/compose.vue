@@ -18,8 +18,10 @@ const audience = computed(() => {
 const mode = computed(() => (route.query.mode === "notice" ? ("notice" as const) : undefined));
 // `?template=<id>`: start a new email from a template (the Templates page's Use).
 const template = computed(() => (typeof route.query.template === "string" ? route.query.template : undefined));
+// `?start=ai`: a new email in the builder with the AI wizard open (the New email sheet).
+const start = computed(() => (route.query.start === "ai" ? ("ai" as const) : undefined));
 </script>
 
 <template>
-  <PagesEmailComposePage :email-id="emailId" :audience="audience" :mode="mode" :template="template" />
+  <PagesEmailComposePage :email-id="emailId" :audience="audience" :mode="mode" :template="template" :start="start" />
 </template>
