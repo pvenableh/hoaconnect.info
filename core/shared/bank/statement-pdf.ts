@@ -10,6 +10,9 @@
  *     safe: dates, amounts and balances checked, descriptions stripped, and a
  *     daily ending balance table's $0 lines left out (they are not rows, and
  *     the add-up proof cannot catch them).
+ *   - `accountEndingFromText` and `settleEnding`: the account's last four read
+ *     from the PDF's own text, against what the model read. A model can read a
+ *     long zero-padded number one digit off; the text cannot.
  *   - `readPdfStatement`: the same `ReadStatement` CSV and OFX give, so the
  *     same dedupe and the same add-up proof decide. Nothing imports unproved.
  *   - `rowsInDoubt`: every row where the running balance jumps, for the fix
@@ -180,6 +183,49 @@ export function readPdfStatement(pdf: PdfStatement): ReadStatement {
     periodEnd: later(wrongPeriod ? null : to, last),
     accountLast4: null,
   };
+}
+
+// ── The account's last four ─────────────────────────────────────────────────
+
+/** "Account Number: 000000123455129", or a masked "XXXXXX5129". */
+const LABELLED = /account\s*(?:number|no\.?|#)\s*:?\s*([\dxX*•·]+(?:[ -][\dxX*•·]+)*)/gi;
+/** A long zero-padded number, as Chase prints the account at the top of each page. */
+const PADDED = /(?<![\d,.$-])000\d{9,14}(?![\d,.])/g;
+
+const only = (endings: readonly string[]) => (endings.length === 1 ? endings[0]! : null);
+
+/**
+ * The last four of the statement's own account, from the text of its pages, or
+ * null when the text does not settle it. Only the four digits leave here.
+ *
+ * A number after "Account Number" decides when every one agrees. Otherwise it
+ * is the one zero-padded number printed on every page of two or more: another
+ * account named in a transfer is on its own page only.
+ */
+export function accountEndingFromText(pages: readonly string[]): string | null {
+  const labelled = new Set<string>();
+  for (const page of pages) {
+    for (const m of page.matchAll(LABELLED)) {
+      const ending = m[1]!.length >= 8 ? /\d{4}$/.exec(m[1]!)?.[0] : undefined;
+      if (ending) labelled.add(ending);
+    }
+  }
+  if (labelled.size) return only([...labelled]);
+  if (pages.length < 2) return null;
+  const perPage = pages.map((page) => new Set([...page.matchAll(PADDED)].map((m) => m[0].slice(-4))));
+  return only([...perPage[0]!].filter((ending) => perPage.every((on) => on.has(ending))));
+}
+
+const digitsApart = (a: string, b: string) => [...a].filter((d, i) => d !== b[i]).length;
+
+/**
+ * The ending to place a statement by, from what the model read and what the
+ * text prints. The text wins where the model is silent or one digit off. Two
+ * endings further apart than a misread answer null, so the person is asked.
+ */
+export function settleEnding(read: string | null, printed: string | null): string | null {
+  if (!printed) return read;
+  return !read || digitsApart(read, printed) <= 1 ? printed : null;
 }
 
 // ── Rows in doubt (the fix screen) ──────────────────────────────────────────

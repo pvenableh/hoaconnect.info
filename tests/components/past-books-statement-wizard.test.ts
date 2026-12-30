@@ -186,6 +186,43 @@ describe("the account is asked, never guessed", () => {
     expect(made("read-pdf")).toHaveLength(2);
   });
 
+  it("says when a later file is placed by an answer about digits it was read with", async () => {
+    const w = mountWizard();
+    await drop(w, [pdf("2025-01.checking.5129.pdf", "9129", "2025-01")]);
+    await click(w, "wizard-read");
+    await click(w, "wizard-use-account");
+    // Answered about the first file, so nothing more is said of it.
+    expect(w.find('[data-testid="wizard-remembered"]').exists()).toBe(false);
+
+    await drop(w, [pdf("2025-02.checking.5129.pdf", "9129", "2025-02")]);
+    await click(w, "wizard-read-left");
+    expect(w.find('[data-testid="wizard-question"]').exists()).toBe(false);
+    const said = w.findAll('[data-testid="wizard-remembered"]');
+    expect(said).toHaveLength(1);
+    expect(said[0]!.text()).toContain("2025-02.checking.5129.pdf reads ••9129. It is here because you answered that for another file.");
+    await said[0]!.get("button").trigger("click");
+    await settle();
+    expect(w.find('[data-testid="wizard-account"]').exists()).toBe(true);
+    // Choosing the account there is an answer about this file.
+    await w.get('[data-testid="wizard-account"]').setValue("checking");
+    await settle();
+    await w.get('[data-testid="wizard-back"]').trigger("click");
+    await settle();
+    expect(w.find('[data-testid="wizard-remembered"]').exists()).toBe(false);
+  });
+
+  it("says the same of digits no account has, answered for an earlier file", async () => {
+    const w = mountWizard();
+    await drop(w, [pdf("january.pdf", "9129", "2025-01")]);
+    await click(w, "wizard-read");
+    await w.get('[data-testid="wizard-pick"]').setValue("checking");
+    await click(w, "wizard-use-account");
+    expect(w.find('[data-testid="wizard-remembered"]').exists()).toBe(false);
+    await drop(w, [pdf("february.pdf", "9129", "2025-02")]);
+    await click(w, "wizard-read-left");
+    expect(w.findAll('[data-testid="wizard-remembered"]').map((e) => e.text())).toEqual([expect.stringContaining("february.pdf reads ••9129.")]);
+  });
+
   it("on a phone, adding an account is for a computer", async () => {
     phone.value = true;
     const w = mountWizard();

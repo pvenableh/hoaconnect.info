@@ -338,6 +338,19 @@ a free account pays about a quarter).
 **Not walked:** a community switch or leaving the page while reading; loading a CSV into QuickBooks. The current prompt on real statements is covered by the re-read under
 "Trial results".
 
+### A wrong account ending after the import (2026-12-30)
+
+The 75-statement import still met endings read one digit off. The text layer does extract (checked on
+this computer over 108 real checking and savings PDFs, no model): each statement's own 15-digit
+zero-padded number is on every page, and only it is.
+
+- `read-pdf` now takes the ending from that text (`accountEndingFromText`, `settleEnding`) when the model
+  is silent or one digit off. Further apart, it answers none and the person is asked, unless the file
+  name says the account in words. A scan has no text: the model's reading stands.
+- An answer to "which account is this?" still holds for later files read with the same digits, but each
+  one placed that way is now said on **Check and fix**, with **Check**.
+- The function answered right on all 108, none wrong or unanswered. Not run against a model or on screen.
+
 ## Open for Peter
 
 

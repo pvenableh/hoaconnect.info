@@ -12,6 +12,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ID, ORG, PERSONAS, seed, stubGlobals, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney } from "./__fixtures__/money-env";
 import { readCsvStatement } from "#core/shared/bank/statement-import";
+import { textPdf } from "./__fixtures__/text-pdf";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/server/utils/directus-graphql", async (orig) => {
@@ -282,6 +283,38 @@ describe("stripping: no account or reference number survives", () => {
     const read = await readPdf();
     expect(read.last4).toBe("9012");
     expect(JSON.stringify(read)).not.toContain("123456789012");
+  });
+});
+
+describe("the account ending, checked against the PDF's own text", () => {
+  /** Two pages, each printing the statement's long zero-padded number, as Chase does. All made up. */
+  const chase = textPdf([
+    ["000000123455129", "CHECKING SUMMARY", "Transfer to account 000000987655872"],
+    ["000000123455129", "DAILY ENDING BALANCE"],
+  ]);
+  const readAs = async (digits: string | undefined, file: Buffer = chase) => {
+    ai.reply = { ...twelvePages(), account_last4: digits };
+    return readOnly({ file });
+  };
+
+  it("an ending the assistant read one digit off is put right from the text", async () => {
+    const answer = await readAs("9129");
+    expect(answer.last4).toBe("5129");
+    // No full account number is answered or kept.
+    expect(JSON.stringify([answer, ai.activity])).not.toContain("123455129");
+  });
+
+  it("an ending the assistant did not give is read from the text", async () => {
+    expect((await readAs(undefined)).last4).toBe("5129");
+  });
+
+  it("two endings too far apart for a misread are no ending: the person is asked", async () => {
+    expect((await readAs("8373")).last4).toBeNull();
+  });
+
+  it("a PDF with no number in its text keeps what the assistant read", async () => {
+    expect((await readAs("9012", PDF)).last4).toBe("9012");
+    expect((await readAs("9012", textPdf([["CHECKING SUMMARY"], ["DAILY ENDING BALANCE"]]))).last4).toBe("9012");
   });
 });
 

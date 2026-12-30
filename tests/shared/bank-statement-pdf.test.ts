@@ -3,7 +3,7 @@
  * the stripping rule, the reading into the shared shape, the rows in doubt.
  */
 import { describe, expect, it } from "vitest";
-import { PDF_SYSTEM, daysInDoubt, pdfStatementFrom, readPdfStatement, rowsInDoubt, stripIdentifiers } from "#core/shared/bank/statement-pdf";
+import { accountEndingFromText, settleEnding, PDF_SYSTEM, daysInDoubt, pdfStatementFrom, readPdfStatement, rowsInDoubt, stripIdentifiers } from "#core/shared/bank/statement-pdf";
 import { proveImport } from "#core/shared/bank/statement-import";
 
 describe("stripIdentifiers", () => {
@@ -143,5 +143,34 @@ describe("a table of daily ending balances", () => {
   it("is named in what the assistant is told, with how to read the last four", () => {
     expect(PDF_SYSTEM).toContain("daily ending balances is not a list of transactions");
     expect(PDF_SYSTEM).toContain("digit by digit");
+  });
+});
+
+describe("the account ending from the PDF's text (all numbers made up)", () => {
+  const top = "000000123455129";
+
+  it("takes a number after Account Number, over any padded number elsewhere", () => {
+    expect(accountEndingFromText(["Account Number: 000000123455129\n000000987655872", "000000987655872"])).toBe("5129");
+    expect(accountEndingFromText(["Account number XXXXXX5129"])).toBe("5129");
+  });
+
+  it("takes the one padded number printed on every page", () => {
+    expect(accountEndingFromText([`${top} CHECKING SUMMARY 000000987655872`, `${top} DAILY ENDING BALANCE`])).toBe("5129");
+  });
+
+  it("answers nothing when the text does not settle it", () => {
+    // Two labelled accounts, a combined statement.
+    expect(accountEndingFromText(["Account Number: 000000123455129", "Account Number: 000000987655872"])).toBeNull();
+    // Two padded numbers on every page; one page only; none on every page; a scan.
+    expect(accountEndingFromText([`${top} 000000987655872`, `${top} 000000987655872`])).toBeNull();
+    expect(accountEndingFromText([top])).toBeNull();
+    expect(accountEndingFromText([top, "DAILY ENDING BALANCE"])).toBeNull();
+    expect(accountEndingFromText(["", ""])).toBeNull();
+  });
+
+  it("corrects only a misread of one digit", () => {
+    expect([settleEnding("9129", "5129"), settleEnding(null, "5129"), settleEnding("5129", "5129")]).toEqual(["5129", "5129", "5129"]);
+    expect(settleEnding("5872", "5129")).toBeNull();
+    expect(settleEnding("9129", null)).toBe("9129");
   });
 });

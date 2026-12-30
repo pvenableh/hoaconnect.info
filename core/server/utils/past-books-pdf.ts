@@ -5,11 +5,13 @@
  * must call, charges the wallet for what the call used, and answers the
  * statement with every description stripped of account and reference numbers
  * (`pdfStatementFrom`). The model's own words are never kept: only the tool's
- * input, made safe.
+ * input, made safe. The account's last four is checked against the PDF's own
+ * text (`accountEndingFromText`); the text is read here and never kept.
  */
 import type { H3Event } from "h3";
+import { extractText, getDocumentProxy } from "unpdf";
 import { MODEL_TIERS } from "#core/shared/ai/credits";
-import { PDF_SYSTEM, PDF_TOOL, PDF_TOOL_NAME, pdfStatementFrom, type PdfStatement } from "#core/shared/bank/statement-pdf";
+import { PDF_SYSTEM, PDF_TOOL, PDF_TOOL_NAME, accountEndingFromText, pdfStatementFrom, settleEnding, type PdfStatement } from "#core/shared/bank/statement-pdf";
 import { chargeForCompletion, getWalletSummary } from "./ai-wallet";
 import { recordAiActivity } from "./ai-activity";
 import { getLlmProvider } from "./llm/provider";
@@ -24,6 +26,16 @@ export interface PdfReading {
   /** The last four digits the statement prints, to place it on an account. */
   last4: string | null;
   credits: number;
+}
+
+/** A scan, or a PDF that will not open here, has no text to check against. */
+async function endingInText(bytes: Buffer): Promise<string | null> {
+  try {
+    const { text } = await extractText(await getDocumentProxy(new Uint8Array(bytes)), { mergePages: false });
+    return accountEndingFromText(text);
+  } catch {
+    return null;
+  }
 }
 
 export async function readStatementPdf(event: H3Event, input: { orgId: string; userId: string; bytes: Buffer }): Promise<PdfReading> {
@@ -62,7 +74,7 @@ export async function readStatementPdf(event: H3Event, input: { orgId: string; u
     refusePast(422, "pdf_unreadable", "The assistant could not read this PDF as a bank statement. Try the bank's CSV or OFX download.");
   }
   const digits = typeof call!.input.account_last4 === "string" ? call!.input.account_last4.replace(/\D/g, "") : "";
-  const last4 = digits.length >= 4 ? digits.slice(-4) : null;
+  const last4 = settleEnding(digits.length >= 4 ? digits.slice(-4) : null, await endingInText(bytes));
 
   // The operator's history: what was asked and how much it read, never the rows.
   await recordAiActivity(event, {

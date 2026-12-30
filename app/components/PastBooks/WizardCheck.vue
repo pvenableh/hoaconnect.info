@@ -185,6 +185,11 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
           <AppButton type="button" size="sm" variant="outline" :disabled="!!wizard.running" data-testid="wizard-keep-early" @click="wizard.change(i, { stray: true })">{{ i.preview!.stray === 1 ? "Keep It" : "Keep Them" }}</AppButton>
         </div>
 
+        <div v-for="i in s.assumed" :key="`assumed-${i.id}`" class="space-y-1" data-testid="wizard-remembered">
+          <p class="text-warning">{{ nameOf(i) }} reads ••{{ i.reading!.last4 }}. It is here because you answered that for another file.</p>
+          <AppButton type="button" size="sm" variant="outline" :disabled="!!wizard.running" @click="wizard.openFix(i)">Check</AppButton>
+        </div>
+
         <p v-for="i in s.refused" :key="`refused-${i.id}`" class="text-destructive" data-testid="wizard-refused">{{ nameOf(i) }} was not imported. {{ i.note }}</p>
 
         <ul v-if="s.attention.length || s.missing.length || s.breaks.length" class="divide-y t-border">

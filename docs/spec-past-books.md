@@ -723,7 +723,7 @@ snapshot:layout`.
 
 | Route | Package | Does |
 |---|---|---|
-| `POST imports/read-pdf` `{ orgId, file }` | PB.8 | Reads one PDF (AI credits); answers `{ pdf, last4, credits }`; takes no account; refuses before spending what the import would refuse (QuickBooks leads, demo, no start, full storage) |
+| `POST imports/read-pdf` `{ orgId, file }` | PB.8 | Reads one PDF (AI credits); answers `{ pdf, last4, credits }` (`last4` checked against the PDF's own text); takes no account; refuses before spending what the import would refuse (QuickBooks leads, demo, no start, full storage) |
 | `GET accounts/:id/rows.csv` `?orgId&statement=` or `&year=` | PB.10 | `Date, Description, Amount` for QuickBooks (money in positive): the account's stored rows in the period, before the books' start; whoever reads Past Years, a helper too |
 | `GET accounts` | PB.2 | Accounts with their statements, the start and `closedMonths` |
 | `POST imports/preview` (multipart) | PB.2 | Parses, dedupes, proves; writes nothing; answers rows, already here, not in feed, the proof |

@@ -96,6 +96,8 @@ export function useStatementWizard(opts: {
   /** CSV, OFX, QFX and QBO files: the upload sheet takes them one at a time. */
   const downloads = ref<Array<{ id: number; file: File }>>([]);
   const answers = reactive<Record<string, string>>({});
+  /** Files the person was shown when they answered about their digits. */
+  const told = reactive(new Set<number>());
   const added = ref<PastAccount[]>([]);
   const step = ref<"files" | "check">("files");
   const running = ref<"" | "reading" | "importing">("");
@@ -132,6 +134,15 @@ export function useStatementWizard(opts: {
   function accountOf(item: WizardFile): string {
     const p = placementOf(item);
     return "accountId" in p ? p.accountId : "";
+  }
+
+  /** A file placed by an answer given about other files, so the person is told. */
+  function remembered(item: WizardFile): boolean {
+    const printed = item.reading?.last4;
+    if (!printed || item.chosen || told.has(item.id)) return false;
+    const accountId = accountOf(item);
+    if (accounts.value.find((a) => a.id === accountId)?.mask?.slice(-4) === printed) return false;
+    return Object.entries(answers).some(([key, id]) => id === accountId && (key === printed || key.endsWith(`>${printed}`)));
   }
 
   // ── Keeping what was paid for ─────────────────────────────────────────────
@@ -220,6 +231,10 @@ export function useStatementWizard(opts: {
   /** The files with these digits are of this account. */
   function answer(last4: string, accountId: string) {
     const before = new Map(items.value.map((i) => [i.id, accountOf(i)]));
+    for (const item of items.value) {
+      const p = placementOf(item);
+      if ("ask" in p && p.ask === "no_account" && p.last4 === last4) told.add(item.id);
+    }
     answers[last4] = accountId;
     // A new key only where the account changed: the others may be retrying an import whose answer was lost.
     for (const item of items.value) if (item.status === "read" && accountOf(item) !== before.get(item.id)) item.clientKey = crypto.randomUUID();
@@ -449,8 +464,9 @@ export function useStatementWizard(opts: {
     const early = of("ready").filter((i) => !!i.preview?.stray && !!i.preview.earlierFrom && !keepsEarlier(i, accountId));
     // Refused at import for a reason the check does not show: it can be tried again.
     const refused = of("ready").filter((i) => !!i.note);
+    const assumed = of("ready").filter(remembered);
     const waiting = [...of("unread"), ...of("checking")];
-    return { mine, ready: of("ready"), inAlready: of("in"), early, refused, waiting, attention: [...of("fix"), ...of("could_not_read"), ...of("too_big")], missing, breaks, cells };
+    return { mine, ready: of("ready"), inAlready: of("in"), early, refused, assumed, waiting, attention: [...of("fix"), ...of("could_not_read"), ...of("too_big")], missing, breaks, cells };
   }
 
   const sections = computed(() =>
@@ -567,6 +583,7 @@ export function useStatementWizard(opts: {
     downloads.value = [];
     added.value = [];
     Object.keys(answers).forEach((k) => delete answers[k]);
+    told.clear();
     Object.assign(progress, { at: 0, of: 0 });
     running.value = "";
     stopped.value = "";
