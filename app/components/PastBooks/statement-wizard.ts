@@ -102,6 +102,9 @@ export function useStatementWizard(opts: {
     ...added.value.filter((a) => !opts.past().accounts.some((x) => x.id === a.id)),
   ]);
   
+  /** The month the fiscal year begins: what "Download 2023" means. */
+  const startMonth = computed(() => opts.past().fiscalStartMonth ?? 1);
+
   const filedOf = (accountId?: string): FiledStatement[] =>
     accounts.value.filter((a) => !accountId || a.id === accountId).flatMap((a) => (a.imports ?? []).map((i) => ({ ...i, account: a.id })));
 
@@ -546,7 +549,7 @@ export function useStatementWizard(opts: {
   watch(() => opts.past(), () => void check());
 
   return {
-    items, downloads, accounts, step, running, stopping, stopped, progress, spent, done, unread, ready, stayOut, sections, questions, loose, notRead, unusable, fixing, openFix,
+    items, downloads, accounts, startMonth, step, running, stopping, stopped, progress, spent, done, unread, ready, stayOut, sections, questions, loose, notRead, unusable, fixing, openFix,
     accountOf, standing, words, namedMissing, keepsEarlier,
     add, remove, removeDownload, leaveOut, answer, choose, confirmPair, accountAdded, correct, change, check, retry, readAll, readAgain, importReady, removeUnusable, stop, addMore, clear,
   };

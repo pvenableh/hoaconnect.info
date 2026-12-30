@@ -5,9 +5,11 @@
 -->
 <script setup lang="ts">
 import { onBeforeUnmount } from "vue";
+import { statementYears } from "#core/shared/bank/past-csv";
 import { accountLabel } from "~/components/Bank/bank";
 import type { PdfStatement } from "#core/shared/bank/statement-pdf";
 import MonthStrip from "./MonthStrip.vue";
+import { rowsCsvUrl } from "./past-books";
 import WizardQuestion from "./WizardQuestion.vue";
 import { monthName, plural, type StatementWizard, type WizardFile } from "./statement-wizard";
 
@@ -65,6 +67,14 @@ const summary = (s: StatementWizard["sections"][number]) =>
     s.attention.length ? `${s.attention.length} to fix` : "",
     s.missing.length ? `${s.missing.length} missing` : "",
   ].filter(Boolean).join(", ");
+/** After an import: the years of the account this sitting put rows in. */
+const csvYears = (accountId: string) =>
+  props.wizard.done === null || props.wizard.running
+    ? []
+    : statementYears(
+        props.wizard.items.filter((i) => i.status === "imported" && i.chosen === accountId && i.span).map((i) => i.span!),
+        props.wizard.startMonth,
+      );
 const loose = computed(() => props.wizard.loose);
 const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.periodEnd.slice(0, 7)).split(" ")[0] : "");
 </script>
@@ -131,6 +141,9 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
         <div>
           <h3 class="font-medium">{{ accountLabel(s.account) }}</h3>
           <p class="t-text-muted" data-testid="wizard-summary">{{ summary(s) }}</p>
+          <p v-if="csvYears(s.account.id).length" class="flex flex-wrap gap-x-3">
+            <a v-for="y in csvYears(s.account.id)" :key="y" :href="rowsCsvUrl(orgId, s.account.id, { year: y })" download class="t-text-accent hover:underline" data-testid="wizard-csv">Download {{ y }} as CSV</a>
+          </p>
         </div>
         <MonthStrip :cells="s.cells" />
 

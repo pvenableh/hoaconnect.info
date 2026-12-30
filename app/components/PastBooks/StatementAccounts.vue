@@ -6,10 +6,11 @@
   above with the bank.
 -->
 <script setup lang="ts">
+import { statementYears } from "#core/shared/bank/past-csv";
 import { monthSharedText } from "#core/shared/bank/past-sharing";
 import { toast } from "vue-sonner";
 import { accountLabel, errorOf, fdate, reasonOf } from "~/components/Bank/bank";
-import type { PastAccount, PastAccountsAnswer, PastImport } from "./past-books";
+import { rowsCsvUrl, type PastAccount, type PastAccountsAnswer, type PastImport } from "./past-books";
 
 /** `addMask`: open the add form with these last four digits (a transfer named an account that is not here). */
 const props = defineProps<{ orgId: string; past: PastAccountsAnswer; addMask?: string | null; /** Months shared with owners, any year. */ lockedMonths?: readonly string[] }>();
@@ -51,6 +52,8 @@ function added() {
   addOpen.value = false;
   emit("changed");
 }
+
+const yearsOf = (a: PastAccount) => statementYears(a.imports.filter((i) => i.state === "imported"), props.past.fiscalStartMonth ?? 1);
 
 const period = (i: PastImport) => `${fdate(i.periodStart)} to ${fdate(i.periodEnd)}`;
 
@@ -126,10 +129,15 @@ async function removeAccount(a: PastAccount) {
 
     <ul v-if="shown.length" class="divide-y rounded-xl border">
       <li v-for="a in shown" :key="a.id" class="p-3 sm:p-4 space-y-2" :data-past-account="a.id">
-        <p class="font-medium t-text">
-          {{ accountLabel(a) }}
-          <span v-if="a.statements" class="ml-2 text-xs font-normal t-text-muted">From uploaded statements</span>
-        </p>
+        <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <p class="font-medium t-text">
+            {{ accountLabel(a) }}
+            <span v-if="a.statements" class="ml-2 text-xs font-normal t-text-muted">From uploaded statements</span>
+          </p>
+          <div v-if="yearsOf(a).length" class="flex flex-wrap gap-x-3 text-sm">
+            <a v-for="y in yearsOf(a)" :key="y" :href="rowsCsvUrl(orgId, a.id, { year: y })" download class="t-text-accent hover:underline" data-testid="year-csv">Download {{ y }} as CSV</a>
+          </div>
+        </div>
         <div v-if="!a.imports.length" class="flex flex-wrap items-center justify-between gap-2">
           <p class="text-sm t-text-muted">Nothing uploaded yet.</p>
           <AppButton v-if="a.statements && past.canUpload && !phone" size="xs" variant="ghost" :saving="removing.is(a.id)" saving-label="Removing…" data-testid="past-remove-account" @click="removeAccount(a)">Remove Account</AppButton>
@@ -140,6 +148,7 @@ async function removeAccount(a: PastAccount) {
               {{ period(i) }} · {{ i.rowCount }} {{ i.rowCount === 1 ? "row" : "rows" }}<template v-if="i.state === 'draft'"> · Not finished, remove it and upload again</template>
             </span>
             <a v-if="i.file" :href="`/api/directus/assets/${i.file}`" target="_blank" rel="noopener" class="t-text-accent hover:underline">View File</a>
+            <a v-if="i.state === 'imported'" :href="rowsCsvUrl(orgId, a.id, { statement: i.id })" download class="t-text-accent hover:underline" :aria-label="`Download ${period(i)} as CSV`" data-testid="statement-csv">Download CSV</a>
             <template v-if="past.canUpload && !phone">
               <span v-if="sharedWhy(i)" class="w-full type-meta t-text-muted" data-testid="import-shared">{{ sharedWhy(i) }}</span>
               <AppButton v-else size="xs" variant="ghost" :saving="removing.is(i.id)" saving-label="Removing…" @click="remove(a, i)">Remove</AppButton>

@@ -13,6 +13,7 @@
  * start (null before one is chosen): only earlier rows are uploaded.
  * `closedMonths` (YYYY-MM) are the months that take no statement: closed years,
  * years from another source and months shared with owners.
+ * `fiscalStartMonth` (1-12) names the years a download covers.
  *
  * Who: admins, board seats with `money:read` and the bookkeeper; `canUpload`
  * says whether the caller may upload and add accounts.
@@ -49,6 +50,7 @@ export default defineEventHandler(async (event) => {
   }
   return {
     closedMonths: [...closed].sort(),
+    fiscalStartMonth: startMonth,
     canUpload: viewer.access.canUpload,
     startDate: booksStartFrom(read),
     accounts: (read.accounts ?? [])
