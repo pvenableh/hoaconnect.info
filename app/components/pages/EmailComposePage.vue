@@ -13,7 +13,9 @@ import type { StoredCanvas } from "#core/shared/email/canvas";
 import { readCanvas } from "#core/shared/email/canvas";
 import { openedSubject } from "#core/shared/email/draft";
 import { useEmailDraft } from "#core/app/composables/useEmailDraft";
-import { countWords, scheduleConfirm, scheduleTime, sendConfirm } from "#core/shared/email/notice";
+import { useSendOnce } from "#core/app/composables/useSendOnce";
+import { checkableHtml } from "#core/shared/email/merge-check";
+import { countWords, scheduleConfirm, scheduleTime } from "#core/shared/email/notice";
 
 const props = defineProps<{
   emailId?: string;
@@ -462,7 +464,7 @@ const insertIntoNamedField = (id: "subject" | "greeting", token: string) => {
   if (el instanceof HTMLInputElement) insertIntoField(el, `{{${token}}}`);
 };
 
-/** True when the send/test may go ahead: no unknown tags, or the admin chose "Send anyway". */
+/** True when the test may go ahead (a real send lists them in its checklist): no unknown tags, or the admin chose "Send anyway". */
 const confirmKnownTags = async (): Promise<boolean> => {
   const unknown = findUnknownTags([form.subject, form.greeting, form.content].filter(Boolean).join("\n"));
   if (unknown.length === 0) return true;
@@ -637,6 +639,7 @@ const runHeld = <T,>(key: string, work: () => Promise<T>) => saving.run(key, () 
 
 // Save draft
 const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
+  if (sendLocked.value) return;
   if (!orgId.value || !form.subject || !form.content) {
     toast.error("Please fill in subject and content");
     return;
@@ -668,16 +671,18 @@ const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
   });
 };
 
-// Send email
-const handleSend = async () => {
+// Send stays off after a send, and after a failure that may have sent.
+const sendOnce = useSendOnce();
+/** Off for good on this page: Send, and what would send again (Schedule) or call it a draft. */
+const sendLocked = computed(() => !!sendOnce.locked.value);
+
+/** Send email, to the people the send check resolved less the ones left out. */
+const handleSend = async ({ recipientIds, leftOut }: { recipientIds: string[]; leftOut: number }) => {
   if (!orgId.value || !form.subject || !form.content) {
     toast.error("Please fill in subject and content");
     return;
   }
   const org = orgId.value;
-  if (!(await confirmKnownTags())) return;
-
-  const recipientIds = selectionMode.value === "all" ? members.value.map((m) => m.id) : form.recipientIds;
 
   if (recipientIds.length === 0) {
     toast.error("Please select at least one recipient");
@@ -715,7 +720,8 @@ const handleSend = async () => {
           includeBoardFooter: form.includeBoardFooter,
           headerText: form.headerText || undefined,
           recipientIds,
-          recipientFilter: targetingForSave().recipientFilter,
+          // With someone left out it is a list of people, no longer the whole group.
+          recipientFilter: leftOut ? "custom" : targetingForSave().recipientFilter,
           visibility: form.visibility,
           emailId,
           attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
@@ -723,7 +729,7 @@ const handleSend = async () => {
           bcc: form.bcc.length > 0 ? form.bcc : undefined,
         });
       // A saved draft is checked before it goes out; "Review theirs" sends nothing.
-      const result = await guarded(send);
+      const result = await sendOnce.attempt(() => guarded(send));
       if (!result) return;
       draft.finish();
 
@@ -797,6 +803,7 @@ watch(repeatOptions, (opts) => {
 });
 
 const handleSchedule = async () => {
+  if (sendLocked.value) return;
   if (!orgId.value || !form.subject || !form.content) {
     toast.error("Please fill in subject and content");
     return;
@@ -1140,9 +1147,32 @@ const recipientsSentence = computed(() => {
   return `${label} · ${countWords(recipientCount.value)}`;
 });
 const { confirm: confirmPhone } = useConfirm();
-// Phone and desk alike: the send names its count and asks first. It can't be
-// unsent, and the desk's Send went straight out to the whole audience.
-const confirmSend = async () => {
+// Phone and desk alike: the send names its count and asks first, in the check sheet:
+// who gets it as the server resolves it now, and what is wrong with the email.
+const sendCheckOpen = ref(false);
+const sendCheckRequest = computed(() => ({
+  organizationId: orgId.value,
+  emailId: currentEmailId.value,
+  ...targetingForSave(),
+  emailType: form.emailType,
+  emailClass: form.emailClass,
+  subject: form.subject,
+  greeting: form.greeting || undefined,
+  salutation: form.salutation || undefined,
+  content: form.content,
+}));
+const sendCheckHtml = computed(() => (sendCheckOpen.value ? checkableHtml(form.content, apiContentMode.value) : ""));
+/** Known only for an email started here: nothing stores whether an older draft was tested. */
+const testSent = computed(() => {
+  if (testEmailResults.value.some((r) => r.success)) return true;
+  return props.emailId || phoneView.value ? null : false;
+});
+const onSendChecked = (to: { recipientIds: string[]; leftOut: number }) => {
+  sendCheckOpen.value = false;
+  return handleSend(to);
+};
+const confirmSend = () => {
+  if (sendLocked.value || saving.active.value) return;
   if (!form.subject || !form.content) {
     toast.error("Please fill in subject and content");
     return;
@@ -1151,8 +1181,7 @@ const confirmSend = async () => {
     toast.error("Please select at least one recipient");
     return;
   }
-  if (!(await confirmPhone(sendConfirm(recipientCount.value, form.subject)))) return;
-  await handleSend();
+  sendCheckOpen.value = true;
 };
 const phoneScheduleOpen = ref(false);
 // The sheet holds itself open while its schedule is being written.
@@ -1292,18 +1321,20 @@ useSeoMeta({
                 class="w-full"
                 :saving="saving.is('send')"
                 saving-label="Sending…"
-                :disabled="!recipientCount"
+                :disabled="!recipientCount || sendLocked"
                 data-testid="designed-send"
                 @click="confirmSend"
               >
                 <Icon name="lucide:send" />
                 Send now
               </AppButton>
+              <CommunicationsSendUnclear v-if="sendOnce.locked.value === 'unclear'" :email-id="currentEmailId" />
               <AppButton
                 v-if="isScheduled"
                 variant="outline"
                 class="w-full"
                 :saving="saving.is('unschedule')"
+                :disabled="sendLocked"
                 data-testid="designed-unschedule"
                 @click="phoneUnschedule"
               >
@@ -1314,6 +1345,7 @@ useSeoMeta({
                 v-else
                 variant="outline"
                 class="w-full"
+                :disabled="sendLocked"
                 data-testid="designed-schedule"
                 @click="
                   phoneScheduleError = null;
@@ -1903,11 +1935,12 @@ useSeoMeta({
                   @click="confirmSend"
                   :saving="saving.is('send')"
                   saving-label="Sending…"
-                  :disabled="recipientCount === 0"
+                  :disabled="recipientCount === 0 || sendLocked"
                 >
                   <Icon name="lucide:send" class="w-5 h-5 mr-2" />
                   Send to {{ recipientCount }} member{{ recipientCount !== 1 ? "s" : "" }}
                 </AppButton>
+                <CommunicationsSendUnclear v-if="sendOnce.locked.value === 'unclear'" :email-id="currentEmailId" />
 
                 <!-- Schedule for later -->
                 <div class="rounded-lg border t-border">
@@ -1946,6 +1979,7 @@ useSeoMeta({
                       data-testid="desk-schedule"
                       @click="handleSchedule"
                       :saving="saving.is('schedule')"
+                      :disabled="sendLocked"
                       saving-label="Scheduling…"
                     >
                       <Icon name="lucide:calendar-clock" class="w-4 h-4 mr-2" />
@@ -1961,7 +1995,13 @@ useSeoMeta({
                     <Icon v-else name="lucide:eye" class="w-4 h-4 mr-2" />
                     Preview
                   </AppButton>
-                  <AppButton variant="outline" data-testid="desk-draft" @click="handleSaveDraft()" :saving="saving.is('draft')">
+                  <AppButton
+                    variant="outline"
+                    data-testid="desk-draft"
+                    @click="handleSaveDraft()"
+                    :saving="saving.is('draft')"
+                    :disabled="sendLocked"
+                  >
                     <Icon name="lucide:save" class="w-4 h-4 mr-2" />
                     Save Draft
                   </AppButton>
@@ -2086,6 +2126,15 @@ useSeoMeta({
             </DialogFooter>
           </AppDialogContent>
         </Dialog>
+
+        <CommunicationsSendCheckSheet
+          v-model:open="sendCheckOpen"
+          :request="sendCheckRequest"
+          :html="sendCheckHtml"
+          :test-sent="testSent"
+          :everyone="form.visibility === 'public'"
+          @send="onSendChecked"
+        />
 
         <!-- Send progress (the send queue) -->
         <Dialog

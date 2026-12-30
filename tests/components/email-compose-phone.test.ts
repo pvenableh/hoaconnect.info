@@ -10,6 +10,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
+import SendCheckSheet from "../../app/components/Communications/SendCheckSheet.vue";
+import SendUnclear from "../../app/components/Communications/SendUnclear.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
@@ -19,7 +21,22 @@ let draft: Record<string, unknown> | null = null;
 const confirmMock = vi.fn(async (_o: { title: string }) => false);
 const saveDraft = vi.fn(async () => ({ success: true, email: { id: "e1", status: "draft", subject: "s" } }));
 const sendEmail = vi.fn();
-const fetchMock = vi.fn(async (url: string): Promise<any> => {
+const CHECKED = {
+  people: [
+    { id: "m1", name: "Owen", email: "o@x.test", held: null },
+    { id: "m2", name: "Tess", email: "t@x.test", held: null },
+  ],
+  alreadySent: false,
+  refusal: null,
+  blanks: [] as Array<{ tag: string; missing: string[] }>,
+  foreign: [] as string[],
+};
+let sendCheck: typeof CHECKED | Error = CHECKED;
+const fetchMock = vi.fn(async (url: string, _o?: any): Promise<any> => {
+  if (url === "/api/org/communications/send-check") {
+    if (sendCheck instanceof Error) throw sendCheck;
+    return sendCheck;
+  }
   if (url === "/api/org/communications/recipients") return { members, ccBccThreshold: 5 };
   if (url === "/api/org/communications/templates")
     return {
@@ -104,11 +121,11 @@ const AppGroupedRow = defineComponent({
   setup: (p) => () => h("div", { class: "row" }, `${p.title} ${p.meta ?? ""}`),
 });
 const AppBottomSheet = defineComponent({
-  props: ["open"],
+  props: ["open", "title"],
   setup:
     (p, { slots }) =>
     () =>
-      p.open ? h("section", { class: "sheet" }, [slots.default?.(), slots.footer?.()]) : null,
+      p.open ? h("section", { class: "sheet", "data-title": p.title }, [slots.default?.(), slots.footer?.()]) : null,
 });
 const field = defineComponent({
   inheritAttrs: false,
@@ -128,6 +145,9 @@ async function mountPage(props: Record<string, unknown> = {}) {
         AppDeskOnly,
         Suspense: false,
         CommunicationsNoticeComposer: NoticeComposer,
+        CommunicationsSendCheckSheet: SendCheckSheet,
+        CommunicationsSendUnclear: SendUnclear,
+        AppInput: field,
         AppButton,
         AppGroupedRow,
         AppBottomSheet,
@@ -145,10 +165,22 @@ async function mountPage(props: Record<string, unknown> = {}) {
 beforeEach(() => {
   phone.value = true;
   draft = null;
+  sendCheck = CHECKED;
   confirmMock.mockReset().mockResolvedValue(false);
   saveDraft.mockClear();
   sendEmail.mockClear();
 });
+
+type Page = Awaited<ReturnType<typeof mountPage>>;
+/** Press Send, tick every warning in the check sheet, and send. */
+async function sendThrough(w: Page, button = "desk-send") {
+  await w.find(`[data-testid=${button}]`).trigger("click");
+  await flushPromises();
+  for (const box of w.findAll("[data-testid=send-checklist] input[type=checkbox]")) await box.trigger("change");
+  const send = w.find("[data-testid=send-check-send]");
+  if (send.exists()) await send.trigger("click");
+  await flushPromises();
+}
 
 describe("EmailComposePage on a phone", () => {
   it("opens the NoticeComposer for a new email, with the members read once and the audience preset", async () => {
@@ -177,7 +209,7 @@ describe("EmailComposePage on a phone", () => {
     expect(w.find("[data-testid=designed-desk-only]").text()).toContain("Edit this on a computer");
     await w.find("[data-testid=designed-send]").trigger("click");
     await flushPromises();
-    expect(confirmMock.mock.calls[0]![0].title).toBe("Send to 2 members?");
+    expect(w.find(".sheet").attributes("data-title")).toBe("Send to 2 members?");
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
@@ -228,7 +260,7 @@ describe("EmailComposePage on a phone", () => {
     expect(send.exists()).toBe(true);
     await send.trigger("click");
     await flushPromises();
-    expect(confirmMock.mock.calls[0]![0].title).toBe("Send to 2 members?");
+    expect(w.find(".sheet").attributes("data-title")).toBe("Send to 2 members?");
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
@@ -271,15 +303,84 @@ describe("EmailComposePage keeps one draft", () => {
 
   it("a send that failed is tried again on the same email", async () => {
     sendEmail
-      .mockRejectedValueOnce(new Error("down"))
+      .mockRejectedValueOnce(Object.assign(new Error("refused"), { statusCode: 400 }))
       .mockResolvedValueOnce({ emailId: "e1", stats: { total: 2, delivered: 2, failed: 0 } });
+    const { w } = await desk();
+    await sendThrough(w);
+    await sendThrough(w);
+    expect(stored()).toEqual([undefined]);
+    expect(sendEmail.mock.calls.map((c) => c[0].emailId)).toEqual(["e1", "e1"]);
+  });
+
+  it("a second press cannot send twice: while it runs, after it worked, or when the answer was lost", async () => {
+    let answer!: (v: unknown) => void;
+    sendEmail.mockReset().mockImplementation(() => new Promise((r) => (answer = r)));
+    const first = await desk();
+    await first.w.find("[data-testid=desk-send]").trigger("click");
+    await flushPromises();
+    await first.w.find("[data-testid=send-checklist] input").trigger("change");
+    const go = first.w.find("[data-testid=send-check-send]");
+    // Two presses in one tick, then the page's own button, all while the first is out.
+    void go.trigger("click");
+    void go.trigger("click");
+    await flushPromises();
+    await sendThrough(first.w);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    answer({ emailId: "e1", stats: { total: 2, delivered: 2, failed: 0 } });
+    await flushPromises();
+    await sendThrough(first.w);
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    first.w.unmount();
+
+    sendEmail.mockReset().mockRejectedValue(new Error("Failed to fetch"));
+    const { w, state } = await desk();
+    await sendThrough(w);
+    expect(w.find("[data-testid=send-unclear]").text()).toContain("this may have gone out");
+    expect(w.find("[data-testid=desk-send]").attributes("disabled")).toBeDefined();
+    await sendThrough(w);
+    // Straight past the button, and by Schedule, which would send it again.
+    await state.handleSend({ recipientIds: ["m1"], leftOut: 0 });
+    saveDraft.mockClear();
+    state.scheduledAt = "2099-01-01T09:00";
+    await state.handleSchedule();
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(saveDraft).not.toHaveBeenCalled();
+  });
+
+  it("sends the ids the server resolved, less anyone left out, as a list of people", async () => {
+    sendEmail.mockReset().mockResolvedValue({ emailId: "e1", stats: { total: 1, delivered: 1, failed: 0 } });
     const { w } = await desk();
     await w.find("[data-testid=desk-send]").trigger("click");
     await flushPromises();
+    expect(fetchMock.mock.lastCall![1].body).toMatchObject({ recipientFilter: "all", subject: "Pool closed" });
+    await w.find("[data-testid=send-people-toggle]").trigger("click");
+    await w.find("[data-person=m2]").trigger("change");
+    expect(w.find(".sheet").attributes("data-title")).toBe("Send to 1 member?");
+    await w.find("[data-testid=send-checklist] input").trigger("change");
+    await w.find("[data-testid=send-check-send]").trigger("click");
+    await flushPromises();
+    expect(sendEmail.mock.calls[0]![0]).toMatchObject({ recipientIds: ["m1"], recipientFilter: "custom" });
+  });
+
+  it("holds Send until each warning is ticked, and when the check can't be read", async () => {
+    sendEmail.mockReset();
+    sendCheck = { ...CHECKED, blanks: [{ tag: "{{unit}}", missing: ["m2"] }], foreign: ["{{frist}}"] };
+    const { w } = await desk();
     await w.find("[data-testid=desk-send]").trigger("click");
     await flushPromises();
-    expect(stored()).toEqual([undefined]);
-    expect(sendEmail.mock.calls.map((c) => c[0].emailId)).toEqual(["e1", "e1"]);
+    const checks = w.findAll("[data-testid=send-checklist] [data-check]").map((c) => c.attributes("data-check"));
+    expect(checks).toEqual(["blank:{{unit}}", "foreign-tags", "test"]);
+    expect(w.find("[data-testid=send-check-send]").attributes("disabled")).toBeDefined();
+    await w.find("[data-testid=send-check-send]").trigger("click");
+    expect(sendEmail).not.toHaveBeenCalled();
+    w.unmount();
+
+    sendCheck = new Error("down");
+    const again = await desk();
+    await again.w.find("[data-testid=desk-send]").trigger("click");
+    await flushPromises();
+    expect(again.w.find("[data-testid=send-check-failed]").exists()).toBe(true);
+    expect(again.w.find("[data-testid=send-check-send]").exists()).toBe(false);
   });
 
   it("after a test send, Save draft and Schedule write to the email the test stored", async () => {
@@ -321,9 +422,9 @@ describe("EmailComposePage keeps one draft", () => {
       getEmail: vi.fn(async () => ({ email: draft })),
       previewEmail: vi.fn(),
     }));
+    sendEmail.mockRejectedValueOnce(Object.assign(new Error("refused"), { statusCode: 400 }));
     const w = await mountPage({ emailId: "d3" });
-    await w.find("[data-testid=desk-send]").trigger("click");
-    await flushPromises();
+    await sendThrough(w);
     expect(sendEmail.mock.calls[0]![0]).toMatchObject({ emailId: "d3", expect: { date_updated: "2026-12-19T10:00:00.000Z" } });
     await w.find("[data-testid=desk-draft]").trigger("click");
     await flushPromises();

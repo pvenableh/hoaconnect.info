@@ -105,6 +105,24 @@ const initSendGrid = () => {
 };
 
 /**
+ * Turns open and click tracking on for one message, in place, so it does not depend
+ * on the SendGrid account's toggles (docs/email-composer-tracking-plan.md, G0: every
+ * community email and notice, essential ones included). A setting already chosen is
+ * kept. Click tracking rewrites the HTML part's links; the plain-text part keeps its own.
+ *
+ * Community mail only: `sendOrganizationEmail` applies it to a message that carries a
+ * `hoa_emails` id. Never call it in `sendEmail` or `sendBulkEmail`, or for account and
+ * transactional mail (resets, invitations, receipts, statements).
+ */
+export function withTracking<T extends object>(message: T): T {
+  const msg = message as Record<string, any>;
+  const tracking = (msg.trackingSettings ??= {});
+  tracking.clickTracking ??= { enable: true, enableText: false };
+  tracking.openTracking ??= { enable: true };
+  return message;
+}
+
+/**
  * Send generic email (fallback if you don't have templates set up yet)
  */
 export const sendEmail = async ({
@@ -395,6 +413,10 @@ export const sendOrganizationEmail = async ({
   if (hasCustomArgs) {
     msg.customArgs = mergedCustomArgs;
   }
+
+  // An `email_id` is a `hoa_emails` row: a community email or notice, on every path that
+  // sends one. Account and transactional mail has none, and stays untracked.
+  if (mergedCustomArgs.email_id) withTracking(msg);
 
   // Log detailed info about the email being sent
   console.log(`[SendGrid] Preparing to send email:`);

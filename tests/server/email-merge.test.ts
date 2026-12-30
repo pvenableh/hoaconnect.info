@@ -24,6 +24,24 @@ describe("applyMergeFields", () => {
     expect(applyMergeFields("{{first_name|friend}}", { first_name: "Ana" })).toBe("Ana");
   });
 
+  it("takes a fallback with or without quotes, and drops only a matching pair", () => {
+    const v = { first_name: "" };
+    for (const tag of ['{{first_name|"friend"}}', "{{first_name | 'friend' }}", "{{first_name|&quot;friend&quot;}}", "{{first_name|“friend”}}"]) {
+      expect(applyMergeFields(tag, v)).toBe("friend");
+    }
+    expect(applyMergeFields('{{first_name|the "Oaks" crew}}', v)).toBe('the "Oaks" crew');
+    expect(applyMergeFields("{{first_name|'til then}}", v)).toBe("'til then");
+  });
+
+  it('a bare | keeps the default; {{tag|""}} is deliberately nothing', () => {
+    expect(applyMergeFields("Hi {{first_name|}}", {})).toBe("Hi neighbor");
+    expect(applyMergeFields('Hi {{first_name|""}}.', {})).toBe("Hi .");
+  });
+
+  it("treats a value of only spaces as blank", () => {
+    expect(applyMergeFields("Hi {{first_name}}, {{unit|your home}}", { first_name: " ", unit: "  " })).toBe("Hi neighbor, your home");
+  });
+
   it("leaves unknown tags as written", () => {
     expect(applyMergeFields("{{frist_name}} {{nope|x}}", { first_name: "Ana" })).toBe("{{frist_name}} {{nope|x}}");
   });

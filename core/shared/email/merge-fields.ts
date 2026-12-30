@@ -82,6 +82,22 @@ export const defaultSalutations: Record<SalutationEmailType, string> = {
 /** Matches `{{tag}}` and `{{tag|fallback}}` (case-insensitive, optional inner spaces). */
 export const MERGE_TAG_RE = /\{\{\s*([a-z0-9_]+)\s*(?:\|([^{}]*))?\}\}/gi;
 
+const QUOTED_FALLBACK_RE = /^("|'|&quot;|&#39;|“|‘)([\s\S]*)("|'|&quot;|&#39;|”|’)$/;
+const CLOSING_QUOTE: Record<string, string> = { "“": "”", "‘": "’" };
+
+/**
+ * The words after `|`, with one pair of quotes around them dropped (`{{unit|"your
+ * home"}}` reads the same as `{{unit|your home}}`, as in Earnest). Null = the tag has
+ * no fallback. An empty string is only ever a deliberate `{{tag|""}}`: a bare
+ * `{{tag|}}` counts as no fallback, so the registry's default still applies.
+ */
+export function inlineFallback(raw: string | undefined): string | null {
+  const text = raw?.trim();
+  if (!text) return null;
+  const q = QUOTED_FALLBACK_RE.exec(text);
+  return q && q[3] === (CLOSING_QUOTE[q[1]!] ?? q[1]) ? q[2]!.trim() : text;
+}
+
 /**
  * Tag names in `text` that are not in the registry (lower-cased, de-duplicated,
  * in order of appearance). Pure, so the composer and the server share it.

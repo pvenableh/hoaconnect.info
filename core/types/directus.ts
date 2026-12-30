@@ -1725,6 +1725,8 @@ export interface HoaEmail {
 	send_last_error?: string | null;
 	/** @description IANA time zone the repeat follows (the composer's). UTC when empty. */
 	recurrence_timezone?: string | null;
+	/** @description The block builder's canvas, so the email reopens as blocks. Written by the composer; the email that is sent is `content`. */
+	builder_canvas?: Record<string, any> | null;
 	/** @description Email recipients and their delivery status */
 	recipients?: HoaEmailRecipient[] | string[];
 	attachments?: HoaEmailsFile[] | string[];
@@ -1779,6 +1781,8 @@ export interface HoaEmailTemplate {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	/** @description The block builder's canvas, so the email reopens as blocks. Written by the composer; the email that is sent is `content`. */
+	builder_canvas?: Record<string, any> | null;
 }
 
 export interface HoaFinancialReport {
@@ -3783,7 +3787,7 @@ export interface LedgerEntry {
 	source_collection?: string | null;
 	/** @description The source row's id. */
 	source_id?: string | null;
-	/** @description Replay key: <rule>:<source_collection>:<source_id>[:<part>] (no organization prefix; unique per organization). A re-post after a change is <key>~<n>; a reversal is rev:<key of the entry it reverses>:<n>. @required */
+	/** @description Replay key: <organization>:<rule>:<source_collection>:<source_id>[:<part>]. @required */
 	source_key: string;
 	/** @description The entry this reverses. */
 	reverses?: LedgerEntry | string | null;
