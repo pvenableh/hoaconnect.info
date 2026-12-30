@@ -185,12 +185,12 @@ Branding uploads are already JPEG or PNG only.
 
 ### Before step 3 (presets only)
 
-- **One sent email has a sized image in it:** a 1033 Lenox email (`ce50bfa7…`,
-  sent) shows an image at `?width=100&height=auto`. Under "Presets only" that
-  image stops loading for anyone who opens the email later; mail-provider image
-  caches may keep it. Changing the stored copy wouldn't reach inboxes. Choose: accept
-  it, or add a matching preset first. No other saved email, template or
-  announcement has a sized address (checked 2026-12-30). Recheck before the switch.
+- Saved emails, templates and announcements: one email has a sized image
+  address, the 1033 Lenox announcement "Update: March 22, 2024" (`ce50bfa7…`,
+  sent 2024, imported 2026-08). Its image is served by 1033 Lenox's old
+  Directus (`admin.1033lenox.com`), not this one, so "Presets only" here doesn't
+  affect it. None of the rest has one (checked 2026-12-30). Recheck before the
+  switch.
 
 ## Not covered
 
