@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { onBeforeUnmount } from "vue";
 import type { StoredCanvas } from "#core/shared/email/canvas";
 
 // The email block-builder — sidebar palette + drag-drop canvas + AI wizard.
@@ -9,7 +10,8 @@ const props = defineProps<{
   orgId: string | null | undefined;
   /** Open the AI wizard once, when the builder shows (the New email sheet's AI start). */ openWizard?: boolean;
 }>();
-const emit = defineEmits<{ (e: "update:subject", value: string): void }>();
+// `edit`: an undo or redo changed the blocks, so the draft has an edit to save.
+const emit = defineEmits<{ (e: "update:subject", value: string): void; (e: "edit"): void }>();
 
 // v-model:mjml — the assembled document the host stores as the email content.
 const mjmlOut = defineModel<string>("mjml", { default: "" });
@@ -35,6 +37,24 @@ watch(
   },
   { immediate: false }
 );
+
+function stepHistory(direction: "undo" | "redo") {
+  if (direction === "undo" ? builder.undo() : builder.redo()) emit("edit");
+}
+// Cmd-Z / Shift-Cmd-Z (Ctrl on Windows). In a text field the browser's own undo keeps the words.
+const inTextField = (el: EventTarget | null) =>
+  el instanceof HTMLElement && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
+function onUndoKey(e: KeyboardEvent) {
+  if (!(e.metaKey || e.ctrlKey) || e.altKey || inTextField(e.target)) return;
+  const k = e.key.toLowerCase();
+  if (k !== "z" && !(k === "y" && e.ctrlKey && !e.metaKey)) return;
+  const redo = k === "y" || e.shiftKey;
+  if (redo ? !builder.canRedo.value : !builder.canUndo.value) return;
+  e.preventDefault();
+  stepHistory(redo ? "redo" : "undo");
+}
+onMounted(() => window.addEventListener("keydown", onUndoKey));
+onBeforeUnmount(() => window.removeEventListener("keydown", onUndoKey));
 
 const showWizard = ref(false);
 // "Off means off": no AI button or wizard for someone who can't draft with AI.
@@ -66,6 +86,28 @@ function onAiApply(payload: { subject: string; previewText: string; sections: an
         {{ builder.canvas.value.length }} block{{ builder.canvas.value.length === 1 ? "" : "s" }}
       </span>
       <div class="flex items-center gap-1.5">
+        <AppButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Undo"
+          title="Undo (⌘Z)"
+          :disabled="!builder.canUndo.value"
+          @click="stepHistory('undo')"
+        >
+          <Icon name="lucide:undo-2" class="w-3.5 h-3.5" />
+        </AppButton>
+        <AppButton
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-label="Redo"
+          title="Redo (⇧⌘Z)"
+          :disabled="!builder.canRedo.value"
+          @click="stepHistory('redo')"
+        >
+          <Icon name="lucide:redo-2" class="w-3.5 h-3.5" />
+        </AppButton>
         <AppButton v-if="builder.canvas.value.length" type="button" variant="ghost" size="sm" class="text-xs" @click="builder.clear()">
           <Icon name="lucide:eraser" class="w-3.5 h-3.5 mr-1" />
           Clear

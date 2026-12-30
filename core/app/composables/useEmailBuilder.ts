@@ -15,6 +15,7 @@ import {
   type AiGeneratedSection,
 } from "#core/shared/email/blocks";
 import { storeCanvas, type StoredCanvas } from "#core/shared/email/canvas";
+import { createHistory } from "#core/shared/email/history";
 import type { HoaNewsletterBlock } from "#core/types/directus";
 
 export function useEmailBuilder(orgId: Ref<string | null | undefined>) {
@@ -29,16 +30,76 @@ export function useEmailBuilder(orgId: Ref<string | null | undefined>) {
   /** The canvas as it is saved; null when empty. */
   const stored = computed(() => storeCanvas(canvas.value, backgroundColor.value));
 
+  // Undo and redo: a bounded stack of copies of the canvas and its background.
+  interface Snapshot {
+    blocks: CanvasBlock[];
+    backgroundColor: string;
+    key: string;
+  }
+  const snapshotNow = (): Snapshot => {
+    const blocks = canvas.value.map((b) => ({ ...b, variables: { ...b.variables } }));
+    const key = JSON.stringify([backgroundColor.value, blocks.map((b) => [b.instanceId, b.blockId, b.variables])]);
+    return { blocks, backgroundColor: backgroundColor.value, key };
+  };
+  let applying = false;
+  const history = createHistory<Snapshot>({ equals: (a, b) => a.key === b.key });
+  history.reset(snapshotNow());
+  const canUndo = ref(false);
+  const canRedo = ref(false);
+  const syncHistoryFlags = () => {
+    canUndo.value = history.canUndo;
+    canRedo.value = history.canRedo;
+  };
+  // Every change to the canvas lands here, whoever made it. Showing a step from the history
+  // makes a state equal to the current step, which the history ignores.
+  watch(
+    [canvas, backgroundColor],
+    () => {
+      if (applying) return;
+      const prev = history.current;
+      const next = snapshotNow();
+      // Typing in one block's field, or dragging the colour, is one step per burst, not per keystroke.
+      const sameBlocks =
+        !!prev && prev.blocks.length === next.blocks.length && prev.blocks.every((b, i) => b.instanceId === next.blocks[i]!.instanceId);
+      const coalesceKey = !sameBlocks ? undefined : prev!.backgroundColor !== next.backgroundColor ? "background" : "fields";
+      history.push(next, { coalesceKey });
+      syncHistoryFlags();
+    },
+    { flush: "sync" }
+  );
+  function show(snap: Snapshot | null) {
+    if (!snap) return false;
+    applying = true;
+    try {
+      backgroundColor.value = snap.backgroundColor;
+      canvas.value = snap.blocks.map((b, sort) => ({ ...b, sort, variables: { ...b.variables } }));
+    } finally {
+      applying = false;
+    }
+    syncHistoryFlags();
+    return true;
+  }
+  /** Step back; false when there is nothing to undo. */
+  const undo = () => show(history.undo());
+  const redo = () => show(history.redo());
+
   /** Reopen a saved canvas, from the block sources saved with it. */
   function load(saved: StoredCanvas) {
-    backgroundColor.value = saved.backgroundColor;
-    canvas.value = saved.blocks.map(({ block, variables }, sort) => ({
-      instanceId: nanoid(8),
-      blockId: String(block.id),
-      block,
-      variables: { ...variables },
-      sort,
-    }));
+    applying = true;
+    try {
+      backgroundColor.value = saved.backgroundColor;
+      canvas.value = saved.blocks.map(({ block, variables }, sort) => ({
+        instanceId: nanoid(8),
+        blockId: String(block.id),
+        block,
+        variables: { ...variables },
+        sort,
+      }));
+    } finally {
+      applying = false;
+    }
+    history.reset(snapshotNow());
+    syncHistoryFlags();
   }
 
   function reindex() {
@@ -173,6 +234,10 @@ export function useEmailBuilder(orgId: Ref<string | null | undefined>) {
     mjml,
     isEmpty,
     stored,
+    canUndo,
+    canRedo,
+    undo,
+    redo,
     load,
     loadLibrary,
     addBlock,

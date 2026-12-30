@@ -596,6 +596,8 @@ const deselectAll = () => {
 const showPreview = ref(false);
 const previewHtml = ref("");
 const previewLoading = ref(false);
+// Desktop or phone width: the same HTML in a narrower frame, so switching asks the server for nothing.
+const previewDevice = ref<"desktop" | "mobile">("desktop");
 
 // Preview state for attachments
 const previewAttachments = ref<{ id: string; filename: string; type: string; size: number }[]>([]);
@@ -1546,6 +1548,7 @@ useSeoMeta({
                       :key="builderKey"
                       v-model:mjml="form.content"
                       v-model:canvas="builderCanvas"
+                      @edit="draft.touch"
                       :org-id="orgId"
                       :open-wizard="openAiWizard"
                       @update:subject="
@@ -2154,7 +2157,30 @@ useSeoMeta({
             </DialogHeader>
             <!-- An iframe, not v-html: the email's <style> (the board's 2-up columns, mobile
                  stacking) lives in its <head>, which v-html drops. No sandbox flags = no scripts. -->
-            <iframe :srcdoc="previewHtml" sandbox="" title="Email preview" class="w-full h-[70vh] border rounded-lg bg-white"></iframe>
+            <div class="flex justify-center gap-1" role="group" aria-label="Preview width">
+              <AppButton
+                v-for="d in [
+                  { key: 'desktop', label: 'Desktop', icon: 'lucide:monitor' },
+                  { key: 'mobile', label: 'Mobile', icon: 'lucide:smartphone' },
+                ] as const"
+                :key="d.key"
+                type="button"
+                size="sm"
+                :variant="previewDevice === d.key ? 'default' : 'outline'"
+                :aria-pressed="previewDevice === d.key"
+                @click="previewDevice = d.key"
+              >
+                <Icon :name="d.icon" class="w-3.5 h-3.5 mr-1.5" />
+                {{ d.label }}
+              </AppButton>
+            </div>
+            <iframe
+              :srcdoc="previewHtml"
+              sandbox=""
+              title="Email preview"
+              class="w-full h-[70vh] border rounded-lg bg-white mx-auto"
+              :style="previewDevice === 'mobile' ? { maxWidth: '375px' } : undefined"
+            ></iframe>
             <!-- Attachments in preview -->
             <div v-if="previewAttachments.length > 0" class="mt-4">
               <div class="text-sm font-medium t-text mb-2 flex items-center gap-2">
