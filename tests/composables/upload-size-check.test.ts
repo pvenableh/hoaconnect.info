@@ -5,7 +5,8 @@
  * over 4 MB in the browser, before any request. The host refuses a body over
  * 4.5 MB before the route runs, so the route's own message could never reach
  * the person; this one does. The Files upload first redraws a large photo
- * smaller (fitForUpload) and refuses it only when it still doesn't fit.
+ * smaller (fitForUpload) and refuses it only when it still doesn't fit; so
+ * does the general upload.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
@@ -59,6 +60,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** The file the general upload sent. */
+const sentGeneralFile = () => ((useFetchMock.mock.calls[0] as any)[1].body as FormData).get("file") as File;
+
 /** The file a Files upload sent. */
 const sentFile = () => ((fetchMock.mock.calls[0] as any)[1].body as FormData).get("file") as File;
 
@@ -104,6 +108,19 @@ describe("useOrgStorage().upload", () => {
 describe("useDirectusFiles().upload", () => {
   it("refuses a file over 4 MB without sending it", async () => {
     await expect(useDirectusFiles().upload(fakeFile("budget.pdf", "application/pdf", 5 * MB))).rejects.toThrow(FILE_TOO_BIG);
+    expect(useFetchMock).not.toHaveBeenCalled();
+  });
+
+  it("redraws a photo over 4 MB smaller and sends that", async () => {
+    blobSizes = [2 * MB];
+    await useDirectusFiles().upload(fakeFile("lobby.heic", "image/heic", 9 * MB));
+    expect(sentGeneralFile().name).toBe("lobby.jpg");
+    expect(sentGeneralFile().type).toBe("image/jpeg");
+  });
+
+  it("refuses a large photo it can't get under 4 MB", async () => {
+    blobSizes = [9 * MB, 9 * MB, 9 * MB, 9 * MB];
+    await expect(useDirectusFiles().upload(fakeFile("lobby.jpg", "image/jpeg", 30 * MB))).rejects.toThrow(PHOTO_TOO_BIG);
     expect(useFetchMock).not.toHaveBeenCalled();
   });
 

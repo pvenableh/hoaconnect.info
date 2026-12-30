@@ -9,7 +9,7 @@
  */
 
 import { failureReason } from "#core/shared/failure-reason"
-import { uploadSizeError } from '#core/app/utils/photo-upload'
+import { fitForUpload } from '#core/app/utils/photo-upload'
 
 export const useDirectusFiles = () => {
   const config = useRuntimeConfig()
@@ -146,7 +146,9 @@ export const useDirectusFiles = () => {
   }
   
   /**
-   * Upload a file
+   * Upload a file. A photo over 4 MB is redrawn smaller first
+   * (fitForUpload); anything still over the host's body limit is refused
+   * here, since the request would fail with no reason given.
    */
   const upload = async (file: File, metadata?: {
     title?: string
@@ -157,12 +159,11 @@ export const useDirectusFiles = () => {
     if (!loggedIn.value) {
       throw new Error('Authentication required')
     }
-    // Over the host's body limit, the request would fail with no reason given.
-    const tooBig = uploadSizeError(file)
-    if (tooBig) throw new Error(tooBig)
+    const ready = await fitForUpload(file)
+    if (ready.error !== undefined) throw new Error(ready.error)
 
     const formData = new FormData()
-    formData.append('file', file)
+    formData.append('file', ready.file)
 
     if (metadata) {
       Object.entries(metadata).forEach(([key, value]) => {
