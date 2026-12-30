@@ -188,8 +188,12 @@ Branding uploads are already JPEG or PNG only.
 - Saved emails, templates and announcements: one email has a sized image
   address, the 1033 Lenox announcement "Update: March 22, 2024" (`ce50bfa7…`,
   sent 2024, imported 2026-08). Its image is served by 1033 Lenox's old
-  Directus (`admin.1033lenox.com`), not this one, so "Presets only" here doesn't
-  affect it. None of the rest has one (checked 2026-12-30). Recheck before the
+  Directus (`admin.1033lenox.com`), not this one. 55 sent 1033 emails link 78
+  files there (`medium-png`, `large`, `xlarge`, `email` presets, one `width=100`);
+  76 were copied here with the same ids and are in the domain's redirect map (2
+  were already gone on the old server). When `admin.1033lenox.com` points here
+  (cutover runbook §5), the redirect sends the **original** file: it used to pass
+  the old sizes on, which "Presets only" would refuse. Fixed 2026-12-30. None of the rest has one (checked 2026-12-30). Recheck before the
   switch.
 
 ## Not covered

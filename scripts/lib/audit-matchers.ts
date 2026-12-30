@@ -1452,7 +1452,8 @@ export function findUnmarkedAiCall(src: string, file: string, ctx: AiMarkContext
  * anything but a preset (docs/plan-directus-image-presets.md). Flags:
  *   size    — `?width=`, `&height=`, `fit=`, `quality=`, `transforms=`, `background=`, `withoutEnlargement=`
  *   format  — `format=png|jpg|jpeg|webp|avif|tiff` (not `format=csv`, `format=mjml`…)
- *   object  — a size object handed to an asset helper or read: `getUrl(id, { width…`
+ *   object  — a size object handed to an asset helper or read: `getUrl(id, { width…`,
+ *             a `query: { width… }`, or a size set on a query: `params.set("width", …)`
  *   preset  — `key=<name>` on an asset URL, where Directus defines no such preset
  * A line with another service's absolute URL and no `assets/` is skipped. Or an
  * `allow-asset-size: <reason>` comment (a URL that isn't a Directus asset).
@@ -1467,6 +1468,8 @@ export function findCustomAssetSizes(src: string, kind: "vue" | "ts") {
     if (/[?&](?:width|height|fit|quality|transforms|background|withoutEnlargement)=/.test(line)) return "size";
     if (/[?&]format=(?:png|jpe?g|webp|avif|tiff)\b/i.test(line)) return "format";
     if (/\b(?:getUrl|imageUrl|getDirectusAssetUrl|readAsset\w*)\s*\([^)]*\{\s*(?:width|height|fit|format|quality)\s*:/.test(line)) return "object";
+    if (/\bquery:\s*\{[^}]*\b(?:width|height|fit|quality)\s*:/.test(line)) return "object";
+    if (/\.set\(\s*["'](?:width|height|fit|quality|transforms|withoutEnlargement)["']/.test(line)) return "object";
     if (/assets\//.test(line)) {
       for (const m of line.matchAll(/[?&]key=([a-z0-9-]+)(?![\w$-])/g)) if (!PRESET_NAMES.has(m[1]!)) return "preset";
     }

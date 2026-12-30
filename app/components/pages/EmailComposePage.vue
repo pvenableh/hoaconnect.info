@@ -44,10 +44,23 @@ const orgStorage = useOrgStorage();
 const comms = useCommsBase();
 
 // Await to ensure org is loaded during SSR
-const { currentOrg, selectedOrgId, isLoading } = await useSelectedOrg();
+const { currentOrg, selectedOrgId, isLoading: orgLoading } = await useSelectedOrg();
+// The first load only: a session refresh (every return to the tab) rereads the memberships,
+// and a spinner then would take the editor down, with its open panels and undo history.
+const isLoading = useFirstLoad(orgLoading);
 
 // Computed organization from the composable
 const organization = computed(() => currentOrg.value?.organization || null);
+// A session that can't be read (a laptop waking before its network) empties the community for a
+// while; once it has been on screen the form stays, so nothing written is lost.
+const hadOrganization = ref(false);
+watch(
+  organization,
+  (org) => {
+    if (org) hadOrganization.value = true;
+  },
+  { immediate: true }
+);
 const orgId = computed(() => selectedOrgId.value);
 
 // Get organization folder ID for file uploads
@@ -1405,7 +1418,7 @@ useSeoMeta({
 
         <!-- No Organization State -->
         <AppEmptyState
-          v-else-if="!phoneView && !organization"
+          v-else-if="!phoneView && !organization && !hadOrganization"
           icon="lucide:alert-circle"
           title="No organization found"
           description="You aren't associated with any HOA organization, so there's nobody to send to. Ask an admin to add you to one."
@@ -1790,7 +1803,7 @@ useSeoMeta({
                       form.recipientIds.includes(member.id) ? 'bg-primary/5' : 'hover:t-bg-subtle',
                     ]"
                   >
-                    <Checkbox :checked="form.recipientIds.includes(member.id)" @click.stop="toggleMember(member.id)" />
+                    <Checkbox :model-value="form.recipientIds.includes(member.id)" @click.stop="toggleMember(member.id)" />
                     <div class="flex-1 min-w-0">
                       <div class="font-medium truncate flex items-center gap-2">
                         {{ member.first_name }} {{ member.last_name }}
