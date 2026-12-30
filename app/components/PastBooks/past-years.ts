@@ -12,7 +12,7 @@ import {
 import type { Figure, YearSummary } from "#core/shared/bank/past-summary";
 import { groupIdOf, isStillToExplain } from "#core/shared/bank/past-payees";
 import type { Comparison } from "#core/shared/bank/old-records";
-import type { FundFigures } from "#core/shared/bank/past-year-figures";
+import { throughAccountText, throughOtherFund, type FundFigures } from "#core/shared/bank/past-year-figures";
 import { RATE_REFUSAL_TEXT, rateRefusal, type PastRate, type RateFrequency, type RateFundLine, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
 
 export interface RowLine {
@@ -145,9 +145,9 @@ export function stateOf(row: PastRow): RowState {
 
 const hasKind = (row: PastRow, kinds: readonly LineKind[]) => row.lines.some((l) => l.confirmed && kinds.includes(l.kind));
 
-export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "ignored" | "look";
+export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "ignored" | "look" | "otherFund";
 
-export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow) => boolean }> = [
+export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow, mark?: string | null) => boolean }> = [
   { key: "all", label: "All", keep: () => true },
   // A suggestion counts as unlabelled until a person confirms it (§4.3).
   { key: "unlabelled", label: "Unlabelled", keep: (r) => ["unlabelled", "suggested"].includes(stateOf(r)) },
@@ -156,6 +156,8 @@ export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: Pas
   { key: "expenses", label: "Expenses", keep: (r) => hasKind(r, ["expense", "bank_fee"]) },
   { key: "ignored", label: "Ignored", keep: (r) => hasKind(r, ["not_ours"]) },
   { key: "look", label: "Needs a look", keep: (r) => ["partly", "suggested"].includes(stateOf(r)) || r.lines.some((l) => l.kind === "unexplained") },
+  // Shown only when a row has one (`throughMark`).
+  { key: "otherFund", label: "Another fund's account", keep: (_r, mark) => !!mark },
 ];
 
 export interface RowFilters {
@@ -178,9 +180,20 @@ export function matchesFilters(row: PastRow, f: RowFilters): boolean {
   return !f.month || row.date.startsWith(f.month);
 }
 
-export function visibleRows(rows: readonly PastRow[], view: ViewKey, filters: RowFilters): PastRow[] {
+export function visibleRows(rows: readonly PastRow[], view: ViewKey, filters: RowFilters, markOf: (row: PastRow) => string | null = () => null): PastRow[] {
   const keep = VIEWS.find((v) => v.key === view)!.keep;
-  return rows.filter((r) => keep(r) && matchesFilters(r, filters));
+  return rows.filter((r) => keep(r, view === "otherFund" ? markOf(r) : null) && matchesFilters(r, filters));
+}
+
+/**
+ * The row's mark when a labelled line's fund is not its account's: "Paid from …"
+ * or "Received in …". `account.fund` is as the year route answers it (Operating
+ * when the account has none). Nothing with funds off.
+ */
+export function throughMark(row: PastRow, year: Pick<YearAnswer, "accounts" | "fundsOn">, accountName: (a: YearAnswer["accounts"][number]) => string): string | null {
+  const account = year.fundsOn ? year.accounts.find((a) => a.id === row.account) : undefined;
+  const line = account && row.lines.find((l) => throughOtherFund({ kind: l.kind, fundId: l.fund, confirmed: l.confirmed }, account.fund));
+  return line ? throughAccountText(toCents(line.amount), accountName(account!)) : null;
 }
 
 /** Money on the row that no confirmed line accounts for, as `GET years` counts it. */

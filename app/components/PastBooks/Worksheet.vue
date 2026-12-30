@@ -31,7 +31,7 @@ import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import { monthSharedText, monthSpan } from "#core/shared/bank/past-sharing";
 import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
 import {
-  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, toCents, visibleRows,
+  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, throughMark, toCents, visibleRows,
   type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
@@ -245,8 +245,17 @@ function noteAdded(row: PastRow, note: RowNote) {
 }
 const selectable = computed(() => editable.value && !phone.value);
 
-const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters)).length })));
-const visible = computed(() => visibleRows(rows.value, view.value, filters));
+/** Rows whose money moved through another fund's account, with their mark. */
+const marks = computed(() => {
+  const year = data.value;
+  return new Map(year ? year.rows.flatMap((r) => { const mark = throughMark(r, year, accountLabel); return mark ? [[r.id, mark] as const] : []; }) : []);
+});
+const markOf = (r: PastRow) => marks.value.get(r.id) ?? null;
+const tabs = computed(() =>
+  VIEWS.filter((v) => v.key !== "otherFund" || marks.value.size || view.value === v.key)
+    .map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r, markOf(r)) && matchesFilters(r, filters)).length })),
+);
+const visible = computed(() => visibleRows(rows.value, view.value, filters, markOf));
 const shown = computed(() => visible.value.slice(0, limit.value));
 watch([view, filters], () => {
   splitShown.value = null;
@@ -1037,6 +1046,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                   <PastBooksRow
                     :row="r"
                     :names="names"
+                    :mark="markOf(r)"
                     :phone="phone"
                     :editable="rowEditable(r)"
                     :locked="rowLocked(r)"

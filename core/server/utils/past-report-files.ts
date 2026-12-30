@@ -7,6 +7,7 @@ import { csvText } from "#core/shared/money/bookkeeper-pack";
 import { longDay } from "#core/shared/money/opening";
 import { monthName } from "#core/shared/bank/past-summary";
 import { comparisonSentence } from "#core/shared/bank/old-records";
+import { throughAccountText, throughOtherFund } from "#core/shared/bank/past-year-figures";
 import type { MoneyPdfDoc } from "#core/shared/reporting/receipt-pdf";
 import type { PastReport, PastReportData } from "#core/server/utils/past-report";
 
@@ -140,7 +141,7 @@ const csv = (head: string[], body: Cell[][]) =>
   `${BOM}${[head.map(csvText), ...body.map((row) => row.map((v) => (typeof v === "string" ? csvText(v) : money(v.n))))].map((row) => row.join(",")).join("\r\n")}\r\n`;
 
 /** Every confirmed line of the year's rows. */
-export function linesCsv({ report, bankRows, lines, names }: PastReportData): string {
+export function linesCsv({ report, bankRows, lines, names, accountFunds }: PastReportData): string {
   const body: Cell[][] = [];
   for (const row of bankRows) {
     if (report.rows[row.id]?.year !== report.year) continue;
@@ -148,12 +149,15 @@ export function linesCsv({ report, bankRows, lines, names }: PastReportData): st
       if (!l.confirmed_by) continue;
       const months = Array.isArray(l.for_months) ? l.for_months.map((m: any) => `${m.month} ${money(m.cents)}`).join("; ") : "";
       const id = (v: unknown) => (v && typeof v === "object" ? String((v as { id: string }).id) : String(v ?? ""));
+      const cents = Math.round(Number(l.amount) * 100);
+      const account = names.account.get(row.accountId ?? "") ?? "";
+      const through = throughOtherFund({ kind: String(l.kind), fundId: id(l.fund) || null, confirmed: true }, accountFunds.get(row.accountId ?? "") ?? null);
       body.push([
         row.date,
-        names.account.get(row.accountId ?? "") ?? "",
+        account,
         row.name,
         n(row.cents),
-        n(Math.round(Number(l.amount) * 100)),
+        n(cents),
         String(l.kind),
         names.unit.get(id(l.unit)) ?? "",
         String(l.category ?? ""),
@@ -161,10 +165,11 @@ export function linesCsv({ report, bankRows, lines, names }: PastReportData): st
         months,
         names.vendor.get(id(l.vendor)) ?? "",
         String(l.note ?? ""),
+        through ? throughAccountText(cents, account) : "",
       ]);
     }
   }
-  return csv(["date", "account", "bank wording", "row amount", "line amount", "kind", "home", "category", "fund", "months", "vendor", "note"], body);
+  return csv(["date", "account", "bank wording", "row amount", "line amount", "kind", "home", "category", "fund", "months", "vendor", "note", "another fund's account"], body);
 }
 
 export function comparedCsv({ report }: PastReportData): string {

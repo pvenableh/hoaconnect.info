@@ -237,6 +237,26 @@ describe("views and filters", () => {
   });
 });
 
+describe("money through another fund's account", () => {
+  it("marks the rows, lists just them, and leaves transfers out", async () => {
+    world.rows.push(
+      row("s1", "2026-05-02", -900, "ROOFER", { lines: [line({ amount: -900, category: "repairs", fund: "f-sa" })] }),
+      row("s2", "2026-05-03", 250, "ZELLE FROM KIM", { lines: [line({ amount: 250, kind: "owner_payment", unit: "u4b", fund: "f-sa" })] }),
+      row("s3", "2026-05-04", -1000, "TO SAVINGS", { lines: [line({ amount: -1000, kind: "transfer", fund: "f-sa" })] }),
+    );
+    const w = await open();
+    expect(w.findAll('[data-testid="row-through"]').map((m) => m.text())).toEqual(["Paid from Operating checking ••6789", "Received in Operating checking ••6789"]);
+    expect(w.get('[data-tab="otherFund"]').text()).toBe("Another fund's account 2");
+    await w.get('[data-tab="otherFund"]').trigger("click");
+    expect(ids(w)).toEqual(["s1", "s2"]);
+  });
+
+  it("has no view when nothing crossed", async () => {
+    const w = await open();
+    expect(w.find('[data-tab="otherFund"]').exists()).toBe(false);
+  });
+});
+
 describe("the year's tabs", () => {
   it("reads the summary on each visit, and comes back to the rows", async () => {
     const w = await open();

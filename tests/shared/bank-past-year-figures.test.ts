@@ -7,7 +7,7 @@
 import { describe, expect, it } from "vitest";
 import { proposeFundSplits, type BulkPayment } from "#core/shared/bank/fund-split";
 import { monthsBetween, owedTable, type PastRate } from "#core/shared/bank/past-rates";
-import { fundFigures, pastYearFigures } from "#core/shared/bank/past-year-figures";
+import { fundFigures, pastYearFigures, throughAccountText, throughOtherFund } from "#core/shared/bank/past-year-figures";
 import { homeGrid, type PastBankRow } from "#core/shared/bank/past-summary";
 
 const rate = (id: string, patch: Partial<PastRate>): PastRate => ({
@@ -116,5 +116,29 @@ describe("the driving case (§16)", () => {
       { date: "2026-03-01", direction: "in", amount: 17, category: "not_labelled", label: "Not yet labelled", fund: null },
       { date: "2026-03-05", direction: "out", amount: 3, category: "not_labelled", label: "Not yet labelled", fund: null },
     ]);
+  });
+});
+
+describe("money through another fund's account", () => {
+  const line = (over: Partial<{ kind: string; fundId: string | null; confirmed: boolean }> = {}) => ({ kind: "expense", fundId: "sa", confirmed: true, ...over });
+
+  it("marks a labelled line whose fund is not its account's", () => {
+    for (const kind of ["expense", "bank_fee", "owner_refund", "owner_payment", "bank_interest", "other_income"]) expect(throughOtherFund(line({ kind }), "op"), kind).toBe(true);
+  });
+
+  it("leaves a line of the account's own fund, or with no fund, or not confirmed", () => {
+    expect(throughOtherFund(line({ fundId: "op" }), "op")).toBe(false);
+    expect(throughOtherFund(line({ fundId: null }), "op")).toBe(false);
+    expect(throughOtherFund(line({ confirmed: false }), "op")).toBe(false);
+    expect(throughOtherFund(line(), null)).toBe(false);
+  });
+
+  it("leaves transfers between the community's own accounts, and money that counts for no fund", () => {
+    for (const kind of ["transfer", "paid_ahead", "not_ours", "unexplained"]) expect(throughOtherFund(line({ kind }), "op"), kind).toBe(false);
+  });
+
+  it("says which way the money went", () => {
+    expect(throughAccountText(-12_000, "Checking ••1234")).toBe("Paid from Checking ••1234");
+    expect(throughAccountText(12_000, "Checking ••1234")).toBe("Received in Checking ••1234");
   });
 });

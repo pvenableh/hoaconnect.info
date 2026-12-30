@@ -4,8 +4,8 @@
  * fund's money sits, and the owner payments not split (PB.9, Peter 2026-12-13).
  */
 import { describe, expect, it } from "vitest";
-import { fundNotes, summaryDoc } from "#core/server/utils/past-report-files";
-import type { PastReport } from "#core/server/utils/past-report";
+import { fundNotes, linesCsv, summaryDoc } from "#core/server/utils/past-report-files";
+import type { PastReport, PastReportData } from "#core/server/utils/past-report";
 
 const fig = (cents: number) => ({ cents, rows: cents ? [{ id: "r1", cents }] : [] });
 
@@ -58,5 +58,33 @@ describe("the summary PDF's fund figures", () => {
     r.fundFigures = { ...r.fundFigures, funds: [] };
     expect(summaryDoc(r).tables.some((x) => x.title === "What each fund should hold")).toBe(false);
     expect(fundNotes(r)).toEqual([]);
+  });
+});
+
+describe("the lines CSV", () => {
+  const data = (accountFund: string | null) => {
+    const row = (id: string, cents: number) => ({ id, date: "2026-03-04", cents, name: id, accountId: "chk", lines: [] });
+    const line = (amount: number, kind: string, fund: string | null) => ({ amount, kind, fund, confirmed_by: "u" });
+    return {
+      report: { year: 2026, rows: Object.fromEntries(["a", "b", "c", "d"].map((id) => [id, { year: 2026 }])) },
+      bankRows: [row("a", -12_000), row("b", 38_000), row("c", -5_000), row("d", -100_000)],
+      lines: new Map([
+        ["a", [line(-120, "expense", "sa")]],
+        ["b", [line(380, "owner_payment", "sa")]],
+        ["c", [line(-50, "expense", "op")]],
+        ["d", [line(-1000, "transfer", "sa")]],
+      ]),
+      names: { unit: new Map(), fund: new Map(), vendor: new Map(), account: new Map([["chk", "Checking ••1234"]]) },
+      accountFunds: new Map(accountFund ? [["chk", accountFund]] : []),
+    } as unknown as PastReportData;
+  };
+  const last = (csv: string) => csv.trim().split("\r\n").map((r) => r.split(",").at(-1));
+
+  it("says which account the money moved through, where its fund is another", () => {
+    expect(last(linesCsv(data("op")))).toEqual(["another fund's account", "Paid from Checking ••1234", "Received in Checking ••1234", "", ""]);
+  });
+
+  it("says nothing with funds off", () => {
+    expect(last(linesCsv(data(null))).slice(1)).toEqual(["", "", "", ""]);
   });
 });

@@ -17,6 +17,8 @@ import { fiscalYearRange } from "#core/shared/finance/reports";
 import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
 import type { PastBooksAccess } from "#core/shared/bank/past-access";
 import { createPastYears, LINE_FIELDS, rowYearOf } from "#core/server/utils/past-lines";
+import { ORG_GATE_KEY, gateOn } from "#core/server/utils/addons";
+import { accountFundOf } from "#core/shared/bank/row-lines";
 import { lockedMonthsIn, refuseShared, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
 import { monthsOfYear, openingOwedOf, yearSummary, type PastBankRow, type YearSummary } from "#core/shared/bank/past-summary";
@@ -69,6 +71,8 @@ export interface PastReportData {
   lines: Map<string, Record<string, any>[]>;
   /** What each home owed by month and fund, every worksheet year up to this one; undefined with no rates. */
   owed: ReturnType<typeof owedTable> | undefined;
+  /** Each account's fund (Operating when it has none); empty with funds off. */
+  accountFunds: Map<string, string | null>;
   names: { unit: Map<string, string>; fund: Map<string, string>; vendor: Map<string, string>; account: Map<string, string> };
 }
 
@@ -247,6 +251,12 @@ function pastReportOf({ read, viewer, start, data }: PastBase, year: number): Pa
     for (const h of compare.homes) if (h.clue) named.add(h.clue.id);
   }
 
+  const accountFunds = new Map(
+    gateOn(read[ORG_GATE_KEY]?.[0], "funds")
+      ? (data.accounts ?? []).map((a) => [String(a.id), accountFundOf({ fund: bankRefId(a.fund) }, (data.funds ?? []) as Array<{ id: string; kind: string | null }>)] as const)
+      : [],
+  );
+
   return {
     report: {
       ...summary,
@@ -267,6 +277,7 @@ function pastReportOf({ read, viewer, start, data }: PastBase, year: number): Pa
     bankRows,
     lines,
     owed,
+    accountFunds,
     names: {
       unit: new Map(units.map((u) => [u.id, u.label])),
       fund: new Map(funds.map((f) => [f.id, f.name])),

@@ -16,6 +16,8 @@ import { lineSummary, stateOf, STATE_DOTS, type Names, type PastRow } from "./pa
 const props = defineProps<{
   row: PastRow;
   names: Names;
+  /** "Paid from …" or "Received in …": the money moved through another fund's account. */
+  mark?: string | null;
   phone?: boolean;
   /** Labelling is possible: the person may, and the year is open. */
   editable?: boolean;
@@ -69,7 +71,7 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
     class="px-3 py-3 sm:px-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
     :data-row="row.id"
     :aria-selected="selectable ? selected : undefined"
-    :aria-label="`${fdate(row.date)}, ${row.name}, ${amount}, ${STATE_DOTS[state].label}`"
+    :aria-label="`${fdate(row.date)}, ${row.name}, ${amount}, ${STATE_DOTS[state].label}${mark ? `, ${mark}` : ''}`"
   >
     <div class="flex items-start gap-3">
       <input
@@ -88,6 +90,7 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
         </p>
         <p v-if="row.bankNote" class="text-xs t-text-muted" data-testid="row-bank-note">{{ row.bankNote }}</p>
         <p v-if="summary" class="text-xs t-text-muted" data-testid="row-summary">{{ summary }}</p>
+        <p v-if="mark" class="text-xs t-text-muted" data-testid="row-through">{{ mark }}</p>
         <p v-if="reason" class="text-xs t-text-muted" data-testid="row-reason">{{ reason }}</p>
         <p v-if="waiting" class="text-xs t-text-muted" data-testid="row-who-confirms">{{ HELPER_CONFIRM_TEXT }}</p>
         <div class="flex flex-wrap items-center gap-x-3">

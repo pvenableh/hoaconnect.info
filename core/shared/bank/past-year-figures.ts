@@ -169,6 +169,24 @@ export function fundFigures(input: FundFiguresInput): FundFigures {
   return { year: input.year, funds, notSplit: now.notSplit, operatingFundId };
 }
 
+// ── Money through another fund's account ─────────────────────────────────────
+
+/** Transfers move money between the community's own accounts; the others count for no fund. */
+const NOT_MARKED = new Set(["transfer", "paid_ahead", "not_ours", "unexplained"]);
+
+/**
+ * Whether a labelled line's money moved through an account of another fund.
+ * `accountFundId` is the row's account's fund, else Operating. A line with no
+ * fund counts for its account's fund, so it is never marked. Derived on read;
+ * nothing is stored.
+ */
+export function throughOtherFund(line: { kind: string; fundId: string | null; confirmed: boolean }, accountFundId: string | null): boolean {
+  return line.confirmed && !NOT_MARKED.has(line.kind) && !!line.fundId && !!accountFundId && line.fundId !== accountFundId;
+}
+
+/** "Paid from Checking ••1234" or "Received in Checking ••1234", by the line's sign. */
+export const throughAccountText = (cents: number, accountLabel: string): string => `${cents < 0 ? "Paid from" : "Received in"} ${accountLabel}`;
+
 // ── The year as ledger entries, for the finance dashboard (§7.5) ────────────
 
 const ENTRY_CATEGORY: Record<string, string> = { bank_fee: "bank_fees", owner_refund: "owner_refund" };
