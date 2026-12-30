@@ -111,7 +111,7 @@ async function removeFile(f: ProjectFile) {
       />
       <ul v-else class="divide-y divide-[var(--theme-border-light)]" data-testid="project-file-list">
         <li v-for="f in rows" :key="f.id" class="flex items-center gap-3 py-2" :data-file-id="f.id">
-          <img v-if="f.isImage" :src="`${f.url}?width=80&height=80&fit=cover`" alt="" class="h-10 w-10 shrink-0 rounded-md object-cover" />
+          <img v-if="f.isImage" :src="`${f.url}?key=thumb-sm`" alt="" class="h-10 w-10 shrink-0 rounded-md object-cover" />
           <span v-else class="flex h-10 w-10 shrink-0 items-center justify-center rounded-md t-bg-subtle">
             <Icon name="lucide:file-text" class="h-5 w-5 t-text-muted" aria-hidden="true" />
           </span>

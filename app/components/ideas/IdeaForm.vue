@@ -204,7 +204,7 @@ async function save() {
         <span class="text-sm font-medium t-text">Photos (optional)</span>
         <div class="flex flex-wrap gap-2">
           <div v-for="img in keptImages" :key="img.id" class="idea-form__thumb relative rounded-lg overflow-hidden t-bg-subtle">
-            <img :src="ideas.imageUrl(img.id, { width: 160, height: 160, fit: 'cover' })" alt="" class="size-full object-cover" />
+            <img :src="ideas.imageUrl(img.id, 'thumb-md')" alt="" class="size-full object-cover" />
             <AppButton type="button" size="icon" variant="secondary" class="absolute top-1 right-1 size-6" aria-label="Remove this photo" @click="removed.push(img.id)">
               <Icon name="lucide:x" class="size-3.5" />
             </AppButton>

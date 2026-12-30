@@ -62,6 +62,8 @@ export const AUDITS = [
   "saving-states",
   // A failed request says why in plain words (core/shared/failure-reason.ts).
   "raw-error-text",
+  // An image is shown at a named Directus preset, never a spelled-out size (docs/plan-directus-image-presets.md).
+  "asset-sizes",
 ] as const;
 
 const verbose = process.argv.includes("--list");

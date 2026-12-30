@@ -254,7 +254,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         filter: { id: { _eq: opts.organizationId } },
         fields: [
           "id", "name", "legal_name", "slug", "external_url", "email", "street_address", "city", "state", "zip", ...(opts.letter ? ["phone", "modules", { hero: ["background_image"] }] : []),
-          { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified", ...(dressed ? ["email_layout", "email_footer_text", ...(opts.letter ? ["social_links", "email_callout", "email_callout_image"] : [])] : [])] },
+          { settings: ["id", { logo: ["id", "width", "height", "type"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified", ...(dressed ? ["email_layout", "email_footer_text", ...(opts.letter ? ["social_links", "email_callout", "email_callout_image"] : [])] : [])] },
         ] as any,
         limit: 1,
       })

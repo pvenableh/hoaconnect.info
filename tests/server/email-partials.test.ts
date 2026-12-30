@@ -129,16 +129,24 @@ describe("logo sizing from the file's metadata", () => {
     expect(logoBox({ id: "x", width: null, height: 10 })).toBeNull();
   });
 
-  it("known dimensions: explicit width/height on the plate, the bitmap at 2×", () => {
+  it("known dimensions: explicit width/height on the plate, the bitmap from the email-logo preset", () => {
     const html = buildEmailHtml({
       ...full,
       emailType: "notice",
       organization: org({ ...branded, logo: { id: "logo-file-id", width: 1000, height: 200 } }),
     });
-    expect(html).toContain(`src="https://cms.example/assets/logo-file-id?width=480&height=96&format=png&fit=inside&quality=80"`);
+    expect(html).toContain(`src="https://cms.example/assets/logo-file-id?key=email-logo"`);
     expect(html).toContain(`width="240" height="48"`);
     expect(html).toContain("width:240px;height:48px;");
     expect(html).toContain("background-color:#ffffff;border-radius:8px");
+  });
+
+  it("a JPEG logo stays a JPEG (email-logo-jpg); any other type, or none known, is a PNG", () => {
+    const html = (type?: string) =>
+      buildEmailHtml({ ...full, emailType: "notice", organization: org({ ...branded, logo: { id: "logo-file-id", width: 1000, height: 200, type } }) });
+    expect(html("image/jpeg")).toContain(`assets/logo-file-id?key=email-logo-jpg"`);
+    expect(html("image/png")).toContain(`assets/logo-file-id?key=email-logo"`);
+    expect(html("image/webp")).toContain(`assets/logo-file-id?key=email-logo"`);
   });
 });
 

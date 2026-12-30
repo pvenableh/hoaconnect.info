@@ -47,7 +47,7 @@ defineEmits<{ (e: "inquire", category: string): void }>();
 const config = useRuntimeConfig();
 const photo = computed(() => {
   const id = props.block.images?.[0]?.file;
-  return id ? `${config.public.directus.url}/assets/${id}?width=1920&quality=75&format=webp` : "";
+  return id ? `${config.public.directus.url}/assets/${id}?key=w1920` : "";
 });
 
 const address = computed(() => {

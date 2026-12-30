@@ -10,6 +10,7 @@
  * Thin by design: each function is one request and returns the route's
  * answer. The pages keep their own state.
  */
+import { widthPreset, withPreset, type AssetPreset } from "#core/shared/asset-url";
 import { failureReason } from "#core/shared/failure-reason";
 import type { PageBlock } from "#core/shared/pages/blocks";
 import type { PagePreviewAudience } from "#core/shared/pages/access";
@@ -171,12 +172,14 @@ export const usePages = () => {
    * public); any other page's through the signed-in asset proxy. The editor
    * passes `editing`: it always reads through the asset proxy, which opens
    * every page to an editor, so a public page's images show while it is
-   * still a draft.
+   * still a draft. `size` is a named preset, or a width in pixels, served at
+   * the smallest full-width preset that covers it (asset-url.ts).
    */
-  const imageUrl = (fileId: string, visibility: string | null | undefined, width?: number, editing = false) => {
+  const imageUrl = (fileId: string, visibility: string | null | undefined, size?: number | AssetPreset, editing = false) => {
     const path =
       visibility === "public" && !editing ? `/api/public/page-files/${fileId}` : `/api/directus/assets/${fileId}`;
-    return width ? `${path}?width=${width}` : path;
+    if (!size) return path;
+    return withPreset(path, typeof size === "number" ? widthPreset(size) : size);
   };
 
   return { orgParam, list, get, create, update, remove, reorder, upload, imageUrl };

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   definedClasses,
+  findCustomAssetSizes,
   findBareEmptyStates,
   findBoxes,
   findBrokenGlobals,
@@ -845,5 +846,41 @@ describe("ai-marks", () => {
     ].join("\n");
     // `one` is not handed back as itself, so any `useBatch(` counts.
     expect(aiWrappersIn(batch, ctx)).toEqual([{ use: "useBatch", name: null }]);
+  });
+});
+
+describe("findCustomAssetSizes", () => {
+  const keys = (src: string, kind: "vue" | "ts" = "ts") => findCustomAssetSizes(src, kind).hits.map((h) => h.key);
+
+  it("flags a size, crop, quality or image format spelled out in an asset URL", () => {
+    expect(keys("const u = `${base}/assets/${id}?width=200&format=png`;")).toEqual(["size"]);
+    expect(keys("const u = `${url}?fit=cover`;")).toEqual(["size"]);
+    expect(keys("const u = `/api/directus/assets/${id}?format=webp`;")).toEqual(["format"]);
+    expect(keys('const u = `${base}/assets/${id}?quality=80`;')).toEqual(["size"]);
+  });
+
+  it("flags a size object handed to an asset helper or read", () => {
+    expect(keys('getUrl(id, { width: 40, height: 40, fit: "cover" })')).toEqual(["object"]);
+    expect(keys('readAssetArrayBuffer(id, { width: 300, format: "png" })')).toEqual(["object"]);
+  });
+
+  it("flags a preset Directus doesn't define, and passes the ones it does", () => {
+    expect(keys("const u = `${base}/assets/${id}?key=small`;")).toEqual(["preset"]);
+    expect(keys("const u = `${base}/assets/${id}?key=thumb-sm`;")).toEqual([]);
+    expect(keys("const u = `${base}/assets/${id}?key=${preset}`;")).toEqual([]);
+  });
+
+  it("passes presets, other formats, other services and comments", () => {
+    expect(keys('getUrl(id, "thumb-sm")')).toEqual([]);
+    expect(keys("const u = `/api/email/preview?format=mjml`;")).toEqual([]);
+    expect(keys("const u = `https://ui-avatars.com/api/?name=${n}&background=e2e8f0`;")).toEqual([]);
+    expect(keys("// was ?width=200&format=png")).toEqual([]);
+    expect(keys('<img :src="`${f.url}?key=thumb-md`" />', "vue")).toEqual([]);
+  });
+
+  it("honours allow-asset-size", () => {
+    const r = findCustomAssetSizes("// allow-asset-size: a map tile server\nconst u = `/tiles/${z}?width=256`;", "ts");
+    expect(r.hits).toEqual([]);
+    expect(r.allowed).toBe(1);
   });
 });

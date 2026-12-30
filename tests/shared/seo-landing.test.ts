@@ -21,7 +21,7 @@ describe("landingSeo", () => {
       title: "605 Lincoln Road - Premiere Office Space",
       description: "A Streamline Moderne building.",
       ogTitle: "605 Lincoln Road - Premiere Office Space",
-      ogImage: `${D}/assets/logo-id?width=1200&height=630&fit=contain&background=ffffff&format=jpg`,
+      ogImage: `${D}/assets/logo-id?key=og-logo`,
       robots: null,
     });
   });
@@ -33,7 +33,7 @@ describe("landingSeo", () => {
     )!;
     expect(seo.title).toBe("Offices on Lincoln Road");
     expect(seo.description).toBe("Lease now.");
-    expect(seo.ogImage).toBe(`${D}/assets/og?width=1200&height=630&fit=cover&format=jpg`);
+    expect(seo.ogImage).toBe(`${D}/assets/og?key=og`);
   });
 
   it("falls back to the org's name, the platform description and image; blanks skip", () => {

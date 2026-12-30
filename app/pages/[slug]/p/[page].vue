@@ -20,6 +20,7 @@
  * /p); who sees a page is the route's, so no nav-gate here.
  */
 import type { PageRead } from "#core/app/composables/usePages";
+import type { AssetPreset } from "#core/shared/asset-url";
 import { landingSeo } from "#core/shared/seo/landing";
 
 definePageMeta({ layout: false, layoutTransition: false });
@@ -89,7 +90,7 @@ const layoutName = computed(() => (shell.value === "workspace" ? "auth" : "auth-
 // The site theme is worn only in the site shell ("not available" too, when the community was found).
 useCommunitySiteTheme(() => (shell.value === "site" ? organization.value : null));
 
-const imageUrl = (id: string, width?: number) => pagesApi.imageUrl(id, visibility.value, width);
+const imageUrl = (id: string, size?: number | AssetPreset) => pagesApi.imageUrl(id, visibility.value, size);
 const canEdit = computed(() => loaded.value?.kind === "member" && loaded.value.read.canEdit === true);
 const editHref = computed(() =>
   canEdit.value && read.value
@@ -116,7 +117,7 @@ const description = computed(() => read.value?.page.intro?.trim() || undefined);
 const ogImage = computed(() => {
   if (!indexed.value) return undefined;
   const cover = read.value?.page.cover;
-  return cover ? `${origin}${imageUrl(cover.id, 1200)}` : orgSeo.value?.ogImage;
+  return cover ? `${origin}${imageUrl(cover.id, "og")}` : orgSeo.value?.ogImage;
 });
 // The page's title is the whole title when indexed; otherwise the app's own template.
 useHead(() => (indexed.value ? { titleTemplate: "%s" } : {}));

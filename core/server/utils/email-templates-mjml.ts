@@ -11,6 +11,7 @@ import type { EmailQuickLink } from "#core/shared/email/quick-links";
 import type { EmailSocialLink } from "#core/shared/email/social-links";
 import type { EmailCallout } from "#core/shared/email/callout";
 import { applyMergeFields } from "./email-merge";
+import { emailImagePreset } from "#core/shared/asset-url";
 import { applyHeaderTextTokens, renderFooterTextHtml } from "./email-branding";
 import { CLASSIC_PARTIALS, composeEmail, fillPartial, PARTIALS, type PartialVars } from "./email-partials";
 import orgEmailMjml from "../emails/org-email.mjml";
@@ -396,31 +397,29 @@ function greetingValues(options: Pick<EmailTemplateOptions, "mergeValues" | "rec
   return options.mergeValues ?? (options.recipientFirstName ? { first_name: options.recipientFirstName } : {});
 }
 
+/** The file's type when Directus returned the file, not only its id. */
+function fileTypeOf(file: unknown): string | null {
+  return file && typeof file === "object" ? ((file as { type?: string | null }).type ?? null) : null;
+}
+
 /**
- * Get the logo URL from organization settings
+ * An email header or footer image at its email preset: a JPEG stays a JPEG,
+ * anything else (or a file whose type isn't known) is a PNG, so clear parts
+ * stay clear. Never WebP: Outlook and Gmail don't render it.
  */
-function getLogoUrl(
-  organization: EmailTemplateOptions["organization"],
-  directusUrl: string,
-  /**
-   * Optional height cap. Without it the asset is only width-constrained, which
-   * is right for a wordmark but renders an app-icon-shaped upload as a 200px
-   * square. Constraining the BITMAP (rather than styling the `<img>`) is what
-   * makes the cap hold in Outlook, which ignores `max-height`.
-   */
-  maxHeight?: number
-): string | null {
+function emailImageUrl(file: unknown, directusUrl: string, kind: "logo" | "footer"): string | null {
+  const id = typeof file === "string" ? file : (file as DirectusFile | null | undefined)?.id;
+  if (!id) return null;
+  return `${directusUrl}/assets/${id}?key=${emailImagePreset(kind, fileTypeOf(file))}`;
+}
+
+/**
+ * Get the logo URL from organization settings: the `email-logo` preset, at
+ * most 600 × 240. The `<img>` sets the shown size.
+ */
+function getLogoUrl(organization: EmailTemplateOptions["organization"], directusUrl: string): string | null {
   const settings = organization.settings as BlockSetting | undefined;
-  if (!settings?.logo) return null;
-
-  const logoId =
-    typeof settings.logo === "string"
-      ? settings.logo
-      : (settings.logo as DirectusFile)?.id;
-  if (!logoId) return null;
-
-  const height = maxHeight ? `&height=${maxHeight}` : "";
-  return `${directusUrl}/assets/${logoId}?width=200${height}&format=png&fit=inside&quality=80`;
+  return settings?.logo ? emailImageUrl(settings.logo, directusUrl, "logo") : null;
 }
 
 // ── Brand variables for the partials (Phase 4) ─────────────────────────────
@@ -484,11 +483,14 @@ export function brandVars(
   let logoUrl = "";
   let logoImg = "";
   if (logoId && box) {
-    logoUrl = `${directusUrl}/assets/${logoId}?width=${box.width * 2}&height=${box.height * 2}&format=png&fit=inside&quality=80`;
+    logoUrl = emailImageUrl(logoFile, directusUrl, "logo") ?? "";
     logoImg = `<img src="${logoUrl}" alt="${orgName}" width="${box.width}" height="${box.height}" style="border:0;display:block;outline:none;text-decoration:none;width:${box.width}px;height:${box.height}px;" />`;
   } else if (logoId) {
-    logoUrl = getLogoUrl(organization, directusUrl, 120) || "";
-    logoImg = `<img src="${logoUrl}" alt="${orgName}" style="border:0;display:block;outline:none;text-decoration:none;height:auto;max-width:200px;" />`;
+    // Size unknown (an SVG, or a logo read by id only): the preset's bitmap can
+    // be up to 600 × 240, and Outlook ignores `max-width`, so the width
+    // attribute holds it to 200 px wide.
+    logoUrl = getLogoUrl(organization, directusUrl) || "";
+    logoImg = `<img src="${logoUrl}" alt="${orgName}" width="200" style="border:0;display:block;outline:none;text-decoration:none;width:200px;height:auto;max-width:200px;" />`;
   }
 
   const headerBandBg = isBasic ? "#ffffff" : style.headerBg;
@@ -505,20 +507,6 @@ export function brandVars(
     logoImg,
     plateTd,
   };
-}
-
-/**
- * Build a Directus asset URL for any file reference (id string or file object).
- */
-function getFileUrl(
-  file: DirectusFile | string | null | undefined,
-  directusUrl: string,
-  query = ""
-): string | null {
-  if (!file) return null;
-  const id = typeof file === "string" ? file : file?.id;
-  if (!id) return null;
-  return `${directusUrl}/assets/${id}${query ? `?${query}` : ""}`;
 }
 
 /**
@@ -1085,9 +1073,9 @@ function classicHeaderMjml(
     CLASSIC_PARTIALS.header,
     {
       orgName: escapeHtml(organization.name || "Organization"),
-      logoUrl: logoId ? `${directusUrl}/assets/${logoId}?width=${logoWidth * 2}&format=png&fit=inside&quality=80` : "",
+      logoUrl: logoId ? (emailImageUrl(logoFile, directusUrl, "logo") ?? "") : "",
       // No logo: the square icon, 36px, beside the name, when the email asks for it.
-      iconUrl: !logoId && withIcon && iconId ? `${directusUrl}/assets/${iconId}?width=72&height=72&format=png&fit=inside&quality=80` : "",
+      iconUrl: !logoId && withIcon && iconId ? `${directusUrl}/assets/${iconId}?key=email-icon` : "",
       logoHref: homepageUrl || "",
       logoWidth,
       headingFont,
@@ -1178,7 +1166,7 @@ export function buildFooterMjml(options: FooterOptions): string {
   const isBasic = emailType === "basic";
   const finalSalutation = salutation || defaultSalutations[emailType];
   const sign = signatureLines(finalSalutation, orgName);
-  const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=png&fit=cover");
+  const footerImageUrl = emailImageUrl(footerImage, directusUrl, "footer");
 
   if (isClassicLayout(organization.settings)) {
     return buildClassicFooterMjml(options, { orgName, legalName, closing: sign.closing, footerImageUrl: footerImageUrl ?? "" });
@@ -1581,7 +1569,7 @@ export function buildWebViewHtml(options: WebViewTemplateOptions): string {
   const sign = signatureLines(finalSalutation, orgName);
   const year = new Date().getFullYear();
   const processedHeaderText = processHeaderText(headerText, orgName, organization.legal_name);
-  const footerImageUrl = getFileUrl(footerImage, directusUrl, "width=1200&format=png&fit=cover");
+  const footerImageUrl = emailImageUrl(footerImage, directusUrl, "footer");
   const homepageLabel = homepageUrl ? homepageUrl.replace(/^https?:\/\//, "").replace(/\/$/, "") : "";
 
   // --- Theme ---------------------------------------------------------------

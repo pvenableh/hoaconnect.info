@@ -39,7 +39,7 @@ async function load() {
 
 watch(idList, load, { immediate: true });
 
-const thumb = (id: string) => getUrl(id, { width: 240, height: 240, fit: "cover", quality: 80 }) || "";
+const thumb = (id: string) => getUrl(id, "thumb-md") || "";
 const open = (id: string) => getUrl(id) || "";
 // Not an image, so Directus serves it to no one directly: the app does, to
 // whoever may read the message.

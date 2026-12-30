@@ -1067,7 +1067,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
           </AppButton>
           <ul v-if="formAttachments.length || pendingFiles.length" class="mt-3 space-y-1" data-testid="meeting-attachment-list">
             <li v-for="a in formAttachments" :key="a.id" class="flex items-center gap-2 rounded-lg border px-2 py-1 text-sm t-text" :data-file-id="a.id">
-              <img v-if="a.isImage" :src="`${a.url}?width=64&height=64&fit=cover`" alt="" class="h-8 w-8 shrink-0 rounded object-cover" />
+              <img v-if="a.isImage" :src="`${a.url}?key=thumb-sm`" alt="" class="h-8 w-8 shrink-0 rounded object-cover" />
               <Icon v-else name="lucide:file-text" class="h-5 w-5 shrink-0 t-text-muted" aria-hidden="true" />
               <a :href="a.url" target="_blank" rel="noopener" class="min-w-0 flex-1 truncate hover:underline">{{ a.filename || "File" }}</a>
               <span v-if="a.filesize" class="shrink-0 text-xs t-text-muted">{{ formatBytes(a.filesize) }}</span>

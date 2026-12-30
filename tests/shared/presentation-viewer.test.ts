@@ -100,11 +100,11 @@ describe("images", () => {
     expect(slideImageWidth(1000, 9)).toBe(2560);
   });
 
-  it("goes through the asset proxy as WebP, at a step of the ladder", () => {
-    expect(slideImageUrl("f1", 1280)).toBe("/api/directus/assets/f1?width=1280&format=webp&quality=82");
-    expect(slideImageUrl("f1", 1000)).toContain("width=1280&");
+  it("goes through the asset proxy at the full-width preset for a step of the ladder", () => {
+    expect(slideImageUrl("f1", 1280)).toBe("/api/directus/assets/f1?key=w1280");
+    expect(slideImageUrl("f1", 1000)).toBe("/api/directus/assets/f1?key=w1280");
     for (const w of [1, 500, 1999, 9999]) {
-      const asked = Number(new URLSearchParams(slideImageUrl("f1", w).split("?")[1]).get("width"));
+      const asked = Number(new URLSearchParams(slideImageUrl("f1", w).split("?")[1]).get("key")!.slice(1));
       expect(SLIDE_IMAGE_WIDTHS).toContain(asked);
     }
   });

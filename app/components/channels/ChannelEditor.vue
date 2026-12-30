@@ -145,7 +145,7 @@ const mentionSuggestion = {
           label: `${m.user.first_name || ""} ${m.user.last_name || ""}`.trim(),
           email: m.user.email,
           avatar: m.user.avatar
-            ? assetImageUrl(config.public.directus.url, m.user.avatar, "avatar")
+            ? assetImageUrl(config.public.directus.url, m.user.avatar, "thumb-sm")
             : null,
         }))
         .filter((u) =>

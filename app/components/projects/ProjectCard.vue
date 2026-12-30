@@ -113,7 +113,7 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
           :style="{ backgroundColor: 'color-mix(in srgb, var(--theme-accent-primary) 16%, transparent)', color: 'var(--theme-accent-primary)' }"
           :title="nameOf(u, '')"
         >
-          <img v-if="u.avatar" :src="`/api/directus/assets/${u.avatar}?width=48&height=48&fit=cover`" class="w-full h-full object-cover" alt="" />
+          <img v-if="u.avatar" :src="`/api/directus/assets/${u.avatar}?key=thumb-sm`" class="w-full h-full object-cover" alt="" />
           <template v-else>{{ initials(u) }}</template>
         </span>
       </div>

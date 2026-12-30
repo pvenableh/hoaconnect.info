@@ -219,8 +219,8 @@ async function doUpload(list: File[]) {
   });
 }
 
-function thumbUrl(f: StorageFile, size = 160) {
-  return storage.getUrl(f.id, { width: size, height: size, fit: "cover", quality: 80 }) || "";
+function thumbUrl(f: StorageFile) {
+  return storage.getUrl(f.id, "thumb-md") || "";
 }
 </script>
 

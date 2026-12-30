@@ -26,7 +26,7 @@ const onKey = (e: KeyboardEvent) => {
   <AppBottomSheet v-model:open="open" :title="title" :description="many ? `Image ${index + 1} of ${images.length}` : undefined" size="lg">
     <div v-if="current" class="py-2" tabindex="-1" @keydown="onKey">
       <div class="lightbox-frame t-bg-subtle rounded-xl overflow-hidden">
-        <img :src="`${current.url}?width=1600&fit=inside`" :alt="current.title || `${title}, image ${index + 1}`" class="size-full object-contain" />
+        <img :src="`${current.url}?key=w1600`" :alt="current.title || `${title}, image ${index + 1}`" class="size-full object-contain" />
       </div>
     </div>
     <template #footer>

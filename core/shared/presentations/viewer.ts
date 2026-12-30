@@ -6,12 +6,14 @@
  * Pure: no DOM, no router. The viewer page and the editor's thumbnails use it.
  */
 
-/** Widths a slide image is asked for at. A fixed ladder, so a screen size never makes a new transform. */
-export const SLIDE_IMAGE_WIDTHS = [480, 960, 1280, 1600, 1920, 2560] as const;
+import { WIDTH_PRESETS, widthPreset } from "../asset-url";
 
-/** A slide image through the asset proxy, as WebP at `width` (one of the ladder's steps). */
+/** Widths a slide image is asked for at: the full-width image presets, so a screen size never makes a new transform. */
+export const SLIDE_IMAGE_WIDTHS = WIDTH_PRESETS;
+
+/** A slide image through the asset proxy, at the full-width preset (WebP) for `width` (one of the ladder's steps). */
 export function slideImageUrl(fileId: string, width: number): string {
-  return `/api/directus/assets/${fileId}?width=${slideImageWidth(width)}&format=webp&quality=82`;
+  return `/api/directus/assets/${fileId}?key=${widthPreset(slideImageWidth(width))}`;
 }
 
 /** The smallest step that covers `cssWidth` at `dpr`, capped at the largest. */

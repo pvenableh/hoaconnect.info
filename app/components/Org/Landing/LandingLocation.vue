@@ -156,7 +156,7 @@ const lifestyle = computed(() => loc.value.lifestyle);
 const lifestyleLoop = computed(() =>
   lifestyle.value ? [...lifestyle.value.items, ...lifestyle.value.items] : []
 );
-const imgUrl = (id) => `${config.public.directus.url}/assets/${id}?width=1400&quality=80&format=webp`;
+const imgUrl = (id) => `${config.public.directus.url}/assets/${id}?key=w1600`;
 const bgStyle = (id) => (id ? { backgroundImage: `url('${imgUrl(id)}')` } : {});
 
 // Walk / Bike / Transit scores, only those that are set.

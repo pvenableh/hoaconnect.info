@@ -7,7 +7,7 @@ import type { EditingOther } from "#core/app/composables/useEditingPresence";
 
 const props = defineProps<{ others: EditingOther[]; /** "replying": a request's reply box, not an editor. */ verb?: "editing" | "replying" }>();
 const files = useDirectusFiles();
-const avatarUrl = (id: string) => files.getUrl(id, { width: 56, height: 56, fit: "cover" });
+const avatarUrl = (id: string) => files.getUrl(id, "thumb-sm");
 const initials = (name: string) =>
   name
     .split(/\s+/)

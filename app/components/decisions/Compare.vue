@@ -46,7 +46,7 @@ const shown = computed(() =>
         <div class="decision-compare__image rounded-xl overflow-hidden t-bg-subtle flex items-center justify-center">
           <img
             v-if="c.option.images[0]"
-            :src="`${c.option.images[0].url}?width=640&height=480&fit=cover`"
+            :src="`${c.option.images[0].url}?key=card`"
             :alt="c.option.images[0].title || ''"
             class="size-full object-cover"
             loading="lazy"

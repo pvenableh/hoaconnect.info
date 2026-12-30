@@ -75,7 +75,7 @@ export interface PickedFile {
 
 export const useOrgStorage = () => {
   const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
-  const { getUrl, getOptimizedUrl } = useDirectusFiles();
+  const { getUrl } = useDirectusFiles();
 
   const orgId = () => selectedOrgId.value || undefined;
 
@@ -273,6 +273,5 @@ export const useOrgStorage = () => {
     setBrowseAccess,
     // asset url helpers (reused from useDirectusFiles)
     getUrl,
-    getOptimizedUrl,
   };
 };

@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+// The crop is sharp's (photo-crop.ts); these bytes are not a photo, so it hands them back as they are.
+vi.mock("../../core/shared/demo/photo-crop", () => ({ cropPhoto: async (bytes: Uint8Array) => bytes }));
 import {
   DEMO_IDEAS,
   demoIdeaId,

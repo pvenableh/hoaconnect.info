@@ -356,11 +356,7 @@ const isImageFile = (file: DirectusFile): boolean => {
 
 const getFileThumbnail = (file: DirectusFile): string | null => {
   if (!file.id || !isImageFile(file)) return null;
-  return filesComposable.getUrl(file.id, {
-    width: 80,
-    height: 80,
-    fit: "cover",
-  });
+  return filesComposable.getUrl(file.id, "thumb-sm");
 };
 
 const getFileIcon = (file: DirectusFile): string => {

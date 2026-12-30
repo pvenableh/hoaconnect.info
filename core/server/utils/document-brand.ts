@@ -53,7 +53,7 @@ function image(orgId: string, fileId: string | null): Promise<Uint8Array | null>
 
 async function readPng(orgId: string, fileId: string): Promise<Uint8Array | null> {
   try {
-    const raw = await getTypedDirectus().request((readAssetArrayBuffer as any)(fileId, { width: 300, format: "png", fit: "inside" }));
+    const raw = await getTypedDirectus().request((readAssetArrayBuffer as any)(fileId, { key: "email-logo" }));
     const bytes = new Uint8Array(raw as ArrayBuffer);
     // Directus sends an SVG back as it is; the letterhead can only draw a PNG.
     if (!pngSize(bytes)) throw new Error("not a PNG");

@@ -19,6 +19,7 @@
  */
 import { toast } from "vue-sonner";
 import { PREPARING_PHOTO, needsFit } from "#core/app/utils/photo-upload";
+import type { AssetPreset } from "#core/shared/asset-url";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
 import { phoneFileMeta } from "~/components/storage/PhoneFileRow.vue";
 import type {
@@ -353,8 +354,8 @@ function openFile(f: StorageFile) {
 function downloadUrl(f: StorageFile) {
   return `${storage.getUrl(f.id)}?download`;
 }
-function thumbUrl(f: StorageFile, size = 320) {
-  return storage.getUrl(f.id, { width: size, height: size, fit: "cover", quality: 80 }) || "";
+function thumbUrl(f: StorageFile, preset: AssetPreset = "thumb-md") {
+  return storage.getUrl(f.id, preset) || "";
 }
 
 const SHARING_OPTIONS: { value: StorageAccess["browseAccess"]; label: string; hint: string }[] = [
@@ -826,7 +827,7 @@ async function loadFolderSize(id: string) {
                 <span class="font-medium">{{ row.folder!.name }}</span>
               </template>
               <template v-else>
-                <img v-if="isImage(row.file!.type)" :src="thumbUrl(row.file!, 64)" class="h-7 w-7 rounded object-cover" loading="lazy" >
+                <img v-if="isImage(row.file!.type)" :src="thumbUrl(row.file!, 'thumb-sm')" class="h-7 w-7 rounded object-cover" loading="lazy" >
                 <Icon
                   v-else
                   :name="iconForKind(fileKind(row.file!.type, row.file!.filename_download))"
@@ -1194,7 +1195,7 @@ async function loadFolderSize(id: string) {
           <div class="mt-4 grid place-items-center overflow-hidden rounded-xl bg-muted/50 p-2">
             <img
               v-if="isImage(previewFile.type)"
-              :src="thumbUrl(previewFile, 640)"
+              :src="thumbUrl(previewFile, 'w960')"
               :alt="fileLabel(previewFile)"
               class="max-h-72 w-full rounded-lg object-contain"
             />

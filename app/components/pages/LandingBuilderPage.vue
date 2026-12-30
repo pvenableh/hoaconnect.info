@@ -64,7 +64,7 @@ function fileUrl(id: string | null | undefined, key?: string) {
   if (!id) return "";
   const base = `${config.public.directus.url}/assets/${id}`;
   // "small" is the builder thumbnail; anything else gets the original.
-  return key === "small" ? `${base}?width=400&quality=75` : base;
+  return key === "small" ? `${base}?key=w480` : base;
 }
 async function uploadImage(file: File, title = "Landing image"): Promise<string | null> {
   const folderId = typeof org.value?.folder === "object" ? org.value?.folder?.id : org.value?.folder;
