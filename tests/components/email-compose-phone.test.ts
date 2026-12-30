@@ -16,6 +16,7 @@ import SendUnclear from "../../app/components/Communications/SendUnclear.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
+const { toast } = await import("vue-sonner");
 
 const phone = ref(true);
 const orgLoading = ref(false);
@@ -25,6 +26,8 @@ let draft: Record<string, unknown> | null = null;
 const confirmMock = vi.fn(async (_o: { title: string }) => false);
 const saveDraft = vi.fn(async () => ({ success: true, email: { id: "e1", status: "draft", subject: "s" } }));
 const sendEmail = vi.fn();
+const deleteEmail = vi.fn(async (_id: string) => ({ success: true, message: "ok" }));
+const navigateToOrg = vi.fn();
 const CHECKED = {
   people: [
     { id: "m1", name: "Owen", email: "o@x.test", held: null },
@@ -60,11 +63,12 @@ vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("usePhoneLayout", () => phone);
 vi.stubGlobal("useDeskLink", useDeskLink);
 vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
-vi.stubGlobal("useOrgNavigation", () => ({ navigateToOrg: vi.fn(), buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("useOrgNavigation", () => ({ navigateToOrg, buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useCommsBase", () => ({ path: (p = "") => `/admin/communications${p}`, managed: ref(false) }));
 vi.stubGlobal("useEmailSystem", () => ({
   saveDraft,
   sendEmail,
+  deleteEmail,
   isSending: ref(false),
   isLoading: ref(false),
   defaultGreeting: "Hello",
@@ -176,6 +180,8 @@ beforeEach(() => {
   confirmMock.mockReset().mockResolvedValue(false);
   saveDraft.mockClear();
   sendEmail.mockClear();
+  deleteEmail.mockReset().mockResolvedValue({ success: true, message: "ok" });
+  navigateToOrg.mockClear();
 });
 
 type Page = Awaited<ReturnType<typeof mountPage>>;
@@ -369,6 +375,7 @@ describe("EmailComposePage keeps one draft", () => {
       saveDraft,
       sendEmail,
       sendTestEmail,
+      deleteEmail,
       isSending: ref(false),
       isLoading: ref(false),
       defaultGreeting: "Hello",
@@ -480,6 +487,33 @@ describe("EmailComposePage keeps one draft", () => {
     expect(stored()).toEqual([undefined, "e1", "e1"]);
   });
 
+  const lists = { cc: ["@board", "cc@x.test"], bcc: ["bcc@x.test"] };
+  const saved = () => (saveDraft.mock.lastCall as any[])[0];
+
+  it("Schedule stores the CC and BCC lists", async () => {
+    const scheduled = await desk();
+    Object.assign(scheduled.state.form, lists);
+    scheduled.state.scheduledAt = "2099-01-01T09:00";
+    await scheduled.state.handleSchedule();
+    expect(saved()).toMatchObject({ status: "scheduled", scheduledAt: new Date("2099-01-01T09:00").toISOString(), ...lists });
+    scheduled.w.unmount();
+  });
+
+  it("Save Draft and Send now carry the CC and BCC lists too", async () => {
+    sendEmail.mockReset().mockResolvedValue({ emailId: "e1", stats: { total: 2, delivered: 2, failed: 0 } });
+    const drafted = await desk();
+    Object.assign(drafted.state.form, lists);
+    await drafted.state.handleSaveDraft();
+    expect(saved()).toMatchObject({ status: "draft", ...lists });
+    drafted.w.unmount();
+
+    const sent = await desk();
+    Object.assign(sent.state.form, lists);
+    await sent.state.handleSend({ recipientIds: ["m1", "m2"], leftOut: 0 });
+    expect(sendEmail.mock.calls[0]![0]).toMatchObject(lists);
+    sent.w.unmount();
+  });
+
   it("a draft opened from the list sends its stamp on save and on send (docs/spec-presence.md §3)", async () => {
     draft = {
       id: "d3",
@@ -498,6 +532,7 @@ describe("EmailComposePage keeps one draft", () => {
       saveDraft,
       sendEmail,
       sendTestEmail,
+      deleteEmail,
       isSending: ref(false),
       isLoading: ref(false),
       defaultGreeting: "Hello",
@@ -581,6 +616,114 @@ describe("EmailComposePage autosave", () => {
     ]);
     expect(window.location.pathname + window.location.search).toBe("/demo/admin/communications/compose?id=e1");
     w.unmount();
+  });
+
+  describe("Cancel", () => {
+    const LIST = "/admin/communications";
+    const cancel = async (w: any) => {
+      await w.find("[data-testid=desk-cancel]").trigger("click");
+      await flushPromises();
+    };
+
+    it("deletes a draft that saved itself and was emptied again, without asking", async () => {
+      const w = await mountPage();
+      await edit(w, { subject: "Pool" });
+      await leave();
+      await edit(w, { subject: "" });
+      await cancel(w);
+      expect(confirmMock).not.toHaveBeenCalled();
+      expect(deleteEmail.mock.calls).toEqual([["e1"]]);
+      expect(navigateToOrg.mock.calls).toEqual([[LIST]]);
+      // Leaving writes nothing more, and Back does not point at the deleted draft.
+      const saves = saveDraft.mock.calls.length;
+      expect(await leave()).toBe(true);
+      w.unmount();
+      await flushPromises();
+      expect(saveDraft).toHaveBeenCalledTimes(saves);
+      expect(window.location.search).toBe("");
+    });
+
+    it.each([
+      ["Keep draft", false],
+      ["Delete", true],
+    ])("asks about a draft that saved itself with words in it: %s", async (_answer, yes) => {
+      confirmMock.mockResolvedValue(yes);
+      const w = await mountPage();
+      await edit(w, { subject: "Pool closed" });
+      await leave();
+      await cancel(w);
+      expect(confirmMock.mock.calls).toEqual([[expect.objectContaining({ confirmLabel: "Delete", cancelLabel: "Keep draft" })]]);
+      expect(deleteEmail.mock.calls).toEqual(yes ? [["e1"]] : []);
+      expect(navigateToOrg.mock.calls).toEqual([[LIST]]);
+      w.unmount();
+    });
+
+    it("asks just the same when Cancel beats the first autosave, and stores the words before asking", async () => {
+      const w = await mountPage();
+      await edit(w, { subject: "Pool closed" });
+      await cancel(w);
+      expect(calls()).toHaveLength(1);
+      expect(confirmMock).toHaveBeenCalledTimes(1);
+      expect(deleteEmail).not.toHaveBeenCalled();
+      w.unmount();
+    });
+
+    it("just leaves a new email nothing was typed in", async () => {
+      const w = await mountPage();
+      await cancel(w);
+      expect(saveDraft).not.toHaveBeenCalled();
+      expect(confirmMock).not.toHaveBeenCalled();
+      expect(deleteEmail).not.toHaveBeenCalled();
+      expect(navigateToOrg.mock.calls).toEqual([[LIST]]);
+      w.unmount();
+    });
+
+    it.each(["draft", "scheduled", "sending", "sent"])("just leaves a reopened email that is %s, empty or not", async (status) => {
+      for (const words of ["", "Dues"]) {
+        draft = { id: "d5", subject: words, content: "", content_mode: "visual", status, recipient_filter: "all" };
+        const w = await mountPage({ emailId: "d5" });
+        await cancel(w);
+        w.unmount();
+      }
+      expect(confirmMock).not.toHaveBeenCalled();
+      expect(deleteEmail).not.toHaveBeenCalled();
+      expect(navigateToOrg.mock.calls).toEqual([[LIST], [LIST]]);
+    });
+
+    it("never offers to delete an email that went out, may have, or is going out now", async () => {
+      confirmMock.mockResolvedValue(true);
+      let answer!: (v: unknown) => void;
+      const outcomes = [
+        () => Promise.reject(new Error("Failed to fetch")),
+        () => Promise.resolve({ emailId: "e1", stats: { total: 1, delivered: 1, failed: 0 } }),
+        () => new Promise((r) => (answer = r)),
+      ];
+      for (const outcome of outcomes) {
+        sendEmail.mockReset().mockImplementation(outcome);
+        const w = await mountPage();
+        await edit(w, { subject: "Pool closed", content: "<p>x</p>" });
+        void setupState(w).handleSend({ recipientIds: ["m1"], leftOut: 0 });
+        await flushPromises();
+        expect(sendEmail).toHaveBeenCalledTimes(1);
+        await setupState(w).handleCancel();
+        w.unmount();
+      }
+      answer({ emailId: "e1", stats: { total: 1, delivered: 1, failed: 0 } });
+      await flushPromises();
+      expect(confirmMock).not.toHaveBeenCalled();
+      expect(deleteEmail).not.toHaveBeenCalled();
+    });
+
+    it("stays on the page and says so when the delete is refused", async () => {
+      confirmMock.mockResolvedValue(true);
+      deleteEmail.mockRejectedValue(new Error("no"));
+      const w = await mountPage();
+      await edit(w, { subject: "Pool closed" });
+      await cancel(w);
+      expect(toast.error).toHaveBeenCalled();
+      expect(navigateToOrg).not.toHaveBeenCalled();
+      w.unmount();
+    });
   });
 
   it("reopens a stored builder draft in the builder and saves its blocks back", async () => {

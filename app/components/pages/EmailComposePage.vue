@@ -839,14 +839,12 @@ const handleSchedule = async () => {
 
   await runHeld("schedule", async () => {
     try {
-      // A scheduled email has never stored its CC/BCC (RUNLOG-H1.md, question 2).
-      const { cc: _cc, bcc: _bcc, ...body } = draftBody();
       const done = await guarded((expect) =>
         emailSystem.saveDraft({
           ...(expect ? { expect } : {}),
           emailId: currentEmailId.value,
           organizationId: org,
-          ...body,
+          ...draftBody(),
           status: "scheduled",
           scheduledAt: when.toISOString(),
           recurrenceRule: recurrenceRule.value,
@@ -865,9 +863,43 @@ const handleSchedule = async () => {
   });
 };
 
-// Cancel
-const handleCancel = () => {
-  navigateToOrg(comms.path());
+// Cancel. A new email saves itself, so leaving would keep a draft nobody asked
+// for: an empty one goes quietly, one with words is asked about. An email that was
+// opened from the list, or that went out or may have, is only ever left.
+const handleCancel = async () => {
+  const leave = () => navigateToOrg(comms.path());
+  if (props.emailId || saving.active.value || sendLocked.value) return leave();
+  // Words typed a moment ago are stored first, as leaving would store them.
+  await draft.flush();
+  const id = currentEmailId.value;
+  if (!id || saving.active.value || sendLocked.value) return leave();
+
+  const empty = !hasContent();
+  if (!empty) {
+    const ok = await confirm({
+      title: "Delete this draft?",
+      body: "It was saved while you were writing. You can keep it and finish it later, or delete it for good.",
+      confirmLabel: "Delete",
+      cancelLabel: "Keep draft",
+      destructive: true,
+    });
+    if (!ok) return leave();
+  }
+  await runHeld("cancel", async () => {
+    try {
+      // The server deletes it only if it is still a draft (or a failed send that reached nobody).
+      await emailSystem.deleteEmail(id);
+      draft.finish();
+      rememberInAddress(null);
+    } catch (error: any) {
+      // An empty draft left behind is not worth holding anyone here for.
+      if (!empty) {
+        toast.error(failureReason(error, "Failed to delete the draft"));
+        return;
+      }
+    }
+    leave();
+  });
 };
 
 // Attachment functions
@@ -1042,11 +1074,12 @@ const currentEmailId = ref<string | undefined>(props.emailId);
 // Only a draft: a scheduled email changes when Schedule or Save Draft is
 // pressed. A draft that failed to load never saves its empty form over itself,
 // and on a phone the NoticeComposer saves its own words.
+const hasContent = () => !!form.subject.trim() || !/^(\s|<p>(<br\s*\/?>)?<\/p>)*$/.test(form.content) || form.attachmentIds.length > 0;
 const draft = useEmailDraft({
   emailId: currentEmailId,
   payload: draftBody,
   enabled: () => !!orgId.value && !phoneView.value && (!props.emailId || existingEmail.value?.status === "draft"),
-  hasContent: () => !!form.subject.trim() || !/^(\s|<p>(<br\s*\/?>)?<\/p>)*$/.test(form.content) || form.attachmentIds.length > 0,
+  hasContent,
   askToLeave: () =>
     confirm({
       title: "Leave without saving?",
@@ -1087,11 +1120,11 @@ const draft = useEmailDraft({
 const draftFailure = computed(() => (draft.failure.value ? failureReason(draft.failure.value, "The draft didn't save") : undefined));
 onBeforeRouteLeave(() => draft.confirmLeave());
 
-/** A new email's first save puts its id in the address, so a reload opens it again. The page itself stays as it is. */
-const rememberInAddress = (id: string) => {
+/** A new email's first save puts its id in the address, so a reload opens it again; null takes it out. The page itself stays as it is. */
+const rememberInAddress = (id: string | null) => {
   // Saved on the way out: the address already belongs to the next page.
   if (window.location.pathname !== composePath) return;
-  const current = `${composePath}?id=${encodeURIComponent(id)}`;
+  const current = id ? `${composePath}?id=${encodeURIComponent(id)}` : composePath;
   window.history.replaceState({ ...window.history.state, current }, "", current);
 };
 const composePath = typeof window !== "undefined" ? window.location.pathname : "";
@@ -2021,7 +2054,16 @@ useSeoMeta({
                 </div>
 
                 <AppEditingPresence :others="draftEditors" />
-                <AppButton variant="ghost" class="w-full" @click="handleCancel"> Cancel </AppButton>
+                <AppButton
+                  variant="ghost"
+                  class="w-full"
+                  data-testid="desk-cancel"
+                  :saving="saving.is('cancel')"
+                  saving-label="Deleting…"
+                  @click="handleCancel"
+                >
+                  Cancel
+                </AppButton>
               </CardContent>
             </AppCard>
 

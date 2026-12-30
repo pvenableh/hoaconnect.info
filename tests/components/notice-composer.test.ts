@@ -235,3 +235,55 @@ describe("NoticeComposer", () => {
     expect("expect" in saveDraft.mock.calls[0]![0]).toBe(false);
   });
 });
+
+describe("NoticeComposer CC and BCC", () => {
+  const withCopies = {
+    id: "d1", subject: "Pool closed", content: "<p>Repairs.</p>", recipient_filter: "all", email_type: "basic",
+    cc: ["@board", "a@x.test"], bcc: ["b@x.test"],
+  };
+
+  it("shows the lists the email already has and saves them unchanged", async () => {
+    const w = mountComposer({ emailId: "d1", email: withCopies });
+    expect(w.find("[data-testid=notice-cc]").text()).toContain("Board");
+    expect(w.find("[data-testid=notice-cc]").text()).toContain("a@x.test");
+    expect(w.find("[data-testid=notice-bcc]").text()).toContain("b@x.test");
+    await w.find("[data-testid=notice-draft]").trigger("click");
+    await flushPromises();
+    const sent = saveDraft.mock.calls[0]![0];
+    expect(sent.cc).toEqual(["@board", "a@x.test"]);
+    expect(sent.bcc).toEqual(["b@x.test"]);
+  });
+
+  it("keeps them when it schedules", async () => {
+    const w = mountComposer({ emailId: "d1", email: withCopies });
+    await w.find("[data-testid=notice-schedule]").trigger("click");
+    await w.find("[data-testid=notice-when]").setValue(new Date(Date.now() + 86_400_000).toISOString());
+    await w.find("[data-testid=notice-schedule-confirm]").trigger("click");
+    await flushPromises();
+    const sent = saveDraft.mock.calls[0]![0];
+    expect(sent.cc).toEqual(["@board", "a@x.test"]);
+    expect(sent.bcc).toEqual(["b@x.test"]);
+  });
+
+  it("saves an edit: one address removed, one added", async () => {
+    const w = mountComposer({ emailId: "d1", email: withCopies });
+    await w.find("[data-testid=notice-cc] [data-testid=notice-copy-remove]").trigger("click");
+    await w.find("[data-testid=notice-bcc-input]").setValue("New@X.test");
+    await w.find("[data-testid=notice-bcc-add]").trigger("click");
+    await w.find("[data-testid=notice-draft]").trigger("click");
+    await flushPromises();
+    const sent = saveDraft.mock.calls[0]![0];
+    expect(sent.cc).toEqual(["@board"]);
+    expect(sent.bcc).toEqual(["b@x.test", "new@x.test"]);
+  });
+
+  it("a new notice sends no lists", async () => {
+    const w = mountComposer();
+    await write(w);
+    await w.find("[data-testid=notice-draft]").trigger("click");
+    await flushPromises();
+    const sent = saveDraft.mock.calls[0]![0];
+    expect(sent.cc).toBeUndefined();
+    expect(sent.bcc).toBeUndefined();
+  });
+});
