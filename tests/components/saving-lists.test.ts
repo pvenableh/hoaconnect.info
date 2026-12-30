@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises } from "@vue/test-utils";
-import { defineComponent, h, onMounted, reactive, ref, resolveComponent } from "vue";
+import { defineComponent, h, onMounted, reactive, ref, resolveComponent, shallowRef } from "vue";
 import { gate, openScreen, pass } from "../helpers/saving-page";
 import { droppedRequest } from "../helpers/request-errors";
 
@@ -55,6 +55,7 @@ const alert = vi.fn(async (_o: any) => {});
 const g: Record<string, unknown> = {
   onMounted,
   resolveComponent,
+  shallowRef,
   navigateTo,
   useState: () => ref("org1"),
   useRoute: () => ({ path: "/elm/admin/pages", params: {}, query: {} }),
