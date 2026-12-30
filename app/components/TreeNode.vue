@@ -188,7 +188,7 @@ const displayDate = computed(() => {
         class="flex-shrink-0"
         @click.stop="toggleSelection"
       >
-        <Checkbox :checked="isSelected" />
+        <Checkbox :model-value="isSelected" />
       </div>
 
       <!-- Icon -->
