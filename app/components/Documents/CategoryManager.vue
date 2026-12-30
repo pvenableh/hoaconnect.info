@@ -428,8 +428,7 @@ async function createAllPredefinedCategories() {
         <div class="flex items-center gap-3">
           <AppSwitch
             id="sort-by-date"
-            :checked="formData.sort_by_date"
-            @update:checked="formData.sort_by_date = $event"
+            v-model="formData.sort_by_date"
           />
           <Label for="sort-by-date" class="cursor-pointer">
             Sort documents by date
