@@ -89,6 +89,10 @@ rclone copy /path/to/directus/uploads dospaces:hoaconnect-files --dry-run -P
 # Real copy
 rclone copy /path/to/directus/uploads dospaces:hoaconnect-files -P
 
+# Again right before restarting Directus (step 4): it sends only what's new, so
+# a file uploaded since the first copy isn't left behind on the disk.
+rclone copy /path/to/directus/uploads dospaces:hoaconnect-files -P
+
 # Verify counts match
 rclone size /path/to/directus/uploads
 rclone size dospaces:hoaconnect-files
@@ -108,8 +112,9 @@ Restart Directus so it picks up the new `local` driver, then verify:
       It should load from Spaces via `/assets/<id>`.
 - [ ] **New upload** — upload a file; confirm the object appears in the Spaces
       bucket and the file opens.
-- [ ] **Image transforms** — a thumbnail (`/assets/<id>?width=320&height=320&fit=cover`)
-      renders (Directus reads from Spaces, transforms, and caches).
+- [ ] **Image presets** — a thumbnail (`/assets/<id>?key=thumb-md`) renders
+      (Directus reads from Spaces, resizes, and stores the copy beside the
+      original). Sizes are named presets only (docs/plan-directus-image-presets.md).
 - [ ] **Private ACL** — hitting the raw Spaces object URL directly is **denied**
       (403); only Directus's `/assets` proxy returns bytes.
 - [ ] **Download** — the download action (`/assets/<id>?download`) returns the file.
