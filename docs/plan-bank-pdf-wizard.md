@@ -55,6 +55,10 @@ balances matching the CSV 17 of 17, 15 of 15 and 18 of 18. 14 real-statement rea
 and matching each statement's own item counts and totals; last four right; neighbouring months chain. 53 not read.
 File names carry no last four, so the wizard shows no account or missing month until each file is read.
 
+**2022 (June to December, included by Peter 2026-12-30):** 14 PDFs, checking and savings (savings is 7011, called
+reserves from 2023). 4 sample reads right; all 14 periods match their names and the balances chain into January 2023.
+4 are months with no activity. 10 not read.
+
 ## Wizard design
 
 **Upload Statements** opens the wizard for every file. PDFs go through it; a CSV, OFX, QFX or QBO is handed
