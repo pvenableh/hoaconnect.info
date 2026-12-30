@@ -59,3 +59,10 @@
 1. May `send.post.ts` refuse an email that is already `sent`? That closes the two-tab gap.
 2. Click tracking passes the launch letter's private pay links, and the footer's unsubscribe link, through SendGrid. Is that fine, or should those links be left alone? H6 should confirm that unsubscribe still works.
 3. Meeting papers, reminders and statements go out as transactional mail and stay untracked. Is that right?
+
+## Follow-ups after Peter's answers (2026-12-30)
+
+1. **Send once, on the server (yes).** `send.post.ts` now refuses an email whose status is `sent`: 409, code `already_sent`, "This email has already been sent.", before any write. The snapshot lease also refuses a `sent` email (`send_in_progress`), so two tabs that both read `draft` cannot both send. `send-outcome.ts` gained `isAlreadySent`; `useSendOnce` locks as `sent` (not `unclear`) on it. Tests: `email-send-enqueue`, `email-send-outcome`, `useSendOnce`.
+2. **Click tracking on private pay links and unsubscribe links (ok).** Accepted; nothing changed. H6 should still confirm unsubscribe works through SendGrid's link.
+3. **Meeting papers, reminders and statements are now tracked.** `sendOrganizationEmail` takes `track: true` (opt-in, default off); `sendBrandedTransactionalEmail` and `NotifyEmail` pass it through. Set only at: `meeting-paper-send.ts` (papers), `reminders.ts` `sendReminder` (the email twin of every reminder), `statements/send.post.ts`. `sendEmail`, `sendBulkEmail`, account mail, invitations, resets, pay-link receipts and resends, project notices and export-ready stay untracked. No send-queue file touched. Tests: `sendgrid-tracking`, `meeting-paper-send`, `send-reminder`, `statements-send`.
+- Prettier was not run on these files this time: it reformatted untouched lines and tripped the detached-promises audit.

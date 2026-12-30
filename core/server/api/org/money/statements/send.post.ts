@@ -82,6 +82,7 @@ export default defineEventHandler(async (event) => {
           bodyHtml: `<p>Your statement for ${words} is attached.</p>`,
           cta: link ? { label: "Pay Now", path: "/payments", href: link.url } : { label: "View my account", path: "/payments" },
           essential: true,
+          track: true,
           attachments: [{ content: pdf.toString("base64"), filename: doc.filename, type: "application/pdf", disposition: "attachment" }],
         });
       }

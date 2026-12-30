@@ -88,6 +88,7 @@ describe("POST /api/org/money/statements/send", () => {
     expect(r).toMatchObject({ sent: 3, failed: 0, skipped: { noEmail: 1, notFound: 1 }, remaining: [] });
     expect(h.mail.map((m) => m.recipientAddresses[0].email)).toEqual(["m1@example.com", "m2@example.com", "m3@example.com"]);
     expect(h.mail[0].attachments[0]).toMatchObject({ filename: "s.pdf", type: "application/pdf" });
+    expect(h.mail.every((m) => m.track === true)).toBe(true);
   });
 
   it("puts the pay link and its block only where something is owed, asked once", async () => {

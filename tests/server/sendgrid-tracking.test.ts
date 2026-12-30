@@ -38,6 +38,16 @@ describe("what is tracked", () => {
     expect(handed()).not.toHaveProperty("trackingSettings");
   });
 
+  it("meeting papers, reminders and statements: they ask for it with `track`", async () => {
+    await sg.sendOrganizationEmail({ ...message, track: true });
+    expect(handed().trackingSettings).toEqual(ON);
+  });
+
+  it("`track` is off unless it is true", async () => {
+    await sg.sendOrganizationEmail({ ...message, track: false });
+    expect(handed()).not.toHaveProperty("trackingSettings");
+  });
+
   it("not the launch kit's preview, which names a kit and no email", async () => {
     await sg.sendOrganizationEmail({ ...message, customArgs: { launch_kit: "k1", preview: "1" } });
     expect(handed()).not.toHaveProperty("trackingSettings");

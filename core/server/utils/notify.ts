@@ -66,6 +66,8 @@ import type { PartialVars } from "./email-partials";
 
 /** The branded email twin, when this event deserves one. Omit for bell-only. */
 export interface NotifyEmail {
+  /** Open and click tracking on (reminders). Default off. */
+  track?: boolean;
   /** Bold lead line above the body. Defaults to the notification subject. */
   heading?: string;
   /** Body paragraph(s) as HTML. Callers escape their own interpolations. */
@@ -266,6 +268,7 @@ export async function notifyUsers(
         notice: opts.notice ?? null,
         contentPartial: opts.email.contentPartial ?? null,
         replyToFor: opts.email.replyToFor ?? null,
+        ...(opts.email.track ? { track: true } : {}),
       }).catch((e) => console.warn("[notify] email twin failed", (e as Error).message));
       email = allowedEmail.length;
     }
