@@ -110,6 +110,31 @@ describe("NoticeComposer", () => {
     expect(sent.emailId).toBe("e1");
   });
 
+  it("after an answer that never came, Send, Schedule and Save draft stay off", async () => {
+    sendEmail.mockRejectedValueOnce(new Error("Failed to fetch"));
+    const w = mountComposer();
+    await write(w);
+    for (let i = 0; i < 2; i++) {
+      await w.find("[data-testid=notice-send]").trigger("click");
+      await flushPromises();
+    }
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    for (const id of ["notice-send", "notice-schedule", "notice-draft"]) {
+      expect(w.find(`[data-testid=${id}]`).attributes("disabled")).toBeDefined();
+    }
+  });
+
+  it("a refused notice can be sent again", async () => {
+    sendEmail.mockRejectedValueOnce(Object.assign(new Error("no"), { statusCode: 400 }));
+    const w = mountComposer();
+    await write(w);
+    for (let i = 0; i < 2; i++) {
+      await w.find("[data-testid=notice-send]").trigger("click");
+      await flushPromises();
+    }
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
+
   it("writes nothing when the send confirm is cancelled", async () => {
     confirmMock.mockResolvedValue(false);
     const w = mountComposer();

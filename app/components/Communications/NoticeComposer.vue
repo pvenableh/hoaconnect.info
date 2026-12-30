@@ -20,6 +20,7 @@ import type { HoaEmail, HoaMember, DirectusFile } from "#core/types/directus";
 import { standingFor } from "#core/shared/members/residency";
 import { isEmailClass, canBeEssential, defaultEmailClass, type EmailClass } from "#core/shared/email/email-class";
 import type { EmailType } from "#core/app/composables/useEmailSystem";
+import { useSendOnce } from "#core/app/composables/useSendOnce";
 import {
   NOTICE_PRESETS,
   NOTICE_PRESET_LABEL,
@@ -74,8 +75,7 @@ watch(
     subject.value = e.subject || "";
     body.value = e.content || "";
     emailType.value = (e.email_type as EmailType) || "basic";
-    emailClass.value =
-      isEmailClass(e.email_class) && canBeEssential(emailType.value) ? e.email_class : defaultEmailClass(emailType.value);
+    emailClass.value = isEmailClass(e.email_class) && canBeEssential(emailType.value) ? e.email_class : defaultEmailClass(emailType.value);
     if (e.recipient_filter === "custom") {
       audience.value = "custom";
       chosen.value = Array.isArray(e.recipient_ids) ? [...e.recipient_ids] : [];
@@ -87,17 +87,30 @@ watch(
       .filter((f: any) => f && typeof f === "object" && f.id)
       .map((f: DirectusFile) => ({ id: f.id, filename: f.filename_download || f.title || "Attachment" }));
   },
-  { immediate: true },
+  { immediate: true }
 );
 
 // ── Someone else on this draft ────────────────────────────────────────────
 const typed = () => JSON.stringify([subject.value, body.value, audience.value, chosen.value, attachments.value.map((a) => a.id)]);
 const loaded = ref<string | null>(null);
-watch(() => props.email, (e) => e && nextTick(() => (loaded.value = typed())), { immediate: true });
+watch(
+  () => props.email,
+  (e) => e && nextTick(() => (loaded.value = typed())),
+  { immediate: true }
+);
 const editingDraft = computed(() => !!props.emailId && loaded.value != null && typed() !== loaded.value);
-const { others: editors } = useEditingPresence("hoa_emails", () => props.emailId ?? null, editingDraft, () => props.orgId);
+const { others: editors } = useEditingPresence(
+  "hoa_emails",
+  () => props.emailId ?? null,
+  editingDraft,
+  () => props.orgId
+);
 const guard = useSaveGuard({ reload: () => emit("reload"), mine: () => `${subject.value}\n\n${body.value}` });
-watch(() => (props.email as any)?.date_updated, (d) => (guard.stamp.value = d ?? null), { immediate: true });
+watch(
+  () => (props.email as any)?.date_updated,
+  (d) => (guard.stamp.value = d ?? null),
+  { immediate: true }
+);
 /** A draft opened from the list goes through the check; one started here has nothing to miss. */
 const guarded = <R,>(run: (expect: { date_updated: string | null } | undefined) => Promise<R>): Promise<R | undefined> =>
   props.emailId ? guard.save(run) : run(undefined);
@@ -105,9 +118,7 @@ const guarded = <R,>(run: (expect: { date_updated: string | null } | undefined) 
 // ── Who gets it ────────────────────────────────────────────────────────────
 const loading = computed(() => props.members === null);
 const people = computed(() => props.members ?? []);
-const counted = computed<NoticeMember[]>(() =>
-  people.value.map((m) => ({ id: m.id, standing: standingFor(m as any) })),
-);
+const counted = computed<NoticeMember[]>(() => people.value.map((m) => ({ id: m.id, standing: standingFor(m as any) })));
 const counts = computed(() => presetCounts(counted.value));
 const recipientIds = computed(() => noticeRecipients(counted.value, audience.value, chosen.value));
 const recipientCount = computed(() => recipientIds.value.length);
@@ -166,6 +177,10 @@ const saving = useSaving();
 // The schedule sheet holds itself open while its notice is being written.
 const sheetSaving = useSaving();
 const problem = ref<string | null>(null);
+// Send stays off after a send, and after a failure that may have sent; so do Schedule
+// (it would send again) and Save draft.
+const sendOnce = useSendOnce();
+const sendLocked = computed(() => !!sendOnce.locked.value);
 
 const targeting = () =>
   audience.value === "custom"
@@ -191,12 +206,14 @@ const check = (action: "send" | "schedule" | "draft") => {
   return !p && !!props.orgId;
 };
 
-
 async function saveDraft() {
+  if (sendLocked.value) return;
   if (!check("draft")) return;
   await saving.run("draft", async () => {
     try {
-      const res = await guarded((expect) => emailSystem.saveDraft({ ...saveFields(), emailId: savedId.value, status: "draft", ...(expect ? { expect } : {}) }));
+      const res = await guarded((expect) =>
+        emailSystem.saveDraft({ ...saveFields(), emailId: savedId.value, status: "draft", ...(expect ? { expect } : {}) })
+      );
       if (!res) return;
       savedId.value = res.email.id;
       toast.success("Draft saved");
@@ -208,6 +225,7 @@ async function saveDraft() {
 }
 
 async function send() {
+  if (sendLocked.value) return;
   if (!check("send")) return;
   const count = recipientCount.value;
   if (!(await confirm(sendConfirm(count, subject.value)))) return;
@@ -217,14 +235,16 @@ async function send() {
         const saved = await emailSystem.saveDraft({ ...saveFields(), status: "draft" });
         savedId.value = saved.email.id;
       }
-      const result = await guarded((expect) =>
-        emailSystem.sendEmail({
-          ...saveFields(),
-          recipientIds: recipientIds.value,
-          visibility: "private",
-          emailId: savedId.value,
-          ...(expect ? { expect } : {}),
-        })
+      const result = await sendOnce.attempt(() =>
+        guarded((expect) =>
+          emailSystem.sendEmail({
+            ...saveFields(),
+            recipientIds: recipientIds.value,
+            visibility: "private",
+            emailId: savedId.value,
+            ...(expect ? { expect } : {}),
+          })
+        )
       );
       if (!result) return;
       if (result.queued && result.phase !== "done") {
@@ -253,6 +273,7 @@ const openSchedule = () => {
   scheduleOpen.value = true;
 };
 async function schedule() {
+  if (sendLocked.value) return;
   const when = scheduleTime(scheduleAt.value, Date.now());
   if ("reason" in when) {
     scheduleError.value = when.reason;
@@ -291,13 +312,7 @@ defineExpose({ send, schedule, saveDraft });
 <template>
   <div :ref="saving.root" class="notice-composer space-y-4" data-testid="notice-composer">
     <AppGroupedList>
-      <AppGroupedRow
-        title="To"
-        :meta="toSummary"
-        button
-        data-testid="notice-to"
-        @click="audienceOpen = true"
-      />
+      <AppGroupedRow title="To" :meta="toSummary" button data-testid="notice-to" @click="audienceOpen = true" />
     </AppGroupedList>
 
     <div class="space-y-1.5">
@@ -331,16 +346,24 @@ defineExpose({ send, schedule, saveDraft });
     <p v-if="problem" class="type-meta text-destructive" role="alert" data-testid="notice-problem">{{ problem }}</p>
 
     <div class="notice-composer__actions">
-      <AppButton class="w-full" :saving="saving.is('send')" saving-label="Sending…" :disabled="loading" data-testid="notice-send" @click="send">
+      <AppButton
+        class="w-full"
+        :saving="saving.is('send')"
+        saving-label="Sending…"
+        :disabled="loading || sendLocked"
+        data-testid="notice-send"
+        @click="send"
+      >
         <Icon name="lucide:send" />
         Send now
       </AppButton>
+      <CommunicationsSendUnclear v-if="sendOnce.locked.value === 'unclear'" :email-id="savedId" />
       <div class="grid grid-cols-2 gap-2">
-        <AppButton variant="outline" :disabled="loading" data-testid="notice-schedule" @click="openSchedule">
+        <AppButton variant="outline" :disabled="loading || sendLocked" data-testid="notice-schedule" @click="openSchedule">
           <Icon name="lucide:clock" />
           Schedule
         </AppButton>
-        <AppButton variant="outline" :saving="saving.is('draft')" data-testid="notice-draft" @click="saveDraft">
+        <AppButton variant="outline" :saving="saving.is('draft')" :disabled="sendLocked" data-testid="notice-draft" @click="saveDraft">
           Save draft
         </AppButton>
       </div>
@@ -411,7 +434,9 @@ defineExpose({ send, schedule, saveDraft });
       </div>
       <template #footer>
         <AppButton variant="outline" @click="scheduleOpen = false">Cancel</AppButton>
-        <AppButton :saving="sheetSaving.is()" saving-label="Scheduling…" data-testid="notice-schedule-confirm" @click="schedule">Schedule</AppButton>
+        <AppButton :saving="sheetSaving.is()" saving-label="Scheduling…" data-testid="notice-schedule-confirm" @click="schedule"
+          >Schedule</AppButton
+        >
       </template>
     </AppBottomSheet>
   </div>
