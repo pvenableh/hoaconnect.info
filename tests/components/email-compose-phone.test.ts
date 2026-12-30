@@ -11,6 +11,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import SendCheckSheet from "../../app/components/Communications/SendCheckSheet.vue";
+import Checkbox from "../../app/components/ui/checkbox/Checkbox.vue";
 import SendUnclear from "../../app/components/Communications/SendUnclear.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
@@ -140,10 +141,11 @@ const field = defineComponent({
       h("input", { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
 });
 
-async function mountPage(props: Record<string, unknown> = {}) {
+async function mountPage(props: Record<string, unknown> = {}, components: Record<string, any> = {}) {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(EmailComposePage, props) }) }), {
     attachTo: document.body,
     global: {
+      components,
       stubs: {
         AppDeskOnly,
         Suspense: false,
@@ -272,6 +274,28 @@ describe("EmailComposePage on a phone", () => {
   it("starts a new notice from ?template=", async () => {
     const w = await mountPage({ template: "t1" });
     expect(w.find("[data-testid=notice-stub]").attributes("data-subject")).toBe("Water off");
+  });
+});
+
+describe("EmailComposePage's chosen members", () => {
+  it("ticks the people a reopened draft was saved with, and follows a click", async () => {
+    phone.value = false;
+    draft = {
+      id: "d5",
+      subject: "Pool",
+      content: "<p>x</p>",
+      content_mode: "visual",
+      status: "draft",
+      recipient_filter: "custom",
+      recipient_ids: ["m2"],
+    };
+    const w = await mountPage({ emailId: "d5" }, { Checkbox });
+    const ticks = () => w.findAll("[role=checkbox]").map((c) => c.attributes("aria-checked"));
+    expect(ticks()).toEqual(["false", "true"]);
+    await w.findAll("[role=checkbox]")[0]!.trigger("click");
+    expect(ticks()).toEqual(["true", "true"]);
+    await w.findAll("[role=checkbox]")[1]!.trigger("click");
+    expect(ticks()).toEqual(["true", "false"]);
   });
 });
 

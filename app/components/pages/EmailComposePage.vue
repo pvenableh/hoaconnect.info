@@ -1803,7 +1803,7 @@ useSeoMeta({
                       form.recipientIds.includes(member.id) ? 'bg-primary/5' : 'hover:t-bg-subtle',
                     ]"
                   >
-                    <Checkbox :checked="form.recipientIds.includes(member.id)" @click.stop="toggleMember(member.id)" />
+                    <Checkbox :model-value="form.recipientIds.includes(member.id)" @click.stop="toggleMember(member.id)" />
                     <div class="flex-1 min-w-0">
                       <div class="font-medium truncate flex items-center gap-2">
                         {{ member.first_name }} {{ member.last_name }}
