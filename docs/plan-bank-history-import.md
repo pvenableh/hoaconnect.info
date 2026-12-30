@@ -395,3 +395,5 @@ By payee (of 73, transfers aside): fully right **0 → 2** (interest, fees); rig
 | F33 | polish | The payee panel moves up when the counts above it change height, so a second press can land on the next payee's Confirm **Fixed** by scrolling with the panel; not tried in a browser |
 
 **Rows redone as dues (2026-12-30).** The 259 owner payments confirmed before the F31 fix (147 in 2025, 112 in 2026) were labelled again through Past Years with Peter signed in: Dues, and the fund of the account the money came into (Operating, or the 40-Year Special Assessment for the five on 5872). Compared with a reading taken before: every owner payment in both years now has a category and a fund, no unit, amount, kind, vendor or note changed, and no other row changed. Neither year is closed or shared.
+
+Later the same day Peter had the five payments on 5872 changed from Dues to Assessment (same home, same fund), matching what the F31 fix now suggests. So the answer sheet, which says Dues for them, is out of date on those five.
