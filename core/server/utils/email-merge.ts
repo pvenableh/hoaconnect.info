@@ -11,7 +11,7 @@
  * - SAMPLE_MERGE_VALUES(org): realistic sample values for preview.
  */
 import type { HoaOrganization } from "#core/types/directus";
-import { MERGE_FIELD_BY_KEY, MERGE_FIELD_REGISTRY, MERGE_TAG_RE, findUnknownTags, type MergeFieldGroup } from "#core/shared/email/merge-fields";
+import { MERGE_FIELD_BY_KEY, MERGE_FIELD_REGISTRY, MERGE_TAG_RE, findUnknownTags, inlineFallback, type MergeFieldGroup } from "#core/shared/email/merge-fields";
 import { residencyLabel } from "#core/shared/members/residency";
 import { vehicleName, vehicleSpotLabel, withVehicleSpace } from "#core/shared/spaces/vehicles";
 
@@ -115,8 +115,8 @@ export { findUnknownTags };
 
 /**
  * Replace every {{tag}} or {{tag|fallback}} (case-insensitive, optional inner
- * whitespace). An empty or missing value uses the inline fallback, else the
- * tag's registry fallback, else "". Unknown tags are left as written so typos
+ * whitespace). A blank or missing value uses the inline fallback (quotes around
+ * it are optional), else the tag's registry fallback, else "". Unknown tags are left as written so typos
  * stay visible (see findUnknownTags).
  */
 export function applyMergeFields(input: string, values: Resolved): string {
@@ -125,10 +125,8 @@ export function applyMergeFields(input: string, values: Resolved): string {
     const key = token.toLowerCase();
     if (!MERGE_FIELD_BY_KEY.has(key) && !(key in values)) return match;
     const value = values[key];
-    if (value != null && value !== "") return value;
-    const inlineFallback = inline?.trim();
-    if (inlineFallback) return inlineFallback;
-    return MERGE_FIELD_BY_KEY.get(key)?.fallback ?? "";
+    if (value != null && String(value).trim() !== "") return value;
+    return inlineFallback(inline) ?? MERGE_FIELD_BY_KEY.get(key)?.fallback ?? "";
   });
 }
 
