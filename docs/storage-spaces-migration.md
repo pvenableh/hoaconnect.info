@@ -1,5 +1,9 @@
 # Migrating Directus file storage to DigitalOcean Spaces
 
+**Done 2026-12-30** on the live Directus (11.13.4): bucket `hoaconnect-files`
+in `nyc3`, objects under **`uploads/`** (see step 3), droplet disk kept as the
+fallback. Record at the end.
+
 This moves Directus's file storage from the droplet's **local disk** to a
 **DigitalOcean Spaces** bucket (S3-compatible). It is a **Directus configuration
 change on the server** — no HOA Connect app code changes. The app keeps serving
@@ -64,9 +68,12 @@ lookups will 404 until the bytes are in the bucket.
 
 ## 3. Migrate existing objects (keys must match `filename_disk`)
 
-Directus stores each object under the key in `directus_files.filename_disk`
-(a UUID + extension, at the bucket root — no folder prefix by default). The
-Spaces keys must match **exactly**, or old `/assets/<id>` requests 404.
+Directus stores each object under `<root>/<filename_disk>`. **The root is not
+empty:** with no `STORAGE_LOCAL_ROOT` set, Directus still uses its default
+`./uploads`, and the S3 driver keeps it, so the key is
+`uploads/<uuid>.<ext>`. Copy into `uploads/` in the bucket, or every file 404s
+(and Directus reports it as 403 "You don't have permission", hiding the real
+error).
 
 Find the current local uploads directory (commonly `/directus/uploads` in the
 container, or the host path bind-mounted to it), then sync it to the bucket root
@@ -84,23 +91,26 @@ rclone config create dospaces s3 \
   acl=private
 
 # Dry run — verify the file list + that keys land at the bucket ROOT (no prefix)
-rclone copy /path/to/directus/uploads dospaces:hoaconnect-files --dry-run -P
+rclone copy /path/to/directus/uploads dospaces:hoaconnect-files/uploads --dry-run -P
 
 # Real copy
-rclone copy /path/to/directus/uploads dospaces:hoaconnect-files -P
+rclone copy /path/to/directus/uploads dospaces:hoaconnect-files/uploads -P
 
 # Again right before restarting Directus (step 4): it sends only what's new, so
 # a file uploaded since the first copy isn't left behind on the disk.
-rclone copy /path/to/directus/uploads dospaces:hoaconnect-files -P
+rclone copy /path/to/directus/uploads dospaces:hoaconnect-files/uploads -P
 
 # Verify counts match
 rclone size /path/to/directus/uploads
-rclone size dospaces:hoaconnect-files
+rclone size dospaces:hoaconnect-files/uploads
 ```
 
-`s3cmd sync /path/to/directus/uploads/ s3://hoaconnect-files/` works too — the
-critical requirement either way is **keys at the bucket root with no added
-prefix**, matching `filename_disk`.
+`s3cmd sync /path/to/directus/uploads/ s3://hoaconnect-files/uploads/` works
+too. The requirement either way: keys are `uploads/<filename_disk>`.
+
+Ubuntu's packaged rclone takes `rclone config create NAME s3 provider DigitalOcean
+access_key_id … secret_access_key … endpoint nyc3.digitaloceanspaces.com acl private`
+(space-separated, not `key=value`).
 
 ---
 
@@ -131,3 +141,21 @@ Revert the `STORAGE_LOCAL_*` env back to the local driver
 never renamed the location or touched `directus_files.storage`, the rows resolve
 against the local disk again with no DB change. The objects you copied to Spaces
 are harmless to leave in place.
+
+## Record (2026-12-30)
+
+- Bucket `hoaconnect-files`, `nyc3`, private, no CDN; a limited-access key for
+  this bucket only, in the droplet's `docker-compose.yml` (`/var/www/admin`, the
+  service is `directus`, the container `admin`).
+- First switch failed: the objects were copied to the bucket root, Directus
+  looked under `uploads/`. Every file answered 403 for about 15 minutes (twice,
+  the second time on purpose to read the error). Found by asking Directus's own
+  storage code for one file inside the container: config showed
+  `root: "./uploads"`, `stat` → 404.
+- Fixed by copying again into `uploads/` (969 objects, 468 MB). No restart.
+- Checked from outside: 10 files byte-identical to before (originals and
+  `thumb-md`), fresh presets made from the bucket, downloads, the app's proxy,
+  1033's old-email files (47 public, 29 sign-in), direct bucket URL refused.
+- Left to do: turn off `LOG_LEVEL: "debug"`; one real upload through the admin;
+  delete the stray root-level copies in the bucket; keep the droplet's
+  `/var/www/admin/uploads` and the snapshot for a grace period, then remove.
