@@ -6,7 +6,8 @@
 <script setup lang="ts">
 import { onBeforeUnmount } from "vue";
 import { statementYears } from "#core/shared/bank/past-csv";
-import { accountLabel } from "~/components/Bank/bank";
+import { PDF_READ_CREDITS } from "#core/shared/bank/statement-batch";
+import { accountLabel, fdate } from "~/components/Bank/bank";
 import type { PdfStatement } from "#core/shared/bank/statement-pdf";
 import MonthStrip from "./MonthStrip.vue";
 import { rowsCsvUrl } from "./past-books";
@@ -14,7 +15,7 @@ import WizardQuestion from "./WizardQuestion.vue";
 import { monthName, plural, type StatementWizard, type WizardFile } from "./statement-wizard";
 
 const props = defineProps<{ orgId: string; wizard: StatementWizard }>();
-const emit = defineEmits<{ choose: []; "account-added": []; dirty: [dirty: boolean] }>();
+const emit = defineEmits<{ choose: []; open: [id: number]; "account-added": []; dirty: [dirty: boolean] }>();
 const phone = usePhoneLayout();
 
 const open = reactive(new Set<string>());
@@ -49,7 +50,7 @@ function offers(i: WizardFile) {
     retry: standing === "fix" && !p,
     fix: standing === "fix" && !!p && ["does_not_add_up", "unreadable", "needs_balances"].includes(p.state),
     leaveLate: partly,
-    leaveOut: standing === "could_not_read" || (standing === "fix" && !!p && (p.state === "year_refused" || (p.state === "after_start" && !partly))),
+    leaveOut: standing === "could_not_read" || standing === "too_big" || (standing === "fix" && !!p && (p.state === "year_refused" || (p.state === "after_start" && !partly))),
     readAgain: standing === "could_not_read",
   };
 }
@@ -57,13 +58,13 @@ const nameOf = (i: WizardFile) => (i.span?.periodEnd ? `${monthName(i.span.perio
 const wordsOf = (i: WizardFile) => {
   const standing = props.wizard.standing(i);
   if (standing === "fix") return props.wizard.words(i);
-  if (standing === "checking") return "Checking…";
-  return i.note || "Not read yet.";
+  return i.note || "It could not be read.";
 };
 const summary = (s: StatementWizard["sections"][number]) =>
   [
     s.inAlready.length ? `${s.inAlready.length} in` : "",
     `${s.ready.length} ready`,
+    s.waiting.length ? `${s.waiting.length} still to read` : "",
     s.attention.length ? `${s.attention.length} to fix` : "",
     s.missing.length ? `${s.missing.length} missing` : "",
   ].filter(Boolean).join(", ");
@@ -72,9 +73,15 @@ const csvYears = (accountId: string) =>
   props.wizard.done === null || props.wizard.running
     ? []
     : statementYears(
-        props.wizard.items.filter((i) => i.status === "imported" && i.chosen === accountId && i.span).map((i) => i.span!),
+        // The days that went in: the check's, without any rows left out.
+        props.wizard.items.filter((i) => i.status === "imported" && i.chosen === accountId).map((i) => i.preview ?? i.span ?? { periodStart: null, periodEnd: null }),
         props.wizard.startMonth,
       );
+const credits = computed(() => Math.round(props.wizard.unread.length * PDF_READ_CREDITS).toLocaleString("en-US"));
+function leaveOut(item: WizardFile) {
+  props.wizard.openFix(null);
+  props.wizard.leaveOut(item);
+}
 const loose = computed(() => props.wizard.loose);
 const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.periodEnd.slice(0, 7)).split(" ")[0] : "");
 </script>
@@ -83,6 +90,15 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
   <div class="space-y-4 text-sm t-text" data-testid="wizard-check">
     <template v-if="wizard.fixing">
       <p class="truncate font-medium" data-testid="wizard-fixing">{{ nameOf(wizard.fixing) }}</p>
+      <div class="space-y-1" data-sheet-no-dirty>
+        <Label for="wizard-account">Account</Label>
+        <div class="flex flex-wrap items-center gap-2">
+          <select id="wizard-account" :value="wizard.accountOf(wizard.fixing)" class="w-full rounded-md border bg-background px-3 py-2 sm:!w-auto" :disabled="!!wizard.running" data-testid="wizard-account" @change="wizard.choose(wizard.fixing!, ($event.target as HTMLSelectElement).value)">
+            <option v-for="a in wizard.accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
+          </select>
+          <AppButton type="button" size="sm" variant="ghost" :disabled="!!wizard.running" data-testid="wizard-leave-this" @click="leaveOut(wizard.fixing)">Leave This Statement Out</AppButton>
+        </div>
+      </div>
       <p v-if="wizard.standing(wizard.fixing) === 'fix'" role="alert" class="text-destructive">{{ wizard.words(wizard.fixing) }}</p>
       <p v-else-if="wizard.standing(wizard.fixing) === 'ready'" role="status">This one is ready.</p>
       <template v-if="wizard.fixing.reading">
@@ -100,9 +116,10 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
           :key="wizard.fixing.id"
           :statement="wizard.fixing.reading.pdf"
           :doubt="wizard.fixing.preview?.doubt ?? []"
+          :days="wizard.fixing.preview?.doubtDays ?? []"
           :problems="wizard.fixing.preview?.problems ?? []"
           :adds-up="wizard.fixing.preview?.state === 'ready'"
-          :busy="!wizard.fixing.preview"
+          :busy="wizard.standing(wizard.fixing) === 'checking' || wizard.running === 'importing'"
           :file-url="fileUrl"
           @check="(pdf: PdfStatement) => check(wizard.fixing!, pdf)"
           @dirty="(d: boolean) => emit('dirty', d)"
@@ -125,6 +142,18 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
 
       <WizardQuestion v-for="q in wizard.questions" :key="q.key" :org-id="orgId" :wizard="wizard" :question="q" @account-added="emit('account-added')" />
 
+      <div v-if="wizard.unread.length && !wizard.running" class="flex flex-wrap items-center gap-2">
+        <p data-testid="wizard-cost">{{ plural(wizard.unread.length, "statement") }} still to read, about {{ credits }} AI credits.</p>
+        <AppButton type="button" size="sm" variant="ghost" data-testid="wizard-leave-unread" @click="[...wizard.unread].forEach((i) => wizard.leaveOut(i))">{{ wizard.unread.length === 1 ? "Leave It Out" : "Leave Them Out" }}</AppButton>
+      </div>
+
+      <ul v-if="wizard.downloads.length" class="divide-y t-border" data-testid="wizard-downloads">
+        <li v-for="d in wizard.downloads" :key="d.id" class="flex items-center gap-3 py-1">
+          <p class="min-w-0 flex-1 truncate">{{ d.file.name }}</p>
+          <AppButton type="button" size="sm" variant="outline" :disabled="!!wizard.running" data-testid="wizard-open" @click="emit('open', d.id)">Open</AppButton>
+        </li>
+      </ul>
+
       <ul v-if="loose.length" class="divide-y t-border">
         <li v-for="i in loose" :key="i.id" class="space-y-1 py-2" data-testid="wizard-loose">
           <p class="truncate">{{ i.name }}</p>
@@ -146,6 +175,15 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
           </p>
         </div>
         <MonthStrip :cells="s.cells" />
+
+        <div v-for="i in s.early" :key="`early-${i.id}`" class="space-y-1" data-testid="wizard-early">
+          <p class="text-warning">
+            {{ plural(i.preview!.stray!, "row") }} from before {{ fdate(i.preview!.earlierFrom!) }} {{ i.preview!.stray === 1 ? "is" : "are" }} left out of {{ nameOf(i) }}, so your history starts on the first day of the year.
+          </p>
+          <AppButton type="button" size="sm" variant="outline" :disabled="!!wizard.running" data-testid="wizard-keep-early" @click="wizard.change(i, { stray: true })">{{ i.preview!.stray === 1 ? "Keep It" : "Keep Them" }}</AppButton>
+        </div>
+
+        <p v-for="i in s.refused" :key="`refused-${i.id}`" class="text-destructive" data-testid="wizard-refused">{{ nameOf(i) }} was not imported. {{ i.note }}</p>
 
         <ul v-if="s.attention.length || s.missing.length || s.breaks.length" class="divide-y t-border">
           <li v-for="i in s.attention" :key="i.id" class="space-y-1 py-2" data-testid="wizard-attention" :data-standing="wizard.standing(i)">

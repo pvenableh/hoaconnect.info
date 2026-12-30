@@ -4,8 +4,8 @@
  * a free check, then the imports. Requests are mocked; the statements are
  * made up.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { flushPromises, mount } from "@vue/test-utils";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -21,6 +21,8 @@ const calls: Call[] = [];
 let statements: Record<string, { last4: string | null; month: string; rows?: number; error?: unknown }> = {};
 /** A preview's state, and an import's refusal, by file name. */
 let states: Record<string, string> = {};
+/** More of a preview's answer, by file name. */
+let extra: Record<string, Record<string, unknown>> = {};
 let refusals: Record<string, unknown> = {};
 let hold: Promise<void> | null = null;
 
@@ -39,7 +41,7 @@ vi.stubGlobal("$fetch", async (url: string, opts: { body: FormData }) => {
   if (short === "preview") {
     const pdf = JSON.parse(fields.pdfStatement);
     const state = states[name] ?? "ready";
-    return { state, format: "pdf", rowCount: pdf.rows.length, toWrite: pdf.rows.length, create: pdf.rows.length, alreadyHere: 0, afterStart: [], years: [], problems: [], notInFeed: [], notOnStatement: [], warnings: [], doubt: [], proof: { addsUp: state === "ready", gap: state === "ready" ? 0 : 412, jump: null }, opening: pdf.opening, closing: pdf.closing, periodStart: pdf.periodStart, periodEnd: pdf.periodEnd, startDate: "2027-01-01" };
+    return { state, format: "pdf", rowCount: pdf.rows.length, toWrite: pdf.rows.length, create: pdf.rows.length, alreadyHere: 0, afterStart: [], years: [], problems: [], notInFeed: [], notOnStatement: [], warnings: [], doubt: [], proof: { addsUp: state === "ready", gap: state === "ready" ? 0 : 412, jump: null }, opening: pdf.opening, closing: pdf.closing, periodStart: pdf.periodStart, periodEnd: pdf.periodEnd, startDate: "2027-01-01", ...(extra[name] ?? {}) };
   }
   if (refusals[name]) throw refusals[name];
   return { written: 2, already: false };
@@ -87,10 +89,12 @@ const click = async (w: any, id: string) => {
 };
 const made = (url: string) => calls.filter((c) => c.url === url);
 
+enableAutoUnmount(afterEach);
 beforeEach(() => {
   calls.length = 0;
   statements = {};
   states = {};
+  extra = {};
   refusals = {};
   hold = null;
   phone.value = false;
@@ -294,6 +298,186 @@ describe("check and fix", () => {
     await drop(w, [pdf("2025-01.account.5129.pdf", "5129", "2025-01")]);
     await click(w, "wizard-read");
     expect(w.text()).not.toMatch(/reconcile|parse|batch|proof|dedupe|mask/i);
+  });
+});
+
+describe("what the review found", () => {
+  const january = () => pdf("2025-01.account.5129.pdf", "5129", "2025-01");
+
+  it("says when an earlier year's rows are left out, and keeps them on request", async () => {
+    const w = mountWizard();
+    extra["2025-01.account.5129.pdf"] = { stray: 2, earlierFrom: "2025-01-01" };
+    await drop(w, [january()]);
+    await click(w, "wizard-read");
+    expect(w.get('[data-testid="wizard-early"]').text()).toContain("2 rows from before Jan 1, 2025 are left out");
+    await click(w, "wizard-keep-early");
+    expect(w.find('[data-testid="wizard-early"]').exists()).toBe(false);
+    await click(w, "wizard-import");
+    expect(made("imports")[0]!.fields.keepEarlier).toBe("1");
+  });
+
+  it("a wrong account can be changed before importing, with a new key and no second read", async () => {
+    const w = mountWizard();
+    await drop(w, [january()]);
+    await click(w, "wizard-read");
+    await click(w, "wizard-show-ready");
+    await w.get('[data-testid="wizard-ready"] button').trigger("click");
+    await w.get('[data-testid="wizard-account"]').setValue("savings");
+    await settle();
+    await click(w, "wizard-back");
+    await click(w, "wizard-import");
+    expect(made("read-pdf")).toHaveLength(1);
+    expect(made("imports").map((c) => c.fields.accountId)).toEqual(["savings"]);
+  });
+
+  it("a ready statement can be left out, and dropping it again brings its reading back", async () => {
+    const w = mountWizard();
+    const file = january();
+    await drop(w, [file]);
+    await click(w, "wizard-read");
+    await click(w, "wizard-show-ready");
+    await w.get('[data-testid="wizard-ready"] button').trigger("click");
+    await click(w, "wizard-leave-this");
+    expect(w.find('[data-testid="wizard-import"]').exists()).toBe(false);
+    await drop(w, [file]);
+    expect(w.get('[data-testid="wizard-import"]').text()).toBe("Import 1 Statement");
+    expect(made("read-pdf")).toHaveLength(1);
+  });
+
+  it("a name and a misread statement that both fit no account can still add one", async () => {
+    const w = mountWizard({ past: past([]) });
+    await drop(w, [pdf("statements-9999-.pdf", "9199", "2025-01")]);
+    await click(w, "wizard-read");
+    await click(w, "wizard-add-account");
+    expect(w.findComponent(AddForm).props("initialMask")).toBe("9999");
+  });
+
+  it("digits only the assistant read are to be checked before an account is added", async () => {
+    const w = mountWizard();
+    await drop(w, [pdf("march.pdf", "9129", "2025-03")]);
+    await click(w, "wizard-read");
+    expect(w.find('[data-testid="wizard-check-digits"]').exists()).toBe(true);
+  });
+
+  it("a bank download dropped while checking is shown", async () => {
+    const w = mountWizard();
+    await drop(w, [january()]);
+    await click(w, "wizard-read");
+    await drop(w, [file("march.csv")]);
+    expect(w.get('[data-testid="wizard-downloads"]').text()).toContain("march.csv");
+  });
+
+  it("the fix screen names the day that is off, and a row can be added there", async () => {
+    const w = mountWizard();
+    states["2025-01.account.5129.pdf"] = "does_not_add_up";
+    extra["2025-01.account.5129.pdf"] = { doubtDays: [{ after: "2025-01-04", date: "2025-01-05", amount: -412 }] };
+    await drop(w, [january()]);
+    await click(w, "wizard-read");
+    await click(w, "wizard-fix");
+    expect(w.get('[data-testid="pdf-days"]').text()).toContain("After Jan 4, 2025, up to Jan 5, 2025: these rows come to $412.00 more than the bank says.");
+    expect(w.findAll('[data-testid="pdf-row"]')).toHaveLength(2);
+    await click(w, "pdf-add-on");
+    expect(w.findAll('[data-testid="pdf-row"]')).toHaveLength(3);
+  });
+
+  const two = () => [january(), pdf("2025-02.account.5129.pdf", "5129", "2025-02")];
+
+  it("another community chosen while reading: nothing more is read, and the paid reading is kept for the first", async () => {
+    const w = mountWizard();
+    let release!: () => void;
+    hold = new Promise((r) => (release = r));
+    const files = two();
+    await drop(w, files);
+    await click(w, "wizard-read");
+    await w.setProps({ orgId: "org-2", past: past([]) });
+    release();
+    hold = null;
+    await settle();
+    expect(made("read-pdf").map((c) => c.fields.orgId)).toEqual(["org-1"]);
+    expect(made("preview")).toHaveLength(0);
+    w.unmount();
+
+    const back = mountWizard();
+    await drop(back, files);
+    await click(back, "wizard-read");
+    expect(made("read-pdf")).toHaveLength(2);
+  });
+
+  it("leaving the page stops the reads", async () => {
+    const w = mountWizard();
+    let release!: () => void;
+    hold = new Promise((r) => (release = r));
+    await drop(w, two());
+    await click(w, "wizard-read");
+    w.unmount();
+    release();
+    await settle();
+    expect(made("read-pdf")).toHaveLength(1);
+  });
+
+  it("when reading can't go on, what is ready still imports and the rest can be left out", async () => {
+    const w = mountWizard();
+    const files = two();
+    statements["2025-02.account.5129.pdf"]!.error = Object.assign(new Error("402"), { statusCode: 402, data: { message: "No AI credits left." } });
+    await drop(w, files);
+    await click(w, "wizard-read");
+    expect(w.get('[data-testid="wizard-read-left"]').text()).toBe("Read 1 Statement");
+    expect(w.get('[data-testid="wizard-cost"]').text()).toContain("1 statement still to read");
+    await click(w, "wizard-import");
+    expect(made("imports")).toHaveLength(1);
+    await click(w, "wizard-leave-unread");
+    expect(w.find('[data-testid="wizard-read-left"]').exists()).toBe(false);
+  });
+
+  it("an import that fails says so", async () => {
+    const w = mountWizard();
+    await drop(w, [january()]);
+    await click(w, "wizard-read");
+    refusals["2025-01.account.5129.pdf"] = Object.assign(new Error("500"), { statusCode: 500, data: { message: "Something went wrong." } });
+    await click(w, "wizard-import");
+    expect(w.get('[data-testid="wizard-refused"]').text()).toContain("was not imported.");
+    delete refusals["2025-01.account.5129.pdf"];
+    await click(w, "wizard-import");
+    expect(w.find('[data-testid="wizard-refused"]').exists()).toBe(false);
+  });
+
+  it("four digits that may be a year do not choose the account by themselves", async () => {
+    const w = mountWizard({ past: past([account("checking", "2024"), account("savings", "5872")]) });
+    await drop(w, [pdf("march 2024.pdf", null, "2024-03")]);
+    await click(w, "wizard-read");
+    expect(w.find('[data-testid="wizard-question"]').exists()).toBe(true);
+    expect(made("preview")).toHaveLength(0);
+  });
+
+  it("balances that don't meet across a short hole are said", async () => {
+    const filed = { id: "i", state: "imported", periodStart: "2024-12-01", periodEnd: "2024-12-20", opening: 1, closing: 50, fileName: "old.pdf", fileSize: 1 };
+    const w = mountWizard({ past: past([account("checking", "5129", [filed])]) });
+    await drop(w, [january()]);
+    await click(w, "wizard-read");
+    expect(w.find('[data-testid="wizard-missing"]').exists()).toBe(false);
+    expect(w.get('[data-testid="wizard-break"]').text()).toContain("January 2025 starts at");
+  });
+
+  it("a file dropped beside the drop area does not open in the browser", () => {
+    const w = mountWizard();
+    const dropped = () => Object.assign(new Event("drop", { cancelable: true }), { dataTransfer: { types: ["Files"], dropEffect: "" } });
+    const e = dropped();
+    window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
+    w.unmount();
+    const after = dropped();
+    window.dispatchEvent(after);
+    expect(after.defaultPrevented).toBe(false);
+  });
+
+  it("a row added before one in doubt leaves the doubt on the same row", async () => {
+    const statement = { periodStart: "2025-01-01", periodEnd: "2025-01-31", opening: 0, closing: 3, rows: [1, 2].map((n) => ({ date: `2025-01-0${n}`, description: `ROW ${n}`, amount: n, balance: null, page: 1 })) };
+    const AppInput = defineComponent({ props: ["modelValue"], setup: (p) => () => h("input", { value: p.modelValue }) });
+    const w = mount(PdfFix, { props: { statement, doubt: [{ line: 2, date: "2025-01-02", amount: 1 }], problems: [], addsUp: false, busy: false }, global: { components: { AppButton, AppInput, DateInput: AppInput, Label: pass } } });
+    await w.get('[data-testid="pdf-add-before"]').trigger("click");
+    const values = w.findAll('[data-testid="pdf-doubt"] input').map((i) => (i.element as HTMLInputElement).value);
+    expect(values).toContain("ROW 2");
+    expect(w.findAll('[data-testid="pdf-row"]')).toHaveLength(1);
   });
 });
 

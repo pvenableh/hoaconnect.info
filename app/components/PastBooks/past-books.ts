@@ -92,6 +92,8 @@ export interface StatementPreview {
   proof: { addsUp: boolean; gap: number; jump: { text: string } | null } | null;
   /** A PDF that does not add up: the rows where its running balance jumps (`line`: place in the statement sent, 1-based). */
   doubt?: Array<{ line: number; date: string; amount: number }>;
+  /** When no row can be named: the days whose printed ending balance the rows do not explain. */
+  doubtDays?: Array<{ after: string | null; date: string; amount: number }>;
   warnings: string[];
 }
 

@@ -120,6 +120,9 @@ The rule is pure: `dedupeImport(incoming, stored, { horizon })` in
   unproved. A daily ending balance table is not read as rows. A month with no activity (no rows, both dates, the same balance at each end) is ready,
   writes no rows and is kept; it is judged against the start by its last day. A statement that starts
   in an earlier year keeps those days when an older statement of the account is in the drop or filed.
+  A row dated more than 7 days outside the printed period must be corrected first. When it does not add up,
+  the rows whose running balance jumps are named (`doubt`), else the days the statement's own table of daily
+  balances disagrees with (`doubtDays`).
 
 ### 2.5 The add-up proof (rule 3)
 

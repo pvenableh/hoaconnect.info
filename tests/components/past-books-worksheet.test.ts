@@ -232,6 +232,8 @@ describe("views and filters", () => {
   it("shows how far each account is labelled", async () => {
     const w = await open();
     expect(w.get('[data-testid="progress"]').text()).toContain("Operating checking ••6789: 3 of 7 rows labelled");
+    // Whoever reads the year, not only who uploads.
+    expect(w.get('[data-testid="progress-csv"]').attributes("href")).toContain("/api/org/past-books/accounts/chk/rows.csv?");
   });
 });
 

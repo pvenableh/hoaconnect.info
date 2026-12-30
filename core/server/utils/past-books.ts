@@ -23,7 +23,7 @@ import {
   statementTitle, trimStatement, uploadExternalId, withKnownColumns, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
 } from "#core/shared/bank/statement-import";
 import { last4sFromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
-import { pdfStatementFrom, readPdfStatement, rowsInDoubt, type PdfStatement, type RowInDoubt } from "#core/shared/bank/statement-pdf";
+import { daysInDoubt, pdfStatementFrom, readPdfStatement, rowsInDoubt, type DayInDoubt, type PdfStatement, type RowInDoubt } from "#core/shared/bank/statement-pdf";
 import { cents } from "#core/shared/money/charge-corrections";
 import { orgHatsFrom } from "#core/server/utils/money-access";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
@@ -358,6 +358,8 @@ export interface Prepared {
   jump: BalanceJump | null;
   /** A PDF that does not add up: every row where its running balance jumps (the fix screen). */
   doubt: RowInDoubt[];
+  /** Named only when no row is: a statement with a table of daily balances and none beside its rows. */
+  doubtDays: DayInDoubt[];
   warnings: string[];
 }
 
@@ -424,7 +426,7 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
   const base: Prepared = {
     state: "ready", statement: null, headers: [], columnMap: null, mapProblem: null, bank: null, start, openingCents: null, closingCents: null, balancesFromFile: false, leftOut: { pending: 0, earlier: 0, later: 0 }, stray: 0, earlierFrom: null, laterFrom: null,
     years: [], incoming: [], afterStart: [],
-    create: [], alreadyHere: [], notInFeed: [], notOnStatement: [], toWrite: [], horizon: null, proof: null, jump: null, doubt: [], warnings: [],
+    create: [], alreadyHere: [], notInFeed: [], notOnStatement: [], toWrite: [], horizon: null, proof: null, jump: null, doubt: [], doubtDays: [], warnings: [],
   };
 
   let statement: ReadStatement;
@@ -509,6 +511,8 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
   const proof = proveImport({ openingCents: kept.openingCents!, closingCents: kept.closingCents!, rowCents: [...inPeriod, ...toWrite.map((r) => r.cents)] });
   const jump = balanceJump(kept.rows, statement.openingCents == null ? null : kept.openingCents);
   const doubt = statement.format === "pdf" && !proof.addsUp ? rowsInDoubt(kept.rows, kept.openingCents, kept.closingCents) : [];
+  // Over the statement as printed: the days and rows a person compares with the PDF.
+  const doubtDays = statement.format === "pdf" && !proof.addsUp && !doubt.length ? daysInDoubt(statement.rows, statement.openingCents, upload.pdf?.daily) : [];
   const years = refusedYears(toWrite, read, startMonth);
   return {
     ...base,
@@ -521,6 +525,7 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
     proof,
     jump,
     doubt,
+    doubtDays,
     years,
     state: years.length ? "year_refused" : proof.addsUp ? "ready" : "does_not_add_up",
   };
@@ -575,6 +580,8 @@ export function preparedOut(p: Prepared) {
     proof: proofOut(p),
     /** A PDF's rows in doubt: `line` is the row's place in the `pdfStatement` sent (1-based). */
     doubt: p.doubt.map((d) => ({ line: d.line, date: d.date, amount: d.jumpCents / 100 })),
+    /** The days whose printed ending balance the rows do not explain, when no row can be named. */
+    doubtDays: p.doubtDays.map((d) => ({ after: d.after, date: d.date, amount: d.offCents / 100 })),
     warnings: p.warnings,
   };
 }

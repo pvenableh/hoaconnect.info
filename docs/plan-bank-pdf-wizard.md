@@ -42,8 +42,8 @@ app's own model, prompt, tool and clean-up, and compared with the bank's CSV exp
 
 Both are fixed (the prompt names the table and asks for the digits one by one; `pdfStatementFrom`
 drops a $0 daily-balance line; the wizard asks once about an ending no account has, starting at the
-file name's account). **Neither fix has been re-read against real statements**: re-read the three
-affected months to confirm. Not covered: other months, 2023 and 2024 statements, the screens.
+file name's account). A re-read of the three affected months with both
+fixes (main at `27567881`) was right on all three. Phase 5a then changed the prompt again (see its notes). Not covered: other months, 2023 and 2024 statements, the screens.
 
 ## Wizard design
 
@@ -219,12 +219,73 @@ Each imported statement has **Download CSV** beside View File; an account's head
 `fiscalStartMonth`). Descriptions are one line, and one starting `=`, `+`, `-` or `@` gets an apostrophe.
 
 - Statements and Accounts in Past Years shows to whoever may upload, so a reader who may not (a board
-  member without that right) has no button there, though the route answers them.
+  member without that right) has no button there. Phase 5a gave them one in the year view.
 - Not checked on screen, and no file was loaded into QuickBooks.
 
 ## Walk and review notes
 
-(phase 5)
+### Phase 5a: code review (2026-12-30)
+
+Read against the design; nothing was walked, no model was called and no real statement was read.
+
+**Holds.** `read-pdf` refuses everything it can before spending, and a read that may have been charged is only
+repeated by **Read Again**. The import route proves every statement again, whatever the browser says. A lost
+answer is retried with the same key. The CSV route is scoped to the community and gives only what the year
+view already shows; a description that starts like a formula is made text.
+
+**Fixed:**
+
+- **Choosing another community while reading** kept reading, and charged the new community. The run now ends after the
+  file being read, and that reading is kept for the community that paid. Leaving the page ends a run the same way.
+- **Ready statements could not be imported while any were unread**, a dead end with no AI credits left. Import and Read
+  now stand side by side, and unread files can be left out.
+- **An import that failed without a reason the check shows** (a server fault) said nothing. It is now said by name.
+- **Balances that don't meet** across a hole of 8 to 15 days, too short to be a missing month, were not said.
+- **A year taken for an account:** `statements-2024-01.pdf` read as account 2024. And when no digits can be read
+  from the statement, four digits before the extension no longer choose the account; the person is asked.
+- Answering one account question renewed the import key of every file; now only of the files it moves. A file dropped
+  beside the drop area no longer opens in the browser and takes the page with it.
+- **A row dated in the wrong year still added up.** December read as next December widened the statement's
+  period to a year and would have imported. A row more than 7 days outside the printed period is now one to fix.
+  When most rows are outside, the period is taken as misread and the rows' days are used.
+- **Rows left out without a word.** The first statement of an account, when it starts in the year before, showed
+  as ready with those rows dropped. It now says so, with **Keep Them**.
+- **A wrong account could not be put right** before importing. The fix screen has the account, and **Leave This
+  Statement Out**; changing the account makes a new key and checks again without a read. Dropping a left-out
+  file again brings its reading back instead of paying for it.
+- **A dead end:** a file name and a statement with two endings nobody has, and no accounts yet, offered nothing.
+  It now offers **Add This Account**. Digits known only from the reading ask to be checked first.
+- **The fix screen moved its warnings** to the wrong rows after **Add a Row Before**, and stayed locked when a check
+  got no answer.
+- The second copy of a file counted as "in"; months still to read showed as "to fix"; a file over 4 MB had no words
+  on Check; files dropped there showed no cost, and a CSV dropped there was not shown; **Download 2022** was offered
+  for rows that had been left out.
+
+**Departure from the design:** when no digits can be read from the statement but the file name says the account in
+words (`checking.5129`, `statements-5129-`), the name is used without asking. The account shows above the month and
+can be changed before importing.
+
+**Decided:**
+
+- **The daily balance table is read into its own field** (`daily_balances`, kept as `daily`). When a statement that
+  prints no balance beside its rows does not add up, the preview answers `doubtDays` and the fix screen names the
+  days, shows their rows and offers **Add a Row** there. It is only a hint: the add-up check alone decides. This
+  changed the prompt and the tool after the trial's re-read, so **the new prompt has not met a real statement**.
+- **Download CSV sits beside each account's progress** in the year view, for whoever can read it, helpers included.
+  Hidden accounts download too, since that view shows their rows.
+
+**For the walk to check:**
+
+- Re-read two or three real checking statements first: same rows as before, no $0 rows, the day table filled in.
+- Drop files on the sheet, beside the list, and on Check; three accounts at once; an account that isn't here yet.
+- Fix: a missing row in a statement with a day table, then **Check Again**; change the account; leave one out and drop
+  it again; close with something typed.
+- Switch community while reading, and leave the page while reading: no read after the current one.
+- Stop and close while reading, reopen, reload the page, carry on: the credits used must not go up twice.
+- A statement from Dec 30 to Jan 31, as the first one and after an older one.
+- 375 wide: the month strip, the account select, the footer's buttons, the fix rows, Download CSV in the progress list.
+- Load one downloaded CSV into QuickBooks or a spreadsheet; an account-year with a missing month.
+- The cost shown against the credits used. By the trial's figures it is probably on the high side.
 
 ## Open for Peter
 

@@ -515,6 +515,12 @@ describe("Download as CSV", () => {
     id, organization: ORG, account, date, amount: "-12.50", name: id, source: "upload", pending: false, removed_at: null, ...extra,
   });
 
+  it("a hidden account's year still downloads, as the year view shows its rows", async () => {
+    state.db.bank_accounts!.push({ id: "gone", organization: ORG, connection: "c1", name: "Hidden", status: "hidden" });
+    state.db.bank_transactions!.push(row("OLD FEE", "gone", "2025-03-04"));
+    expect(lines(await download("gone", { year: 2025 }))[0]).toContain("OLD FEE");
+  });
+
   it("gives one statement and one year the account's stored rows", async () => {
     const res = await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED });
     const whole = await download("old", { statement: res.import.id });

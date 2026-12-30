@@ -6,7 +6,7 @@
   sheet. Hosted by Past Years and Setup › Bank.
 -->
 <script setup lang="ts">
-import { reactive } from "vue";
+import { onBeforeUnmount, onMounted, reactive } from "vue";
 import WizardCheck from "./WizardCheck.vue";
 import WizardFiles from "./WizardFiles.vue";
 import { useStatementWizard, plural } from "./statement-wizard";
@@ -51,6 +51,15 @@ watch(downloadOpen, (isOpen) => {
   if (!isOpen && !open.value) wizard.downloads.splice(0);
 });
 
+/** A file dropped beside the drop area would open in the browser, and take the page with it. */
+function strayDrop(event: DragEvent) {
+  if (!open.value || event.defaultPrevented || !event.dataTransfer?.types.includes("Files")) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = "none";
+}
+onMounted(() => ["dragover", "drop"].forEach((n) => window.addEventListener(n, strayDrop as EventListener)));
+onBeforeUnmount(() => ["dragover", "drop"].forEach((n) => window.removeEventListener(n, strayDrop as EventListener)));
+
 watch(open, (isOpen) => {
   if (isOpen) return;
   // Reading stops after the file being read; what was read is kept.
@@ -65,8 +74,8 @@ function finish() {
 }
 
 const step = computed(() => (wizard.step === "files" ? "1 of 2 · Files" : "2 of 2 · Check and fix"));
-/** Files already read and kept (a reload), waiting only for the free check. */
-const kept = computed(() => wizard.items.filter((i) => i.status === "read").length);
+/** Files already sent to be read (a reload, or what an import left), waiting only for Check and fix. */
+const kept = computed(() => wizard.items.filter((i) => !i.leftOut && (i.status === "read" || i.status === "could_not_read")).length);
 const readLabel = computed(() => {
   if (wizard.unread.length) return `Read ${plural(wizard.unread.length, "Statement")}`;
   return kept.value ? `Check ${plural(kept.value, "Statement")}` : "Read Statements";
@@ -87,12 +96,12 @@ const range = computed(() => {
       <AppDropTarget :accepts="['Files']" @files="add">
         <input ref="input" type="file" multiple accept=".pdf,.csv,.ofx,.qfx,.qbo,.txt,application/pdf" class="sr-only" tabindex="-1" aria-label="Statement files" data-testid="wizard-input" data-sheet-no-dirty @change="chosen">
         <WizardFiles v-if="wizard.step === 'files'" :org-id="orgId" :wizard="wizard" @choose="input?.click()" @open="openDownload" @account-added="emit('account-added')" />
-        <WizardCheck v-else :org-id="orgId" :wizard="wizard" @choose="input?.click()" @account-added="emit('account-added')" @dirty="(d: boolean) => (dirty = d)" />
+        <WizardCheck v-else :org-id="orgId" :wizard="wizard" @choose="input?.click()" @open="openDownload" @account-added="emit('account-added')" @dirty="(d: boolean) => (dirty = d)" />
       </AppDropTarget>
 
       <template #footer>
         <div class="space-y-2">
-          <p v-if="wizard.step === 'check' && !wizard.fixing && !wizard.running && !wizard.unread.length && wizard.ready.length" class="text-sm t-text-muted" data-testid="wizard-total">
+          <p v-if="wizard.step === 'check' && !wizard.fixing && !wizard.running && wizard.ready.length" class="text-sm t-text-muted" data-testid="wizard-total">
             {{ plural(rows, "row") }}<template v-if="range">, {{ range }}</template>. Every one adds up.<template v-if="wizard.stayOut"> {{ wizard.stayOut }} {{ wizard.stayOut === 1 ? "stays" : "stay" }} out.</template>
           </p>
           <div class="flex flex-wrap justify-end gap-2">
@@ -109,8 +118,8 @@ const range = computed(() => {
               </template>
               <AppButton v-else type="button" variant="outline" @click="open = false">Close</AppButton>
               <template v-if="!wizard.running">
-                <AppButton v-if="wizard.unread.length" type="button" data-testid="wizard-read-left" @click="wizard.readAll()">Read {{ plural(wizard.unread.length, "Statement") }}<AiSpendMark /></AppButton>
-                <AppButton v-else-if="wizard.ready.length" type="button" data-testid="wizard-import" @click="wizard.importReady()">Import {{ plural(wizard.ready.length, "Statement") }}</AppButton>
+                <AppButton v-if="wizard.unread.length" type="button" :variant="wizard.ready.length ? 'outline' : undefined" data-testid="wizard-read-left" @click="wizard.readAll()">Read {{ plural(wizard.unread.length, "Statement") }}<AiSpendMark /></AppButton>
+                <AppButton v-if="wizard.ready.length" type="button" data-testid="wizard-import" @click="wizard.importReady()">Import {{ plural(wizard.ready.length, "Statement") }}</AppButton>
               </template>
               <AppButton v-if="wizard.done !== null && !wizard.running" type="button" :variant="wizard.ready.length || wizard.unread.length ? 'outline' : undefined" data-testid="wizard-finish" @click="finish">Done</AppButton>
             </template>

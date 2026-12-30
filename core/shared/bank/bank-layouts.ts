@@ -62,7 +62,7 @@ const YEAR = /^(19|20)\d\d$/;
  */
 export function last4sFromFileName(name: string | null | undefined): { named: string | null; tail: string | null } {
   const s = String(name ?? "").trim();
-  const sure = /^chase(\d{4})_activity/i.exec(s)?.[1] ?? /statements-(\d{4})-/i.exec(s)?.[1];
+  const sure = /^chase(\d{4})_activity/i.exec(s)?.[1] ?? /statements-(?!(?:19|20)\d\d-\d)(\d{4})-/i.exec(s)?.[1];
   // Four digits followed by a month are a date; a year after one of these words may be one too.
   const worded = /(?<![a-z])(?:checking|savings|account|acct|ending)[-_. #]*(\d{4})(?!\d)(?![-_.]\d)/i.exec(s)?.[1];
   const tail = /(?<!\d)(\d{4})\.[a-z]+$/i.exec(s)?.[1] ?? null;

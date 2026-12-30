@@ -16,6 +16,13 @@ const phone = usePhoneLayout();
 
 const adding = ref(false);
 const picked = ref(props.question.placement.ask === "which" ? props.question.placement.start : "");
+/** The digits a new account starts with: the file name's, else the statement's. */
+const digits = computed(() => {
+  const p = props.question.placement;
+  return p.ask === "no_account" ? p.last4 : (p.named ?? p.printed ?? "");
+});
+/** Read, and not in the file's name: digits can be misread, and a new account would keep them. */
+const readOnly = computed(() => props.question.placement.ask === "no_account" && props.question.files.some((f) => f.status === "read") && !props.question.files.some((f) => f.name.includes(digits.value)));
 const names = computed(() => props.question.files.map((f) => f.name).join(", "));
 const text = computed(() => {
   const p = props.question.placement;
@@ -52,10 +59,11 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
   <div class="space-y-2 text-sm t-text" data-testid="wizard-question" data-sheet-no-dirty>
     <p class="font-medium">{{ text }}</p>
     <p class="t-text-muted break-words">{{ names }}</p>
-    <template v-if="question.placement.ask === 'no_account'">
+    <p v-if="readOnly" data-testid="wizard-check-digits">Check that number on the statement before you add the account.</p>
+    <template v-if="question.placement.ask === 'no_account' || !wizard.accounts.length || (question.placement.named && !wizard.accounts.some((a) => a.mask?.slice(-4) === digits))">
       <p v-if="phone" class="t-text-muted">Add this account on a computer.</p>
       <template v-else>
-        <AddAccountForm v-if="adding" :org-id="orgId" :initial-mask="question.placement.last4" @added="added" @cancel="adding = false" />
+        <AddAccountForm v-if="adding" :org-id="orgId" :initial-mask="digits" @added="added" @cancel="adding = false" />
         <AppButton v-else type="button" size="sm" variant="outline" data-testid="wizard-add-account" @click="adding = true">Add This Account</AppButton>
       </template>
     </template>

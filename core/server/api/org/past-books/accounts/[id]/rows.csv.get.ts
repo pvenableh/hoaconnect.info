@@ -25,7 +25,8 @@ export default defineEventHandler(async (event) => {
 
   const { read } = await pastBooksGate(event, orgId, "canRead", "Past Years", { write: false, helper: true, specs: statementSpecs(orgId, id) });
   const account = read.account?.[0];
-  if (!account || account.status === "hidden") return refusePast(404, "not_found", "Not found");
+  // A hidden account too: its past rows show in the year these readers open.
+  if (!account) return refusePast(404, "not_found", "Not found");
   const start = booksStartFrom(read);
   if (!start) return refusePast(404, "no_start", "Choose your books' start date first.");
 

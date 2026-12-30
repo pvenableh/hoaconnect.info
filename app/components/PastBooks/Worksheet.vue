@@ -29,7 +29,7 @@ import { groupIdOf, groupByPayee, isStillToExplain } from "#core/shared/bank/pas
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import { monthSharedText, monthSpan } from "#core/shared/bank/past-sharing";
-import type { PastAccountsAnswer } from "./past-books";
+import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
 import {
   VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, toCents, visibleRows,
   type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
@@ -823,6 +823,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
             <ul class="text-sm t-text-muted space-y-0.5 tabular-nums" data-testid="progress">
               <li v-for="a in progress" :key="a.id">
                 {{ a.label }}: {{ a.labelled.toLocaleString("en-US") }} of {{ a.rows.toLocaleString("en-US") }} rows labelled<template v-if="a.left"> · {{ money(a.left) }} not yet</template>
+                <a v-if="data.source !== 'reference_ledger'" :href="rowsCsvUrl(selectedOrgId!, a.id, { year: data.year })" download class="ml-2 t-text-accent hover:underline" :aria-label="`Download ${a.label}, ${data.year}, as CSV`" data-testid="progress-csv">Download CSV</a>
               </li>
             </ul>
           </div>

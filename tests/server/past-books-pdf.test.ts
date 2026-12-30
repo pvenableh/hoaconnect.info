@@ -206,6 +206,24 @@ describe("a 12-page PDF statement", () => {
   });
 });
 
+describe("a statement with a table of daily balances and none beside its rows", () => {
+  it("names the day a missed row is on; with the row added, it imports", async () => {
+    const reply: any = twelvePages();
+    const table = new Map(reply.rows.map((r: any) => [r.date, r.balance]));
+    reply.daily_balances = [...table].map(([date, balance]) => ({ date, balance }));
+    reply.rows = reply.rows.map((r: any) => ({ ...r, balance: null }));
+    const missed = reply.rows.splice(100, 1)[0];
+    ai.reply = reply;
+    const read = await readAndCheck();
+    expect(read).toMatchObject({ state: "does_not_add_up", doubt: [] });
+    expect(read.doubtDays).toEqual([expect.objectContaining({ date: missed.date, amount: missed.amount })]);
+
+    const fixed = structuredClone(read.pdf);
+    fixed.rows.splice(100, 0, { ...missed, description: "ADDED" });
+    expect(await preview(fixed)).toMatchObject({ state: "ready", doubtDays: [] });
+  });
+});
+
 describe("the proof gate: an unproved PDF never imports", () => {
   it("refuses the import of a statement that does not add up, and writes nothing", async () => {
     const reply = twelvePages();

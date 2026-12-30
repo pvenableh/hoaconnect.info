@@ -26,8 +26,8 @@ export interface StatementSpan {
   closing: number | null;
 }
 
-/** `new` is not read yet. `already` needs no read; `could_not_read` may have been charged. */
-export type FileStatus = "new" | "reading" | "read" | "could_not_read" | "already" | "too_big" | "imported";
+/** `new` is not read yet. `already` is in Past Years; `twin` is another file of this drop; `could_not_read` may have been charged. */
+export type FileStatus = "new" | "reading" | "read" | "could_not_read" | "already" | "twin" | "too_big" | "imported";
 
 export interface StatementFile<F = unknown> {
   id: number;
@@ -138,7 +138,8 @@ export function placeAccount(input: {
     if (named && !fromName.length) return { ask: "no_account", last4: named };
     return fromName.length === 1 ? { accountId: fromName[0]!.id } : { ask: "later" };
   }
-  if (!printed) return fromName.length === 1 ? { accountId: fromName[0]!.id } : { ask: "which", named, printed: null, start: "" };
+  // No digits read: a name that says the account is enough. Four digits before the extension may be a year, so ask.
+  if (!printed) return input.named && fromName.length === 1 ? { accountId: fromName[0]!.id } : { ask: "which", named, printed: null, start: fromName.length === 1 ? fromName[0]!.id : "" };
   const fromStatement = of(printed);
   // The name and the statement disagree, unless the name's account is the one the statement prints.
   if (named && named !== printed && !(fromName.length === 1 && fromStatement.some((a) => a.id === fromName[0]!.id))) {

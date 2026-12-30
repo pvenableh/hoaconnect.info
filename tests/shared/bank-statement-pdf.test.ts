@@ -3,7 +3,7 @@
  * the stripping rule, the reading into the shared shape, the rows in doubt.
  */
 import { describe, expect, it } from "vitest";
-import { PDF_SYSTEM, pdfStatementFrom, readPdfStatement, rowsInDoubt, stripIdentifiers } from "#core/shared/bank/statement-pdf";
+import { PDF_SYSTEM, daysInDoubt, pdfStatementFrom, readPdfStatement, rowsInDoubt, stripIdentifiers } from "#core/shared/bank/statement-pdf";
 import { proveImport } from "#core/shared/bank/statement-import";
 
 describe("stripIdentifiers", () => {
@@ -92,6 +92,43 @@ describe("rowsInDoubt", () => {
 
   it("a closing that disagrees with the last balance names the last row", () => {
     expect(rowsInDoubt([row(1, 100, 1100)], 1000, 1150)).toEqual([{ line: 1, date: "2025-03-01", jumpCents: 50 }]);
+  });
+});
+
+describe("a row dated far outside the statement", () => {
+  const statement = (dates: string[]) => pdfStatementFrom({ period_start: "2023-12-30", period_end: "2024-01-31", opening_balance: 0, closing_balance: dates.length, rows: dates.map((date) => ({ date, description: "X", amount: 1, balance: null })) })!;
+
+  it("is a problem to fix, not a row of another year that still adds up", () => {
+    const s = readPdfStatement(statement(["2024-12-30", "2024-01-05", "2024-01-31"]));
+    expect(s.problems).toEqual([{ line: 1, reason: "bad_date", text: "X" }]);
+    expect([s.periodStart, s.periodEnd]).toEqual(["2023-12-30", "2024-01-31"]);
+  });
+
+  it("when most rows are outside, the period was misread: the rows' days are used", () => {
+    const s = readPdfStatement(statement(["2023-03-02", "2023-03-15"]));
+    expect(s.problems).toEqual([]);
+    expect([s.periodStart, s.periodEnd]).toEqual(["2023-03-02", "2023-03-15"]);
+  });
+});
+
+describe("daysInDoubt", () => {
+  const row = (n: number, date: string, cents: number) => ({ n, date, cents, name: "x", balanceCents: null });
+  const rows = [row(1, "2025-03-03", 100), row(2, "2025-03-05", 250), row(3, "2025-03-09", 50)];
+
+  it("names the day a row is missing, once", () => {
+    expect(daysInDoubt(rows, 1000, [{ date: "2025-03-03", balance: 11 }, { date: "2025-03-05", balance: 9.5 }, { date: "2025-03-09", balance: 10 }]))
+      .toEqual([{ after: "2025-03-03", date: "2025-03-05", offCents: -400 }]);
+  });
+
+  it("names nothing when every day agrees, or there is no table", () => {
+    expect(daysInDoubt(rows, 1000, [{ date: "2025-03-09", balance: 14 }])).toEqual([]);
+    expect(daysInDoubt(rows, 1000, undefined)).toEqual([]);
+  });
+
+  it("the table is kept beside the rows, never as rows; a line that can't be read is dropped", () => {
+    const s = pdfStatementFrom({ rows: [], daily_balances: [{ date: "2025-03-03", balance: 11 }, { date: "?", balance: 1 }, null] })!;
+    expect(s).toMatchObject({ rows: [], daily: [{ date: "2025-03-03", balance: 11 }] });
+    expect(pdfStatementFrom(s)!.daily).toEqual(s.daily);
   });
 });
 

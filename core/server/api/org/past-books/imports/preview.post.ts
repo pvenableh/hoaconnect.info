@@ -21,7 +21,8 @@
  *   year_refused     a year of the new rows takes no more (`years`)
  *   needs_balances   no opening or closing balance in the file: type them
  *   does_not_add_up  the proof (rule 3) fails: `proof.gap`, and `proof.jump` where the balance column jumps;
- *                    for a PDF, `doubt`: every row where its running balance jumps
+ *                    for a PDF, `doubt`: every row where its running balance jumps, else
+ *                    `doubtDays`: the days its table of daily balances disagrees with the rows
  *   ready            `create` new rows, `alreadyHere`, `notInFeed` (tick to add), `notOnStatement`
  *
  * Who: admins, the Treasurer and the Secretary (`records:keep`), then payments or funds.

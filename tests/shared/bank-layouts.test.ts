@@ -75,6 +75,7 @@ describe("the account in the file name", () => {
     // A year is not an account: it counts only when an account has those digits.
     expect(last4sFromFileName("2024.pdf")).toEqual({ named: null, tail: "2024" });
     expect(last4sFromFileName("checking-2024.pdf")).toEqual({ named: null, tail: "2024" });
+    expect(last4sFromFileName("statements-2024-01.pdf")).toEqual({ named: null, tail: null });
     expect(last4sFromFileName("checking-2024-01.pdf")).toEqual({ named: null, tail: null });
     expect(last4sFromFileName("march statement 5129.pdf")).toEqual({ named: null, tail: "5129" });
   });
