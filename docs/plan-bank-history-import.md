@@ -1,6 +1,6 @@
 # Plan — Bring in bank history: the Chase files for 1033 Lenox, done the way a user would
 
-Status: **written 2026-12-29, nothing started.** Conductor prompt: `docs/prompts/bank-history-import-conductor.md`.
+Status: **all three runs done, 2026-12-29.** Open: F29, F31 to F33 (§8). Conductor prompt: `docs/prompts/bank-history-import-conductor.md`.
 
 Behind this plan (a session reads only the part its row names):
 - `docs/spec-past-books.md` — Past Years: upload, the balance proof, what a row is, one source per year, sharing.
