@@ -15,8 +15,13 @@
  */
 import { MODEL_TIERS, estimateCredits } from "../ai/credits";
 
-/** About what one month's statement costs to read: a few pages in, its rows out. Shown before starting. */
-export const PDF_READ_CREDITS = estimateCredits({ inputTokens: 18_000, outputTokens: 4_000 }, MODEL_TIERS.standard);
+/**
+ * About what one busy month's statement costs to read: a few pages in, its
+ * rows out (the 2026-12-30 trial averaged about 235 credits, up to about 4,200
+ * tokens out). Shown before starting. A free account is metered at cost, so it
+ * pays about a quarter of this.
+ */
+export const PDF_READ_CREDITS = estimateCredits({ inputTokens: 8_000, outputTokens: 3_500 }, MODEL_TIERS.standard);
 
 /** What a month's balances and days are, from a reading or from a statement already imported. */
 export interface StatementSpan {

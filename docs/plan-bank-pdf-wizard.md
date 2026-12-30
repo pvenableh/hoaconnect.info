@@ -293,7 +293,7 @@ can be changed before importing.
 
 ### Phase 5b: screen walk (2026-12-30)
 
-`payments-test` only, dev server, desk and 375 wide, made-up PDFs. **No model read happened:** the community has no
+`payments-test` only, dev server, desk and 375 wide, made-up PDFs. **No model read in this pass:** the community had no
 AI credits (the read was refused before charging, and the files stayed unread). Readings matching the PDFs were put
 where the wizard keeps paid ones, so everything after the read ran for real against the server.
 
@@ -318,12 +318,17 @@ the statements and the added account put the years back to what they were. At 37
 **Guide:** "Bring in your bank history" now describes these screens; "Bank history into QuickBooks" shows to setups
 B and C only (the guide tests keep the name out of the others).
 
-**Not walked:** a read on screen (and so the cost shown against credits used, stop, reload or community switch while
-reading); loading a CSV into QuickBooks. The current prompt on real statements is covered by the re-read under
+**Real reads, later the same day:** 1,000 credits granted to `payments-test` (958 left). Three made-up statements
+read by the model: rows, balances, the daily balance table, the last four and a month with no activity all right.
+**Stop** ended the run after the file being read; a reload and the same drop brought that reading back, and only the
+other two were read. 42 credits used in all. May's missing row was named by its day, fixed, imported and removed.
+The wizard quoted 1,368 for them: the figure was 456 a statement, now 306 (the trial's real ones averaged about 235;
+a free account pays about a quarter).
+
+**Not walked:** a community switch or leaving the page while reading; loading a CSV into QuickBooks. The current prompt on real statements is covered by the re-read under
 "Trial results".
 
 ## Open for Peter
 
-- Add AI credits to `payments-test` (or say which community) so a read, its cost, and stopping or reloading mid-read can be seen on screen.
 
 - Where are the 2023 and 2024 PDF statements? None were found on this computer.
