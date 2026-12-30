@@ -828,6 +828,39 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
   });
 });
 
+describe("two presses on Confirm", () => {
+  const usual = (kind: string, category: string) => ({ ...line({ amount: -15, kind, category, confirmed: false, suggestedFrom: "pack" }), id: "" });
+
+  it("takes no second press on the next payee for a moment, then takes it (F33)", async () => {
+    const bank = (id: string, amount: number, name: string, suggestion: unknown) => row(id, "2026-03-03", amount, name, { payeeKey: name.toLowerCase(), uploaded: true, suggestion });
+    world.rows = [
+      bank("f1", -15, "SERVICE FEE", usual("bank_fee", "bank_fees")),
+      bank("i1", 2, "INTEREST PAYMENT", { ...usual("bank_interest", "interest"), amount: 2 }),
+    ];
+    const w = await open();
+    const confirms = () => w.findAll('[data-testid="payee-confirm"]');
+    expect(confirms()).toHaveLength(2);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      calls = [];
+      await confirms()[0]!.trigger("click");
+      await vi.advanceTimersByTimeAsync(0);
+      await flushPromises();
+      const posts = () => calls.filter((c) => c.method === "POST").length;
+      const first = posts();
+      expect(confirms()[0]!.attributes("aria-disabled")).toBe("true");
+      await confirms()[0]!.trigger("click");
+      expect(posts()).toBe(first);
+      await vi.advanceTimersByTimeAsync(800);
+      expect(confirms()[0]!.attributes("aria-disabled")).toBeUndefined();
+      await confirms()[0]!.trigger("click");
+      expect(posts()).toBeGreaterThan(first);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe("a sender who pays dues and an assessment", () => {
   const owed = (category: string, fund: string, suggestedFrom = "same_payee") => ({ ...line({ kind: "owner_payment", unit: "u4b", category, fund, confirmed: false, suggestedFrom }), id: "" });
   const paid = (id: string, account: string, suggestion: unknown) => row(id, "2026-03-03", 400, "ZELLE FROM TESSA MOORHEN", { account, payeeKey: "tessa moorhen", uploaded: true, suggestion });

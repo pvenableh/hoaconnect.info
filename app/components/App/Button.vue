@@ -60,7 +60,7 @@ function hold(e: Event) {
     :class="cn(appButtonClasses({ variant: props.variant }), props.class, saving && 'cursor-default opacity-50')"
     :style="minWidth ? { minWidth } : undefined"
     :data-saving="saving ? '' : undefined"
-    :aria-disabled="saving || undefined"
+    :aria-disabled="saving || $attrs['aria-disabled'] || undefined"
     :aria-busy="saving || undefined"
     @click.capture="hold"
   >

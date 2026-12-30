@@ -5,6 +5,7 @@
   The worksheet does the writing. A phone confirms only.
 -->
 <script setup lang="ts">
+import { onBeforeUnmount } from "vue";
 import { money } from "~/components/Bank/bank";
 import { groupByPayee, isStillToExplain, type PayeeGroup } from "#core/shared/bank/past-payees";
 import { needsVendor } from "#core/shared/bank/row-lines";
@@ -77,6 +78,16 @@ const openId = ref<string | null>(null);
 /** Whose button was pressed. */
 const pressed = ref("");
 
+/**
+ * An answered payee leaves the list and the next one's Confirm takes its place,
+ * so Confirm takes no press while saving and for a moment after (F33). Not
+ * `disabled`: the next payee's button still takes the focus.
+ */
+const PAUSE_MS = 800;
+const resting = ref(false);
+let restTimer: ReturnType<typeof setTimeout> | undefined;
+onBeforeUnmount(() => clearTimeout(restTimer));
+
 /** The panel stays where it is and the next payee takes the focus. */
 async function answered(g: Group, at: number) {
   openId.value = null;
@@ -91,7 +102,12 @@ async function send(g: Group, parts: Array<{ rowIds: string[]; label: Record<str
   pressed.value = g.id;
   const top = () => root.value?.getBoundingClientRect().top ?? 0;
   const was = top();
+  clearTimeout(restTimer);
+  resting.value = true;
   const ok = await props.label(parts);
+  // A refused answer keeps its payee where it is, so there is nothing to wait for.
+  if (ok) restTimer = setTimeout(() => (resting.value = false), PAUSE_MS);
+  else resting.value = false;
   if (ok) await answered(g, at);
   await nextTick();
   const moved = top() - was;
@@ -99,6 +115,7 @@ async function send(g: Group, parts: Array<{ rowIds: string[]; label: Record<str
 }
 
 function confirm(g: Group) {
+  if (resting.value) return;
   const s = g.suggestion!;
   // Dues and assessments are saved apart, each with its own account's category and fund (F31).
   const parts = new Map<string, PastRow[]>();
@@ -150,7 +167,7 @@ function save(g: Group, lines: Array<ReturnType<typeof wireLine>>) {
             <p v-else-if="g.homeChoice" class="text-xs t-text-muted" data-testid="payee-home-choice">{{ g.homeChoice }}</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
-            <AppButton v-if="ready.has(g.id)" size="sm" variant="outline" :saving="saving && pressed === g.id" :disabled="saving" data-testid="payee-confirm" @click="confirm(g)">Confirm</AppButton>
+            <AppButton v-if="ready.has(g.id)" size="sm" variant="outline" :saving="saving && pressed === g.id" :disabled="saving" :aria-disabled="resting || undefined" :class="resting && 'opacity-50'" data-testid="payee-confirm" @click="confirm(g)">Confirm</AppButton>
             <template v-if="!phone">
               <AppButton size="sm" variant="ghost" :aria-expanded="openId === g.id" data-testid="payee-change" @click="openId = openId === g.id ? null : g.id">
                 {{ ready.has(g.id) ? "Change" : `Label All ${g.rowIds.length.toLocaleString("en-US")}` }}

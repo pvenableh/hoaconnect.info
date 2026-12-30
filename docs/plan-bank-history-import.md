@@ -1,6 +1,6 @@
 # Plan — Bring in bank history: the Chase files for 1033 Lenox, done the way a user would
 
-Status: **all three runs done, 2026-12-29.** Open: nothing from this plan's findings, apart from the note on F33 (§8). Conductor prompt: `docs/prompts/bank-history-import-conductor.md`.
+Status: **all three runs done, 2026-12-29.** Open: nothing from this plan's findings. Conductor prompt: `docs/prompts/bank-history-import-conductor.md`.
 
 Behind this plan (a session reads only the part its row names):
 - `docs/spec-past-books.md` — Past Years: upload, the balance proof, what a row is, one source per year, sharing.
@@ -405,3 +405,5 @@ Later the same day Peter had the five payments on 5872 changed from Dues to Asse
 - F33: the panel held its place, including with a 60px block above it removed during the press (added by hand to force the case). Still true: an answered payee leaves the list, so the next payee's Confirm slides to the same spot, and a second press there would answer that one.
 - Bank page pairing: with the filter switched off locally the page offered a long list of pairs between rows that name someone; with it on, "Nothing to match". A pair the bank calls a transfer was not there to try on screen; the unit tests cover it.
 - Left in `payments-test`: the account "Screen test 9999", its 20-row 2024 statement, a few labels and the payees remembered from them.
+
+**F33 finished (2026-12-30).** After an answer, Confirm takes no press while saving and for 800 ms after, so a second press does not answer the payee that moved up. Tried in `payments-test`: the second press saved nothing.
