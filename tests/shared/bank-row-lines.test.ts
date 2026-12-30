@@ -51,6 +51,10 @@ describe("what each kind needs", () => {
   it("a home for owner payments, paid ahead and refunds, of this community", () => {
     expect(lineRefusal(deposit, [{ amountCents: 50000, kind: "owner_payment" }], ctx())?.reason).toBe("needs_unit");
     expect(lineRefusal(deposit, [pay(50000, "u9")], ctx())?.reason).toBe("needs_unit");
+    // An assessment alone may wait for its home; a home that is named must still be real.
+    expect(lineRefusal(deposit, [{ amountCents: 50000, kind: "owner_payment", category: "assessment" }], ctx())).toBeNull();
+    expect(lineRefusal(deposit, [{ amountCents: 50000, kind: "owner_payment", category: "dues" }], ctx())?.reason).toBe("needs_unit");
+    expect(lineRefusal(deposit, [{ amountCents: 50000, kind: "owner_payment", category: "assessment", unitId: "u9" }], ctx())?.reason).toBe("needs_unit");
     expect(lineRefusal(debit, [{ amountCents: -12000, kind: "owner_refund" }], ctx())?.reason).toBe("needs_unit");
   });
 

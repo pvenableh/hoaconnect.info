@@ -171,6 +171,14 @@ export const accountFundOf = (account: { fund?: string | null } | null | undefin
   account?.fund ?? operatingOf(funds as Parameters<typeof operatingOf>[0]);
 
 /**
+ * An assessment may be saved before anyone knows the home: a deposit the bank
+ * gives no name for. It counts in the year's totals and in no home's history,
+ * and reads "No home yet" until someone names the home.
+ */
+export const lacksHome = (l: { kind: string | null; category?: string | null; unit?: string | null; unitId?: string | null }): boolean =>
+  l.kind === "owner_payment" && l.category === "assessment" && !(l.unitId ?? l.unit);
+
+/**
  * Fill what a kind fixes: the category of interest, other income and a bank
  * fee; the account's fund for interest and a fee (and, with funds on, for an
  * expense or other income); nothing a kind does not
@@ -214,7 +222,7 @@ export function lineRefusal(row: { amountCents: number; date: string; source: st
     if (sign(l.amountCents) !== sign(row.amountCents)) return at("sign");
     if (dir !== 0 && sign(l.amountCents) !== dir && !isRefund(l.kind, sign(l.amountCents), row.source === "upload")) return at("sign");
 
-    if (HOME_KINDS.has(l.kind) && (!l.unitId || !ctx.units.has(l.unitId))) return at("needs_unit");
+    if (HOME_KINDS.has(l.kind) && !lacksHome(l) && (!l.unitId || !ctx.units.has(l.unitId))) return at("needs_unit");
     if (l.memberId && ctx.members && !ctx.members.has(l.memberId)) return at("bad_line");
     if (l.vendorId && ctx.vendors && !ctx.vendors.has(l.vendorId)) return at("bad_line");
 
@@ -340,7 +348,8 @@ export function suggestLines(row: { amountCents: number; name?: string | null; u
   const push = (l: LineDraft, strength: SuggestedLine["strength"] = "suggest") => {
     const key = `${l.kind}:${l.unitId ?? ""}:${l.vendorId ?? ""}:${l.category ?? ""}:${l.otherRowId ?? ""}`;
     const wrongWay = DIRECTION[l.kind] !== 0 && DIRECTION[l.kind] !== sign(amountCents) && !isRefund(l.kind, sign(amountCents), !!row.uploaded);
-    if (seen.has(key) || wrongWay) return;
+    // A suggestion always names the home: leaving it out is a person's choice.
+    if (seen.has(key) || wrongWay || (HOME_KINDS.has(l.kind) && !l.unitId)) return;
     seen.add(key);
     out.push({ ...l, strength });
   };

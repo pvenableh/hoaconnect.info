@@ -214,6 +214,11 @@ without the uploaded row, and each refusing route answers 409 `before_start` for
   leaves a bank feed row's party alone. On an uploaded row only labelling set it, so clearing (or
   relabelling to lines that name no home) empties it.
 
+**An assessment with no home** (Peter, 2026-12-30). An owner payment whose category is Assessment may
+be saved with no home, for a deposit the bank gives no name for. It counts in the year's totals and its
+fund, in no home's history, reads "No home yet" on the row, in its own view and in the year's CSV, and
+is never suggested: every suggestion names a home.
+
 ### 4.2 Kinds
 
 | Kind | Sign of row | Needs | Category | Fund |

@@ -3,6 +3,7 @@
  * document and the two CSVs. Bank wording is untrusted, so every text cell
  * goes through `csvText`.
  */
+import { lacksHome } from "#core/shared/bank/row-lines";
 import { csvText } from "#core/shared/money/bookkeeper-pack";
 import { longDay } from "#core/shared/money/opening";
 import { monthName } from "#core/shared/bank/past-summary";
@@ -155,7 +156,7 @@ export function linesCsv({ report, bankRows, lines, names }: PastReportData): st
         n(row.cents),
         n(Math.round(Number(l.amount) * 100)),
         String(l.kind),
-        names.unit.get(id(l.unit)) ?? "",
+        names.unit.get(id(l.unit)) ?? (lacksHome({ kind: l.kind, category: l.category, unit: id(l.unit) }) ? "No home yet" : ""),
         String(l.category ?? ""),
         names.fund.get(id(l.fund)) ?? "",
         months,

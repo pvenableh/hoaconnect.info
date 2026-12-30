@@ -7,7 +7,7 @@
 import type { AdjustmentProposal, BroughtForwardFallback, BroughtForwardProposal, BroughtForwardState, CloseProblem, PaidAheadProposal, PaidAheadState } from "#core/shared/bank/into-books";
 import { EXPENSE_CATEGORIES, PAST_INCOME, OWNER_PAYMENT_KEYS } from "#core/shared/finance/categories";
 import {
-  HOME_KINDS, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind, type RowState,
+  HOME_KINDS, lacksHome, lineRefusal, normaliseLine, REFUSAL_TEXT, rowState, type LineDraft, type LineKind, type RowState,
 } from "#core/shared/bank/row-lines";
 import type { Figure, YearSummary } from "#core/shared/bank/past-summary";
 import { groupIdOf, isStillToExplain } from "#core/shared/bank/past-payees";
@@ -145,7 +145,7 @@ export function stateOf(row: PastRow): RowState {
 
 const hasKind = (row: PastRow, kinds: readonly LineKind[]) => row.lines.some((l) => l.confirmed && kinds.includes(l.kind));
 
-export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "ignored" | "look";
+export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "nohome" | "ignored" | "look";
 
 export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow) => boolean }> = [
   { key: "all", label: "All", keep: () => true },
@@ -154,6 +154,7 @@ export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: Pas
   { key: "explain", label: "Still to explain", keep: isStillToExplain },
   { key: "owner", label: "Owner payments", keep: (r) => hasKind(r, ["owner_payment", "paid_ahead"]) },
   { key: "expenses", label: "Expenses", keep: (r) => hasKind(r, ["expense", "bank_fee"]) },
+  { key: "nohome", label: "No home yet", keep: (r) => r.lines.some((l) => l.confirmed && lacksHome(l)) },
   { key: "ignored", label: "Ignored", keep: (r) => hasKind(r, ["not_ours"]) },
   { key: "look", label: "Needs a look", keep: (r) => ["partly", "suggested"].includes(stateOf(r)) || r.lines.some((l) => l.kind === "unexplained") },
 ];
@@ -269,6 +270,9 @@ export function namesOf(a: Pick<YearAnswer, "units" | "funds" | "vendors">): Nam
   return { unit: (id) => find(a.units, id, "Unit"), fund: (id) => find(a.funds, id, "Fund"), vendor: (id) => find(a.vendors, id, "Vendor") };
 }
 
+/** How a saved assessment with no home reads. */
+export const NO_HOME = "No home yet";
+
 /** "Unit 4B · Dues · Mar 2025 · Operating". */
 export function lineSummary(l: RowLine, names: Names): string {
   const months = l.forMonths?.length
@@ -277,7 +281,7 @@ export function lineSummary(l: RowLine, names: Names): string {
       : `${monthLabel(l.forMonths[0]!.month)}–${monthLabel(l.forMonths.at(-1)!.month)}`
     : "";
   return [
-    l.unit ? names.unit(l.unit) : "",
+    l.unit ? names.unit(l.unit) : lacksHome(l) ? NO_HOME : "",
     l.vendor ? names.vendor(l.vendor) : "",
     l.kind === "expense" && l.category ? categoryLabel(l.category) : l.kind === "owner_payment" && l.category ? categoryLabel(l.category) : KIND_LABELS[l.kind],
     months,

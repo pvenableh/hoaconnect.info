@@ -255,7 +255,9 @@ const selectable = computed(() => editable.value && !phone.value);
 /** The form sits beside the rows. */
 const side = computed(() => wide.value && !phone.value && (editable.value || suggestMode.value));
 
-const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters, names.value)).length })));
+const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters, names.value)).length }))
+  // "No home yet" only while there is one to name.
+  .filter((t) => t.value !== "nohome" || t.count || view.value === "nohome"));
 const visible = computed(() => visibleRows(rows.value, view.value, filters, names.value));
 const shown = computed(() => visible.value.slice(0, limit.value));
 watch([view, filters], () => {

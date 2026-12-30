@@ -206,7 +206,7 @@ defineExpose({ focusField, submit, form: root });
               </select>
             </div>
             <div v-if="HOME_KINDS.has(l.kind)" class="space-y-1" data-field="home">
-              <Label :for="`${id}-home-${l.key}`">Home</Label>
+              <Label :for="`${id}-home-${l.key}`">{{ l.category === "assessment" && l.kind === "owner_payment" ? "Home (can be left empty)" : "Home" }}</Label>
               <AppCombobox :id="`${id}-home-${l.key}`" v-model="l.unit" :options="unitOptions" placeholder="Search homes" empty-text="No home matches." class="w-full" />
               <p v-if="oneSender" class="text-xs t-text-muted" data-testid="remembered-note">Remembered: later payments from this sender will be suggested for this home.</p>
             </div>
