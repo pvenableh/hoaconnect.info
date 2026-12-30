@@ -78,6 +78,8 @@ describe("the account in the file name", () => {
     expect(last4sFromFileName("statements-2024-01.pdf")).toEqual({ named: null, tail: null });
     expect(last4sFromFileName("checking-2024-01.pdf")).toEqual({ named: null, tail: null });
     expect(last4sFromFileName("march statement 5129.pdf")).toEqual({ named: null, tail: "5129" });
+    // Digits no year starts with are the account, even with the month after them.
+    expect(last4sFromFileName("savings-9999-2023-01.pdf").named).toBe("9999");
   });
 });
 

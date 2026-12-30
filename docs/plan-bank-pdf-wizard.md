@@ -25,7 +25,7 @@ decides, nothing unproved imports. No separate converter.
 | 2 | ☑ Design the wizard, in "Wizard design" below | Opus | A builder can follow it |
 | 3 | ☑ Build the wizard and fix what the trial found | Sonnet | Component, route and pure tests pass |
 | 4 | ☑ Download as CSV (a statement, or an account-year): Date, Description, Amount (money in positive) | Sonnet | Tests; full suite and typecheck |
-| 5 | ☐ Review, walk in `payments-test` with made-up statements, guide page, full suite and typecheck | Opus | Walk notes below; all green |
+| 5 | ☑ Review, walk in `payments-test` with made-up statements, guide page, full suite and typecheck | Opus | Walk notes below; all green |
 
 ## Trial results
 
@@ -44,6 +44,10 @@ Both are fixed (the prompt names the table and asks for the digits one by one; `
 drops a $0 daily-balance line; the wizard asks once about an ending no account has, starting at the
 file name's account). A re-read of the three affected months with both
 fixes (main at `27567881`) was right on all three. Phase 5a then changed the prompt again (see its notes). Not covered: other months, 2023 and 2024 statements, the screens.
+
+**Re-read with the current prompt** (`3214707d`, reported by the conducting session): 5129 Jan, Jul and Sep 2026
+gave 50 of 50, 47 of 47 and 42 of 42 rows, none extra, missed or wrong, the last four right on all three, and daily
+balances matching the CSV 17 of 17, 15 of 15 and 18 of 18. 14 real-statement reads in the whole trial.
 
 ## Wizard design
 
@@ -287,6 +291,39 @@ can be changed before importing.
 - Load one downloaded CSV into QuickBooks or a spreadsheet; an account-year with a missing month.
 - The cost shown against the credits used. By the trial's figures it is probably on the high side.
 
+### Phase 5b: screen walk (2026-12-30)
+
+`payments-test` only, dev server, desk and 375 wide, made-up PDFs. **No model read happened:** the community has no
+AI credits (the read was refused before charging, and the files stayed unread). Readings matching the PDFs were put
+where the wizard keeps paid ones, so everything after the read ran for real against the server.
+
+**Worked:** eight files dropped at once over two accounts and a CSV; an account that isn't here yet, added in place;
+an unnamed file; a misread account ending, asked; a missing month; a month that doesn't add up, with the day named,
+fixed with **Add a Row**; a December row left out and **Keep Them**; close with something typed asks first; 8
+statements imported; CSVs for 2023 and 2024 with the expected rows; a dropped file already in Past Years; removing
+the statements and the added account put the years back to what they were. At 375 nothing is wider than the screen.
+
+**Fixed:**
+
+- A 502 from the gateway reached the SDK as success: "Account added" with no account, and the unnamed file was filed
+  under it. `directusFetch` now answers such a reply as an error (any write could have done this).
+- `savings-9999-2023-01.pdf` did not count as naming 9999: digits before a date were ignored even when no year
+  starts with them.
+- Nine missing months made nine cards: a run of them is now one line.
+- The fix screen said "doesn't add up" twice and then "5 new rows to import".
+- A file in an account question could not be removed before paying to read it.
+- Smaller: a missing space in the footer total, balances without cents, the PDF's thumbnail column, "Show All 1
+  Rows", the credits message twice.
+
+**Guide:** "Bring in your bank history" now describes these screens; "Bank history into QuickBooks" shows to setups
+B and C only (the guide tests keep the name out of the others).
+
+**Not walked:** a read on screen (and so the cost shown against credits used, stop, reload or community switch while
+reading); loading a CSV into QuickBooks. The current prompt on real statements is covered by the re-read under
+"Trial results".
+
 ## Open for Peter
+
+- Add AI credits to `payments-test` (or say which community) so a read, its cost, and stopping or reloading mid-read can be seen on screen.
 
 - Where are the 2023 and 2024 PDF statements? None were found on this computer.

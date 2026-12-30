@@ -38,7 +38,7 @@ interface Draft {
 }
 
 let nextKey = 0;
-const text = (v: number | null) => (v == null ? "" : String(v));
+const text = (v: number | null) => (v == null ? "" : v.toFixed(2));
 const drafts = ref<Draft[]>([]);
 const opening = ref("");
 const closing = ref("");
@@ -143,8 +143,8 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
     </p>
 
     <template v-if="fileUrl">
-      <iframe v-if="!phone" :key="page" :src="`${fileUrl}#page=${page}`" :title="`The statement, page ${page}`" class="w-full h-80 rounded-md" data-testid="pdf-page" />
-      <a v-else :href="fileUrl" target="_blank" rel="noopener" class="t-text-accent hover:underline">Open the PDF</a>
+      <iframe v-if="!phone" :key="page" :src="`${fileUrl}#page=${page}&navpanes=0`" :title="`The statement, page ${page}`" class="w-full h-80 rounded-md" data-testid="pdf-page" />
+      <a v-else :href="fileUrl" target="_blank" rel="noopener" class="inline-block t-text-accent hover:underline">Open the PDF</a>
     </template>
 
     <div class="grid gap-3 sm:grid-cols-2">
@@ -198,7 +198,7 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
       <AppButton type="button" size="sm" variant="outline" :disabled="busy" data-testid="pdf-check" @click="check">Check Again</AppButton>
       <AppButton v-if="!drafts.length" type="button" size="sm" variant="ghost" data-testid="pdf-add-first" @click="addFirst">Add a Row</AppButton>
       <AppButton type="button" size="sm" variant="ghost" data-testid="pdf-show-all" @click="showAll = !showAll">
-        {{ showAll ? "Show Only Rows to Check" : `Show All ${drafts.length} Rows` }}
+        {{ showAll ? "Show Only Rows to Check" : drafts.length === 1 ? "Show the Row" : `Show All ${drafts.length} Rows` }}
       </AppButton>
       <span v-if="statement.periodStart && statement.periodEnd" class="t-text-muted">{{ fdate(statement.periodStart) }} to {{ fdate(statement.periodEnd) }}</span>
     </div>

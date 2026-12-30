@@ -101,4 +101,13 @@ describe("directusFetch", () => {
     await expect(client.request(createItem("hoa_units", {}))).rejects.toBeTruthy();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it.each(["application/octet-stream", ""])("never lets a gateway's page pass for a write that worked (content type %j)", async (type) => {
+    const client = createDirectus<any>("https://directus.test", { globals: { fetch: (u: string, i?: RequestInit) => directusFetch(u, i) } })
+      .with(staticToken("t"))
+      .with(rest());
+    const headers = type ? { "content-type": type } : undefined;
+    fetchMock.mockImplementation(async () => new Response(new Uint8Array([60, 104]), { status: 502, headers }));
+    await expect(client.request(createItem("hoa_units", {}))).rejects.toMatchObject({ errors: [{ extensions: { code: "SERVICE_UNAVAILABLE" } }] });
+  });
 });

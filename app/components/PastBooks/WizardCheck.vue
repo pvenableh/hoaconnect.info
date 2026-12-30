@@ -12,7 +12,7 @@ import type { PdfStatement } from "#core/shared/bank/statement-pdf";
 import MonthStrip from "./MonthStrip.vue";
 import { rowsCsvUrl } from "./past-books";
 import WizardQuestion from "./WizardQuestion.vue";
-import { monthName, plural, type StatementWizard, type WizardFile } from "./statement-wizard";
+import { monthName, monthRuns, plural, type StatementWizard, type WizardFile } from "./statement-wizard";
 
 const props = defineProps<{ orgId: string; wizard: StatementWizard }>();
 const emit = defineEmits<{ choose: []; open: [id: number]; "account-added": []; dirty: [dirty: boolean] }>();
@@ -54,6 +54,8 @@ function offers(i: WizardFile) {
     readAgain: standing === "could_not_read",
   };
 }
+/** StatementCheck, on the fix screen, says these refusals itself. */
+const saidBelow = (i: WizardFile) => ["does_not_add_up", "after_start", "year_refused"].includes(i.preview?.state ?? "");
 const nameOf = (i: WizardFile) => (i.span?.periodEnd ? `${monthName(i.span.periodEnd.slice(0, 7))} · ${i.name}` : i.name);
 const wordsOf = (i: WizardFile) => {
   const standing = props.wizard.standing(i);
@@ -99,7 +101,7 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
           <AppButton type="button" size="sm" variant="ghost" :disabled="!!wizard.running" data-testid="wizard-leave-this" @click="leaveOut(wizard.fixing)">Leave This Statement Out</AppButton>
         </div>
       </div>
-      <p v-if="wizard.standing(wizard.fixing) === 'fix'" role="alert" class="text-destructive">{{ wizard.words(wizard.fixing) }}</p>
+      <p v-if="wizard.standing(wizard.fixing) === 'fix' && !saidBelow(wizard.fixing)" role="alert" class="text-destructive">{{ wizard.words(wizard.fixing) }}</p>
       <p v-else-if="wizard.standing(wizard.fixing) === 'ready'" role="status">This one is ready.</p>
       <template v-if="wizard.fixing.reading">
         <PastBooksStatementCheck
@@ -157,7 +159,7 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
       <ul v-if="loose.length" class="divide-y t-border">
         <li v-for="i in loose" :key="i.id" class="space-y-1 py-2" data-testid="wizard-loose">
           <p class="truncate">{{ i.name }}</p>
-          <p class="t-text-muted">{{ i.note || "Not read yet." }}</p>
+          <p class="t-text-muted">{{ (i.note !== wizard.stopped && i.note) || "Not read yet." }}</p>
           <div v-if="i.status === 'could_not_read'" class="flex flex-wrap items-center gap-2">
             <AppButton type="button" size="sm" variant="outline" :disabled="!!wizard.running" @click="wizard.readAgain(i)">Read Again</AppButton>
             <AiSpendMark />
@@ -200,9 +202,9 @@ const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.p
               <AppButton v-if="offers(i).leaveOut" type="button" size="sm" variant="ghost" data-testid="wizard-leave-out" @click="wizard.leaveOut(i)">Leave Out</AppButton>
             </div>
           </li>
-          <li v-for="m in s.missing" :key="m" class="space-y-1 py-2" data-testid="wizard-missing">
-            <p class="text-warning">{{ monthName(m) }} is missing.</p>
-            <AppButton type="button" size="sm" variant="outline" @click="emit('choose')">Add the File</AppButton>
+          <li v-for="r in monthRuns(s.missing)" :key="r.from" class="space-y-1 py-2" data-testid="wizard-missing">
+            <p class="text-warning">{{ r.words }} {{ r.many ? "are" : "is" }} missing.</p>
+            <AppButton type="button" size="sm" variant="outline" @click="emit('choose')">{{ r.many ? "Add the Files" : "Add the File" }}</AppButton>
           </li>
           <li v-for="g in s.breaks" :key="g.periodStart" class="space-y-1 py-2" data-testid="wizard-break">
             <p class="text-warning">{{ g.words }}</p>

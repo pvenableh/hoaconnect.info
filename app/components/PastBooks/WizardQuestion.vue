@@ -23,6 +23,8 @@ const digits = computed(() => {
 });
 /** Read, and not in the file's name: digits can be misread, and a new account would keep them. */
 const readOnly = computed(() => props.question.placement.ask === "no_account" && props.question.files.some((f) => f.status === "read") && !props.question.files.some((f) => f.name.includes(digits.value)));
+/** Nothing has been paid for yet, so a file that doesn't belong can still be taken out. */
+const removable = computed(() => props.question.files.every((f) => f.status === "new"));
 const names = computed(() => props.question.files.map((f) => f.name).join(", "));
 const text = computed(() => {
   const p = props.question.placement;
@@ -59,6 +61,9 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
   <div class="space-y-2 text-sm t-text" data-testid="wizard-question" data-sheet-no-dirty>
     <p class="font-medium">{{ text }}</p>
     <p class="t-text-muted break-words">{{ names }}</p>
+    <div v-if="removable">
+      <AppButton v-if="removable" type="button" size="sm" variant="ghost" :aria-label="`Remove ${names}`" data-testid="wizard-question-remove" @click="question.files.forEach((f) => wizard.remove(f))">{{ question.files.length === 1 ? "Remove It" : "Remove Them" }}</AppButton>
+    </div>
     <p v-if="readOnly" data-testid="wizard-check-digits">Check that number on the statement before you add the account.</p>
     <template v-if="question.placement.ask === 'no_account' || !wizard.accounts.length || (question.placement.named && !wizard.accounts.some((a) => a.mask?.slice(-4) === digits))">
       <p v-if="phone" class="t-text-muted">Add this account on a computer.</p>

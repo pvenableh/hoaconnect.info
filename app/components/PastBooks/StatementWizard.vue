@@ -102,7 +102,7 @@ const range = computed(() => {
       <template #footer>
         <div class="space-y-2">
           <p v-if="wizard.step === 'check' && !wizard.fixing && !wizard.running && wizard.ready.length" class="text-sm t-text-muted" data-testid="wizard-total">
-            {{ plural(rows, "row") }}<template v-if="range">, {{ range }}</template>. Every one adds up.<template v-if="wizard.stayOut"> {{ wizard.stayOut }} {{ wizard.stayOut === 1 ? "stays" : "stay" }} out.</template>
+            {{ plural(rows, "row") }}<template v-if="range">, {{ range }}</template>. Every one adds up.{{ wizard.stayOut ? ` ${wizard.stayOut} ${wizard.stayOut === 1 ? "stays" : "stay"} out.` : "" }}
           </p>
           <div class="flex flex-wrap justify-end gap-2">
             <AppButton v-if="wizard.fixing" type="button" variant="outline" data-testid="wizard-back" @click="wizard.openFix(null); dirty = false">Back to the List</AppButton>

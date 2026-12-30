@@ -68,6 +68,21 @@ async function hashOf(file: File): Promise<string> {
 
 const monthName = (month: string) => new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
 export { monthName };
+
+/** Missing months (YYYY-MM, in order) said once for each run of them, not once each. */
+export function monthRuns(months: readonly string[]): Array<{ from: string; words: string; many: boolean }> {
+  const next = (m: string) => new Date(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5, 7)), 1)).toISOString().slice(0, 7);
+  const runs: Array<[string, string]> = [];
+  for (const m of months) {
+    const last = runs.at(-1);
+    if (last && next(last[1]) === m) last[1] = m;
+    else runs.push([m, m]);
+  }
+  return runs.map(([from, to]) => {
+    const start = from.slice(0, 4) === to.slice(0, 4) ? monthName(from).split(" ")[0] : monthName(from);
+    return { from, words: from === to ? monthName(from) : `${start} to ${monthName(to)}`, many: from !== to };
+  });
+}
 const signed = (v: number) => `${v < 0 ? "−" : ""}${money(Math.abs(v))}`;
 export const plural = (n: number, word: string) => `${n.toLocaleString("en-US")} ${word}${n === 1 ? "" : "s"}`;
 

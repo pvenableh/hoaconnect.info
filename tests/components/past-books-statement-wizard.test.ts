@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { enableAutoUnmount, flushPromises, mount } from "@vue/test-utils";
 import { defineComponent, h, ref } from "vue";
+import { monthRuns } from "~/components/PastBooks/statement-wizard";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
@@ -495,5 +496,15 @@ describe("a bank download", () => {
     expect(w.find('[data-testid="sheet-stub"]').exists()).toBe(false);
     await click(w, "wizard-open");
     expect(w.get('[data-testid="sheet-stub"]').text()).toBe("march.csv");
+  });
+});
+
+describe("what the walk found", () => {
+  it("says a run of missing months once", () => {
+    expect(monthRuns(["2023-04", "2023-05", "2023-12", "2024-01", "2024-06"]).map((r) => [r.words, r.many])).toEqual([
+      ["April to May 2023", true],
+      ["December 2023 to January 2024", true],
+      ["June 2024", false],
+    ]);
   });
 });

@@ -51,7 +51,7 @@ const rowsSum = computed(() => {
         <AppStatusDot tone="good" label="Adds up" />
         {{ fdate(preview.periodStart) }} to {{ fdate(preview.periodEnd) }}: {{ signed(preview.opening ?? 0) }} to {{ signed(preview.closing ?? 0) }}.
       </p>
-      <p data-testid="upload-counts">
+      <p v-if="preview.state === 'ready'" data-testid="upload-counts">
         {{ count(preview.toWrite, "new row") }} to import.
         <template v-if="preview.alreadyHere">{{ count(preview.alreadyHere, "row") }} {{ preview.alreadyHere === 1 ? "is" : "are" }} already here.</template>
       </p>

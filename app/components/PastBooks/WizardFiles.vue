@@ -6,7 +6,7 @@
 import { PDF_READ_CREDITS, inStatementOrder } from "#core/shared/bank/statement-batch";
 import { accountLabel } from "~/components/Bank/bank";
 import WizardQuestion from "./WizardQuestion.vue";
-import { monthName, plural, type StatementWizard } from "./statement-wizard";
+import { monthRuns, plural, type StatementWizard } from "./statement-wizard";
 
 const props = defineProps<{ orgId: string; wizard: StatementWizard }>();
 const emit = defineEmits<{ choose: []; open: [id: number]; "account-added": [] }>();
@@ -45,7 +45,7 @@ const credits = computed(() => Math.round(props.wizard.unread.length * PDF_READ_
           <AppButton type="button" size="sm" variant="ghost" :aria-label="`Remove ${i.name}`" @click="wizard.remove(i)">Remove</AppButton>
         </li>
       </ul>
-      <p v-for="m in g.missing" :key="m" class="text-warning" data-testid="wizard-no-file">No file for {{ monthName(m) }}. Add it now, or carry on.</p>
+      <p v-for="r in monthRuns(g.missing)" :key="r.from" class="text-warning" data-testid="wizard-no-file">No file for {{ r.words }}. Add {{ r.many ? "them" : "it" }} now, or carry on.</p>
     </section>
 
     <section v-if="loose.length" class="space-y-1" data-testid="wizard-later">
