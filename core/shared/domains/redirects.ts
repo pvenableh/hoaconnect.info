@@ -21,9 +21,6 @@ export interface DomainRedirects {
   documents?: string[];
 }
 
-/** Legacy image presets → widths. */
-const ASSET_PRESETS: Record<string, number> = { small: 400, medium: 800, large: 1600 };
-const ASSET_PARAMS = ["width", "height", "fit", "quality"];
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Decoded, lowercase, no trailing slash. "" when it isn't an absolute path. */
@@ -155,8 +152,12 @@ export function documentRedirectPath(url: string, redirects: DomainRedirects): s
 }
 
 /**
- * The Directus path (`/assets/<id>?…`) for a request on an asset host, or null
- * when the path isn't a listed file.
+ * The Directus path (`/assets/<id>`) for a request on an asset host, or null
+ * when the path isn't a listed file. Always the original file: the old host's
+ * sizes (`?key=medium-png`, `?width=100`) are dropped, because this Directus
+ * serves only its own named presets (docs/plan-directus-image-presets.md), and
+ * these are images in old emails, where the original's JPEG, PNG or GIF shows
+ * in every mail client and a WebP preset might not.
  */
 export function assetRedirectPath(url: string, redirects: DomainRedirects): string | null {
   const q = url.indexOf("?");
@@ -164,14 +165,5 @@ export function assetRedirectPath(url: string, redirects: DomainRedirects): stri
   // Directus also serves /assets/<id>/<filename>.
   const id = /^\/assets\/([0-9a-f-]{36})(?:\/[^/]*)?$/i.exec(path)?.[1]?.toLowerCase();
   if (!id || !redirects.assets.includes(id)) return null;
-  const from = new URLSearchParams(q === -1 ? "" : url.slice(q));
-  const to = new URLSearchParams();
-  const preset = from.get("key") ?? "";
-  if (Object.hasOwn(ASSET_PRESETS, preset)) to.set("width", String(ASSET_PRESETS[preset]));
-  for (const name of ASSET_PARAMS) {
-    const value = from.get(name);
-    if (value) to.set(name, value);
-  }
-  const query = to.toString();
-  return `/assets/${id}${query ? `?${query}` : ""}`;
+  return `/assets/${id}`;
 }

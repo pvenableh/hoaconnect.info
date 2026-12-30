@@ -862,6 +862,9 @@ describe("findCustomAssetSizes", () => {
   it("flags a size object handed to an asset helper or read", () => {
     expect(keys('getUrl(id, { width: 40, height: 40, fit: "cover" })')).toEqual(["object"]);
     expect(keys('readAssetArrayBuffer(id, { width: 300, format: "png" })')).toEqual(["object"]);
+    expect(keys('streamDirectusFile(event, id, { query: { width: 1024, format: "png" } })')).toEqual(["object"]);
+    expect(keys('to.set("width", String(ASSET_PRESETS[preset]));')).toEqual(["object"]);
+    expect(keys('streamDirectusFile(event, id, { query: { key: "w1280" } })')).toEqual([]);
   });
 
   it("flags a preset Directus doesn't define, and passes the ones it does", () => {

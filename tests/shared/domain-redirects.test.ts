@@ -94,13 +94,10 @@ describe("assetRedirectPath", () => {
     expect(assetRedirectPath(`/assets/${ID}/photo.jpg`, redirects)).toBe(`/assets/${ID}`);
   });
 
-  it("keeps sizing params, maps presets and drops everything else", () => {
-    expect(assetRedirectPath(`/assets/${ID}?width=20&height=10&fit=cover&quality=80&access_token=x&download=1`, redirects)).toBe(
-      `/assets/${ID}?width=20&height=10&fit=cover&quality=80`
-    );
-    expect(assetRedirectPath(`/assets/${ID}?key=small`, redirects)).toBe(`/assets/${ID}?width=400`);
-    expect(assetRedirectPath(`/assets/${ID}?key=medium`, redirects)).toBe(`/assets/${ID}?width=800`);
-    expect(assetRedirectPath(`/assets/${ID}?key=large`, redirects)).toBe(`/assets/${ID}?width=1600`);
+  it("sends the original: the old host's sizes and presets are dropped (Directus serves only its own presets)", () => {
+    for (const query of ["?width=100&height=auto", "?width=20&height=10&fit=cover&quality=80&access_token=x&download=1", "?key=medium-png", "?key=large", "?key=xlarge", "?key=email"]) {
+      expect(assetRedirectPath(`/assets/${ID}${query}`, redirects)).toBe(`/assets/${ID}`);
+    }
   });
 
   it("refuses unlisted ids and other paths", () => {

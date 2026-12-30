@@ -92,10 +92,10 @@ describe("a community's own domain", () => {
 });
 
 describe("an asset host", () => {
-  it("sends a listed file to Directus", async () => {
+  it("sends a listed file to Directus, as the original", async () => {
     expect(await hit("admin.old.test", `/assets/${ID}?key=small`)).toMatchObject({
       status: 302,
-      location: `https://cms.platform.com/assets/${ID}?width=400`,
+      location: `https://cms.platform.com/assets/${ID}`,
     });
   });
 
