@@ -8,13 +8,7 @@ import type { SwipeAction } from "#core/app/composables/useSwipeRow";
 import type { HeaderMoreItem, SplitItem } from "@/components/App/header-types";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { HoaEmail } from "#core/types/directus";
 import type { EmailListResponse } from "#core/app/composables/useEmailSystem";
 import { failureReason } from "#core/shared/failure-reason";
@@ -47,6 +41,18 @@ const orgId = computed(() => selectedOrgId.value);
 // Pagination
 const currentPage = ref(1);
 const pageLimit = 20;
+
+// Search by subject: what is typed, and what the list reads (after a pause).
+const searchText = ref("");
+const search = ref("");
+let searchTimer: ReturnType<typeof setTimeout> | undefined;
+watch(searchText, (v) => {
+  clearTimeout(searchTimer);
+  searchTimer = setTimeout(() => {
+    search.value = v.trim();
+    currentPage.value = 1;
+  }, 300);
+});
 
 const tabItems = [
   { value: "all", label: "All", icon: "lucide:inbox" },
@@ -93,6 +99,7 @@ const {
         status: statusFilter.value,
         page: currentPage.value,
         limit: pageLimit,
+        search: search.value,
       });
     } catch (error) {
       console.error("Error fetching emails:", error);
@@ -100,7 +107,7 @@ const {
     }
   },
   {
-    watch: [orgId, shownTab, currentPage],
+    watch: [orgId, shownTab, currentPage, search],
     server: false,
   }
 );
@@ -120,9 +127,7 @@ const deleting = useSaving();
 const emailToDelete = ref<string | null>(null);
 // A failed send that reached nobody can be removed too (core/shared/email/
 // failed-sends.ts); the server decides, this only picks the wording.
-const deletingFailed = computed(
-  () => emails.value.find((e: HoaEmail) => e.id === emailToDelete.value)?.status === "failed"
-);
+const deletingFailed = computed(() => emails.value.find((e: HoaEmail) => e.id === emailToDelete.value)?.status === "failed");
 
 const handleDelete = async () => {
   const id = emailToDelete.value;
@@ -180,8 +185,8 @@ function deleteDraftLater(row: HoaEmail) {
     settleWrite(
       row.id,
       () => $fetch(`/api/email/${row.id}`, { method: "DELETE", ...(leaving ? { keepalive: true } : {}) }),
-      "Couldn't delete the draft",
-    ),
+      "Couldn't delete the draft"
+    )
   );
   showUndoToast("Draft deleted", {
     handle,
@@ -203,7 +208,7 @@ function unscheduleLater(row: HoaEmail) {
   if (held.value.has(row.id) || !orgId.value) return;
   hide(row.id);
   const handle = queue.defer(`unschedule:${row.id}`, () =>
-    settleWrite(row.id, () => unscheduleNow(row.id), "Couldn't unschedule the email"),
+    settleWrite(row.id, () => unscheduleNow(row.id), "Couldn't unschedule the email")
   );
   showUndoToast("Moved to drafts", {
     handle,
@@ -235,13 +240,29 @@ if (import.meta.client) {
     document.addEventListener("visibilitychange", onVis);
   });
   onBeforeUnmount(() => {
+    clearTimeout(searchTimer);
     window.removeEventListener("pagehide", onHide);
     document.removeEventListener("visibilitychange", onVis);
     void flush();
   });
 }
 
+// Duplicate: a copy as a draft (no schedule, counters or recipients), opened to edit.
+const duplicating = useSaving();
+const duplicateRow = async (id: string) => {
+  await duplicating.run(async () => {
+    try {
+      const { draftId } = await emailSystem.duplicateEmail(id);
+      toast.success("Copied to a new draft");
+      await navigateToOrg(comms.path(`/compose?id=${draftId}`));
+    } catch (error: any) {
+      toast.error(failureReason(error, "Couldn't copy the email"));
+    }
+  });
+};
+
 // Navigation
+const showNewSheet = ref(false);
 const goToCompose = () => {
   navigateToOrg(comms.path("/compose"));
 };
@@ -252,7 +273,7 @@ const composeItems = computed<SplitItem[]>(() =>
   phone.value
     ? [{ label: "New notice", icon: "lucide:plus", onSelect: goToCompose, testid: "email-new-notice" }]
     : [
-        { label: "Compose", icon: "lucide:plus", onSelect: goToCompose, testid: "email-compose" },
+        { label: "New email", icon: "lucide:plus", onSelect: () => (showNewSheet.value = true), testid: "email-compose" },
         {
           label: "Quick notice",
           icon: "lucide:megaphone",
@@ -260,7 +281,7 @@ const composeItems = computed<SplitItem[]>(() =>
           onSelect: () => navigateToOrg(comms.path("/compose?mode=notice")),
           testid: "email-quick-notice",
         },
-      ],
+      ]
 );
 
 const goToActivity = () => {
@@ -282,7 +303,7 @@ const phoneMore = computed<HeaderMoreItem[] | undefined>(() =>
         ...(!comms.managed.value ? [{ label: "Templates", icon: "lucide:layout-template", onSelect: goToTemplates }] : []),
         { label: "Activity", icon: "lucide:activity", onSelect: goToActivity },
       ]
-    : undefined,
+    : undefined
 );
 
 const goToPage = (page: number) => {
@@ -338,265 +359,253 @@ useSeoMeta({
 <template>
   <div class="min-h-screen t-bg">
     <PageContainer>
-        <!-- allow-page-title: one body for two routes — /admin/communications is Email, /manage/communications (the manager hat) is Communications; the title is the admin one -->
-        <AppPageHeader
-          :eyebrow="comms.managed.value ? 'Communications' : navEntry('community')?.label"
-          title="Email"
-          description="Alerts, newsletters, reminders, and notices for your members."
-          :more="phoneMore"
-        >
-          <template #actions>
-            <template v-if="!phone">
-              <AppButton v-if="!comms.managed.value" variant="outline" @click="goToTemplates">
-                <Icon name="lucide:layout-template" />
-                Templates
+      <!-- allow-page-title: one body for two routes — /admin/communications is Email, /manage/communications (the manager hat) is Communications; the title is the admin one -->
+      <AppPageHeader
+        :eyebrow="comms.managed.value ? 'Communications' : navEntry('community')?.label"
+        title="Email"
+        description="Alerts, newsletters, reminders, and notices for your members."
+        :more="phoneMore"
+      >
+        <template #actions>
+          <template v-if="!phone">
+            <AppButton v-if="!comms.managed.value" variant="outline" @click="goToTemplates">
+              <Icon name="lucide:layout-template" />
+              Templates
+            </AppButton>
+            <AppButton variant="outline" @click="goToActivity">
+              <Icon name="lucide:activity" />
+              Activity
+            </AppButton>
+          </template>
+          <AppSplitButton :items="composeItems" />
+        </template>
+      </AppPageHeader>
+
+      <!-- Loading State -->
+      <div v-if="isLoading" class="flex flex-col items-center py-12 gap-3">
+        <span class="spinner-ios" />
+        <p class="type-meta">Loading your organization…</p>
+      </div>
+
+      <!-- No Organization State -->
+      <div v-else-if="!organization" class="text-center py-12">
+        <Alert variant="destructive" class="max-w-md mx-auto">
+          <Icon name="lucide:alert-circle" class="w-4 h-4" />
+          <AlertTitle>No Organization Found</AlertTitle>
+          <AlertDescription> You are not associated with any HOA organization. </AlertDescription>
+        </Alert>
+      </div>
+
+      <!-- Main Content -->
+      <div v-else class="space-y-6">
+        <!-- Organization Info -->
+        <AppCard class="max-sm:hidden">
+          <div class="p-6 space-y-1.5">
+            <CardTitle>{{ organization.name }}</CardTitle>
+            <CardDescription v-if="organization.street_address">
+              {{ organization.street_address }}
+            </CardDescription>
+          </div>
+        </AppCard>
+
+        <!-- Quick Stats: the desk's; a phone leads with the tabs and rows.
+               Skeletons until the list is in: a 0 there read as "nothing sent". -->
+        <AppStatBand v-if="!phone" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <!-- The four buckets, so they add up; the tabs below already show the total. -->
+          <AppStatCard label="Sent" :loading="countsLoading" :value="counts.sent" icon="lucide:check-circle" />
+          <AppStatCard label="Scheduled" :loading="countsLoading" :value="counts.scheduled" icon="lucide:clock" />
+          <AppStatCard label="Drafts" :loading="countsLoading" :value="counts.draft" icon="lucide:file-edit" />
+          <AppStatCard label="Failed" :loading="countsLoading" :value="counts.failed" icon="lucide:alert-triangle" />
+        </AppStatBand>
+
+        <AppInput
+          v-model="searchText"
+          type="search"
+          placeholder="Search emails by subject"
+          aria-label="Search emails by subject"
+          data-testid="email-search"
+        />
+
+        <AppTabLine v-if="phone" v-model="shownTab" :items="phoneTabItems" label="Email views" />
+        <AppTabLine v-else v-model="activeTab" :items="tabItems" label="Email views" />
+
+        <!-- Emails List: one grouped list, the row opens the email -->
+        <div class="space-y-4">
+          <!-- Loading — content-shaped skeleton -->
+          <WidgetRowSkeleton v-if="fetchStatus === 'idle' || fetchStatus === 'pending'" :rows="6" :avatar="false" />
+
+          <!-- Phones: grouped rows with a status dot; drafts swipe Delete and
+                   scheduled emails swipe Unschedule, both also in the row's ⋯. -->
+          <AppSwipeList v-else-if="phone && emails.length" as="ul" class="ios-card overflow-hidden divide-y" data-testid="email-phone-list">
+            <AppSwipeRow
+              v-for="row in emails"
+              :key="row.id"
+              as="li"
+              :label="row.subject || 'Email'"
+              :trailing="swipeActions(row)"
+              :data-email-id="row.id"
+              data-testid="email-phone-row"
+            >
+              <AppGroupedRow
+                :to="buildOrgPath(comms.path(`/${row.id}`))"
+                :title="row.subject || '(No subject)'"
+                :meta="emailPhoneMeta(row)"
+                :status="emailStatusDot(row.status).tone"
+                :status-label="emailStatusDot(row.status).label"
+                data-record-row
+              />
+              <template v-if="row.status === 'failed'" #menu>
+                <DropdownMenuItem
+                  class="min-h-[44px] cursor-pointer gap-2 text-destructive focus:text-destructive"
+                  data-testid="email-remove-failed"
+                  @select="confirmDelete(row.id)"
+                >
+                  <Icon name="lucide:trash-2" class="size-4" />
+                  Remove
+                </DropdownMenuItem>
+              </template>
+            </AppSwipeRow>
+          </AppSwipeList>
+
+          <AppGroupedList v-else-if="emails.length">
+            <div v-for="row in emails" :key="row.id" data-record-row class="flex items-center gap-2 pr-3">
+              <!-- allow-raw-button: the whole grouped row is the tap target that opens the email -->
+              <button
+                type="button"
+                class="ios-press flex min-h-[44px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
+                @click="goToEmail(row.id)"
+              >
+                <span class="min-w-0 flex-1">
+                  <span class="type-card block truncate">{{ row.subject }}</span>
+                  <span class="type-meta block truncate">
+                    <span
+                      class="mr-1 inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize"
+                      :class="getEmailTypeBadgeClass(row.email_type || 'basic')"
+                      >{{ row.email_type || "basic" }}</span
+                    >
+                    <template v-if="row.status === 'sent' || row.status === 'failed'">
+                      <span class="text-success">{{ row.delivered_count || 0 }}</span
+                      >/{{ row.recipient_count || 0 }}
+                      <span v-if="row.failed_count" class="text-destructive">({{ row.failed_count }} failed)</span>
+                      ·
+                    </template>
+                    {{ formatDate(emailListDate(row)) }}
+                  </span>
+                </span>
+                <span
+                  class="inline-flex shrink-0 items-center px-2 py-1 text-xs font-medium rounded-md capitalize"
+                  :class="getStatusBadgeClass(row.status || 'draft')"
+                >
+                  {{ row.status || "draft" }}
+                </span>
+              </button>
+              <AppButton
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Duplicate email"
+                data-testid="email-duplicate"
+                @click="duplicateRow(row.id)"
+              >
+                <Icon name="lucide:copy" />
               </AppButton>
-              <AppButton variant="outline" @click="goToActivity">
-                <Icon name="lucide:activity" />
-                Activity
+              <AppButton
+                v-if="row.status === 'draft' || row.status === 'failed'"
+                variant="ghost"
+                size="icon-sm"
+                :aria-label="row.status === 'draft' ? 'Delete draft' : 'Remove failed email'"
+                @click="confirmDelete(row.id)"
+              >
+                <Icon name="lucide:trash-2" class="text-destructive" />
+              </AppButton>
+            </div>
+          </AppGroupedList>
+
+          <!-- First run is only the "all" tab; the other tabs being empty just
+                   means nothing has reached that state yet. -->
+          <AppEmptyState
+            v-else-if="search"
+            icon="lucide:search"
+            title="No emails match"
+            :description="`Nothing in ${shownTab === 'all' ? 'your emails' : shownTab} has “${search}” in its subject.`"
+          />
+          <AppEmptyState
+            v-else-if="shownTab === 'all'"
+            icon="lucide:mail"
+            title="Email your community"
+            description="Write your first email to reach everyone in the community."
+            :steps="['Compose a message and choose who receives it', 'Send it now or save a draft', 'Follow delivery in the activity log']"
+            size="sm"
+          >
+            <template #actions>
+              <AppButton @click="goToCompose">
+                <Icon name="lucide:plus" />
+                Compose Email
               </AppButton>
             </template>
-            <AppSplitButton :items="composeItems" />
-          </template>
-        </AppPageHeader>
+          </AppEmptyState>
+          <AppEmptyState
+            v-else
+            icon="lucide:mail"
+            :title="`Nothing in ${shownTab}`"
+            description="Emails appear here once they reach this state."
+          >
+            <AppButton @click="goToCompose">
+              <Icon name="lucide:plus" />
+              Compose an email
+            </AppButton>
+          </AppEmptyState>
 
-        <!-- Loading State -->
-        <div v-if="isLoading" class="flex flex-col items-center py-12 gap-3">
-          <span class="spinner-ios" />
-          <p class="type-meta">Loading your organization…</p>
-        </div>
-
-        <!-- No Organization State -->
-        <div v-else-if="!organization" class="text-center py-12">
-          <Alert variant="destructive" class="max-w-md mx-auto">
-            <Icon name="lucide:alert-circle" class="w-4 h-4" />
-            <AlertTitle>No Organization Found</AlertTitle>
-            <AlertDescription>
-              You are not associated with any HOA organization.
-            </AlertDescription>
-          </Alert>
-        </div>
-
-        <!-- Main Content -->
-        <div v-else class="space-y-6">
-          <!-- Organization Info -->
-          <AppCard class="max-sm:hidden">
-            <div class="p-6 space-y-1.5">
-              <CardTitle>{{ organization.name }}</CardTitle>
-              <CardDescription v-if="organization.street_address">
-                {{ organization.street_address }}
-              </CardDescription>
-            </div>
-          </AppCard>
-
-          <!-- Quick Stats: the desk's; a phone leads with the tabs and rows.
-               Skeletons until the list is in: a 0 there read as "nothing sent". -->
-          <AppStatBand v-if="!phone" class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <!-- The four buckets, so they add up; the tabs below already show the total. -->
-            <AppStatCard
-              label="Sent"
-              :loading="countsLoading"
-              :value="counts.sent"
-              icon="lucide:check-circle"
-            />
-            <AppStatCard
-              label="Scheduled"
-              :loading="countsLoading"
-              :value="counts.scheduled"
-              icon="lucide:clock"
-            />
-            <AppStatCard
-              label="Drafts"
-              :loading="countsLoading"
-              :value="counts.draft"
-              icon="lucide:file-edit"
-            />
-            <AppStatCard
-              label="Failed"
-              :loading="countsLoading"
-              :value="counts.failed"
-              icon="lucide:alert-triangle"
-            />
-          </AppStatBand>
-
-          <AppTabLine v-if="phone" v-model="shownTab" :items="phoneTabItems" label="Email views" />
-          <AppTabLine v-else v-model="activeTab" :items="tabItems" label="Email views" />
-
-          <!-- Emails List: one grouped list, the row opens the email -->
-          <div class="space-y-4">
-              <!-- Loading — content-shaped skeleton -->
-              <WidgetRowSkeleton v-if="fetchStatus === 'idle' || fetchStatus === 'pending'" :rows="6" :avatar="false" />
-
-              <!-- Phones: grouped rows with a status dot; drafts swipe Delete and
-                   scheduled emails swipe Unschedule, both also in the row's ⋯. -->
-              <AppSwipeList
-                v-else-if="phone && emails.length"
-                as="ul"
-                class="ios-card overflow-hidden divide-y"
-                data-testid="email-phone-list"
-              >
-                <AppSwipeRow
-                  v-for="row in emails"
-                  :key="row.id"
-                  as="li"
-                  :label="row.subject || 'Email'"
-                  :trailing="swipeActions(row)"
-                  :data-email-id="row.id"
-                  data-testid="email-phone-row"
-                >
-                  <AppGroupedRow
-                    :to="buildOrgPath(comms.path(`/${row.id}`))"
-                    :title="row.subject || '(No subject)'"
-                    :meta="emailPhoneMeta(row)"
-                    :status="emailStatusDot(row.status).tone"
-                    :status-label="emailStatusDot(row.status).label"
-                    data-record-row
-                  />
-                  <template v-if="row.status === 'failed'" #menu>
-                    <DropdownMenuItem
-                      class="min-h-[44px] cursor-pointer gap-2 text-destructive focus:text-destructive"
-                      data-testid="email-remove-failed"
-                      @select="confirmDelete(row.id)"
-                    >
-                      <Icon name="lucide:trash-2" class="size-4" />
-                      Remove
-                    </DropdownMenuItem>
-                  </template>
-                </AppSwipeRow>
-              </AppSwipeList>
-
-              <AppGroupedList v-else-if="emails.length">
-                <div v-for="row in emails" :key="row.id" data-record-row class="flex items-center gap-2 pr-3">
-                  <!-- allow-raw-button: the whole grouped row is the tap target that opens the email -->
-                  <button
-                    type="button"
-                    class="ios-press flex min-h-[44px] min-w-0 flex-1 items-center gap-3 px-4 py-3 text-left"
-                    @click="goToEmail(row.id)"
-                  >
-                    <span class="min-w-0 flex-1">
-                      <span class="type-card block truncate">{{ row.subject }}</span>
-                      <span class="type-meta block truncate">
-                        <span
-                          class="mr-1 inline-flex items-center rounded-md px-2 py-0.5 text-xs font-medium capitalize"
-                          :class="getEmailTypeBadgeClass(row.email_type || 'basic')"
-                          >{{ row.email_type || "basic" }}</span
-                        >
-                        <template v-if="row.status === 'sent' || row.status === 'failed'">
-                          <span class="text-success">{{ row.delivered_count || 0 }}</span>/{{ row.recipient_count || 0 }}
-                          <span v-if="row.failed_count" class="text-destructive">({{ row.failed_count }} failed)</span>
-                          ·
-                        </template>
-                        {{ formatDate(emailListDate(row)) }}
-                      </span>
-                    </span>
-                    <span
-                      class="inline-flex shrink-0 items-center px-2 py-1 text-xs font-medium rounded-md capitalize"
-                      :class="getStatusBadgeClass(row.status || 'draft')"
-                    >
-                      {{ row.status || 'draft' }}
-                    </span>
-                  </button>
-                  <AppButton
-                    v-if="row.status === 'draft' || row.status === 'failed'"
-                    variant="ghost"
-                    size="icon-sm"
-                    :aria-label="row.status === 'draft' ? 'Delete draft' : 'Remove failed email'"
-                    @click="confirmDelete(row.id)"
-                  >
-                    <Icon name="lucide:trash-2" class="text-destructive" />
-                  </AppButton>
-                </div>
-              </AppGroupedList>
-
-              <!-- First run is only the "all" tab; the other tabs being empty just
-                   means nothing has reached that state yet. -->
-              <AppEmptyState
-                v-else-if="shownTab === 'all'"
-                icon="lucide:mail"
-                title="Email your community"
-                description="Write your first email to reach everyone in the community."
-                :steps="[
-                  'Compose a message and choose who receives it',
-                  'Send it now or save a draft',
-                  'Follow delivery in the activity log',
-                ]"
+          <!-- Pagination -->
+          <div v-if="pagination.totalPages > 1" class="flex flex-wrap justify-between items-center gap-2">
+            <p class="text-sm t-text-secondary">
+              Showing {{ (pagination.page - 1) * pagination.limit + 1 }} to
+              {{ Math.min(pagination.page * pagination.limit, pagination.total) }} of {{ pagination.total }} emails
+            </p>
+            <div class="flex gap-2">
+              <AppButton variant="outline" size="sm" :disabled="pagination.page <= 1" @click="goToPage(pagination.page - 1)">
+                Previous
+              </AppButton>
+              <AppButton
+                variant="outline"
                 size="sm"
+                :disabled="pagination.page >= pagination.totalPages"
+                @click="goToPage(pagination.page + 1)"
               >
-                <template #actions>
-                  <AppButton @click="goToCompose">
-                    <Icon name="lucide:plus" />
-                    Compose Email
-                  </AppButton>
-                </template>
-              </AppEmptyState>
-              <AppEmptyState
-                v-else
-                icon="lucide:mail"
-                :title="`Nothing in ${shownTab}`"
-                description="Emails appear here once they reach this state."
-              >
-                <AppButton @click="goToCompose">
-                  <Icon name="lucide:plus" />
-                  Compose an email
-                </AppButton>
-              </AppEmptyState>
-
-              <!-- Pagination -->
-              <div
-                v-if="pagination.totalPages > 1"
-                class="flex flex-wrap justify-between items-center gap-2"
-              >
-                <p class="text-sm t-text-secondary">
-                  Showing {{ (pagination.page - 1) * pagination.limit + 1 }} to
-                  {{ Math.min(pagination.page * pagination.limit, pagination.total) }} of
-                  {{ pagination.total }} emails
-                </p>
-                <div class="flex gap-2">
-                  <AppButton
-                    variant="outline"
-                    size="sm"
-                    :disabled="pagination.page <= 1"
-                    @click="goToPage(pagination.page - 1)"
-                  >
-                    Previous
-                  </AppButton>
-                  <AppButton
-                    variant="outline"
-                    size="sm"
-                    :disabled="pagination.page >= pagination.totalPages"
-                    @click="goToPage(pagination.page + 1)"
-                  >
-                    Next
-                  </AppButton>
-                </div>
-              </div>
+                Next
+              </AppButton>
+            </div>
           </div>
         </div>
+      </div>
 
-        <!-- Delete Confirmation Dialog -->
-        <Dialog :open="showDeleteDialog" @update:open="(v) => deleting.active.value || (showDeleteDialog = v)">
-          <AppDialogContent>
-            <DialogHeader>
-              <DialogTitle>{{ deletingFailed ? "Remove Failed Email" : "Delete Draft" }}</DialogTitle>
-              <DialogDescription>
-                <template v-if="deletingFailed">
-                  This email reached nobody. Removing it takes it off the list for good, along with its failed recipient rows. This action cannot be undone.
-                </template>
-                <template v-else>
-                  Are you sure you want to delete this email draft? This action cannot be undone.
-                </template>
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter :ref="deleting.root">
-              <AppButton variant="outline" @click="showDeleteDialog = false">
-                Cancel
-              </AppButton>
-              <AppButton variant="destructive" :saving="deleting.is()" :saving-label="deletingFailed ? 'Removing…' : 'Deleting…'" @click="handleDelete">
-                {{ deletingFailed ? 'Remove' : 'Delete' }}
-              </AppButton>
-            </DialogFooter>
-          </AppDialogContent>
-        </Dialog>
-      </PageContainer>
+      <EmailNewEmailSheet v-model:open="showNewSheet" :org-id="orgId" />
+
+      <!-- Delete Confirmation Dialog -->
+      <Dialog :open="showDeleteDialog" @update:open="(v) => deleting.active.value || (showDeleteDialog = v)">
+        <AppDialogContent>
+          <DialogHeader>
+            <DialogTitle>{{ deletingFailed ? "Remove Failed Email" : "Delete Draft" }}</DialogTitle>
+            <DialogDescription>
+              <template v-if="deletingFailed">
+                This email reached nobody. Removing it takes it off the list for good, along with its failed recipient rows. This action
+                cannot be undone.
+              </template>
+              <template v-else> Are you sure you want to delete this email draft? This action cannot be undone. </template>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter :ref="deleting.root">
+            <AppButton variant="outline" @click="showDeleteDialog = false"> Cancel </AppButton>
+            <AppButton
+              variant="destructive"
+              :saving="deleting.is()"
+              :saving-label="deletingFailed ? 'Removing…' : 'Deleting…'"
+              @click="handleDelete"
+            >
+              {{ deletingFailed ? "Remove" : "Delete" }}
+            </AppButton>
+          </DialogFooter>
+        </AppDialogContent>
+      </Dialog>
+    </PageContainer>
   </div>
 </template>

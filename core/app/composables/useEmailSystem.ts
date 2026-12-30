@@ -471,6 +471,14 @@ export const useEmailSystem = () => {
   /**
    * Delete a draft email
    */
+  /** A copy of any email as a draft (no schedule, counters or recipients); answers the draft's id. Sends nothing. */
+  const duplicateEmail = async (id: string): Promise<{ draftId: string }> => {
+    if (!loggedIn.value) {
+      throw new Error("Authentication required");
+    }
+    return await $fetch<{ draftId: string }>(`/api/email/${id}/duplicate`, { method: "POST", ...getFetchOptions() });
+  };
+
   const deleteEmail = async (id: string): Promise<{ success: boolean; message: string }> => {
     if (!loggedIn.value) {
       throw new Error("Authentication required");
@@ -547,6 +555,7 @@ export const useEmailSystem = () => {
     listEmails,
     getEmail,
     deleteEmail,
+    duplicateEmail,
 
     // Helpers
     getEmailTypeInfo,

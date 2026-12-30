@@ -5,7 +5,10 @@ import type { StoredCanvas } from "#core/shared/email/canvas";
 // Authoring-only: it emits the live assembled MJML (v-model:mjml) which the host
 // composer writes into the email body, so the existing send/preview pipeline
 // delivers it unchanged. The host previews via its own MJML preview.
-const props = defineProps<{ orgId: string | null | undefined; /** Open the AI wizard once, when the builder shows (the New email sheet's AI start). */ openWizard?: boolean }>();
+const props = defineProps<{
+  orgId: string | null | undefined;
+  /** Open the AI wizard once, when the builder shows (the New email sheet's AI start). */ openWizard?: boolean;
+}>();
 const emit = defineEmits<{ (e: "update:subject", value: string): void }>();
 
 // v-model:mjml — the assembled document the host stores as the email content.

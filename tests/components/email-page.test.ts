@@ -23,7 +23,12 @@ vi.mock("vue-sonner", () => ({
 
 // The shadcn menu as plain markup: the trigger and items render in place.
 vi.mock("@/components/ui/dropdown-menu", () => {
-  const pass = defineComponent({ setup: (_, { slots }) => () => slots.default?.() });
+  const pass = defineComponent({
+    setup:
+      (_, { slots }) =>
+      () =>
+        slots.default?.(),
+  });
   return {
     DropdownMenu: pass,
     DropdownMenuTrigger: pass,
@@ -39,7 +44,15 @@ vi.mock("@/components/ui/dropdown-menu", () => {
 });
 
 const rows = [
-  { id: "s1", status: "sent", subject: "Pool opens", sent_at: "2026-12-03T15:00:00Z", recipient_count: 50, delivered_count: 48, failed_count: 0 },
+  {
+    id: "s1",
+    status: "sent",
+    subject: "Pool opens",
+    sent_at: "2026-12-03T15:00:00Z",
+    recipient_count: 50,
+    delivered_count: 48,
+    failed_count: 0,
+  },
   { id: "c1", status: "scheduled", subject: "Board meeting", scheduled_at: "2026-12-20T17:00:00Z" },
   { id: "d1", status: "draft", subject: "Snow plan", date_created: "2026-12-01T10:00:00Z" },
   { id: "d2", status: "draft", subject: "Parking", date_created: "2026-11-28T10:00:00Z" },
@@ -62,19 +75,39 @@ const fullScheduled = {
 const tab = ref("all");
 const phone = ref(true);
 const navigateToOrg = vi.fn();
-const fetchMock = vi.fn(async (url: string, _o?: any): Promise<any> => (url === "/api/email/c1" ? { success: true, email: fullScheduled } : { success: true }));
+const fetchMock = vi.fn(
+  async (url: string, _o?: any): Promise<any> => (url === "/api/email/c1" ? { success: true, email: fullScheduled } : { success: true })
+);
 const listEmails = vi.fn(async (_org: string, o: { status?: string }) => {
   const emails = o.status ? rows.filter((r) => r.status === o.status) : rows;
-  return { success: true, emails, pagination: { page: 1, limit: 20, total: emails.length, totalPages: 1 }, counts: { sent: 1, scheduled: 1, draft: 2, failed: 0 } };
+  return {
+    success: true,
+    emails,
+    pagination: { page: 1, limit: 20, total: emails.length, totalPages: 1 },
+    counts: { sent: 1, scheduled: 1, draft: 2, failed: 0 },
+  };
 });
 vi.stubGlobal("$fetch", fetchMock);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("useTabQuery", () => tab);
 vi.stubGlobal("usePhoneLayout", () => phone);
-vi.stubGlobal("useSelectedOrg", async () => ({ currentOrg: ref({ organization: { name: "Elm Court" } }), selectedOrgId: ref("org1"), isLoading: ref(false) }));
+vi.stubGlobal("useSelectedOrg", async () => ({
+  currentOrg: ref({ organization: { name: "Elm Court" } }),
+  selectedOrgId: ref("org1"),
+  isLoading: ref(false),
+}));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}`, navigateToOrg }));
-vi.stubGlobal("useCommsBase", () => ({ managed: ref(false), base: ref("/admin/communications"), path: (s = "") => `/admin/communications${s}` }));
-vi.stubGlobal("useEmailSystem", () => ({ listEmails, deleteEmail: (id: string) => fetchMock(`/api/email/${id}`, { method: "DELETE" }) }));
+vi.stubGlobal("useCommsBase", () => ({
+  managed: ref(false),
+  base: ref("/admin/communications"),
+  path: (s = "") => `/admin/communications${s}`,
+}));
+const duplicateEmail = vi.fn(async (_id: string) => ({ draftId: "copy-1" }));
+vi.stubGlobal("useEmailSystem", () => ({
+  listEmails,
+  duplicateEmail,
+  deleteEmail: (id: string) => fetchMock(`/api/email/${id}`, { method: "DELETE" }),
+}));
 vi.stubGlobal("useSeoMeta", () => {});
 vi.stubGlobal("useAsyncData", async (_key: string, fn: () => Promise<any>, opts: { watch?: any[] }) => {
   const data = ref(await fn());
@@ -88,12 +121,28 @@ const { default: AppSwipeList } = await import("../../app/components/App/SwipeLi
 const { default: AppGroupedRow } = await import("../../app/components/App/GroupedRow.vue");
 const { default: AppSplitButton } = await import("../../app/components/App/SplitButton.vue");
 
-const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
+const pass = (tag = "div") =>
+  defineComponent({
+    inheritAttrs: false,
+    setup:
+      (_, { slots, attrs }) =>
+      () =>
+        h(tag, attrs, slots.default?.()),
+  });
 const AppPageHeader = defineComponent({
   props: ["title", "more"],
-  setup: (p, { slots }) => () => h("header", { "data-more": (p.more ?? []).map((m: any) => m.label).join(",") }, [p.title, slots.actions?.()]),
+  setup:
+    (p, { slots }) =>
+    () =>
+      h("header", { "data-more": (p.more ?? []).map((m: any) => m.label).join(",") }, [p.title, slots.actions?.()]),
 });
-const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
+const AppButton = defineComponent({
+  inheritAttrs: false,
+  setup:
+    (_, { slots, attrs }) =>
+    () =>
+      h("button", { type: "button", ...attrs }, slots.default?.()),
+});
 const AppTabLine = TabLineStandIn;
 
 async function mountPage() {
@@ -101,10 +150,32 @@ async function mountPage() {
     attachTo: document.body,
     global: {
       components: {
-        PageContainer: pass(), AppPageHeader, AppButton, AppTabLine, AppSwipeRow, AppSwipeList, AppGroupedRow, AppSplitButton,
-        AppGroupedList: pass(), AppCard: pass(), CardTitle: pass(), CardDescription: pass(), AppStatBand: pass(), AppStatCard: pass(),
-        AppEmptyState: EmptyStandIn, WidgetRowSkeleton: pass(), AppDropdownMenuContent: pass(), Icon: pass("i"), NuxtLink: pass("a"),
-        Dialog: pass(), AppDialogContent: pass(), Alert: pass(), AlertTitle: pass(), AlertDescription: pass(),
+        PageContainer: pass(),
+        AppPageHeader,
+        AppButton,
+        AppTabLine,
+        AppSwipeRow,
+        AppSwipeList,
+        AppGroupedRow,
+        AppSplitButton,
+        AppGroupedList: pass(),
+        AppCard: pass(),
+        CardTitle: pass(),
+        CardDescription: pass(),
+        AppStatBand: pass(),
+        AppStatCard: pass(),
+        AppEmptyState: EmptyStandIn,
+        WidgetRowSkeleton: pass(),
+        AppDropdownMenuContent: pass(),
+        Icon: pass("i"),
+        NuxtLink: pass("a"),
+        AppInput: pass("input"),
+        EmailNewEmailSheet: pass(),
+        Dialog: pass(),
+        AppDialogContent: pass(),
+        Alert: pass(),
+        AlertTitle: pass(),
+        AlertDescription: pass(),
       },
     },
   });
@@ -230,9 +301,21 @@ describe("at the desk", () => {
     expect(tabs.attributes("data-value")).toBe("all");
     expect(w.find("[data-testid=email-phone-list]").exists()).toBe(false);
     expect(w.text()).toContain("Templates");
-    expect(w.get("[data-testid=email-compose]").text()).toContain("Compose");
+    expect(w.get("[data-testid=email-compose]").text()).toContain("New email");
     await w.get("[data-testid=email-quick-notice]").trigger("click");
     expect(navigateToOrg).toHaveBeenCalledWith("/admin/communications/compose?mode=notice");
+    w.unmount();
+  });
+});
+
+describe("duplicating from the list", () => {
+  it("copies the row to a draft and opens it in the composer", async () => {
+    phone.value = false;
+    const w = await mountPage();
+    await w.get("[data-testid=email-duplicate]").trigger("click");
+    await flushPromises();
+    expect(duplicateEmail).toHaveBeenCalledTimes(1);
+    expect(navigateToOrg).toHaveBeenCalledWith("/admin/communications/compose?id=copy-1");
     w.unmount();
   });
 });
@@ -241,9 +324,12 @@ describe("the phone row helpers", () => {
   it("reads delivery, not opens, and builds a draft save body", () => {
     expect(deliveredRate({ recipient_count: 0 })).toBeNull();
     expect(emailPhoneMeta({ status: "draft", date_created: "2026-12-01T10:00:00Z" }, new Date("2026-12-12"))).toBe("Started Dec 1");
-    expect(emailPhoneMeta({ status: "sent", sent_at: "2025-06-01T10:00:00Z", recipient_count: 4, delivered_count: 1, failed_count: 3 }, new Date("2026-12-12"))).toBe(
-      "Sent Jun 1, 2025 · 25% delivered · 3 failed",
-    );
+    expect(
+      emailPhoneMeta(
+        { status: "sent", sent_at: "2025-06-01T10:00:00Z", recipient_count: 4, delivered_count: 1, failed_count: 3 },
+        new Date("2026-12-12")
+      )
+    ).toBe("Sent Jun 1, 2025 · 25% delivered · 3 failed");
     const body = unschedulePayload({ ...fullScheduled, content_mode: "mjml", cc: ["@board"], header_text: null }, "org1");
     expect(body).toMatchObject({ status: "draft", contentMode: "mjml", cc: ["@board"], headerText: null });
     expect(body).not.toHaveProperty("scheduledAt");
