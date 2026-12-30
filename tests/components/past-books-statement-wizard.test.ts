@@ -165,6 +165,19 @@ describe("the account is asked, never guessed", () => {
     expect(made("preview").map((c) => c.fields.accountId)).toEqual(["savings"]);
   });
 
+  it("asks once about a misread ending, then holds no month for it", async () => {
+    const w = mountWizard();
+    await drop(w, [pdf("2025-01.checking.5129.pdf", "9129", "2025-01"), pdf("2025-02.checking.5129.pdf", "9129", "2025-02")]);
+    await click(w, "wizard-read");
+    expect(w.findAll('[data-testid="wizard-question"]')).toHaveLength(1);
+    expect(w.get('[data-testid="wizard-question"]').text()).toContain("The statement reads ••9129, this account is ••5129.");
+    expect((w.get('[data-testid="wizard-pick"]').element as HTMLSelectElement).value).toBe("checking");
+    await click(w, "wizard-use-account");
+    expect(w.find('[data-testid="wizard-question"]').exists()).toBe(false);
+    expect(w.get('[data-testid="wizard-import"]').text()).toBe("Import 2 Statements");
+    expect(made("read-pdf")).toHaveLength(2);
+  });
+
   it("on a phone, adding an account is for a computer", async () => {
     phone.value = true;
     const w = mountWizard();

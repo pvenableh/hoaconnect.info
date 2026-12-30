@@ -21,7 +21,7 @@ decides, nothing unproved imports. No separate converter.
 
 | # | Phase | Model | Done when |
 |---|---|---|---|
-| 1 | ☐ Accuracy trial: read real 2026 statements (all three accounts, the busiest months) with the app's own prompt, read only, and compare with the Chase CSVs | Sonnet | Counts in "Trial results"; faults named |
+| 1 | ☑ Accuracy trial: read real 2026 statements (all three accounts, the busiest months) with the app's own prompt, read only, and compare with the Chase CSVs | Sonnet | Counts in "Trial results"; faults named |
 | 2 | ☑ Design the wizard, in "Wizard design" below | Opus | A builder can follow it |
 | 3 | ☑ Build the wizard and fix what the trial found | Sonnet | Component, route and pure tests pass |
 | 4 | ☐ Download as CSV (a statement, or an account-year): Date, Description, Amount (money in positive) | Sonnet | Tests; full suite and typecheck |
@@ -29,7 +29,21 @@ decides, nothing unproved imports. No separate converter.
 
 ## Trial results
 
-(phase 1)
+Run 2026-12-30: 8 monthly statements of three accounts (2026, both file naming styles), read with the
+app's own model, prompt, tool and clean-up, and compared with the bank's CSV exports. About $0.47.
+
+- Real rows: 170 of 170 matched; none missed, no wrong date or amount.
+- Opening and closing balances right on 8 of 8; the add-up proof passed 8 of 8; no unreadable row and
+  nothing cut off. Largest reply 4,228 of 20,000 tokens, so one read holds roughly 230 to 300 rows
+  (estimate): a whole year of the busiest account in one PDF would be refused as too long.
+- **Fault 1:** the "Daily Ending Balance" table was read as $0 rows (49 extra, on 3 of 4 checking
+  statements). The proof still passed, so they would have imported.
+- **Fault 2:** the account's last four came back one digit off on 2 of 4 checking statements.
+
+Both are fixed (the prompt names the table and asks for the digits one by one; `pdfStatementFrom`
+drops a $0 daily-balance line; the wizard asks once about an ending no account has, starting at the
+file name's account). **Neither fix has been re-read against real statements**: re-read the three
+affected months to confirm. Not covered: other months, 2023 and 2024 statements, the screens.
 
 ## Wizard design
 
@@ -183,8 +197,8 @@ activity was unreadable; January lost its December rows while December waited fo
 community and one with no start were charged and then refused; a charged, unreadable month was read
 again; one closed month stopped every import.
 
-The trial (phase 1) had not run, so nothing from it is fixed and the cost figure is still the
-estimate.
+The trial's two faults (above) were fixed after the first build. The cost figure shown before reading
+is still the estimate.
 
 Departs from the design:
 

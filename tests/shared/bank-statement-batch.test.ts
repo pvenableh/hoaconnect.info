@@ -32,6 +32,13 @@ describe("whose statement it is", () => {
     expect(place({ accounts: [{ id: "a", mask: "5129" }, { id: "d", mask: "5129" }], printed: "5129" })).toMatchObject({ ask: "which", start: "" });
   });
 
+  it("leans to the file's name when no account has the statement's digits, and keeps that answer", () => {
+    expect(place({ named: "5129", printed: "9129" })).toEqual({ ask: "which", named: "5129", printed: "9129", start: "a" });
+    expect(place({ named: "5129", printed: "9129", answers: { "5129>9129": "a" } })).toEqual({ accountId: "a" });
+    // The answer is for that pair only.
+    expect(place({ named: "5129", printed: "8129", answers: { "5129>9129": "a" } })).toMatchObject({ ask: "which" });
+  });
+
   it("takes the person's answer, for digits or for one file", () => {
     expect(place({ named: "8373", printed: "8373", answers: { "8373": "c" } })).toEqual({ accountId: "c" });
     expect(place({ named: "5129", printed: "5872", chosen: "a" })).toEqual({ accountId: "a" });

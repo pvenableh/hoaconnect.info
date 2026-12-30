@@ -117,7 +117,7 @@ The rule is pure: `dedupeImport(incoming, stored, { horizon })` in
   `LEDGERBAL` as closing, opening = closing − Σ rows. `BANKACCTID` is never stored; its last four
   are checked against the account's mask and a mismatch is a warning.
 - **PDF** (PB.8): the assistant returns rows and balances; the same proof decides. Nothing imports
-  unproved. A month with no activity (no rows, both dates, the same balance at each end) is ready,
+  unproved. A daily ending balance table is not read as rows. A month with no activity (no rows, both dates, the same balance at each end) is ready,
   writes no rows and is kept; it is judged against the start by its last day. A statement that starts
   in an earlier year keeps those days when an older statement of the account is in the drop or filed.
 

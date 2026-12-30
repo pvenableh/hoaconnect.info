@@ -20,7 +20,13 @@ const names = computed(() => props.question.files.map((f) => f.name).join(", "))
 const text = computed(() => {
   const p = props.question.placement;
   if (p.ask === "no_account") return `Account ending ${p.last4} isn't here yet.`;
-  if (p.named && p.printed && p.named !== p.printed) return `The file name says ${p.named} but the statement says ${p.printed}. Which account is this?`;
+  if (p.named && p.printed && p.named !== p.printed) {
+    // No account here ends in what was read, and one ends in the name's digits.
+    const known = (digits: string) => props.wizard.accounts.some((a) => a.mask?.slice(-4) === digits);
+    return !known(p.printed) && known(p.named)
+      ? `The statement reads ••${p.printed}, this account is ••${p.named}. Is it this account?`
+      : `The file name says ${p.named} but the statement says ${p.printed}. Which account is this?`;
+  }
   return "Which account is this?";
 });
 
@@ -28,6 +34,7 @@ function use(accountId: string) {
   const p = props.question.placement;
   if (!accountId) return;
   if (p.ask === "no_account") props.wizard.answer(p.last4, accountId);
+  else if (p.named && p.printed) props.wizard.confirmPair(p.named, p.printed, props.question.files, accountId);
   else props.wizard.choose(props.question.files[0]!, accountId);
 }
 function added(account: PastAccount | null) {

@@ -3,7 +3,7 @@
  * the stripping rule, the reading into the shared shape, the rows in doubt.
  */
 import { describe, expect, it } from "vitest";
-import { pdfStatementFrom, readPdfStatement, rowsInDoubt, stripIdentifiers } from "#core/shared/bank/statement-pdf";
+import { PDF_SYSTEM, pdfStatementFrom, readPdfStatement, rowsInDoubt, stripIdentifiers } from "#core/shared/bank/statement-pdf";
 import { proveImport } from "#core/shared/bank/statement-import";
 
 describe("stripIdentifiers", () => {
@@ -92,5 +92,19 @@ describe("rowsInDoubt", () => {
 
   it("a closing that disagrees with the last balance names the last row", () => {
     expect(rowsInDoubt([row(1, 100, 1100)], 1000, 1150)).toEqual([{ line: 1, date: "2025-03-01", jumpCents: 50 }]);
+  });
+});
+
+describe("a table of daily ending balances", () => {
+  const row = (description: string, amount: number) => ({ date: "2025-01-02", description, amount, balance: 100, page: 1 });
+
+  it("is not read as transactions, and other $0 rows stay", () => {
+    const s = pdfStatementFrom({ rows: [row("Daily Ending Balance", 0), row("DAILY BALANCE", 0), row("Fee waived", 0), row("Daily balance fee", -12)] })!;
+    expect(s.rows.map((r) => r.description)).toEqual(["Fee waived", "Daily balance fee"]);
+  });
+
+  it("is named in what the assistant is told, with how to read the last four", () => {
+    expect(PDF_SYSTEM).toContain("daily ending balances is not a list of transactions");
+    expect(PDF_SYSTEM).toContain("digit by digit");
   });
 });

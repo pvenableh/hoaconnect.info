@@ -206,6 +206,11 @@ export function useStatementWizard(opts: {
     items.value.forEach(save);
     void check();
   }
+  /** The file name and the statement disagree: one answer for every file with the same pair. */
+  function confirmPair(named: string, printed: string, files: WizardFile[], accountId: string) {
+    answers[`${named}>${printed}`] = accountId;
+    for (const item of files) choose(item, accountId);
+  }
   function choose(item: WizardFile, accountId: string) {
     item.chosen = accountId;
     // The old key answers `key_used` for another account.
@@ -416,7 +421,7 @@ export function useStatementWizard(opts: {
       if (item.leftOut || (item.status !== "new" && item.status !== "read" && item.status !== "could_not_read")) continue;
       const p = placementOf(item);
       if (!("ask" in p) || p.ask === "later") continue;
-      const key = p.ask === "no_account" ? `digits-${p.last4}` : `file-${item.id}`;
+      const key = p.ask === "no_account" ? `digits-${p.last4}` : p.named && p.printed ? `pair-${p.named}-${p.printed}` : `file-${item.id}`;
       const found = out.find((q) => q.key === key);
       if (found) found.files.push(item);
       else out.push({ key, placement: p, files: [item] });
@@ -543,7 +548,7 @@ export function useStatementWizard(opts: {
   return {
     items, downloads, accounts, step, running, stopping, stopped, progress, spent, done, unread, ready, stayOut, sections, questions, loose, notRead, unusable, fixing, openFix,
     accountOf, standing, words, namedMissing, keepsEarlier,
-    add, remove, removeDownload, leaveOut, answer, choose, accountAdded, correct, change, check, retry, readAll, readAgain, importReady, removeUnusable, stop, addMore, clear,
+    add, remove, removeDownload, leaveOut, answer, choose, confirmPair, accountAdded, correct, change, check, retry, readAll, readAgain, importReady, removeUnusable, stop, addMore, clear,
   };
 }
 

@@ -122,7 +122,7 @@ export function placeAccount(input: {
   tail: string | null;
   /** What the statement prints; `undefined` before it is read. */
   printed?: string | null;
-  /** Answers to "no account has these digits", digits to account. */
+  /** Answers to "no account has these digits" (digits to account), and to a name and statement that disagree (`5129>9129`). */
   answers: Readonly<Record<string, string>>;
 }): Placement {
   const { accounts, answers, printed } = input;
@@ -142,7 +142,11 @@ export function placeAccount(input: {
   const fromStatement = of(printed);
   // The name and the statement disagree, unless the name's account is the one the statement prints.
   if (named && named !== printed && !(fromName.length === 1 && fromStatement.some((a) => a.id === fromName[0]!.id))) {
-    return { ask: "which", named, printed, start: fromStatement[0]?.id ?? "" };
+    const confirmed = accounts.find((a) => a.id === answers[`${named}>${printed}`]);
+    if (confirmed) return { accountId: confirmed.id };
+    // No account ends in the statement's digits: likely misread, so lean to the name's.
+    const lean = fromStatement[0] ?? (fromName.length === 1 ? fromName[0] : undefined);
+    return { ask: "which", named, printed, start: lean?.id ?? "" };
   }
   if (fromStatement.length === 1) return { accountId: fromStatement[0]!.id };
   if (!fromStatement.length) return { ask: "no_account", last4: printed };
