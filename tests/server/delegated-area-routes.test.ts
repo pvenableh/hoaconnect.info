@@ -455,10 +455,10 @@ describe("communications routes", () => {
     expect(res.templates.map((t: any) => t.id).sort()).toEqual(["t-global", "t-own"]);
   });
 
-  it("activity: this community's counts, events and sent emails; later pages carry events only", async () => {
+  it("activity: this community's events and sent emails; later pages carry events only; no totals here", async () => {
     state.who = helper("communications");
     const first = await activity(ev({ query: { orgId: ORG } }));
-    expect(first.counts).toEqual({ total: 3, delivered: 1, open: 2, click: 0, bounce: 0 });
+    expect(first.counts).toBeUndefined();
     expect(first.activities.map((a: any) => a.id).sort()).toEqual(["a-1", "a-2", "a-3"]);
     expect(first.emails.map((e: any) => e.id)).toEqual(["e-1"]);
     expect(first.hasMore).toBe(false);

@@ -14,6 +14,8 @@ import {
   type RecipientGroupKey,
 } from "#core/shared/email/detail-summary";
 import { failureReason } from "#core/shared/failure-reason";
+import { ALL_STATUSES, filterRecipients, statusOptions } from "#core/shared/email/recipient-filter";
+import { OPENS_NOTE } from "#core/shared/email/activity-totals";
 
 const props = defineProps<{
   emailId: string;
@@ -87,6 +89,8 @@ watch(
 // Activity data state - using manual fetch instead of useAsyncData for better control
 const activityData = ref<{
   success: boolean;
+  noResult: number | null;
+  failed: { stats: boolean; links: boolean; feed: boolean; noResult: boolean };
   stats: {
     opens: number;
     uniqueOpens: number;
@@ -109,6 +113,8 @@ const activityData = ref<{
   }>;
 } | null>(null);
 const activityFetched = ref(false);
+// A read that failed says so; it is never shown as a zero.
+const activityFailed = ref(false);
 
 // Fetch activity when email is loaded and has 'sent' status
 const fetchActivity = async () => {
@@ -124,9 +130,11 @@ const fetchActivity = async () => {
       query: { organizationId },
     });
     activityData.value = result as typeof activityData.value;
+    activityFailed.value = false;
     activityFetched.value = true;
   } catch (error) {
     console.error("Error fetching activity:", error);
+    activityFailed.value = true;
   }
 };
 
@@ -429,6 +437,40 @@ const recipientColumns = [
   { key: "recipient_email", label: "Email", sortable: true, hideOnMobile: true, class: "truncate max-w-[160px]" },
   { key: "status", label: "Status", sortable: true },
 ];
+
+// Recipients: a status filter and a search over the rows the page holds, and a drawer
+// with one person's timeline (a read only when it opens).
+const recipientStatus = ref<string>(ALL_STATUSES);
+const recipientQuery = ref("");
+const recipientStatusOptions = computed(() => statusOptions(recipientRows.value));
+const filteredRecipients = computed(() => filterRecipients(recipientRows.value, recipientStatus.value, recipientQuery.value));
+const timelineOpen = ref(false);
+const timelineRow = ref<Record<string, any> | null>(null);
+const timelineLoading = ref(false);
+const timelineFailed = ref(false);
+const timelineEvents = ref<
+  Array<{ id: string; event: string; clickedUrl: string | null; reason: string | null; timestamp: string | null }>
+>([]);
+const openTimeline = async (row: Record<string, any>) => {
+  timelineRow.value = row;
+  timelineOpen.value = true;
+  timelineLoading.value = true;
+  timelineFailed.value = false;
+  timelineEvents.value = [];
+  const org = email.value?.organization as any;
+  try {
+    const res = await $fetch<{ events: typeof timelineEvents.value }>(`/api/email/${props.emailId}/recipient-activity`, {
+      query: { organizationId: typeof org === "string" ? org : org?.id, recipientId: row.id },
+    });
+    // The drawer may have moved on to another person while this read ran.
+    if (timelineRow.value === row) timelineEvents.value = res.events;
+  } catch (error) {
+    console.error("Error fetching recipient timeline:", error);
+    if (timelineRow.value === row) timelineFailed.value = true;
+  } finally {
+    if (timelineRow.value === row) timelineLoading.value = false;
+  }
+};
 
 const attachmentKey = (a: string | HoaEmailsFile) => (typeof a === "string" ? a : a.id);
 
@@ -749,17 +791,42 @@ const deliveryItems = computed(() => {
           <!-- Recipients List (the desk) -->
           <AppCard v-if="!isPhone && email.recipients && email.recipients.length > 0">
             <div class="px-6">
-              <CardTitle class="text-sm font-medium"> Recipients ({{ email.recipients.length }}) </CardTitle>
+              <CardTitle class="text-sm font-medium">
+                Recipients ({{
+                  filteredRecipients.length === email.recipients.length
+                    ? email.recipients.length
+                    : `${filteredRecipients.length} of ${email.recipients.length}`
+                }})
+              </CardTitle>
             </div>
             <CardContent class="pt-0">
+              <div class="flex flex-col sm:flex-row gap-2 mb-3" data-testid="recipient-filters">
+                <AppInput v-model="recipientQuery" type="search" placeholder="Search by name or email..." class="flex-1 min-w-0">
+                  <template #leading>
+                    <Icon name="lucide:search" class="w-4 h-4 t-text-muted" />
+                  </template>
+                </AppInput>
+                <Select v-model="recipientStatus">
+                  <AppSelectTrigger class="sm:w-56" aria-label="Filter recipients by status" data-testid="recipient-status-filter">
+                    <SelectValue placeholder="All statuses" />
+                  </AppSelectTrigger>
+                  <AppSelectContent>
+                    <SelectItem :value="ALL_STATUSES">All statuses</SelectItem>
+                    <SelectItem v-for="option in recipientStatusOptions" :key="option.value" :value="option.value">
+                      {{ option.label }} ({{ option.count }})
+                    </SelectItem>
+                  </AppSelectContent>
+                </Select>
+              </div>
               <div class="max-h-60 overflow-y-auto">
                 <AppDataTable
                   :columns="recipientColumns"
-                  :rows="email.recipients"
+                  :rows="filteredRecipients"
                   sticky-header
-                  empty-title="No recipients"
-                  empty-description="This email has nobody on it yet."
+                  empty-title="No recipients match"
+                  empty-description="Try another status or search."
                   empty-icon="lucide:users"
+                  @row-click="openTimeline"
                 >
                   <template #cell-recipient_name="{ value }">{{ value || "—" }}</template>
                   <template #cell-recipient_email="{ value }">
@@ -808,7 +875,7 @@ const deliveryItems = computed(() => {
                   <div v-if="activityStats" class="grid grid-cols-4 gap-2 mb-4">
                     <div class="text-center p-2 rounded-lg bg-blue-100 dark:bg-blue-500/15">
                       <p class="text-lg font-bold text-blue-700 dark:text-blue-200">{{ activityStats.uniqueOpens }}</p>
-                      <p class="text-xs text-blue-700 dark:text-blue-200">Opens</p>
+                      <p class="text-xs text-blue-700 dark:text-blue-200">Opens (estimate)</p>
                     </div>
                     <div class="text-center p-2 rounded-lg bg-purple-100 dark:bg-purple-500/15">
                       <p class="text-lg font-bold text-purple-700 dark:text-purple-200">{{ activityStats.uniqueClicks }}</p>
@@ -823,6 +890,19 @@ const deliveryItems = computed(() => {
                       <p class="text-xs text-destructive">Spam</p>
                     </div>
                   </div>
+
+                  <p v-if="activityStats" class="text-xs t-text-muted mb-4" data-testid="detail-activity-note">
+                    People, not events. Nothing reported back for
+                    {{
+                      activityData?.failed.noResult || activityData?.noResult == null
+                        ? "an unknown number of people (couldn't count)"
+                        : peopleLabel(activityData.noResult)
+                    }}.
+                    {{ OPENS_NOTE }}
+                  </p>
+                  <p v-else-if="activityFailed" class="text-sm text-destructive mb-4" role="alert" data-testid="detail-activity-failed">
+                    Couldn't load the activity numbers just now.
+                  </p>
 
                   <!-- Clicked URLs -->
                   <div v-if="clickedUrls.length > 0" class="mb-4">
@@ -998,6 +1078,38 @@ const deliveryItems = computed(() => {
             Make Draft for {{ peopleLabel(resendPeople.length) }}
           </AppButton>
         </template>
+      </AppBottomSheet>
+
+      <AppBottomSheet
+        v-model:open="timelineOpen"
+        :title="timelineRow?.recipient_name || timelineRow?.recipient_email || 'Recipient'"
+        :description="
+          timelineRow?.recipient_email && timelineRow?.recipient_email !== timelineRow?.recipient_name
+            ? timelineRow.recipient_email
+            : undefined
+        "
+        :detents="['medium', 'large']"
+        :confirm-discard="false"
+        size="sm"
+      >
+        <div class="space-y-2" data-testid="recipient-timeline">
+          <p v-if="timelineRow" class="text-sm t-text-secondary">Status: {{ chipFor(timelineRow).label }}</p>
+          <p v-if="timelineFailed" class="text-sm text-destructive" role="alert">Couldn't load this person's activity just now.</p>
+          <p v-else-if="timelineLoading" class="text-sm t-text-muted">Loading...</p>
+          <p v-else-if="!timelineEvents.length" class="text-sm t-text-muted">Nothing has been reported for this person yet.</p>
+          <div v-for="item in timelineEvents" :key="item.id" class="flex items-start gap-2 p-2 rounded t-bg-subtle">
+            <div :class="['p-1 rounded-full flex-shrink-0', getActivityEventInfo(item.event).color]">
+              <Icon :name="getActivityEventInfo(item.event).icon" class="w-3 h-3" />
+            </div>
+            <div class="flex-1 min-w-0 text-sm">
+              <span class="font-medium">{{ getActivityEventInfo(item.event).label }}</span>
+              <span v-if="item.event === 'open'" class="t-text-muted text-xs"> (estimate)</span>
+              <div v-if="item.clickedUrl" class="text-xs text-primary truncate">{{ item.clickedUrl }}</div>
+              <div v-if="item.reason" class="text-xs t-text-muted">{{ item.reason }}</div>
+            </div>
+            <div class="text-xs t-text-muted flex-shrink-0">{{ formatShortDate(item.timestamp) }}</div>
+          </div>
+        </div>
       </AppBottomSheet>
 
       <!-- Delete Confirmation Dialog -->

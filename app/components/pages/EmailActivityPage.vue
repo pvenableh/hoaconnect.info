@@ -2,6 +2,7 @@
 import { toast } from "vue-sonner";
 import type { HoaEmailActivity, HoaEmail } from "#core/types/directus";
 import type { DataTableSort } from "~/components/App/DataTable.vue";
+import { OPENS_NOTE, peopleRate, type ActivityTotalsResult } from "#core/shared/email/activity-totals";
 
 const { navigateToOrg } = useOrgNavigation();
 const { canWorkArea } = useCurrentDomainAccess();
@@ -31,25 +32,35 @@ const emailFilter = ref<string>("all");
 const currentPage = ref(0);
 const hasMore = ref(true);
 
-// Total counts from database (for accurate stats)
-const totalCounts = ref({
-  total: 0,
-  delivered: 0,
-  open: 0,
-  click: 0,
-  bounce: 0,
-});
+// Totals are counted by people on the server (activity-totals route), never from the
+// rows loaded below, so scrolling for more rows cannot move them.
+// A stat label (a number of people), not an empty state.
+const NO_RESULT_LABEL = "No result yet";
+const totalsResult = ref<ActivityTotalsResult | null>(null);
+const totalsLoading = ref(false);
+const totalsFailed = computed(() => !totalsLoading.value && (!totalsResult.value || totalsResult.value.failed.totals));
+const noResultFailed = computed(() => !totalsLoading.value && (!totalsResult.value || totalsResult.value.failed.noResult));
+const totals = computed(() => totalsResult.value?.totals ?? null);
+const shown = (n: number | null | undefined, failed: boolean) => (failed || n == null ? "—" : n.toLocaleString());
+const rateText = (part: number, whole: number, label: string) => {
+  const r = peopleRate(part, whole);
+  return r == null ? undefined : `${Math.round(r * 100)}% ${label}`;
+};
 
-// Computed stats from loaded data
-const loadedStats = computed(() => {
-  const total = activities.value.length;
-  const opens = activities.value.filter((a) => a.event === "open").length;
-  const clicks = activities.value.filter((a) => a.event === "click").length;
-  const bounces = activities.value.filter((a) => a.event === "bounce").length;
-  const delivered = activities.value.filter((a) => a.event === "delivered").length;
-
-  return { total, opens, clicks, bounces, delivered };
-});
+async function fetchTotals() {
+  if (!orgId.value) return;
+  totalsLoading.value = true;
+  try {
+    totalsResult.value = await $fetch<ActivityTotalsResult>("/api/org/communications/activity-totals", {
+      query: { orgId: orgId.value },
+    });
+  } catch (error) {
+    console.error("Failed to fetch activity totals:", error);
+    totalsResult.value = null;
+  } finally {
+    totalsLoading.value = false;
+  }
+}
 
 // Event options
 const eventOptions = [
@@ -92,10 +103,8 @@ const filteredActivities = computed(() => {
     result = result.filter(
       (a) =>
         a.email?.toLowerCase().includes(query) ||
-        (typeof a.member === "object" &&
-          a.member?.first_name?.toLowerCase().includes(query)) ||
-        (typeof a.member === "object" &&
-          a.member?.last_name?.toLowerCase().includes(query))
+        (typeof a.member === "object" && a.member?.first_name?.toLowerCase().includes(query)) ||
+        (typeof a.member === "object" && a.member?.last_name?.toLowerCase().includes(query))
     );
   }
 
@@ -119,7 +128,6 @@ interface ActivityPage {
   activities: HoaEmailActivity[];
   hasMore: boolean;
   emails?: HoaEmail[];
-  counts?: typeof totalCounts.value;
 }
 
 async function fetchActivities(reset = false) {
@@ -141,7 +149,6 @@ async function fetchActivities(reset = false) {
     });
     const newActivities = res.activities || [];
     activities.value = reset ? newActivities : [...activities.value, ...newActivities];
-    if (res.counts) totalCounts.value = res.counts;
     if (res.emails) emails.value = res.emails;
     hasMore.value = res.hasMore;
     currentPage.value++;
@@ -238,8 +245,10 @@ function eventTone(event?: string): "neutral" | "good" | "warn" | "bad" | "info"
   return tones[event || ""] || "neutral";
 }
 function eventLabel(event?: string): string {
-  return eventOptions.find((o) => o.value === event)?.label
-    ?? (event ? event.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Event");
+  return (
+    eventOptions.find((o) => o.value === event)?.label ??
+    (event ? event.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()) : "Event")
+  );
 }
 
 // Phones: one Filter button opening a sheet (event, email and sort), applied
@@ -288,7 +297,9 @@ function getEmailSubject(activity: HoaEmailActivity): string {
 }
 
 async function refreshData() {
+  // One after another: Directus queues its reads, so asking at once buys nothing.
   await fetchActivities(true);
+  await fetchTotals();
 }
 
 // Infinite scroll handler
@@ -327,293 +338,238 @@ useSeoMeta({
 <template>
   <div class="min-h-screen t-bg">
     <PageContainer>
-        <CommunicationsTabs />
-        <!-- Header -->
-        <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-8">
-          <div>
-            <h1 class="text-3xl font-bold mb-2">Email Activity</h1>
-            <p class="t-text-secondary">
-              Track email opens, clicks, bounces, and delivery status
-            </p>
-          </div>
-          <div class="mt-4 md:mt-0 flex gap-3">
-            <AppButton variant="outline" :disabled="loading" @click="refreshData">
-              <Icon
-                name="lucide:refresh-cw"
-                class="w-4 h-4 mr-2"
-                :class="{ 'animate-spin': loading }"
-              />
-              Refresh
-            </AppButton>
-            <AppButton variant="outline" @click="goToEmails">
-              <Icon name="lucide:mail" class="w-4 h-4 mr-2" />
-              Emails
-            </AppButton>
-          </div>
+      <CommunicationsTabs />
+      <!-- Header -->
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between mb-8">
+        <div>
+          <h1 class="text-3xl font-bold mb-2">Email Activity</h1>
+          <p class="t-text-secondary">Track email opens, clicks, bounces, and delivery status</p>
         </div>
-
-        <!-- Loading State -->
-        <div v-if="isLoading" class="text-center py-12">
-          <Icon name="lucide:loader-2" class="w-8 h-8 animate-spin mx-auto mb-4" />
-          <p class="text-sm t-text-secondary">Loading your organization...</p>
+        <div class="mt-4 md:mt-0 flex gap-3">
+          <AppButton variant="outline" :disabled="loading" @click="refreshData">
+            <Icon name="lucide:refresh-cw" class="w-4 h-4 mr-2" :class="{ 'animate-spin': loading }" />
+            Refresh
+          </AppButton>
+          <AppButton variant="outline" @click="goToEmails">
+            <Icon name="lucide:mail" class="w-4 h-4 mr-2" />
+            Emails
+          </AppButton>
         </div>
+      </div>
 
-        <!-- No Organization State -->
-        <div v-else-if="!organization" class="text-center py-12">
-          <Alert variant="destructive" class="max-w-md mx-auto">
-            <Icon name="lucide:alert-circle" class="w-4 h-4" />
-            <AlertTitle>No Organization Found</AlertTitle>
-            <AlertDescription>
-              You are not associated with any HOA organization.
-            </AlertDescription>
-          </Alert>
-        </div>
+      <!-- Loading State -->
+      <div v-if="isLoading" class="text-center py-12">
+        <Icon name="lucide:loader-2" class="w-8 h-8 animate-spin mx-auto mb-4" />
+        <p class="text-sm t-text-secondary">Loading your organization...</p>
+      </div>
 
-        <!-- Access Denied -->
-        <div v-else-if="!hasAccess" class="text-center py-12">
-          <Icon name="lucide:shield-x" class="w-16 h-16 text-destructive mx-auto mb-4" />
-          <h2 class="text-xl font-semibold mb-2">Access Denied</h2>
-          <p class="t-text-secondary">
-            You don't have permission to view email activity.
-          </p>
-        </div>
+      <!-- No Organization State -->
+      <div v-else-if="!organization" class="text-center py-12">
+        <Alert variant="destructive" class="max-w-md mx-auto">
+          <Icon name="lucide:alert-circle" class="w-4 h-4" />
+          <AlertTitle>No Organization Found</AlertTitle>
+          <AlertDescription> You are not associated with any HOA organization. </AlertDescription>
+        </Alert>
+      </div>
 
-        <!-- Main Content -->
-        <template v-else>
-          <!-- Stats Cards with Total Counts -->
-          <AppStatBand class="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
-            <AppStatCard
-              label="Total events"
-              :value="totalCounts.total.toLocaleString()"
-              :description="activities.length < totalCounts.total ? `${activities.length.toLocaleString()} loaded` : undefined"
-              icon="lucide:activity"
-            />
-            <AppStatCard
-              label="Delivered"
-              :value="totalCounts.delivered.toLocaleString()"
-              :description="loadedStats.delivered < totalCounts.delivered && totalCounts.delivered > 0 ? `${loadedStats.delivered.toLocaleString()} in view` : undefined"
-              icon="lucide:mail-check"
-            />
-            <AppStatCard
-              label="Opens"
-              :value="totalCounts.open.toLocaleString()"
-              :description="totalCounts.delivered > 0 ? `${Math.round((totalCounts.open / totalCounts.delivered) * 100)}% open rate` : undefined"
-              icon="lucide:mail-open"
-            />
-            <AppStatCard
-              label="Clicks"
-              :value="totalCounts.click.toLocaleString()"
-              :description="totalCounts.open > 0 ? `${Math.round((totalCounts.click / totalCounts.open) * 100)}% click rate` : undefined"
-              icon="lucide:mouse-pointer-click"
-            />
-            <AppStatCard
-              label="Bounces"
-              :value="totalCounts.bounce.toLocaleString()"
-              :description="totalCounts.delivered > 0 ? `${Math.round((totalCounts.bounce / (totalCounts.delivered + totalCounts.bounce)) * 100)}% bounce rate` : undefined"
-              icon="lucide:mail-x"
-            />
-          </AppStatBand>
+      <!-- Access Denied -->
+      <div v-else-if="!hasAccess" class="text-center py-12">
+        <Icon name="lucide:shield-x" class="w-16 h-16 text-destructive mx-auto mb-4" />
+        <h2 class="text-xl font-semibold mb-2">Access Denied</h2>
+        <p class="t-text-secondary">You don't have permission to view email activity.</p>
+      </div>
 
-          <!-- Filters: a sheet on a phone (W5.2), the inline row at the desk -->
-          <div v-if="isCompact" class="mb-4 space-y-3" data-testid="activity-phone-filters">
-            <div class="flex flex-wrap items-start gap-2">
-              <AppInput
-                v-model="searchQuery"
-                type="search"
-                placeholder="Search by email or name..."
-                class="flex-1 min-w-0"
-              >
-                <template #leading>
-                  <Icon name="lucide:search" class="w-4 h-4 t-text-muted" />
-                </template>
-              </AppInput>
-              <AppFilterSheet
-                v-model:open="filtersOpen"
-                v-model:sort="sortValue"
-                title="Filter activity"
-                :chips="filterChips"
-                :sort-items="sortItems"
-                @remove="removeChip"
-                @clear="clearFilters"
-              >
-                <div class="flex flex-col gap-1.5">
-                  <Label for="activity-filter-event" class="type-label t-text-muted">Event</Label>
-                  <Select v-model="eventFilter">
-                    <AppSelectTrigger id="activity-filter-event" class="w-full" data-testid="activity-filter-event">
-                      <SelectValue placeholder="Filter by event" />
-                    </AppSelectTrigger>
-                    <AppSelectContent>
-                      <SelectItem v-for="option in eventOptions" :key="option.value" :value="option.value">
-                        {{ option.label }}
-                      </SelectItem>
-                    </AppSelectContent>
-                  </Select>
-                </div>
-                <div class="flex flex-col gap-1.5">
-                  <Label for="activity-filter-email" class="type-label t-text-muted">Email</Label>
-                  <Select v-model="emailFilter">
-                    <AppSelectTrigger id="activity-filter-email" class="w-full" data-testid="activity-filter-email">
-                      <SelectValue placeholder="Filter by email" />
-                    </AppSelectTrigger>
-                    <AppSelectContent>
-                      <SelectItem v-for="option in emailOptions" :key="option.value" :value="option.value">
-                        {{ option.label }}
-                      </SelectItem>
-                    </AppSelectContent>
-                  </Select>
-                </div>
-              </AppFilterSheet>
-            </div>
-          </div>
-          <div v-else class="flex flex-col sm:flex-row gap-4 mb-6">
-            <AppInput
-              v-model="searchQuery"
-              placeholder="Search by email or name..."
-              class="flex-1 max-w-md"
-            >
+      <!-- Main Content -->
+      <template v-else>
+        <!-- Stats Cards with Total Counts -->
+        <AppStatBand class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-2" data-testid="activity-totals">
+          <AppStatCard
+            label="Events"
+            :value="shown(totals?.events, totalsFailed)"
+            description="All events recorded"
+            icon="lucide:activity"
+          />
+          <AppStatCard label="People delivered" :value="shown(totals?.delivered, totalsFailed)" icon="lucide:mail-check" />
+          <AppStatCard
+            label="People who opened (estimate)"
+            :value="shown(totals?.opened, totalsFailed)"
+            :description="totals ? rateText(totals.opened, totals.delivered, 'of delivered') : undefined"
+            icon="lucide:mail-open"
+          />
+          <AppStatCard
+            label="People who clicked"
+            :value="shown(totals?.clicked, totalsFailed)"
+            :description="totals ? rateText(totals.clicked, totals.delivered, 'of delivered') : undefined"
+            icon="lucide:mouse-pointer-click"
+          />
+          <AppStatCard label="People who bounced" :value="shown(totals?.bounced, totalsFailed)" icon="lucide:mail-x" />
+          <AppStatCard
+            :label="NO_RESULT_LABEL"
+            :value="shown(totalsResult?.noResult, noResultFailed)"
+            description="Sent, nothing reported back"
+            icon="lucide:hourglass"
+          />
+        </AppStatBand>
+        <p v-if="totalsFailed || noResultFailed" class="text-sm text-destructive mb-4" role="alert" data-testid="activity-totals-failed">
+          {{ totalsFailed ? "Couldn't count the totals just now." : "Couldn't count the people with no result just now." }}
+          <AppButton variant="outline" size="sm" @click="fetchTotals">Try again</AppButton>
+        </p>
+        <p v-else class="text-xs t-text-muted mb-6">{{ OPENS_NOTE }}</p>
+
+        <!-- Filters: a sheet on a phone (W5.2), the inline row at the desk -->
+        <div v-if="isCompact" class="mb-4 space-y-3" data-testid="activity-phone-filters">
+          <div class="flex flex-wrap items-start gap-2">
+            <AppInput v-model="searchQuery" type="search" placeholder="Search by email or name..." class="flex-1 min-w-0">
               <template #leading>
                 <Icon name="lucide:search" class="w-4 h-4 t-text-muted" />
               </template>
             </AppInput>
-            <Select v-model="eventFilter">
-              <AppSelectTrigger class="w-40">
-                <SelectValue placeholder="Filter by event" />
-              </AppSelectTrigger>
-              <AppSelectContent>
-                <SelectItem
-                  v-for="option in eventOptions"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </AppSelectContent>
-            </Select>
-            <Select v-model="emailFilter">
-              <AppSelectTrigger class="w-60">
-                <SelectValue placeholder="Filter by email" />
-              </AppSelectTrigger>
-              <AppSelectContent>
-                <SelectItem
-                  v-for="option in emailOptions"
-                  :key="option.value"
-                  :value="option.value"
-                >
-                  {{ option.label }}
-                </SelectItem>
-              </AppSelectContent>
-            </Select>
-          </div>
-
-          <!-- Activity Table with Infinite Scroll -->
-          <AppCard>
-            <CardContent class="p-0">
-              <!-- A phone scrolls the page, not a box inside it: "Show more", then Load More. -->
-              <div
-                ref="scrollContainer"
-                class="sm:max-h-[60vh] sm:overflow-y-auto"
-                @scroll="handleScroll"
-              >
-                <AppDataTable
-                  v-model:sort="sort"
-                  class="px-2 pb-2"
-                  :columns="activityColumns"
-                  :rows="filteredActivities"
-                  :phone="activityPhone"
-                  :phone-page-size="PHONE_PAGE"
-                  :loading="loading"
-                  :filtered="eventFilter !== 'all' || emailFilter !== 'all' || !!searchQuery"
-                  sticky-header
-                  empty-title="No activity yet"
-                  empty-description="Email activity appears here once emails are sent and tracked."
-                  empty-icon="lucide:inbox"
-                >
-                  <template #cell-event="{ row }">
-                    <AppStatusDot v-if="isCompact" :tone="eventTone(row.event)" :label="eventLabel(row.event)" />
-                    <div v-else class="flex items-center gap-2">
-                      <Icon
-                        :name="getEventIcon(row.event)"
-                        :class="getEventColorClass(row.event)"
-                        class="w-5 h-5"
-                      />
-                      <AppBadge
-                        :variant="row.event === 'bounce' ? 'destructive' : 'secondary'"
-                        class="capitalize"
-                      >
-                        {{ row.event }}
-                      </AppBadge>
-                    </div>
-                  </template>
-                  <template #cell-recipient="{ row }">
-                    <p class="font-medium text-sm" :class="{ truncate: isCompact }">{{ getMemberName(row) }}</p>
-                    <p v-if="!isCompact" class="text-xs t-text-muted">{{ row.email }}</p>
-                  </template>
-                  <template #cell-clicked_url="{ value }">
-                    <a
-                      v-if="value"
-                      :href="value as string"
-                      target="_blank"
-                      rel="noopener"
-                      class="text-xs t-text-accent hover:underline truncate block max-w-[200px]"
-                    >
-                      {{ value }}
-                    </a>
-                    <span v-else class="t-text-muted">—</span>
-                  </template>
-                  <template #cell-date_created="{ value }">
-                    <span class="text-sm t-text-secondary">{{ formatDate(value as string) }}</span>
-                  </template>
-                </AppDataTable>
-
-                <!-- Load More Indicator -->
-                <div v-if="loadingMore" class="flex items-center justify-center py-4">
-                  <Icon
-                    name="lucide:loader-2"
-                    class="w-5 h-5 animate-spin t-text-muted mr-2"
-                  />
-                  <span class="text-sm t-text-muted">Loading more...</span>
-                </div>
-
-                <!-- End of Data -->
-                <div
-                  v-else-if="!hasMore && activities.length > 0"
-                  class="text-center py-4 text-sm t-text-muted"
-                >
-                  All {{ activities.length.toLocaleString() }} events loaded
-                </div>
+            <AppFilterSheet
+              v-model:open="filtersOpen"
+              v-model:sort="sortValue"
+              title="Filter activity"
+              :chips="filterChips"
+              :sort-items="sortItems"
+              @remove="removeChip"
+              @clear="clearFilters"
+            >
+              <div class="flex flex-col gap-1.5">
+                <Label for="activity-filter-event" class="type-label t-text-muted">Event</Label>
+                <Select v-model="eventFilter">
+                  <AppSelectTrigger id="activity-filter-event" class="w-full" data-testid="activity-filter-event">
+                    <SelectValue placeholder="Filter by event" />
+                  </AppSelectTrigger>
+                  <AppSelectContent>
+                    <SelectItem v-for="option in eventOptions" :key="option.value" :value="option.value">
+                      {{ option.label }}
+                    </SelectItem>
+                  </AppSelectContent>
+                </Select>
               </div>
-            </CardContent>
-          </AppCard>
-
-          <!-- Pagination Info -->
-          <div class="mt-4 flex items-center justify-between text-sm t-text-muted">
-            <div>
-              Showing {{ filteredActivities.length.toLocaleString() }} of
-              {{ activities.length.toLocaleString() }} loaded events
-            </div>
-            <div v-if="hasMore" class="flex items-center gap-2">
-              <AppButton
-                size="sm"
-                variant="ghost"
-                :disabled="loadingMore"
-                @click="fetchActivities(false)"
-              >
-                <Icon name="lucide:arrow-down" class="w-4 h-4 mr-1" />
-                Load More
-              </AppButton>
-            </div>
+              <div class="flex flex-col gap-1.5">
+                <Label for="activity-filter-email" class="type-label t-text-muted">Email</Label>
+                <Select v-model="emailFilter">
+                  <AppSelectTrigger id="activity-filter-email" class="w-full" data-testid="activity-filter-email">
+                    <SelectValue placeholder="Filter by email" />
+                  </AppSelectTrigger>
+                  <AppSelectContent>
+                    <SelectItem v-for="option in emailOptions" :key="option.value" :value="option.value">
+                      {{ option.label }}
+                    </SelectItem>
+                  </AppSelectContent>
+                </Select>
+              </div>
+            </AppFilterSheet>
           </div>
+        </div>
+        <div v-else class="flex flex-col sm:flex-row gap-4 mb-6">
+          <AppInput v-model="searchQuery" placeholder="Search by email or name..." class="flex-1 max-w-md">
+            <template #leading>
+              <Icon name="lucide:search" class="w-4 h-4 t-text-muted" />
+            </template>
+          </AppInput>
+          <Select v-model="eventFilter">
+            <AppSelectTrigger class="w-40">
+              <SelectValue placeholder="Filter by event" />
+            </AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem v-for="option in eventOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </SelectItem>
+            </AppSelectContent>
+          </Select>
+          <Select v-model="emailFilter">
+            <AppSelectTrigger class="w-60">
+              <SelectValue placeholder="Filter by email" />
+            </AppSelectTrigger>
+            <AppSelectContent>
+              <SelectItem v-for="option in emailOptions" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </SelectItem>
+            </AppSelectContent>
+          </Select>
+        </div>
 
-          <!-- Data freshness note -->
-          <p
-            v-if="totalCounts.total > activities.length"
-            class="mt-2 text-xs t-text-muted text-center"
-          >
-            Showing the most recent {{ activities.length.toLocaleString() }} of
-            {{ totalCounts.total.toLocaleString() }} total events. Scroll down or click "Load
-            More" to see older events.
-          </p>
-        </template>
-      </PageContainer>
+        <!-- Activity Table with Infinite Scroll -->
+        <AppCard>
+          <CardContent class="p-0">
+            <!-- A phone scrolls the page, not a box inside it: "Show more", then Load More. -->
+            <div ref="scrollContainer" class="sm:max-h-[60vh] sm:overflow-y-auto" @scroll="handleScroll">
+              <AppDataTable
+                v-model:sort="sort"
+                class="px-2 pb-2"
+                :columns="activityColumns"
+                :rows="filteredActivities"
+                :phone="activityPhone"
+                :phone-page-size="PHONE_PAGE"
+                :loading="loading"
+                :filtered="eventFilter !== 'all' || emailFilter !== 'all' || !!searchQuery"
+                sticky-header
+                empty-title="No activity yet"
+                empty-description="Email activity appears here once emails are sent and tracked."
+                empty-icon="lucide:inbox"
+              >
+                <template #cell-event="{ row }">
+                  <AppStatusDot v-if="isCompact" :tone="eventTone(row.event)" :label="eventLabel(row.event)" />
+                  <div v-else class="flex items-center gap-2">
+                    <Icon :name="getEventIcon(row.event)" :class="getEventColorClass(row.event)" class="w-5 h-5" />
+                    <AppBadge :variant="row.event === 'bounce' ? 'destructive' : 'secondary'" class="capitalize">
+                      {{ row.event }}
+                    </AppBadge>
+                  </div>
+                </template>
+                <template #cell-recipient="{ row }">
+                  <p class="font-medium text-sm" :class="{ truncate: isCompact }">{{ getMemberName(row) }}</p>
+                  <p v-if="!isCompact" class="text-xs t-text-muted">{{ row.email }}</p>
+                </template>
+                <template #cell-clicked_url="{ value }">
+                  <a
+                    v-if="value"
+                    :href="value as string"
+                    target="_blank"
+                    rel="noopener"
+                    class="text-xs t-text-accent hover:underline truncate block max-w-[200px]"
+                  >
+                    {{ value }}
+                  </a>
+                  <span v-else class="t-text-muted">—</span>
+                </template>
+                <template #cell-date_created="{ value }">
+                  <span class="text-sm t-text-secondary">{{ formatDate(value as string) }}</span>
+                </template>
+              </AppDataTable>
+
+              <!-- Load More Indicator -->
+              <div v-if="loadingMore" class="flex items-center justify-center py-4">
+                <Icon name="lucide:loader-2" class="w-5 h-5 animate-spin t-text-muted mr-2" />
+                <span class="text-sm t-text-muted">Loading more...</span>
+              </div>
+
+              <!-- End of Data -->
+              <div v-else-if="!hasMore && activities.length > 0" class="text-center py-4 text-sm t-text-muted">
+                All {{ activities.length.toLocaleString() }} events loaded
+              </div>
+            </div>
+          </CardContent>
+        </AppCard>
+
+        <!-- Pagination Info -->
+        <div class="mt-4 flex items-center justify-between text-sm t-text-muted">
+          <div>Showing {{ filteredActivities.length.toLocaleString() }} of {{ activities.length.toLocaleString() }} loaded events</div>
+          <div v-if="hasMore" class="flex items-center gap-2">
+            <AppButton size="sm" variant="ghost" :disabled="loadingMore" @click="fetchActivities(false)">
+              <Icon name="lucide:arrow-down" class="w-4 h-4 mr-1" />
+              Load More
+            </AppButton>
+          </div>
+        </div>
+
+        <!-- Data freshness note -->
+        <p v-if="totals && totals.events > activities.length" class="mt-2 text-xs t-text-muted text-center">
+          Showing the most recent {{ activities.length.toLocaleString() }} of {{ totals?.events.toLocaleString() }} total events. Scroll
+          down or click "Load More" to see older events.
+        </p>
+      </template>
+    </PageContainer>
   </div>
 </template>

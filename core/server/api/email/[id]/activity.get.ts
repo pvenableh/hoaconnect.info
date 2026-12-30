@@ -1,4 +1,5 @@
-import { readItems } from "@directus/sdk";
+import { aggregate, readItems } from "@directus/sdk";
+import { numberOf, totalsFromGroups } from "#core/shared/email/activity-totals";
 import type { HoaEmailActivity } from "#core/types/directus";
 
 export default defineEventHandler(async (event) => {
@@ -26,100 +27,113 @@ export default defineEventHandler(async (event) => {
   try {
     const directus = getTypedDirectus();
 
-    // Get all activity for this email's recipients
-    const activity = await directus.request(
-      readItems("hoa_email_activity", {
-        filter: {
-          organization: { _eq: organizationId },
-          email_recipient: {
-            email: { _eq: id },
-          },
-        },
-        fields: [
-          "id",
-          "event",
-          "email",
-          "clicked_url",
-          "user_agent",
-          "ip",
-          "reason",
-          "event_timestamp",
-          "date_created",
-          {
-            email_recipient: ["id", "recipient_email", "recipient_name"],
-          },
-        ],
-        // When it happened: an imported event was written long after.
-        sort: ["-event_timestamp", "-date_created"],
-        limit: 500,
-      })
-    ) as HoaEmailActivity[];
-
-    // Calculate stats
-    const stats = {
-      opens: 0,
-      uniqueOpens: new Set<string>(),
-      clicks: 0,
-      uniqueClicks: new Set<string>(),
-      bounces: 0,
-      delivered: 0,
-      dropped: 0,
-      spamReports: 0,
-      unsubscribes: 0,
+    // Counted in Directus by people, never from the rows read below (H4): the old
+    // version counted the newest 500 events, so a big send's numbers stopped growing.
+    // Reads queue (~40ms each), so these four run one after another.
+    const forEmail = { organization: { _eq: organizationId }, email_recipient: { email: { _eq: id } } };
+    const failed = { stats: false, links: false, feed: false, noResult: false };
+    const attempt = async <T>(key: keyof typeof failed, read: () => Promise<T>, fallback: T): Promise<T> => {
+      try {
+        return await read();
+      } catch (error) {
+        console.error(`Email activity (${key}) failed:`, error);
+        failed[key] = true;
+        return fallback;
+      }
     };
 
-    const clickedUrls: Record<string, number> = {};
+    const groups = await attempt(
+      "stats",
+      () =>
+        directus.request(
+          aggregate(
+            "hoa_email_activity" as any,
+            {
+              aggregate: { count: "*", countDistinct: ["email"] },
+              groupBy: ["event"],
+              query: { filter: forEmail, limit: -1 },
+            } as any
+          )
+        ) as Promise<any[]>,
+      [] as any[]
+    );
+    const totals = totalsFromGroups(groups);
+    const eventsOf = (name: string) => numberOf(groups.find((g) => g.event === name)?.count);
 
-    for (const event of activity) {
-      switch (event.event) {
-        case "open":
-          stats.opens++;
-          if (event.email) stats.uniqueOpens.add(event.email);
-          break;
-        case "click":
-          stats.clicks++;
-          if (event.email) stats.uniqueClicks.add(event.email);
-          if (event.clicked_url) {
-            clickedUrls[event.clicked_url] = (clickedUrls[event.clicked_url] || 0) + 1;
-          }
-          break;
-        case "bounce":
-          stats.bounces++;
-          break;
-        case "delivered":
-          stats.delivered++;
-          break;
-        case "dropped":
-          stats.dropped++;
-          break;
-        case "spam_report":
-          stats.spamReports++;
-          break;
-        case "unsubscribe":
-        case "group_unsubscribe":
-          stats.unsubscribes++;
-          break;
-      }
-    }
+    const links = await attempt(
+      "links",
+      () =>
+        directus.request(
+          aggregate(
+            "hoa_email_activity" as any,
+            {
+              aggregate: { count: "*" },
+              groupBy: ["clicked_url"],
+              query: { filter: { ...forEmail, event: { _eq: "click" }, clicked_url: { _nnull: true } }, sort: ["-count"], limit: 10 },
+            } as any
+          )
+        ) as Promise<any[]>,
+      [] as any[]
+    );
+
+    const activity = await attempt(
+      "feed",
+      () =>
+        directus.request(
+          readItems("hoa_email_activity", {
+            filter: forEmail,
+            fields: [
+              "id",
+              "event",
+              "email",
+              "clicked_url",
+              "event_timestamp",
+              "date_created",
+              { email_recipient: ["id", "recipient_name"] },
+            ],
+            // When it happened: an imported event was written long after.
+            sort: ["-event_timestamp", "-date_created"],
+            limit: 50,
+          })
+        ) as Promise<HoaEmailActivity[]>,
+      [] as HoaEmailActivity[]
+    );
+
+    // "No result yet": its own number, from one distinct read; never counted as delivered or failed.
+    const noResult = await attempt(
+      "noResult",
+      async () => {
+        const rows = (await directus.request(
+          aggregate(
+            "hoa_email_recipients" as any,
+            {
+              aggregate: { countDistinct: ["member"] },
+              query: { filter: { _and: [{ email: { _eq: id } }, { status: { _eq: "unknown" } }] } },
+            } as any
+          )
+        )) as any[];
+        return numberOf(rows?.[0]?.countDistinct);
+      },
+      null as number | null
+    );
 
     return {
       success: true,
+      failed,
+      noResult,
       stats: {
-        opens: stats.opens,
-        uniqueOpens: stats.uniqueOpens.size,
-        clicks: stats.clicks,
-        uniqueClicks: stats.uniqueClicks.size,
-        bounces: stats.bounces,
-        delivered: stats.delivered,
-        dropped: stats.dropped,
-        spamReports: stats.spamReports,
-        unsubscribes: stats.unsubscribes,
+        opens: eventsOf("open"),
+        uniqueOpens: totals.opened,
+        clicks: eventsOf("click"),
+        uniqueClicks: totals.clicked,
+        bounces: totals.bounced,
+        delivered: totals.delivered,
+        dropped: totals.dropped,
+        spamReports: totals.spam,
+        unsubscribes: totals.unsubscribed,
       },
-      clickedUrls: Object.entries(clickedUrls)
-        .map(([url, count]) => ({ url, count }))
-        .sort((a, b) => b.count - a.count)
-        .slice(0, 10),
-      recentActivity: activity.slice(0, 50).map((a) => ({
+      clickedUrls: links.map((l) => ({ url: String(l.clicked_url), count: numberOf(l.count) })),
+      recentActivity: activity.map((a) => ({
         id: a.id,
         event: a.event,
         email: a.email,
