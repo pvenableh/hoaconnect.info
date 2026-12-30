@@ -17,6 +17,9 @@ import { useDeskLink } from "../../core/app/composables/useDeskLink";
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
 const phone = ref(true);
+const orgLoading = ref(false);
+const ELM = { organization: { id: "org1", name: "Elm Court" } };
+const currentOrg = ref<typeof ELM | null>(ELM);
 let draft: Record<string, unknown> | null = null;
 const confirmMock = vi.fn(async (_o: { title: string }) => false);
 const saveDraft = vi.fn(async () => ({ success: true, email: { id: "e1", status: "draft", subject: "s" } }));
@@ -88,9 +91,9 @@ vi.stubGlobal("useSendingEmails", () => ({ refresh: vi.fn() }));
 vi.stubGlobal("useUserSession", () => ({ user: ref({ email: "me@x.test" }) }));
 vi.stubGlobal("useSeoMeta", () => {});
 vi.stubGlobal("useSelectedOrg", async () => ({
-  currentOrg: ref({ organization: { id: "org1", name: "Elm Court" } }),
+  currentOrg,
   selectedOrgId: ref("org1"),
-  isLoading: ref(false),
+  isLoading: orgLoading,
 }));
 vi.stubGlobal("useAsyncData", async (_key: string, fn: () => Promise<unknown>) => {
   const data = ref<unknown>(await fn());
@@ -164,6 +167,8 @@ async function mountPage(props: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   phone.value = true;
+  orgLoading.value = false;
+  currentOrg.value = ELM;
   draft = null;
   sendCheck = CHECKED;
   confirmMock.mockReset().mockResolvedValue(false);
@@ -267,6 +272,60 @@ describe("EmailComposePage on a phone", () => {
   it("starts a new notice from ?template=", async () => {
     const w = await mountPage({ template: "t1" });
     expect(w.find("[data-testid=notice-stub]").attributes("data-subject")).toBe("Water off");
+  });
+});
+
+/** A session refresh (every return to the tab) rereads the memberships, so `isLoading` turns on again. */
+describe("EmailComposePage through a session refresh", () => {
+  const refreshSession = async () => {
+    orgLoading.value = true;
+    await flushPromises();
+    orgLoading.value = false;
+    await flushPromises();
+  };
+
+  const openBuilder = async () => {
+    phone.value = false;
+    const canvas = {
+      version: 1,
+      backgroundColor: "#ffffff",
+      blocks: [{ block: { id: "b1", name: "Hero", category: "hero", mjml_source: "<mj-text>x</mj-text>" }, variables: {} }],
+    };
+    draft = { id: "d4", subject: "Pool", content: "<mjml/>", content_mode: "mjml", builder_canvas: canvas, status: "draft" };
+    return mountPage({ emailId: "d4" });
+  };
+
+  it("keeps the same builder, with its undo history, at the desk", async () => {
+    const w = await openBuilder();
+    const builder = w.find("emailbuilderroot").element;
+    expect(builder).toBeTruthy();
+    await refreshSession();
+    expect(w.find("emailbuilderroot").element).toBe(builder);
+  });
+
+  it("keeps it when the session can't be read, as when a laptop wakes before its network", async () => {
+    const w = await openBuilder();
+    const builder = w.find("emailbuilderroot").element;
+    currentOrg.value = null;
+    await flushPromises();
+    expect(w.find("emailbuilderroot").exists()).toBe(true);
+    expect(w.find("emailbuilderroot").element).toBe(builder);
+  });
+
+  it("keeps the same notice on a phone", async () => {
+    const w = await mountPage();
+    const notice = w.find("[data-testid=notice-stub]").element;
+    await refreshSession();
+    expect(w.find("[data-testid=notice-stub]").element).toBe(notice);
+  });
+
+  it("still waits for the community the first time", async () => {
+    orgLoading.value = true;
+    const w = await mountPage();
+    expect(w.find("[data-testid=notice-stub]").exists()).toBe(false);
+    orgLoading.value = false;
+    await flushPromises();
+    expect(w.find("[data-testid=notice-stub]").exists()).toBe(true);
   });
 });
 
