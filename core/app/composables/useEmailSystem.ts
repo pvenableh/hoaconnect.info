@@ -25,6 +25,7 @@ import type { EmailClass } from "#core/shared/email/email-class";
 import type { EmailAudience, EmailVisibility } from "#core/shared/email/visibility";
 import type { RecurrenceRule } from "#core/shared/email/recurrence";
 import { failureReason } from "#core/shared/failure-reason";
+import type { StoredCanvas } from "#core/shared/email/canvas";
 
 export interface EmailAttachmentInfo {
   id: string;
@@ -89,6 +90,10 @@ export interface EmailSaveData {
   emailClass?: EmailClass;
   /** The save-time check: the draft's `date_updated` as loaded (useSaveGuard). */
   expect?: { date_updated: string | null };
+  /** The block builder's canvas; left out, the stored one is cleared. */
+  canvas?: StoredCanvas | null;
+  /** The composer saving by itself: drafts only, unfinished ones too (save.post.ts). */
+  autosave?: boolean;
 }
 
 export interface EmailSendData extends EmailFormData {
@@ -313,8 +318,14 @@ export const useEmailSystem = () => {
    * Save email as draft or scheduled
    */
   const saveDraft = async (
-    data: EmailSaveData
-  ): Promise<{ success: boolean; email: { id: string; status: string; subject: string; date_updated?: string | null }; date_updated?: string | null }> => {
+    data: EmailSaveData,
+    /** `keepalive`: the request outlives the page (a tab closing); the browser caps its body at 64 KB. */
+    opts: { keepalive?: boolean } = {}
+  ): Promise<{
+    success: boolean;
+    email: { id: string; status: string; subject: string; date_updated?: string | null };
+    date_updated?: string | null;
+  }> => {
     if (!loggedIn.value) {
       throw new Error("Authentication required");
     }
@@ -326,10 +337,15 @@ export const useEmailSystem = () => {
       const response = await $fetch("/api/email/save", {
         method: "POST",
         body: data,
+        ...(opts.keepalive ? { keepalive: true } : {}),
         ...getFetchOptions(),
       });
 
-      return response as { success: boolean; email: { id: string; status: string; subject: string; date_updated?: string | null }; date_updated?: string | null };
+      return response as {
+        success: boolean;
+        email: { id: string; status: string; subject: string; date_updated?: string | null };
+        date_updated?: string | null;
+      };
     } catch (err: any) {
       error.value = failureReason(err, "Failed to save draft");
       throw err;
@@ -430,9 +446,7 @@ export const useEmailSystem = () => {
   /**
    * Get a single email by ID
    */
-  const getEmail = async (
-    id: string
-  ): Promise<{ success: boolean; email: HoaEmail & { recipients: HoaEmailRecipient[] } }> => {
+  const getEmail = async (id: string): Promise<{ success: boolean; email: HoaEmail & { recipients: HoaEmailRecipient[] } }> => {
     if (!loggedIn.value) {
       throw new Error("Authentication required");
     }

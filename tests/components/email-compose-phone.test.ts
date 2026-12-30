@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
@@ -21,7 +21,12 @@ const saveDraft = vi.fn(async () => ({ success: true, email: { id: "e1", status:
 const sendEmail = vi.fn();
 const fetchMock = vi.fn(async (url: string): Promise<any> => {
   if (url === "/api/org/communications/recipients") return { members, ccBccThreshold: 5 };
-  if (url === "/api/org/communications/templates") return { templates: [{ id: "t1", name: "Water", subject: "Water off", content: "<p>Tuesday</p>", content_mode: "visual", email_type: "notice" }] };
+  if (url === "/api/org/communications/templates")
+    return {
+      templates: [
+        { id: "t1", name: "Water", subject: "Water off", content: "<p>Tuesday</p>", content_mode: "visual", email_type: "notice" },
+      ],
+    };
   return {};
 });
 const members = [
@@ -37,19 +42,38 @@ vi.stubGlobal("useConfirm", () => ({ confirm: confirmMock }));
 vi.stubGlobal("useOrgNavigation", () => ({ navigateToOrg: vi.fn(), buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useCommsBase", () => ({ path: (p = "") => `/admin/communications${p}`, managed: ref(false) }));
 vi.stubGlobal("useEmailSystem", () => ({
-  saveDraft, sendEmail, isSending: ref(false), isLoading: ref(false), defaultGreeting: "Hello", defaultSalutations: {},
-  getEmail: vi.fn(async () => ({ email: draft })), previewEmail: vi.fn(),
+  saveDraft,
+  sendEmail,
+  isSending: ref(false),
+  isLoading: ref(false),
+  defaultGreeting: "Hello",
+  defaultSalutations: {},
+  getEmail: vi.fn(async () => ({ email: draft })),
+  previewEmail: vi.fn(),
 }));
 vi.stubGlobal("useEmailTemplates", () => ({}));
+const leaveGuards: Array<() => Promise<boolean>> = [];
+vi.stubGlobal("onBeforeRouteLeave", (fn: () => Promise<boolean>) => leaveGuards.push(fn));
+vi.stubGlobal("shallowRef", shallowRef);
 vi.stubGlobal("useEditingPresence", () => ({ others: ref([]) }));
 vi.stubGlobal("useSaveGuard", (await import("#core/app/composables/useSaveGuard")).useSaveGuard);
 vi.stubGlobal("useOrgStorage", () => ({}));
-vi.stubGlobal("useSendProgress", () => ({ done: ref(false), progress: ref(null), resumeError: ref(null), resuming: ref(false), resume: vi.fn(), watchSend: vi.fn(), stop: vi.fn() }));
+vi.stubGlobal("useSendProgress", () => ({
+  done: ref(false),
+  progress: ref(null),
+  resumeError: ref(null),
+  resuming: ref(false),
+  resume: vi.fn(),
+  watchSend: vi.fn(),
+  stop: vi.fn(),
+}));
 vi.stubGlobal("useSendingEmails", () => ({ refresh: vi.fn() }));
 vi.stubGlobal("useUserSession", () => ({ user: ref({ email: "me@x.test" }) }));
 vi.stubGlobal("useSeoMeta", () => {});
 vi.stubGlobal("useSelectedOrg", async () => ({
-  currentOrg: ref({ organization: { id: "org1", name: "Elm Court" } }), selectedOrgId: ref("org1"), isLoading: ref(false),
+  currentOrg: ref({ organization: { id: "org1", name: "Elm Court" } }),
+  selectedOrgId: ref("org1"),
+  isLoading: ref(false),
 }));
 vi.stubGlobal("useAsyncData", async (_key: string, fn: () => Promise<unknown>) => {
   const data = ref<unknown>(await fn());
@@ -68,18 +92,32 @@ const NoticeComposer = defineComponent({
       "data-audience": p.audience ?? "",
     }),
 });
-const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
-const AppGroupedRow = defineComponent({ props: ["title", "meta"], setup: (p) => () => h("div", { class: "row" }, `${p.title} ${p.meta ?? ""}`) });
+const AppButton = defineComponent({
+  inheritAttrs: false,
+  setup:
+    (_, { slots, attrs }) =>
+    () =>
+      h("button", { type: "button", ...attrs }, slots.default?.()),
+});
+const AppGroupedRow = defineComponent({
+  props: ["title", "meta"],
+  setup: (p) => () => h("div", { class: "row" }, `${p.title} ${p.meta ?? ""}`),
+});
 const AppBottomSheet = defineComponent({
   props: ["open"],
-  setup: (p, { slots }) => () => (p.open ? h("section", { class: "sheet" }, [slots.default?.(), slots.footer?.()]) : null),
+  setup:
+    (p, { slots }) =>
+    () =>
+      p.open ? h("section", { class: "sheet" }, [slots.default?.(), slots.footer?.()]) : null,
 });
 const field = defineComponent({
   inheritAttrs: false,
   props: ["modelValue"],
   emits: ["update:modelValue"],
-  setup: (p, { attrs, emit }) => () =>
-    h("input", { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
+  setup:
+    (p, { attrs, emit }) =>
+    () =>
+      h("input", { ...attrs, value: p.modelValue, onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
 });
 
 async function mountPage(props: Record<string, unknown> = {}) {
@@ -88,7 +126,12 @@ async function mountPage(props: Record<string, unknown> = {}) {
     global: {
       stubs: {
         AppDeskOnly,
-        Suspense: false, CommunicationsNoticeComposer: NoticeComposer, AppButton, AppGroupedRow, AppBottomSheet, DateTimeInput: field,
+        Suspense: false,
+        CommunicationsNoticeComposer: NoticeComposer,
+        AppButton,
+        AppGroupedRow,
+        AppBottomSheet,
+        DateTimeInput: field,
         AppPageHeader: defineComponent({ props: ["title"], setup: (p) => () => h("header", { class: "page-header" }, p.title) }),
       },
       renderStubDefaultSlot: false,
@@ -151,7 +194,15 @@ describe("EmailComposePage on a phone", () => {
   });
 
   it("unschedules a scheduled designed email back to drafts after a confirm", async () => {
-    draft = { id: "d3", subject: "Dues", content: "<mjml/>", content_mode: "mjml", status: "scheduled", scheduled_at: "2027-01-02T09:00:00Z", recipient_filter: "owners" };
+    draft = {
+      id: "d3",
+      subject: "Dues",
+      content: "<mjml/>",
+      content_mode: "mjml",
+      status: "scheduled",
+      scheduled_at: "2027-01-02T09:00:00Z",
+      recipient_filter: "owners",
+    };
     confirmMock.mockResolvedValue(true);
     const w = await mountPage({ emailId: "d3" });
     await w.find("[data-testid=designed-unschedule]").trigger("click");
@@ -200,8 +251,15 @@ describe("EmailComposePage keeps one draft", () => {
     phone.value = false;
     confirmMock.mockResolvedValue(true);
     vi.stubGlobal("useEmailSystem", () => ({
-      saveDraft, sendEmail, sendTestEmail, isSending: ref(false), isLoading: ref(false), defaultGreeting: "Hello", defaultSalutations: {},
-      getEmail: vi.fn(async () => ({ email: draft })), previewEmail: vi.fn(),
+      saveDraft,
+      sendEmail,
+      sendTestEmail,
+      isSending: ref(false),
+      isLoading: ref(false),
+      defaultGreeting: "Hello",
+      defaultSalutations: {},
+      getEmail: vi.fn(async () => ({ email: draft })),
+      previewEmail: vi.fn(),
     }));
     const w = await mountPage();
     const state = (w.findComponent(EmailComposePage).vm as any).$.setupState;
@@ -212,7 +270,9 @@ describe("EmailComposePage keeps one draft", () => {
   const stored = () => saveDraft.mock.calls.map((c) => (c as any[])[0].emailId);
 
   it("a send that failed is tried again on the same email", async () => {
-    sendEmail.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce({ emailId: "e1", stats: { total: 2, delivered: 2, failed: 0 } });
+    sendEmail
+      .mockRejectedValueOnce(new Error("down"))
+      .mockResolvedValueOnce({ emailId: "e1", stats: { total: 2, delivered: 2, failed: 0 } });
     const { w } = await desk();
     await w.find("[data-testid=desk-send]").trigger("click");
     await flushPromises();
@@ -237,14 +297,29 @@ describe("EmailComposePage keeps one draft", () => {
   });
 
   it("a draft opened from the list sends its stamp on save and on send (docs/spec-presence.md §3)", async () => {
-    draft = { id: "d3", subject: "Pool", content: "<p>Shut</p>", content_mode: "visual", status: "draft", recipient_filter: "all", date_updated: "2026-12-19T10:00:00.000Z" };
+    draft = {
+      id: "d3",
+      subject: "Pool",
+      content: "<p>Shut</p>",
+      content_mode: "visual",
+      status: "draft",
+      recipient_filter: "all",
+      date_updated: "2026-12-19T10:00:00.000Z",
+    };
     phone.value = false;
     confirmMock.mockResolvedValue(true);
     saveDraft.mockClear();
     sendEmail.mockReset().mockResolvedValue({ emailId: "d3", stats: { total: 2, delivered: 2, failed: 0 } });
     vi.stubGlobal("useEmailSystem", () => ({
-      saveDraft, sendEmail, sendTestEmail, isSending: ref(false), isLoading: ref(false), defaultGreeting: "Hello", defaultSalutations: {},
-      getEmail: vi.fn(async () => ({ email: draft })), previewEmail: vi.fn(),
+      saveDraft,
+      sendEmail,
+      sendTestEmail,
+      isSending: ref(false),
+      isLoading: ref(false),
+      defaultGreeting: "Hello",
+      defaultSalutations: {},
+      getEmail: vi.fn(async () => ({ email: draft })),
+      previewEmail: vi.fn(),
     }));
     const w = await mountPage({ emailId: "d3" });
     await w.find("[data-testid=desk-send]").trigger("click");
@@ -260,7 +335,9 @@ describe("EmailComposePage keeps one draft", () => {
     draft = { id: "d2", subject: "Spring newsletter", content: "<mjml/>", content_mode: "mjml", status: "draft", recipient_filter: "all" };
     confirmMock.mockResolvedValue(true);
     let go!: () => void;
-    saveDraft.mockImplementationOnce(() => new Promise((r) => (go = () => r({ success: true, email: { id: "d2", status: "scheduled", subject: "s" } }))));
+    saveDraft.mockImplementationOnce(
+      () => new Promise((r) => (go = () => r({ success: true, email: { id: "d2", status: "scheduled", subject: "s" } })))
+    );
     const w = await mountPage({ emailId: "d2" });
     await w.find("[data-testid=designed-schedule]").trigger("click");
     await w.find("#designed-when").setValue("2099-01-01T09:00");
@@ -270,5 +347,109 @@ describe("EmailComposePage keeps one draft", () => {
     expect(saveDraft).toHaveBeenCalledTimes(1);
     go();
     await flushPromises();
+  });
+});
+
+/**
+ * The draft saves itself, and a builder draft reopens as blocks
+ * (useEmailDraft.test.ts has the timing and the overlaps).
+ */
+describe("EmailComposePage autosave", () => {
+  const canvas = {
+    version: 1,
+    backgroundColor: "#ffffff",
+    blocks: [
+      {
+        block: {
+          id: "b1",
+          name: "Hero",
+          slug: "hero",
+          category: "hero",
+          mjml_source: "<mj-text>{{{t}}}</mj-text>",
+          variables_schema: null,
+        },
+        variables: { t: "Hi" },
+      },
+    ],
+  };
+  const setupState = (w: any) => (w.findComponent(EmailComposePage).vm as any).$.setupState;
+  const leave = () => leaveGuards.at(-1)!();
+  const calls = () => saveDraft.mock.calls.map((c) => (c as any[])[0]);
+  async function edit(w: any, change: Record<string, unknown>) {
+    await w.find(".min-h-screen").trigger("keydown", { key: "a" });
+    Object.assign(setupState(w).form, change);
+    await flushPromises();
+  }
+  beforeEach(() => {
+    phone.value = false;
+    window.history.replaceState({}, "", "/demo/admin/communications/compose");
+  });
+
+  it("stores a new email with no subject yet, puts its id in the address, and updates that one after", async () => {
+    const w = await mountPage();
+    await edit(w, { content: "<p>Until Friday</p>" });
+    expect(await leave()).toBe(true);
+    await edit(w, { subject: "Pool closed" });
+    expect(await leave()).toBe(true);
+    expect(calls().map((c) => [c.emailId, c.subject, c.autosave, c.status])).toEqual([
+      [undefined, "", true, "draft"],
+      ["e1", "Pool closed", true, "draft"],
+    ]);
+    expect(window.location.pathname + window.location.search).toBe("/demo/admin/communications/compose?id=e1");
+    w.unmount();
+  });
+
+  it("reopens a stored builder draft in the builder and saves its blocks back", async () => {
+    draft = {
+      id: "d4",
+      subject: "Untitled email",
+      content: "<mjml>x</mjml>",
+      content_mode: "mjml",
+      builder_canvas: canvas,
+      status: "draft",
+      recipient_filter: "all",
+    };
+    const w = await mountPage({ emailId: "d4" });
+    expect(setupState(w).form).toMatchObject({ contentMode: "builder", subject: "" });
+    await edit(w, { subject: "Spring" });
+    await leave();
+    expect(calls()[0]).toMatchObject({ emailId: "d4", contentMode: "mjml", content: "<mjml>x</mjml>", canvas });
+    // Written by hand instead: the blocks no longer say what the email says.
+    await edit(w, { contentMode: "mjml" });
+    await edit(w, { content: "<mjml>y</mjml>" });
+    await leave();
+    expect(calls().at(-1)).toMatchObject({ content: "<mjml>y</mjml>" });
+    expect(calls().at(-1).canvas).toBeUndefined();
+    w.unmount();
+  });
+
+  it("opens the same draft as MJML while the canvas field is absent", async () => {
+    draft = { id: "d4", subject: "Spring", content: "<mjml>x</mjml>", content_mode: "mjml", status: "draft", recipient_filter: "all" };
+    const w = await mountPage({ emailId: "d4" });
+    expect(setupState(w).form.contentMode).toBe("mjml");
+    w.unmount();
+  });
+
+  it("reopens a builder template as blocks", async () => {
+    const w = await mountPage();
+    setupState(w).applyTemplate({ id: "t9", name: "Newsletter", content: "<mjml>t</mjml>", content_mode: "mjml", builder_canvas: canvas });
+    await flushPromises();
+    expect(setupState(w).form).toMatchObject({ contentMode: "builder", content: "<mjml>t</mjml>" });
+    expect(setupState(w).builderCanvas).toEqual(canvas);
+    w.unmount();
+  });
+
+  it.each(["scheduled", "sending", "sent"])("never autosaves an email that is %s, or one that didn't load", async (status) => {
+    draft = { id: "d5", subject: "Dues", content: "<p>x</p>", content_mode: "visual", status, recipient_filter: "all" };
+    const w = await mountPage({ emailId: "d5" });
+    await edit(w, { subject: "Dues, changed" });
+    expect(await leave()).toBe(true);
+    draft = null;
+    const missing = await mountPage({ emailId: "d6" });
+    await edit(missing, { subject: "Typed over nothing" });
+    await leave();
+    expect(saveDraft).not.toHaveBeenCalled();
+    w.unmount();
+    missing.unmount();
   });
 });

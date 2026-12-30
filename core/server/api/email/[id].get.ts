@@ -1,11 +1,19 @@
 import { readItem, readItems } from "@directus/sdk";
 import { emailComplianceSchema } from "../../utils/email-compliance";
 import { emailQueueSchema } from "../../utils/email-send-queue";
+import { CANVAS_FIELD, hasCanvasField } from "../../utils/email-canvas";
 
 // The send queue's fields (Phase 3b), read once `pnpm add:email-send-queue` has run.
 const QUEUE_EMAIL_FIELDS = [
-  "total_recipients", "total_sent", "total_failed", "total_suppressed", "total_unknown",
-  "send_run_key", "send_started_at", "send_finished_at", "send_last_error",
+  "total_recipients",
+  "total_sent",
+  "total_failed",
+  "total_suppressed",
+  "total_unknown",
+  "send_run_key",
+  "send_started_at",
+  "send_finished_at",
+  "send_last_error",
 ];
 
 export default defineEventHandler(async (event) => {
@@ -25,12 +33,15 @@ export default defineEventHandler(async (event) => {
     // the type's default without it.
     const schema = await emailComplianceSchema(directus).catch(() => ({ members: false, emailClass: false }));
     const queue = await emailQueueSchema(directus).catch(() => false);
+    const canvas = await hasCanvasField(directus, "hoa_emails");
 
     // Get email with organization info and attachment details
-    const email = await directus.request(
+    const email = (await directus.request(
       readItem("hoa_emails", id, {
         fields: [
           ...(schema.emailClass ? ["email_class" as const] : []),
+          // The builder's blocks, so a designed draft reopens in the builder.
+          ...(canvas ? [CANVAS_FIELD as any] : []),
           "id",
           "status",
           "subject",
@@ -49,10 +60,7 @@ export default defineEventHandler(async (event) => {
           "bcc",
           "recurrence_rule",
           {
-            attachments: [
-              "id",
-              { directus_files_id: ["id", "title", "filename_download", "type", "filesize"] },
-            ],
+            attachments: ["id", { directus_files_id: ["id", "title", "filename_download", "type", "filesize"] }],
           },
           "date_created",
           // The save-time check's stamp (docs/spec-presence.md §3).
@@ -76,7 +84,7 @@ export default defineEventHandler(async (event) => {
           } as any,
         ],
       })
-    ) as Record<string, any> | null;
+    )) as Record<string, any> | null;
 
     if (!email) {
       throw createError({
@@ -98,7 +106,7 @@ export default defineEventHandler(async (event) => {
     let recipients: any[] = [];
     const occurrence = queue ? (email.send_run_key as string | null) : null;
     if (email.status === "sent" || email.status === "sending" || email.status === "failed" || occurrence) {
-      recipients = await directus.request(
+      recipients = (await directus.request(
         readItems("hoa_email_recipients", {
           filter: {
             email: { _eq: id },
@@ -119,7 +127,7 @@ export default defineEventHandler(async (event) => {
           sort: occurrence ? ["position", "id"] : ["recipient_name"],
           limit: -1,
         })
-      ) as any[];
+      )) as any[];
     }
 
     return {

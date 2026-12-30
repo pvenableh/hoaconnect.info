@@ -195,6 +195,7 @@
     "add:payment-options": "dotenv -- tsx scripts/add-payment-options.ts",
     "add:email-compliance": "dotenv -- tsx scripts/add-email-compliance-fields.ts",
     "add:email-send-queue": "dotenv -- tsx scripts/add-email-send-queue.ts",
+    "add:email-canvas": "dotenv -- tsx scripts/add-email-canvas-fields.ts",
     "create:reminder-log": "dotenv -- tsx scripts/create-reminder-log.ts",
     "create:expenses": "dotenv -- tsx scripts/create-expenses-collection.ts",
     "add:project-phase3": "dotenv -- tsx scripts/add-project-phase3-fields.ts",

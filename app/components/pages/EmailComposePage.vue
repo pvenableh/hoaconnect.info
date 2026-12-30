@@ -1,31 +1,18 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import type { HoaMember, DirectusFile, DirectusFolder } from "#core/types/directus";
 import type { PickedFile } from "#core/app/composables/useOrgStorage";
-import {
-  CC_TOKEN_BOARD,
-  CC_TOKEN_PROPERTY_MANAGER,
-  DEFAULT_CC_BCC_THRESHOLD,
-  ccEntryLabel,
-  isValidEmail,
-} from "#core/shared/email/cc";
+import { CC_TOKEN_BOARD, CC_TOKEN_PROPERTY_MANAGER, DEFAULT_CC_BCC_THRESHOLD, ccEntryLabel, isValidEmail } from "#core/shared/email/cc";
 import { residencyLabel, standingFor } from "#core/shared/members/residency";
 import { findUnknownTags } from "#core/shared/email/merge-fields";
 import { EMAIL_VISIBILITIES, emailVisibilityOf, mayBePublic, type EmailVisibility } from "#core/shared/email/visibility";
 import { recurrenceOptions, recurrenceSentence, type RecurrenceRule } from "#core/shared/email/recurrence";
-import {
-  canBeEssential,
-  defaultEmailClass,
-  isEmailClass,
-  type EmailClass,
-} from "#core/shared/email/email-class";
+import { canBeEssential, defaultEmailClass, isEmailClass, type EmailClass } from "#core/shared/email/email-class";
+import type { StoredCanvas } from "#core/shared/email/canvas";
+import { readCanvas } from "#core/shared/email/canvas";
+import { openedSubject } from "#core/shared/email/draft";
+import { useEmailDraft } from "#core/app/composables/useEmailDraft";
 import { countWords, scheduleConfirm, scheduleTime, sendConfirm } from "#core/shared/email/notice";
 
 const props = defineProps<{
@@ -70,13 +57,7 @@ const orgFolderId = computed(() => {
 const form = reactive({
   subject: "",
   content: "",
-  emailType: "basic" as
-    | "basic"
-    | "alert"
-    | "newsletter"
-    | "announcement"
-    | "reminder"
-    | "notice",
+  emailType: "basic" as "basic" | "alert" | "newsletter" | "announcement" | "reminder" | "notice",
   // Phase 3a: essential (can't be unsubscribed) or community (opt-out-able).
   // Follows the type until the sender picks one; a newsletter is never essential.
   emailClass: "community" as EmailClass,
@@ -105,11 +86,26 @@ const setEmailClass = (value: string) => {
   if (isEmailClass(value) && (value !== "essential" || canBeEssential(form.emailType))) form.emailClass = value;
 };
 
-
 // The block-builder authors MJML into form.content, so the save/send/preview
 // pipeline treats "builder" exactly as "mjml" — only the editor UI differs.
-const apiContentMode = computed<"visual" | "mjml">(() =>
-  form.contentMode === "builder" ? "mjml" : form.contentMode
+const apiContentMode = computed<"visual" | "mjml">(() => (form.contentMode === "builder" ? "mjml" : form.contentMode));
+
+// The builder's blocks, saved beside the content so a draft or a template
+// reopens in the builder. Content changed anywhere else no longer comes from
+// them, so they go. A new key makes the builder open another canvas.
+const builderCanvas = shallowRef<StoredCanvas | null>(null);
+const builderKey = ref(0);
+const openContent = (content: string, mode: unknown, canvas: unknown) => {
+  builderCanvas.value = mode === "mjml" ? readCanvas(canvas) : null;
+  builderKey.value++;
+  form.content = content;
+  form.contentMode = mode !== "mjml" ? "visual" : builderCanvas.value ? "builder" : "mjml";
+};
+watch(
+  () => form.content,
+  () => {
+    if (form.contentMode !== "builder") builderCanvas.value = null;
+  }
 );
 
 // Attachment state
@@ -133,9 +129,7 @@ const attachmentSaving = useSaving();
 // Selection mode and filter type. `audience` (from the Audience tab deep-link)
 // presets the group when not editing an existing email.
 const selectionMode = ref<"all" | "selected">("all");
-const recipientFilter = ref<"all" | "owners" | "tenants">(
-  !props.emailId && props.audience ? props.audience : "all",
-);
+const recipientFilter = ref<"all" | "owners" | "tenants">(!props.emailId && props.audience ? props.audience : "all");
 
 // Recipient filter options
 const recipientFilterOptions = [
@@ -157,10 +151,9 @@ const { data: allMembers } = await useAsyncData(
       // Through /api/org/communications/recipients (docs/spec-delegation.md):
       // the active members with an email and the unit links residencyFor()
       // reads, with the app's token, and the community's CC/BCC cutoff.
-      const res = await $fetch<{ members: HoaMember[]; ccBccThreshold: number | null }>(
-        "/api/org/communications/recipients",
-        { query: { orgId: orgId.value } }
-      );
+      const res = await $fetch<{ members: HoaMember[]; ccBccThreshold: number | null }>("/api/org/communications/recipients", {
+        query: { orgId: orgId.value },
+      });
       if (res.ccBccThreshold) ccBccThreshold.value = res.ccBccThreshold;
       const result = res.members;
 
@@ -230,14 +223,14 @@ watch(
   existingEmail,
   (email) => {
     if (email) {
-      form.subject = email.subject || "";
-      form.content = email.content || "";
+      form.subject = openedSubject(email.subject);
+      openContent(email.content || "", (email as any).content_mode, (email as any).builder_canvas);
       form.emailType = email.email_type || "basic";
-      form.emailClass = isEmailClass((email as any).email_class) && canBeEssential(form.emailType)
-        ? (email as any).email_class
-        : defaultEmailClass(form.emailType);
+      form.emailClass =
+        isEmailClass((email as any).email_class) && canBeEssential(form.emailType)
+          ? (email as any).email_class
+          : defaultEmailClass(form.emailType);
       form.visibility = emailVisibilityOf((email as any).visibility);
-      form.contentMode = (email as any).content_mode === "mjml" ? "mjml" : "visual";
       form.greeting = email.greeting || "";
       form.salutation = email.salutation || "";
       form.includeBoardFooter = email.include_board_footer ?? true;
@@ -302,10 +295,9 @@ const openTemplatePicker = async () => {
   showTemplatePicker.value = true;
   loadingTemplates.value = true;
   try {
-    ({ templates: availableTemplates.value } = await $fetch<{ templates: HoaEmailTemplate[] }>(
-      "/api/org/communications/templates",
-      { query: { orgId: orgId.value } }
-    ));
+    ({ templates: availableTemplates.value } = await $fetch<{ templates: HoaEmailTemplate[] }>("/api/org/communications/templates", {
+      query: { orgId: orgId.value },
+    }));
   } catch (e: any) {
     toast.error(failureReason(e, "Failed to load templates"));
   } finally {
@@ -315,9 +307,8 @@ const openTemplatePicker = async () => {
 
 const applyTemplate = (tpl: HoaEmailTemplate) => {
   if (tpl.subject) form.subject = tpl.subject;
-  if (tpl.content) form.content = tpl.content;
+  openContent(tpl.content || form.content, tpl.content_mode, tpl.content ? (tpl as any).builder_canvas : null);
   if (tpl.email_type) pickEmailType(tpl.email_type);
-  form.contentMode = tpl.content_mode === "mjml" ? "mjml" : "visual";
   if (tpl.greeting != null) form.greeting = tpl.greeting;
   if (tpl.salutation != null) form.salutation = tpl.salutation;
   if (tpl.include_board_footer != null) form.includeBoardFooter = tpl.include_board_footer;
@@ -345,7 +336,7 @@ watch(
       toast.error("That template didn't load");
     }
   },
-  { immediate: true },
+  { immediate: true }
 );
 
 const showSaveTemplate = ref(false);
@@ -380,6 +371,7 @@ const saveAsTemplate = async () => {
         greeting: form.greeting || null,
         salutation: form.salutation || null,
         include_board_footer: form.includeBoardFooter,
+        builder_canvas: canvasForSave(),
       });
       toast.success("Saved as template");
       showSaveTemplate.value = false;
@@ -410,9 +402,7 @@ const insertIntoField = (el: TextField, text: string) => {
 /** MJML with no cursor yet: end of the last column, else before </mj-body>, else the end. */
 const insertIntoMjmlWithoutCursor = (text: string) => {
   const src = form.content || "";
-  const at = ["</mj-column>", "</mj-body>"]
-    .map((m) => src.lastIndexOf(m))
-    .find((n) => n >= 0);
+  const at = ["</mj-column>", "</mj-body>"].map((m) => src.lastIndexOf(m)).find((n) => n >= 0);
   form.content = at == null ? `${src}${text}` : `${src.slice(0, at)}${text}${src.slice(at)}`;
 };
 
@@ -478,18 +468,47 @@ const targetingForSave = () => {
   return { recipientFilter: recipientFilter.value as "all" | "owners" | "tenants", recipientIds: undefined };
 };
 
+const canvasForSave = () => (form.contentMode === "builder" ? builderCanvas.value : null);
+
+/** Everything a save of this email writes: Save Draft, autosave, and the save before a first send or test. */
+const draftBody = () => ({
+  subject: form.subject,
+  content: form.content,
+  emailType: form.emailType,
+  emailClass: form.emailClass,
+  visibility: form.visibility,
+  ...targetingForSave(),
+  contentMode: apiContentMode.value,
+  greeting: form.greeting || undefined,
+  salutation: form.salutation || undefined,
+  includeBoardFooter: form.includeBoardFooter,
+  headerText: form.headerText || undefined,
+  attachmentIds: form.attachmentIds.length > 0 ? [...form.attachmentIds] : undefined,
+  cc: form.cc.length > 0 ? [...form.cc] : undefined,
+  bcc: form.bcc.length > 0 ? [...form.bcc] : undefined,
+  canvas: canvasForSave() ?? undefined,
+});
+
 // ── Who can open the web version (docs/email-sending.md §12) ──────────────
 // Public is offered only for an email to all members; narrowing the audience
 // puts it back to private, and widening it again does not bring public back.
 const canBePublic = computed(() => mayBePublic(targetingForSave().recipientFilter));
-const visibilityItems = EMAIL_VISIBILITIES.map((v) => ({ value: v.value, label: v.label, icon: v.value === "public" ? "lucide:globe" : "lucide:lock" }));
+const visibilityItems = EMAIL_VISIBILITIES.map((v) => ({
+  value: v.value,
+  label: v.label,
+  icon: v.value === "public" ? "lucide:globe" : "lucide:lock",
+}));
 const visibilityBlurb = computed(() => EMAIL_VISIBILITIES.find((v) => v.value === form.visibility)?.blurb);
 const setVisibility = (value: string) => {
   form.visibility = canBePublic.value ? emailVisibilityOf(value) : "private";
 };
-watch(canBePublic, (can) => {
-  if (!can) form.visibility = "private";
-}, { immediate: true });
+watch(
+  canBePublic,
+  (can) => {
+    if (!can) form.visibility = "private";
+  },
+  { immediate: true }
+);
 
 // ── CC / BCC ──────────────────────────────────────────────────────────────
 // The cutoff (ccBccThreshold) is read with the recipients, above.
@@ -586,6 +605,8 @@ const handlePreview = async () => {
 
 // Save, send, schedule and the test send: one at a time, the page held meanwhile.
 const saving = useSaving();
+/** The same, with autosave held off: it waits for one on its way and starts none beside this. */
+const runHeld = <T,>(key: string, work: () => Promise<T>) => saving.run(key, () => draft.hold(work));
 
 // Save draft
 const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
@@ -595,31 +616,21 @@ const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
   }
   const org = orgId.value;
 
-  return saving.run(key, async () => {
+  return runHeld(key, async () => {
     try {
-      const result = await guarded((expect) => emailSystem.saveDraft({
-        ...(expect ? { expect } : {}),
-        emailId: currentEmailId.value,
-        organizationId: org,
-        subject: form.subject,
-        content: form.content,
-        emailType: form.emailType,
-        emailClass: form.emailClass,
-        visibility: form.visibility,
-        ...targetingForSave(),
-        contentMode: apiContentMode.value,
-        greeting: form.greeting || undefined,
-        salutation: form.salutation || undefined,
-        includeBoardFooter: form.includeBoardFooter,
-        headerText: form.headerText || undefined,
-        status: "draft",
-        attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-        cc: form.cc.length > 0 ? form.cc : undefined,
-        bcc: form.bcc.length > 0 ? form.bcc : undefined,
-      }));
+      const result = await guarded((expect) =>
+        emailSystem.saveDraft({
+          ...(expect ? { expect } : {}),
+          emailId: currentEmailId.value,
+          organizationId: org,
+          ...draftBody(),
+          status: "draft",
+        })
+      );
       // "Review theirs": their draft is on screen, nothing was saved.
       if (!result) return;
       currentEmailId.value = result.email.id;
+      draft.finish();
       toast.success("Draft saved");
       navigateToOrg(comms.path());
       return result;
@@ -639,17 +650,14 @@ const handleSend = async () => {
   const org = orgId.value;
   if (!(await confirmKnownTags())) return;
 
-  const recipientIds =
-    selectionMode.value === "all"
-      ? members.value.map((m) => m.id)
-      : form.recipientIds;
+  const recipientIds = selectionMode.value === "all" ? members.value.map((m) => m.id) : form.recipientIds;
 
   if (recipientIds.length === 0) {
     toast.error("Please select at least one recipient");
     return;
   }
 
-  await saving.run("send", async () => {
+  await runHeld("send", async () => {
     try {
       // For new emails, save first to create the record, then send
       let emailId = currentEmailId.value;
@@ -658,55 +666,45 @@ const handleSend = async () => {
         // Save as draft first to get an emailId
         const saveResult = await emailSystem.saveDraft({
           organizationId: org,
-          subject: form.subject,
-          content: form.content,
-          emailType: form.emailType,
-          emailClass: form.emailClass,
-          visibility: form.visibility,
-          ...targetingForSave(),
-        contentMode: apiContentMode.value,
-          greeting: form.greeting || undefined,
-          salutation: form.salutation || undefined,
-          includeBoardFooter: form.includeBoardFooter,
-          headerText: form.headerText || undefined,
+          ...draftBody(),
           status: "draft",
-          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-          cc: form.cc.length > 0 ? form.cc : undefined,
-          bcc: form.bcc.length > 0 ? form.bcc : undefined,
         });
         emailId = saveResult.email.id;
         // A send that fails from here is tried again on this same email.
         currentEmailId.value = emailId;
       }
 
-      const send = (expect?: { date_updated: string | null }) => emailSystem.sendEmail({
-        ...(expect ? { expect } : {}),
-        organizationId: org,
-        subject: form.subject,
-        content: form.content,
-        emailType: form.emailType,
-        emailClass: form.emailClass,
-        contentMode: apiContentMode.value,
-        greeting: form.greeting || undefined,
-        salutation: form.salutation || undefined,
-        includeBoardFooter: form.includeBoardFooter,
-        headerText: form.headerText || undefined,
-        recipientIds,
-        recipientFilter: targetingForSave().recipientFilter,
-        visibility: form.visibility,
-        emailId,
-        attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-        cc: form.cc.length > 0 ? form.cc : undefined,
-        bcc: form.bcc.length > 0 ? form.bcc : undefined,
-      });
+      const send = (expect?: { date_updated: string | null }) =>
+        emailSystem.sendEmail({
+          ...(expect ? { expect } : {}),
+          organizationId: org,
+          subject: form.subject,
+          content: form.content,
+          emailType: form.emailType,
+          emailClass: form.emailClass,
+          contentMode: apiContentMode.value,
+          greeting: form.greeting || undefined,
+          salutation: form.salutation || undefined,
+          includeBoardFooter: form.includeBoardFooter,
+          headerText: form.headerText || undefined,
+          recipientIds,
+          recipientFilter: targetingForSave().recipientFilter,
+          visibility: form.visibility,
+          emailId,
+          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
+          cc: form.cc.length > 0 ? form.cc : undefined,
+          bcc: form.bcc.length > 0 ? form.bcc : undefined,
+        });
       // A saved draft is checked before it goes out; "Review theirs" sends nothing.
       const result = await guarded(send);
       if (!result) return;
+      draft.finish();
 
       const held = result.stats.suppressed;
-      const heldNote = held && (held.bounced || held.optedOut)
-        ? ` · skipped ${[held.bounced ? `${held.bounced} bounced` : "", held.optedOut ? `${held.optedOut} unsubscribed` : ""].filter(Boolean).join(", ")}`
-        : "";
+      const heldNote =
+        held && (held.bounced || held.optedOut)
+          ? ` · skipped ${[held.bounced ? `${held.bounced} bounced` : "", held.optedOut ? `${held.optedOut} unsubscribed` : ""].filter(Boolean).join(", ")}`
+          : "";
 
       // The send queue: unless the inline tick already finished it, show the
       // send's progress (it carries on in the background if the dialog closes).
@@ -792,31 +790,26 @@ const handleSchedule = async () => {
     return;
   }
 
-  await saving.run("schedule", async () => {
+  await runHeld("schedule", async () => {
     try {
-      const done = await guarded((expect) => emailSystem.saveDraft({
-        ...(expect ? { expect } : {}),
-        emailId: currentEmailId.value,
-        organizationId: org,
-        subject: form.subject,
-        content: form.content,
-        emailType: form.emailType,
-        emailClass: form.emailClass,
-        visibility: form.visibility,
-        contentMode: apiContentMode.value,
-        greeting: form.greeting || undefined,
-        salutation: form.salutation || undefined,
-        includeBoardFooter: form.includeBoardFooter,
-        headerText: form.headerText || undefined,
-        status: "scheduled",
-        scheduledAt: when.toISOString(),
-        recurrenceRule: recurrenceRule.value,
-        recurrenceTimeZone: recurrenceRule.value !== "none" ? browserTimeZone : null,
-        recipientFilter: rf,
-        recipientIds: rids,
-        attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-      }));
+      // A scheduled email has never stored its CC/BCC (RUNLOG-H1.md, question 2).
+      const { cc: _cc, bcc: _bcc, ...body } = draftBody();
+      const done = await guarded((expect) =>
+        emailSystem.saveDraft({
+          ...(expect ? { expect } : {}),
+          emailId: currentEmailId.value,
+          organizationId: org,
+          ...body,
+          status: "scheduled",
+          scheduledAt: when.toISOString(),
+          recurrenceRule: recurrenceRule.value,
+          recurrenceTimeZone: recurrenceRule.value !== "none" ? browserTimeZone : null,
+          recipientFilter: rf,
+          recipientIds: rids,
+        })
+      );
       if (!done) return;
+      draft.finish();
       toast.success(repeatSentence.value ? `Scheduled. ${repeatSentence.value}` : `Scheduled for ${when.toLocaleString()}`);
       navigateToOrg(comms.path());
     } catch (error: any) {
@@ -853,10 +846,7 @@ const loadAttachmentFilesAndFolders = async () => {
   }
 };
 
-const navigateToAttachmentFolder = async (
-  folderId: string | null,
-  folderName: string
-) => {
+const navigateToAttachmentFolder = async (folderId: string | null, folderName: string) => {
   currentAttachmentFolder.value = folderId;
 
   const existingIndex = attachmentFolderPath.value.findIndex((f) => f.id === folderId);
@@ -956,9 +946,7 @@ const filteredAttachmentFiles = computed(() => {
 
   const query = attachmentSearchQuery.value.toLowerCase();
   return attachmentFiles.value.filter(
-    (file) =>
-      file.title?.toLowerCase().includes(query) ||
-      file.filename_download?.toLowerCase().includes(query)
+    (file) => file.title?.toLowerCase().includes(query) || file.filename_download?.toLowerCase().includes(query)
   );
 });
 
@@ -981,9 +969,7 @@ const getFileIcon = (type: string): string => {
 const greetingPlaceholder = computed(() => emailSystem.defaultGreeting);
 
 // Default salutation based on email type
-const defaultSalutation = computed(
-  () => emailSystem.defaultSalutations[form.emailType]
-);
+const defaultSalutation = computed(() => emailSystem.defaultSalutations[form.emailType]);
 
 // Test email state
 const { user } = useUserSession();
@@ -1005,6 +991,64 @@ watch(
 // Track current email ID (from props or after auto-save)
 const currentEmailId = ref<string | undefined>(props.emailId);
 
+// ---- The draft saves itself (useEmailDraft) ----
+// Only a draft: a scheduled email changes when Schedule or Save Draft is
+// pressed. A draft that failed to load never saves its empty form over itself,
+// and on a phone the NoticeComposer saves its own words.
+const draft = useEmailDraft({
+  emailId: currentEmailId,
+  payload: draftBody,
+  enabled: () => !!orgId.value && !phoneView.value && (!props.emailId || existingEmail.value?.status === "draft"),
+  hasContent: () => !!form.subject.trim() || !/^(\s|<p>(<br\s*\/?>)?<\/p>)*$/.test(form.content) || form.attachmentIds.length > 0,
+  askToLeave: () =>
+    confirm({
+      title: "Leave without saving?",
+      body: "Your latest changes couldn't be saved and will be lost.",
+      confirmLabel: "Leave",
+      destructive: true,
+    }),
+  save: async (body, { keepalive }): Promise<boolean> => {
+    try {
+      const result = await guarded((expect) =>
+        emailSystem.saveDraft(
+          {
+            ...body,
+            ...(expect ? { expect } : {}),
+            emailId: currentEmailId.value,
+            organizationId: orgId.value!,
+            status: "draft",
+            autosave: true,
+          },
+          { keepalive }
+        )
+      );
+      if (!result) return false;
+      if (!currentEmailId.value) {
+        currentEmailId.value = result.email.id;
+        rememberInAddress(result.email.id);
+      }
+      return true;
+    } catch (e: any) {
+      if (e?.data?.data?.code === "not_a_draft") {
+        draft.stop();
+        toast.error(failureReason(e, "This email is no longer a draft, so your latest changes were not saved."));
+      }
+      throw e;
+    }
+  },
+});
+const draftFailure = computed(() => (draft.failure.value ? failureReason(draft.failure.value, "The draft didn't save") : undefined));
+onBeforeRouteLeave(() => draft.confirmLeave());
+
+/** A new email's first save puts its id in the address, so a reload opens it again. The page itself stays as it is. */
+const rememberInAddress = (id: string) => {
+  // Saved on the way out: the address already belongs to the next page.
+  if (window.location.pathname !== composePath) return;
+  const current = `${composePath}?id=${encodeURIComponent(id)}`;
+  window.history.replaceState({ ...window.history.state, current }, "", current);
+};
+const composePath = typeof window !== "undefined" ? window.location.pathname : "";
+
 // ---- Someone else on this draft (docs/spec-presence.md) ----
 // Presence while a saved draft differs from what was loaded; the save-time
 // check on its save, schedule and send. "Review theirs" copies my subject and
@@ -1014,17 +1058,30 @@ const loadedSnapshot = ref<string | null>(null);
 watch(
   existingEmail,
   (email) => {
-    if (email) nextTick(() => (loadedSnapshot.value = formSnapshot()));
+    if (email)
+      nextTick(() => {
+        loadedSnapshot.value = formSnapshot();
+        draft.rebase();
+      });
   },
   { immediate: true }
 );
 const editingDraft = computed(() => !!currentEmailId.value && loadedSnapshot.value != null && formSnapshot() !== loadedSnapshot.value);
-const { others: draftEditors } = useEditingPresence("hoa_emails", () => currentEmailId.value ?? null, editingDraft, () => orgId.value);
+const { others: draftEditors } = useEditingPresence(
+  "hoa_emails",
+  () => currentEmailId.value ?? null,
+  editingDraft,
+  () => orgId.value
+);
 const draftGuard = useSaveGuard({
   reload: () => refreshEmail(),
   mine: () => `${form.subject}\n\n${form.content}`,
 });
-watch(() => (existingEmail.value as any)?.date_updated, (d) => (draftGuard.stamp.value = d ?? null), { immediate: true });
+watch(
+  () => (existingEmail.value as any)?.date_updated,
+  (d) => (draftGuard.stamp.value = d ?? null),
+  { immediate: true }
+);
 /**
  * Run a write on a draft opened from the list through the check. An email
  * started here has no one else's save to miss. Undefined after "Review theirs".
@@ -1044,7 +1101,7 @@ const phoneView = computed<"notice" | "designed" | null>(() => {
 });
 // What the NoticeComposer starts from: the draft, or the template's words.
 const noticeSeed = computed(() => {
-  if (existingEmail.value) return existingEmail.value;
+  if (existingEmail.value) return { ...existingEmail.value, subject: openedSubject(existingEmail.value.subject) };
   if (startedFromTemplate.value) return { subject: form.subject, content: form.content, email_type: form.emailType } as any;
   return null;
 });
@@ -1109,6 +1166,8 @@ const handleTestEmail = async () => {
 
   await saving.run("test", async () => {
     testEmailResults.value = [];
+    // The test's "View in browser" link opens the stored draft: store the latest words first.
+    await draft.flush();
 
     try {
       // Auto-save as draft first if no email ID exists
@@ -1118,19 +1177,8 @@ const handleTestEmail = async () => {
       if (!emailId) {
         const saveResult = await emailSystem.saveDraft({
           organizationId: org,
-          subject: form.subject,
-          content: form.content,
-          emailType: form.emailType,
-          emailClass: form.emailClass,
-          visibility: form.visibility,
-          ...targetingForSave(),
-        contentMode: apiContentMode.value,
-          greeting: form.greeting || undefined,
-          salutation: form.salutation || undefined,
-          includeBoardFooter: form.includeBoardFooter,
-          headerText: form.headerText || undefined,
+          ...draftBody(),
           status: "draft",
-          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
         });
         emailId = saveResult.email.id;
         currentEmailId.value = emailId;
@@ -1173,7 +1221,14 @@ useSeoMeta({
 </script>
 
 <template>
-  <div class="min-h-screen t-bg-subtle">
+  <div
+    class="min-h-screen t-bg-subtle"
+    @keydown.capture="draft.touch"
+    @pointerdown.capture="draft.touch"
+    @input.capture="draft.touch"
+    @paste.capture="draft.touch"
+    @drop.capture="draft.touch"
+  >
     <div :class="phoneView ? 'px-4 pb-6 pt-2' : 'p-6'">
       <div :ref="saving.root" class="max-w-5xl mx-auto">
         <!-- Phones and Quick notice (W9.2): the plain NoticeComposer, or a
@@ -1206,15 +1261,38 @@ useSeoMeta({
               <AppGroupedRow title="Preview" icon="lucide:eye" button :disabled="previewLoading" @click="handlePreview" />
             </AppGroupedList>
             <div class="grid gap-2">
-              <AppButton class="w-full" :saving="saving.is('send')" saving-label="Sending…" :disabled="!recipientCount" data-testid="designed-send" @click="confirmSend">
+              <AppButton
+                class="w-full"
+                :saving="saving.is('send')"
+                saving-label="Sending…"
+                :disabled="!recipientCount"
+                data-testid="designed-send"
+                @click="confirmSend"
+              >
                 <Icon name="lucide:send" />
                 Send now
               </AppButton>
-              <AppButton v-if="isScheduled" variant="outline" class="w-full" :saving="saving.is('unschedule')" data-testid="designed-unschedule" @click="phoneUnschedule">
+              <AppButton
+                v-if="isScheduled"
+                variant="outline"
+                class="w-full"
+                :saving="saving.is('unschedule')"
+                data-testid="designed-unschedule"
+                @click="phoneUnschedule"
+              >
                 <Icon name="lucide:calendar-x" />
                 Unschedule
               </AppButton>
-              <AppButton v-else variant="outline" class="w-full" data-testid="designed-schedule" @click="phoneScheduleError = null; phoneScheduleOpen = true">
+              <AppButton
+                v-else
+                variant="outline"
+                class="w-full"
+                data-testid="designed-schedule"
+                @click="
+                  phoneScheduleError = null;
+                  phoneScheduleOpen = true;
+                "
+              >
                 <Icon name="lucide:clock" />
                 Schedule
               </AppButton>
@@ -1228,7 +1306,13 @@ useSeoMeta({
               </div>
               <template #footer>
                 <AppButton variant="outline" @click="phoneScheduleOpen = false">Cancel</AppButton>
-                <AppButton :saving="sheetSaving.is()" saving-label="Scheduling…" data-testid="designed-schedule-confirm" @click="phoneSchedule">Schedule</AppButton>
+                <AppButton
+                  :saving="sheetSaving.is()"
+                  saving-label="Scheduling…"
+                  data-testid="designed-schedule-confirm"
+                  @click="phoneSchedule"
+                  >Schedule</AppButton
+                >
               </template>
             </AppBottomSheet>
           </div>
@@ -1242,6 +1326,7 @@ useSeoMeta({
           description="Create and send emails to your HOA members."
         >
           <template #actions>
+            <CommunicationsDraftSavePill :state="draft.state.value" :reason="draftFailure" @retry="draft.flush()" />
             <AppButton variant="outline" size="sm" @click="openTemplatePicker">
               <Icon name="lucide:layout-template" class="w-4 h-4 mr-2" />
               Start from template
@@ -1255,10 +1340,7 @@ useSeoMeta({
 
         <!-- Loading State -->
         <div v-if="!phoneView && isLoading" class="text-center py-12">
-          <Icon
-            name="lucide:loader-2"
-            class="w-8 h-8 animate-spin mx-auto mb-4"
-          />
+          <Icon name="lucide:loader-2" class="w-8 h-8 animate-spin mx-auto mb-4" />
           <p class="text-sm t-text-secondary">Loading...</p>
         </div>
 
@@ -1279,8 +1361,8 @@ useSeoMeta({
               <div class="p-6 space-y-1.5">
                 <CardTitle>Email Type</CardTitle>
                 <CardDescription>
-                  Sets the tone and styling. Every type is delivered as email, with a
-                  web version — it does not post to the resident Announcements feed.
+                  Sets the tone and styling. Every type is delivered as email, with a web version — it does not post to the resident
+                  Announcements feed.
                 </CardDescription>
               </div>
               <CardContent>
@@ -1293,9 +1375,7 @@ useSeoMeta({
                     @click="pickEmailType(option.value)"
                     :class="[
                       'p-3 rounded-lg border-2 text-center transition-all',
-                      form.emailType === option.value
-                        ? 'border-primary bg-primary/5'
-                        : 't-border hover:t-border',
+                      form.emailType === option.value ? 'border-primary bg-primary/5' : 't-border hover:t-border',
                     ]"
                   >
                     <Icon :name="option.icon" class="w-5 h-5 mx-auto mb-1" />
@@ -1319,12 +1399,12 @@ useSeoMeta({
                   </div>
                   <p class="text-xs t-text-muted">
                     <template v-if="form.emailClass === 'essential'">
-                      Essential: dues, meetings, violations, governance. Goes to every member with a working
-                      address and can't be unsubscribed — the footer says so.
+                      Essential: dues, meetings, violations, governance. Goes to every member with a working address and can't be
+                      unsubscribed — the footer says so.
                     </template>
                     <template v-else>
-                      Community: news and announcements. Carries an unsubscribe link and your mailing address;
-                      members who opted out are skipped.
+                      Community: news and announcements. Carries an unsubscribe link and your mailing address; members who opted out are
+                      skipped.
                     </template>
                     <template v-if="!canBeEssential(form.emailType)"> A newsletter is always community.</template>
                   </p>
@@ -1341,11 +1421,7 @@ useSeoMeta({
                     <!-- Optional AI helper — drafts/rewrites subject + body. Lives
                          here (not in the field flow) so Subject → Body stays the
                          primary path. Self-hides when AI is unconfigured. -->
-                    <AiDraftWithAi
-                      :org-id="orgId"
-                      v-model:subject="form.subject"
-                      v-model:content="form.content"
-                    />
+                    <AiDraftWithAi :org-id="orgId" v-model:subject="form.subject" v-model:content="form.content" />
                   </div>
                   <!-- Editor mode toggle: visual rich text · block builder · raw MJML -->
                   <div class="inline-flex rounded-lg border t-border p-0.5">
@@ -1356,9 +1432,7 @@ useSeoMeta({
                       @click="form.contentMode = 'visual'"
                       :class="[
                         'px-3 py-1 text-xs font-medium rounded-md transition-colors',
-                        form.contentMode === 'visual'
-                          ? 'bg-primary text-primary-foreground'
-                          : 't-text-secondary hover:t-bg-subtle',
+                        form.contentMode === 'visual' ? 'bg-primary text-primary-foreground' : 't-text-secondary hover:t-bg-subtle',
                       ]"
                     >
                       <Icon name="lucide:type" class="w-3.5 h-3.5 mr-1 inline" />
@@ -1371,9 +1445,7 @@ useSeoMeta({
                       @click="form.contentMode = 'builder'"
                       :class="[
                         'px-3 py-1 text-xs font-medium rounded-md transition-colors',
-                        form.contentMode === 'builder'
-                          ? 'bg-primary text-primary-foreground'
-                          : 't-text-secondary hover:t-bg-subtle',
+                        form.contentMode === 'builder' ? 'bg-primary text-primary-foreground' : 't-text-secondary hover:t-bg-subtle',
                       ]"
                     >
                       <Icon name="lucide:layout-template" class="w-3.5 h-3.5 mr-1 inline" />
@@ -1386,9 +1458,7 @@ useSeoMeta({
                       @click="form.contentMode = 'mjml'"
                       :class="[
                         'px-3 py-1 text-xs font-medium rounded-md transition-colors',
-                        form.contentMode === 'mjml'
-                          ? 'bg-primary text-primary-foreground'
-                          : 't-text-secondary hover:t-bg-subtle',
+                        form.contentMode === 'mjml' ? 'bg-primary text-primary-foreground' : 't-text-secondary hover:t-bg-subtle',
                       ]"
                     >
                       <Icon name="lucide:code-2" class="w-3.5 h-3.5 mr-1 inline" />
@@ -1403,25 +1473,20 @@ useSeoMeta({
                     <Label for="subject">Subject *</Label>
                     <EmailMergeFieldPicker @pick="(t: string) => insertIntoNamedField('subject', t)" />
                   </div>
-                  <AppInput
-                    id="subject"
-                    v-model="form.subject"
-                    placeholder="Enter email subject..."
-                    class="text-lg"
-                  />
+                  <AppInput id="subject" v-model="form.subject" placeholder="Enter email subject..." class="text-lg" />
                 </div>
 
                 <div class="space-y-2">
                   <Label for="header-line">Header line (under logo)</Label>
-                  <AppInput
-                    id="header-line"
-                    v-model="form.headerText"
-                    placeholder="Official Communication of {{org_name}}"
-                  />
+                  <AppInput id="header-line" v-model="form.headerText" placeholder="Official Communication of {{org_name}}" />
                   <p class="text-xs t-text-muted">
-                    Optional. Overrides your organization's default for this send.
-                    Use <code class="t-bg-subtle px-1 rounded">&#123;&#123;org_name&#125;&#125;</code> or <code class="t-bg-subtle px-1 rounded">&#123;&#123;org_legal_name&#125;&#125;</code> as placeholders (<code class="t-bg-subtle px-1 rounded">{name}</code> still works). Leave empty to use
-                    the org default.
+                    Optional. Overrides your organization's default for this send. Use
+                    <code class="t-bg-subtle px-1 rounded">&#123;&#123;org_name&#125;&#125;</code> or
+                    <code class="t-bg-subtle px-1 rounded">&#123;&#123;org_legal_name&#125;&#125;</code> as placeholders (<code
+                      class="t-bg-subtle px-1 rounded"
+                      >{name}</code
+                    >
+                    still works). Leave empty to use the org default.
                   </p>
                 </div>
 
@@ -1430,16 +1495,12 @@ useSeoMeta({
                     <Label for="greeting">Greeting</Label>
                     <EmailMergeFieldPicker @pick="(t: string) => insertIntoNamedField('greeting', t)" />
                   </div>
-                  <AppInput
-                    id="greeting"
-                    v-model="form.greeting"
-                    :placeholder="greetingPlaceholder"
-                  />
+                  <AppInput id="greeting" v-model="form.greeting" :placeholder="greetingPlaceholder" />
                   <p class="text-xs t-text-muted">
-                    Leave the greeting without a tag and each email adds the recipient's first name
-                    ("Hello Jordan,"). Or place it yourself with
-                    <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code>.
-                    When a member has no first name, "neighbor" is used. The preview shows sample values.
+                    Leave the greeting without a tag and each email adds the recipient's first name ("Hello Jordan,"). Or place it yourself
+                    with
+                    <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code>. When a member has no first name,
+                    "neighbor" is used. The preview shows sample values.
                   </p>
                 </div>
 
@@ -1457,9 +1518,15 @@ useSeoMeta({
                   />
                   <div v-else-if="form.contentMode === 'builder'" @focusin="onBuilderFocusin">
                     <EmailBuilderRoot
-                      :org-id="orgId"
+                      :key="builderKey"
                       v-model:mjml="form.content"
-                      @update:subject="(s: string) => { if (s) form.subject = s; }"
+                      v-model:canvas="builderCanvas"
+                      :org-id="orgId"
+                      @update:subject="
+                        (s: string) => {
+                          if (s) form.subject = s;
+                        }
+                      "
                     />
                   </div>
                   <template v-else>
@@ -1475,19 +1542,19 @@ useSeoMeta({
                   </template>
                   <p class="text-xs t-text-muted">
                     <template v-if="form.contentMode === 'visual'">
-                      Use the toolbar to format text, add images, or browse your
-                      organization's files.
+                      Use the toolbar to format text, add images, or browse your organization's files.
                     </template>
                     <template v-else-if="form.contentMode === 'builder'">
                       Add blocks, drag to reorder, and edit each block's content. Merge fields like
-                      <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code> work inside text blocks: click a text field, then pick a field above (with no field selected it is copied to your clipboard).
+                      <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code> work inside text blocks: click a text
+                      field, then pick a field above (with no field selected it is copied to your clipboard).
                     </template>
                     <template v-else>
-                      Write raw <strong>MJML</strong> (compiled on send) or plain HTML for full control.
-                      Merge fields like <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code> work in both modes.
+                      Write raw <strong>MJML</strong> (compiled on send) or plain HTML for full control. Merge fields like
+                      <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name&#125;&#125;</code> work in both modes.
                     </template>
-                    Preview shows sample values (e.g. "Jordan") in every mode; each recipient gets their own.
-                    Add a fallback for empty values with
+                    Preview shows sample values (e.g. "Jordan") in every mode; each recipient gets their own. Add a fallback for empty
+                    values with
                     <code class="t-bg-subtle px-1 rounded">&#123;&#123;first_name|friend&#125;&#125;</code>.
                   </p>
                 </div>
@@ -1499,8 +1566,7 @@ useSeoMeta({
               <div class="p-6 space-y-1.5">
                 <CardTitle>Footer Options</CardTitle>
                 <CardDescription>
-                  Applies to every email, visual, MJML or builder: salutation,
-                  board list, address, &copy; line and unsubscribe block. In
+                  Applies to every email, visual, MJML or builder: salutation, board list, address, &copy; line and unsubscribe block. In
                   MJML, put <code class="t-bg-subtle px-1 rounded">&lt;!-- @FOOTER --&gt;</code>
                   where the footer should go; otherwise it comes last.
                 </CardDescription>
@@ -1508,25 +1574,13 @@ useSeoMeta({
               <CardContent class="space-y-4">
                 <div class="space-y-2">
                   <Label for="salutation">Custom Salutation</Label>
-                  <AppInput
-                    id="salutation"
-                    v-model="form.salutation"
-                    :placeholder="defaultSalutation"
-                  />
-                  <p class="text-xs t-text-muted">
-                    Leave empty to use the default salutation for this email
-                    type.
-                  </p>
+                  <AppInput id="salutation" v-model="form.salutation" :placeholder="defaultSalutation" />
+                  <p class="text-xs t-text-muted">Leave empty to use the default salutation for this email type.</p>
                 </div>
 
                 <div class="flex items-center gap-3">
-                  <AppSwitch
-                    id="include-board"
-                    v-model="form.includeBoardFooter"
-                  />
-                  <Label for="include-board" class="cursor-pointer">
-                    Include board members in footer
-                  </Label>
+                  <AppSwitch id="include-board" v-model="form.includeBoardFooter" />
+                  <Label for="include-board" class="cursor-pointer"> Include board members in footer </Label>
                 </div>
               </CardContent>
             </AppCard>
@@ -1538,18 +1592,12 @@ useSeoMeta({
                   <Icon name="lucide:paperclip" class="w-5 h-5" />
                   Attachments
                 </CardTitle>
-                <CardDescription>
-                  Add files to include with your email
-                </CardDescription>
+                <CardDescription> Add files to include with your email </CardDescription>
               </div>
               <CardContent class="space-y-4">
                 <!-- Add attachment buttons -->
                 <div class="flex gap-2">
-                  <AppButton
-                    variant="outline"
-                    size="sm"
-                    @click="openAttachmentBrowser"
-                  >
+                  <AppButton variant="outline" size="sm" @click="openAttachmentBrowser">
                     <Icon name="lucide:folder-open" class="w-4 h-4 mr-2" />
                     Browse Files
                   </AppButton>
@@ -1572,12 +1620,7 @@ useSeoMeta({
                     <Icon name="lucide:upload" class="w-4 h-4 mr-2" />
                     Upload New
                   </AppButton>
-                  <input
-                    ref="attachmentFileInput"
-                    type="file"
-                    class="hidden"
-                    @change="handleAttachmentUpload"
-                  />
+                  <input ref="attachmentFileInput" type="file" class="hidden" @change="handleAttachmentUpload" />
                 </div>
 
                 <!-- Selected attachments list -->
@@ -1588,10 +1631,7 @@ useSeoMeta({
                     class="flex items-center justify-between p-3 t-bg-subtle rounded-lg border"
                   >
                     <div class="flex items-center gap-3 min-w-0">
-                      <Icon
-                        :name="getFileIcon(attachment.type)"
-                        class="w-5 h-5 t-text-muted flex-shrink-0"
-                      />
+                      <Icon :name="getFileIcon(attachment.type)" class="w-5 h-5 t-text-muted flex-shrink-0" />
                       <div class="min-w-0">
                         <div class="font-medium text-sm truncate">
                           {{ attachment.filename }}
@@ -1601,11 +1641,7 @@ useSeoMeta({
                         </div>
                       </div>
                     </div>
-                    <AppButton
-                      variant="ghost"
-                      size="sm"
-                      @click="removeAttachment(attachment.id)"
-                    >
+                    <AppButton variant="ghost" size="sm" @click="removeAttachment(attachment.id)">
                       <Icon name="lucide:x" class="w-4 h-4 t-text-muted" />
                     </AppButton>
                   </div>
@@ -1632,9 +1668,7 @@ useSeoMeta({
               <div class="p-6 space-y-1.5">
                 <CardTitle>Recipients</CardTitle>
                 <CardDescription>
-                  {{ recipientCount }} member{{
-                    recipientCount !== 1 ? "s" : ""
-                  }}
+                  {{ recipientCount }} member{{ recipientCount !== 1 ? "s" : "" }}
                   selected
                 </CardDescription>
               </div>
@@ -1651,16 +1685,12 @@ useSeoMeta({
                       @click="recipientFilter = option.value"
                       :class="[
                         'p-2 rounded-lg border text-center transition-all text-xs',
-                        recipientFilter === option.value
-                          ? 'border-primary bg-primary/5 text-primary'
-                          : 't-border hover:t-border',
+                        recipientFilter === option.value ? 'border-primary bg-primary/5 text-primary' : 't-border hover:t-border',
                       ]"
                     >
                       <Icon :name="option.icon" class="w-4 h-4 mx-auto mb-1" />
                       <div class="font-medium">{{ option.label }}</div>
-                      <div class="t-text-muted">
-                        ({{ memberCounts[option.value] }})
-                      </div>
+                      <div class="t-text-muted">({{ memberCounts[option.value] }})</div>
                     </button>
                   </div>
                 </div>
@@ -1670,49 +1700,22 @@ useSeoMeta({
                 <!-- Selection Mode -->
                 <div class="space-y-3">
                   <div class="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      id="all-members"
-                      v-model="selectionMode"
-                      value="all"
-                      class="w-4 h-4"
-                    />
-                    <Label for="all-members" class="cursor-pointer">
-                      All {{ recipientTypeLabel }} ({{ members.length }})
-                    </Label>
+                    <input type="radio" id="all-members" v-model="selectionMode" value="all" class="w-4 h-4" />
+                    <Label for="all-members" class="cursor-pointer"> All {{ recipientTypeLabel }} ({{ members.length }}) </Label>
                   </div>
                   <div class="flex items-center gap-3">
-                    <input
-                      type="radio"
-                      id="selected-members"
-                      v-model="selectionMode"
-                      value="selected"
-                      class="w-4 h-4"
-                    />
-                    <Label for="selected-members" class="cursor-pointer">
-                      Select specific members
-                    </Label>
+                    <input type="radio" id="selected-members" v-model="selectionMode" value="selected" class="w-4 h-4" />
+                    <Label for="selected-members" class="cursor-pointer"> Select specific members </Label>
                   </div>
                 </div>
 
                 <!-- Member Selection List -->
-                <div
-                  v-if="selectionMode === 'selected'"
-                  class="border rounded-lg max-h-80 overflow-y-auto"
-                >
-                  <div
-                    class="p-2 border-b t-bg-subtle flex justify-between items-center sticky top-0"
-                  >
-                    <span class="text-sm t-text-secondary">
-                      {{ form.recipientIds.length }} selected
-                    </span>
+                <div v-if="selectionMode === 'selected'" class="border rounded-lg max-h-80 overflow-y-auto">
+                  <div class="p-2 border-b t-bg-subtle flex justify-between items-center sticky top-0">
+                    <span class="text-sm t-text-secondary"> {{ form.recipientIds.length }} selected </span>
                     <div class="flex gap-2">
-                      <AppButton variant="ghost" size="sm" @click="selectAll">
-                        All
-                      </AppButton>
-                      <AppButton variant="ghost" size="sm" @click="deselectAll">
-                        None
-                      </AppButton>
+                      <AppButton variant="ghost" size="sm" @click="selectAll"> All </AppButton>
+                      <AppButton variant="ghost" size="sm" @click="deselectAll"> None </AppButton>
                     </div>
                   </div>
                   <div
@@ -1723,15 +1726,10 @@ useSeoMeta({
                       'p-3 border-b last:border-b-0 cursor-pointer flex items-center gap-3',
                       // hover:t-bg-subtle is unlayered: on a picked row it would
                       // replace the tint while hovered.
-                      form.recipientIds.includes(member.id)
-                        ? 'bg-primary/5'
-                        : 'hover:t-bg-subtle',
+                      form.recipientIds.includes(member.id) ? 'bg-primary/5' : 'hover:t-bg-subtle',
                     ]"
                   >
-                    <Checkbox
-                      :checked="form.recipientIds.includes(member.id)"
-                      @click.stop="toggleMember(member.id)"
-                    />
+                    <Checkbox :checked="form.recipientIds.includes(member.id)" @click.stop="toggleMember(member.id)" />
                     <div class="flex-1 min-w-0">
                       <div class="font-medium truncate flex items-center gap-2">
                         {{ member.first_name }} {{ member.last_name }}
@@ -1752,10 +1750,7 @@ useSeoMeta({
                       </div>
                     </div>
                   </div>
-                  <div
-                    v-if="!members.length"
-                    class="p-4 text-center t-text-muted text-sm"
-                  >
+                  <div v-if="!members.length" class="p-4 text-center t-text-muted text-sm">
                     No {{ recipientTypeLabel }} with email addresses found
                   </div>
                 </div>
@@ -1766,9 +1761,7 @@ useSeoMeta({
             <AppCard data-email-visibility>
               <div class="p-6 space-y-1.5">
                 <CardTitle>Who can open it on the web</CardTitle>
-                <CardDescription>
-                  Each email has a web version, behind its "view in browser" link.
-                </CardDescription>
+                <CardDescription> Each email has a web version, behind its "view in browser" link. </CardDescription>
               </div>
               <CardContent class="space-y-2">
                 <AppSegmentedControl
@@ -1791,15 +1784,13 @@ useSeoMeta({
             <AppCard>
               <div class="p-6 space-y-1.5">
                 <CardTitle>Copy others</CardTitle>
-                <CardDescription>
-                  Add the Board, Property Manager, or any address as CC/BCC.
-                </CardDescription>
+                <CardDescription> Add the Board, Property Manager, or any address as CC/BCC. </CardDescription>
               </div>
               <CardContent class="space-y-5">
-                <template v-for="field in (['cc', 'bcc'] as const)" :key="field">
+                <template v-for="field in ['cc', 'bcc'] as const" :key="field">
                   <div class="space-y-2">
                     <Label class="text-sm font-medium uppercase tracking-wide">
-                      {{ field === 'cc' ? 'CC' : 'BCC' }}
+                      {{ field === "cc" ? "CC" : "BCC" }}
                     </Label>
 
                     <!-- Group quick-toggles -->
@@ -1842,7 +1833,12 @@ useSeoMeta({
                         {{ ccTokenLabel(entry) }}
                         <!-- allow-raw-button: the remove mark inside a recipient chip -->
                         <!-- allow-pill: a button, made a capsule -->
-                        <button type="button" @click="removeEntry(field, entry)" class="rounded-full hover:opacity-70" :aria-label="`Remove ${ccTokenLabel(entry)}`">
+                        <button
+                          type="button"
+                          @click="removeEntry(field, entry)"
+                          class="rounded-full hover:opacity-70"
+                          :aria-label="`Remove ${ccTokenLabel(entry)}`"
+                        >
                           <Icon name="lucide:x" class="w-3 h-3" />
                         </button>
                       </span>
@@ -1857,9 +1853,7 @@ useSeoMeta({
                         class="text-sm"
                         @keydown.enter.prevent="addEmailEntry(field)"
                       />
-                      <AppButton type="button" variant="outline" size="sm" @click="addEmailEntry(field)">
-                        Add
-                      </AppButton>
+                      <AppButton type="button" variant="outline" size="sm" @click="addEmailEntry(field)"> Add </AppButton>
                     </div>
                   </div>
                 </template>
@@ -1883,9 +1877,7 @@ useSeoMeta({
                   :disabled="recipientCount === 0"
                 >
                   <Icon name="lucide:send" class="w-5 h-5 mr-2" />
-                  Send to {{ recipientCount }} member{{
-                    recipientCount !== 1 ? "s" : ""
-                  }}
+                  Send to {{ recipientCount }} member{{ recipientCount !== 1 ? "s" : "" }}
                 </AppButton>
 
                 <!-- Schedule for later -->
@@ -1909,64 +1901,45 @@ useSeoMeta({
                   <div v-if="scheduleEnabled" class="px-3 pb-3 pt-1 space-y-3 border-t t-border">
                     <div class="space-y-1.5">
                       <Label for="sched-at" class="text-xs">Send at</Label>
-                      <DateTimeInput
-                        id="sched-at"
-                        v-model="scheduledAt"
-                        class="w-full"
-                      />
+                      <DateTimeInput id="sched-at" v-model="scheduledAt" class="w-full" />
                     </div>
                     <div class="space-y-1.5">
                       <Label for="sched-repeat" class="text-xs">Repeat</Label>
-                      <select
-                        id="sched-repeat"
-                        v-model="recurrenceRule"
-                        class="glass-field w-full text-sm rounded-md px-3 py-2"
-                      >
+                      <select id="sched-repeat" v-model="recurrenceRule" class="glass-field w-full text-sm rounded-md px-3 py-2">
                         <option v-for="o in repeatOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
                       </select>
                       <p v-if="repeatSentence" class="text-xs t-text-secondary" data-testid="repeat-sentence">
                         {{ repeatSentence }}
                       </p>
                     </div>
-                    <AppButton class="w-full" data-testid="desk-schedule" @click="handleSchedule" :saving="saving.is('schedule')" saving-label="Scheduling…">
+                    <AppButton
+                      class="w-full"
+                      data-testid="desk-schedule"
+                      @click="handleSchedule"
+                      :saving="saving.is('schedule')"
+                      saving-label="Scheduling…"
+                    >
                       <Icon name="lucide:calendar-clock" class="w-4 h-4 mr-2" />
                       Schedule
                     </AppButton>
-                    <p class="text-[11px] t-text-muted">
-                      Recipients are locked in at schedule time using the selection above.
-                    </p>
+                    <p class="text-[11px] t-text-muted">Recipients are locked in at schedule time using the selection above.</p>
                   </div>
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
-                  <AppButton
-                    variant="outline"
-                    @click="handlePreview"
-                    :disabled="previewLoading || !form.subject || !form.content"
-                  >
-                    <Icon
-                      v-if="previewLoading"
-                      name="lucide:loader-2"
-                      class="w-4 h-4 mr-2 animate-spin"
-                    />
+                  <AppButton variant="outline" @click="handlePreview" :disabled="previewLoading || !form.subject || !form.content">
+                    <Icon v-if="previewLoading" name="lucide:loader-2" class="w-4 h-4 mr-2 animate-spin" />
                     <Icon v-else name="lucide:eye" class="w-4 h-4 mr-2" />
                     Preview
                   </AppButton>
-                  <AppButton
-                    variant="outline"
-                    data-testid="desk-draft"
-                    @click="handleSaveDraft()"
-                    :saving="saving.is('draft')"
-                  >
+                  <AppButton variant="outline" data-testid="desk-draft" @click="handleSaveDraft()" :saving="saving.is('draft')">
                     <Icon name="lucide:save" class="w-4 h-4 mr-2" />
                     Save Draft
                   </AppButton>
                 </div>
 
                 <AppEditingPresence :others="draftEditors" />
-                <AppButton variant="ghost" class="w-full" @click="handleCancel">
-                  Cancel
-                </AppButton>
+                <AppButton variant="ghost" class="w-full" @click="handleCancel"> Cancel </AppButton>
               </CardContent>
             </AppCard>
 
@@ -1983,14 +1956,9 @@ useSeoMeta({
                     <Icon name="lucide:flask-conical" class="w-5 h-5 text-warning" />
                     <CardTitle class="text-base">Test Delivery</CardTitle>
                   </div>
-                  <Icon
-                    :name="showTestEmailSection ? 'lucide:chevron-up' : 'lucide:chevron-down'"
-                    class="w-4 h-4 t-text-muted"
-                  />
+                  <Icon :name="showTestEmailSection ? 'lucide:chevron-up' : 'lucide:chevron-down'" class="w-4 h-4 t-text-muted" />
                 </button>
-                <CardDescription v-if="!showTestEmailSection">
-                  Send a test email before sending to all recipients
-                </CardDescription>
+                <CardDescription v-if="!showTestEmailSection"> Send a test email before sending to all recipients </CardDescription>
               </div>
 
               <CardContent v-if="showTestEmailSection" class="pt-0 space-y-4">
@@ -2008,20 +1976,14 @@ useSeoMeta({
                 <!-- Test Results -->
                 <div v-if="testEmailResults.length > 0" class="space-y-2">
                   <div class="text-sm font-medium t-text">Results:</div>
-                  <div
-                    v-for="result in testEmailResults"
-                    :key="result.email"
-                    class="flex items-center gap-2 text-sm"
-                  >
+                  <div v-for="result in testEmailResults" :key="result.email" class="flex items-center gap-2 text-sm">
                     <Icon
                       :name="result.success ? 'lucide:check-circle' : 'lucide:x-circle'"
                       :class="result.success ? 'text-success' : 'text-destructive'"
                       class="w-4 h-4 flex-shrink-0"
                     />
                     <span class="truncate">{{ result.email }}</span>
-                    <span v-if="result.error" class="text-destructive text-xs">
-                      ({{ result.error }})
-                    </span>
+                    <span v-if="result.error" class="text-destructive text-xs"> ({{ result.error }}) </span>
                   </div>
                 </div>
 
@@ -2034,7 +1996,7 @@ useSeoMeta({
                   :disabled="testEmails.length === 0 || !form.subject || !form.content"
                 >
                   <Icon name="lucide:send" class="w-4 h-4 mr-2" />
-                  Send Test Email{{ testEmails.length > 1 ? 's' : '' }}
+                  Send Test Email{{ testEmails.length > 1 ? "s" : "" }}
                 </AppButton>
               </CardContent>
             </AppCard>
@@ -2046,9 +2008,7 @@ useSeoMeta({
           <AppDialogContent class="sm:max-w-2xl max-h-[80vh] flex flex-col">
             <DialogHeader>
               <DialogTitle>Start from a template</DialogTitle>
-              <DialogDescription>
-                Pick a saved template to pre-fill the subject, content, and settings.
-              </DialogDescription>
+              <DialogDescription> Pick a saved template to pre-fill the subject, content, and settings. </DialogDescription>
             </DialogHeader>
 
             <div class="flex-1 overflow-y-auto min-h-[200px]">
@@ -2087,9 +2047,7 @@ useSeoMeta({
                   <p v-if="tpl.description" class="text-sm t-text-muted mt-0.5 truncate">
                     {{ tpl.description }}
                   </p>
-                  <p v-if="tpl.subject" class="text-xs t-text-muted mt-0.5 truncate">
-                    Subject: {{ tpl.subject }}
-                  </p>
+                  <p v-if="tpl.subject" class="text-xs t-text-muted mt-0.5 truncate">Subject: {{ tpl.subject }}</p>
                 </button>
               </div>
             </div>
@@ -2101,22 +2059,31 @@ useSeoMeta({
         </Dialog>
 
         <!-- Send progress (the send queue) -->
-        <Dialog :open="showSendProgress" @update:open="(v: boolean) => { if (!v) closeSendProgress(); }">
+        <Dialog
+          :open="showSendProgress"
+          @update:open="
+            (v: boolean) => {
+              if (!v) closeSendProgress();
+            }
+          "
+        >
           <AppDialogContent class="sm:max-w-md" data-testid="send-progress-dialog">
             <DialogHeader>
               <DialogTitle>{{ sendProgress.done.value ? "Sent" : "Sending" }} “{{ form.subject }}”</DialogTitle>
               <DialogDescription>
-                {{ sendProgress.done.value
-                  ? "Every recipient has been handed to the mail service."
-                  : "You can close this — the send carries on in the background." }}
+                {{
+                  sendProgress.done.value
+                    ? "Every recipient has been handed to the mail service."
+                    : "You can close this — the send carries on in the background."
+                }}
               </DialogDescription>
             </DialogHeader>
             <CommunicationsSendProgress
-                  :progress="sendProgress.progress.value"
-                  :resuming="sendProgress.resuming.value"
-                  :resume-error="sendProgress.resumeError.value"
-                  @resume="sendProgress.resume()"
-                />
+              :progress="sendProgress.progress.value"
+              :resuming="sendProgress.resuming.value"
+              :resume-error="sendProgress.resumeError.value"
+              @resume="sendProgress.resume()"
+            />
             <DialogFooter>
               <AppButton data-testid="send-progress-close" @click="closeSendProgress">
                 {{ sendProgress.done.value ? "Done" : "Close" }}
@@ -2132,24 +2099,24 @@ useSeoMeta({
           description="Save the current subject, content, type, greeting, and salutation as a reusable template."
           size="sm"
         >
-            <form id="email-save-template" :ref="savingTemplate.root" class="space-y-4" @submit.prevent="saveAsTemplate">
-              <div class="space-y-2">
-                <Label for="tpl-name">Template name *</Label>
-                <AppInput id="tpl-name" v-model="newTemplate.name" placeholder="e.g. Monthly Newsletter" />
-              </div>
-              <div class="space-y-2">
-                <Label for="tpl-desc">Description</Label>
-                <AppInput id="tpl-desc" v-model="newTemplate.description" placeholder="Optional — when to use this" />
-              </div>
-            </form>
+          <form id="email-save-template" :ref="savingTemplate.root" class="space-y-4" @submit.prevent="saveAsTemplate">
+            <div class="space-y-2">
+              <Label for="tpl-name">Template name *</Label>
+              <AppInput id="tpl-name" v-model="newTemplate.name" placeholder="e.g. Monthly Newsletter" />
+            </div>
+            <div class="space-y-2">
+              <Label for="tpl-desc">Description</Label>
+              <AppInput id="tpl-desc" v-model="newTemplate.description" placeholder="Optional — when to use this" />
+            </div>
+          </form>
 
-            <template #footer>
-              <AppButton type="button" variant="outline" @click="showSaveTemplate = false">Cancel</AppButton>
-              <AppButton type="submit" form="email-save-template" :saving="savingTemplate.is()" :disabled="!newTemplate.name.trim()">
-                <Icon name="lucide:bookmark-plus" class="w-4 h-4 mr-2" />
-                Save template
-              </AppButton>
-            </template>
+          <template #footer>
+            <AppButton type="button" variant="outline" @click="showSaveTemplate = false">Cancel</AppButton>
+            <AppButton type="submit" form="email-save-template" :saving="savingTemplate.is()" :disabled="!newTemplate.name.trim()">
+              <Icon name="lucide:bookmark-plus" class="w-4 h-4 mr-2" />
+              Save template
+            </AppButton>
+          </template>
         </AppBottomSheet>
 
         <!-- Preview Modal -->
@@ -2157,18 +2124,11 @@ useSeoMeta({
           <AppDialogContent class="max-w-4xl max-h-[90vh] overflow-hidden">
             <DialogHeader>
               <DialogTitle>Email Preview</DialogTitle>
-              <DialogDescription>
-                This is how your email will appear to recipients
-              </DialogDescription>
+              <DialogDescription> This is how your email will appear to recipients </DialogDescription>
             </DialogHeader>
             <!-- An iframe, not v-html: the email's <style> (the board's 2-up columns, mobile
                  stacking) lives in its <head>, which v-html drops. No sandbox flags = no scripts. -->
-            <iframe
-              :srcdoc="previewHtml"
-              sandbox=""
-              title="Email preview"
-              class="w-full h-[70vh] border rounded-lg bg-white"
-            ></iframe>
+            <iframe :srcdoc="previewHtml" sandbox="" title="Email preview" class="w-full h-[70vh] border rounded-lg bg-white"></iframe>
             <!-- Attachments in preview -->
             <div v-if="previewAttachments.length > 0" class="mt-4">
               <div class="text-sm font-medium t-text mb-2 flex items-center gap-2">
@@ -2196,9 +2156,7 @@ useSeoMeta({
           <AppDialogContent class="sm:max-w-3xl max-h-[80vh] flex flex-col">
             <DialogHeader>
               <DialogTitle>Select Attachment</DialogTitle>
-              <DialogDescription>
-                Choose a file to attach to your email
-              </DialogDescription>
+              <DialogDescription> Choose a file to attach to your email </DialogDescription>
             </DialogHeader>
 
             <!-- Breadcrumb Navigation -->
@@ -2213,37 +2171,20 @@ useSeoMeta({
                 >
                   {{ folder.name }}
                 </button>
-                <Icon
-                  v-if="index < attachmentFolderPath.length - 1"
-                  name="lucide:chevron-right"
-                  class="w-4 h-4 t-text-muted"
-                />
+                <Icon v-if="index < attachmentFolderPath.length - 1" name="lucide:chevron-right" class="w-4 h-4 t-text-muted" />
               </template>
             </div>
 
             <!-- Search -->
             <div class="relative">
-              <Icon
-                name="lucide:search"
-                class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 t-text-muted"
-              />
-              <AppInput
-                v-model="attachmentSearchQuery"
-                placeholder="Search files..."
-                class="pl-9"
-              />
+              <Icon name="lucide:search" class="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 t-text-muted" />
+              <AppInput v-model="attachmentSearchQuery" placeholder="Search files..." class="pl-9" />
             </div>
 
             <!-- File Grid -->
             <div class="flex-1 overflow-y-auto min-h-[300px]">
-              <div
-                v-if="isLoadingAttachments"
-                class="flex items-center justify-center h-full"
-              >
-                <Icon
-                  name="lucide:loader-2"
-                  class="w-8 h-8 animate-spin t-text-muted"
-                />
+              <div v-if="isLoadingAttachments" class="flex items-center justify-center h-full">
+                <Icon name="lucide:loader-2" class="w-8 h-8 animate-spin t-text-muted" />
               </div>
 
               <div
@@ -2254,10 +2195,7 @@ useSeoMeta({
                 <p>No files found in this folder</p>
               </div>
 
-              <div
-                v-else
-                class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-1"
-              >
+              <div v-else class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-1">
                 <!-- Folders -->
                 <!-- allow-raw-button: a folder tile -->
                 <!-- allow-shape: a folder tile -->
@@ -2268,10 +2206,7 @@ useSeoMeta({
                   class="flex flex-col items-center p-3 rounded-lg border hover:t-bg-subtle hover:t-border transition-colors"
                   @click="navigateToAttachmentFolder(folder.id, folder.name || 'Folder')"
                 >
-                  <Icon
-                    name="lucide:folder"
-                    class="w-10 h-10 text-amber-600 dark:text-amber-400 mb-2"
-                  />
+                  <Icon name="lucide:folder" class="w-10 h-10 text-amber-600 dark:text-amber-400 mb-2" />
                   <span class="text-sm text-center truncate w-full">
                     {{ folder.name || "Folder" }}
                   </span>
@@ -2288,35 +2223,22 @@ useSeoMeta({
                   :class="form.attachmentIds.includes(file.id) ? 'border-primary bg-primary/5' : 'hover:t-bg-subtle'"
                   @click="selectAttachmentFile(file)"
                 >
-                  <div
-                    class="w-12 h-12 mb-2 flex items-center justify-center rounded t-bg-subtle"
-                  >
-                    <Icon
-                      :name="getFileIcon(file.type || '')"
-                      class="w-6 h-6 t-text-muted"
-                    />
+                  <div class="w-12 h-12 mb-2 flex items-center justify-center rounded t-bg-subtle">
+                    <Icon :name="getFileIcon(file.type || '')" class="w-6 h-6 t-text-muted" />
                   </div>
-                  <span
-                    class="text-sm text-center truncate w-full group-hover:text-primary"
-                  >
+                  <span class="text-sm text-center truncate w-full group-hover:text-primary">
                     {{ file.title || file.filename_download || "File" }}
                   </span>
                   <span class="text-xs t-text-muted">
                     {{ formatFileSize(file.filesize) }}
                   </span>
-                  <Icon
-                    v-if="form.attachmentIds.includes(file.id)"
-                    name="lucide:check-circle"
-                    class="w-4 h-4 text-primary mt-1"
-                  />
+                  <Icon v-if="form.attachmentIds.includes(file.id)" name="lucide:check-circle" class="w-4 h-4 text-primary mt-1" />
                 </button>
               </div>
             </div>
 
             <DialogFooter>
-              <AppButton variant="outline" @click="showAttachmentBrowser = false">
-                Cancel
-              </AppButton>
+              <AppButton variant="outline" @click="showAttachmentBrowser = false"> Cancel </AppButton>
             </DialogFooter>
           </AppDialogContent>
         </Dialog>
