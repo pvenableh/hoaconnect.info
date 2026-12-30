@@ -53,7 +53,9 @@ export default defineEventHandler(async (event): Promise<SendCheckResult> => {
 
   let alreadySent = false;
   if (body.emailId) {
-    const email = (await directus.request(readItem("hoa_emails", body.emailId, { fields: ["id", "status", "organization"] }))) as unknown as {
+    const email = (await directus.request(
+      readItem("hoa_emails", body.emailId, { fields: ["id", "status", "organization"] })
+    )) as unknown as {
       status?: string | null;
       organization?: unknown;
     } | null;
