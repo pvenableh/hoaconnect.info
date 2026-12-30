@@ -2,9 +2,10 @@
 // Manages dynamic branding based on active organization
 // Falls back to HOA Connect defaults when no org or no custom branding
 
+import { withPreset, type AssetPreset } from "#core/shared/asset-url";
 import type { DirectusFile, BlockSetting, HoaOrganization } from "#core/types/directus";
 import type { ThemeStyle } from "#core/app/composables/useTheme";
-import { FAVICON_SIZE, appIconUrl, faviconLink, homeScreenName } from "#core/shared/pwa/app-icon";
+import { appIconUrl, faviconLink, homeScreenName } from "#core/shared/pwa/app-icon";
 
 type ID = string | number;
 
@@ -34,22 +35,11 @@ export const useOrgBranding = () => {
     return file.id?.toString() || null;
   };
 
-  // Helper to build Directus asset URL with optional transforms
-  const getDirectusAssetUrl = (
-    fileId: string | null,
-    options?: { width?: number; height?: number; format?: string }
-  ): string | null => {
+  // A Directus asset URL, at a named image preset when given (asset-url.ts).
+  const getDirectusAssetUrl = (fileId: string | null, preset?: AssetPreset): string | null => {
     if (!fileId) return null;
     const baseUrl = `${config.public.directus.url}/assets/${fileId}`;
-
-    if (!options) return baseUrl;
-
-    const params = new URLSearchParams();
-    if (options.width) params.set("width", options.width.toString());
-    if (options.height) params.set("height", options.height.toString());
-    if (options.format) params.set("format", options.format);
-
-    return `${baseUrl}?${params.toString()}`;
+    return preset ? withPreset(baseUrl, preset) : baseUrl;
   };
 
   // Compute branding config with fallbacks
@@ -74,7 +64,8 @@ export const useOrgBranding = () => {
 
     // A community without an icon of its own gets its tile (its logo on white),
     // never the platform's favicon on its own domain.
-    const iconPx = { width: FAVICON_SIZE, height: FAVICON_SIZE, format: "png" };
+    // A PNG the browser scales down to the favicon size.
+    const iconPx: AssetPreset = "icon-192";
     const favicon = faviconLink({
       ownIconUrl: getDirectusAssetUrl(getFileId(settings?.icon), iconPx),
       slug: org?.slug,
@@ -86,7 +77,7 @@ export const useOrgBranding = () => {
     const appleTouchIconUrl = org?.slug
       ? appIconUrl(org.slug, 180)
       : iconFileId
-      ? getDirectusAssetUrl(iconFileId, { width: 180, height: 180, format: "png" })!
+      ? getDirectusAssetUrl(iconFileId, "icon-192")!
       : "/apple-touch-icon.png";
 
     // Get theme from org settings, default to classic

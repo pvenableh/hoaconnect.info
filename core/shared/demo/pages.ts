@@ -33,6 +33,7 @@
  *
  * Refuses a community that is not a demo. Nothing here notifies anyone.
  */
+import { cropPhoto, type PhotoCrop } from "./photo-crop";
 import { normalizePageBlocks, pageBlockFileIds } from "../pages/blocks";
 import { RECORD_FILE_MARKS } from "../records/files";
 import { categorySeedName } from "../ideas/records";
@@ -267,8 +268,8 @@ function samePageValue(key: string, a: unknown, b: unknown): boolean {
   return (refOf(a) ?? null) === (refOf(b) ?? null);
 }
 
-/** The photo: the hero photo cropped to a page cover and re-encoded to JPEG by Directus. */
-const PHOTO_CROP = { width: "1600", height: "900", fit: "cover", format: "jpg", quality: "80" };
+/** The photo: the hero photo cropped to a page cover, as a JPEG (cropPhoto). */
+const PHOTO_CROP: PhotoCrop = { width: 1600, height: 900 };
 
 /** Make the demo community's pages exactly the plan. Throws on anything it cannot do; the caller logs and goes on. */
 export async function seedDemoPages(c: DemoPagesCtx, t: { orgId: string; adminUserId: string; heroImageId: string | null }): Promise<void> {
@@ -359,7 +360,7 @@ export async function seedDemoPages(c: DemoPagesCtx, t: { orgId: string; adminUs
 
 /** Store the photo as POST /api/org/pages/:id/files does: Records › Pages, the record-page mark, the demo admin's upload, counted in storage. */
 async function storePhoto(c: DemoPagesCtx, orgRow: any, t: { orgId: string; adminUserId: string }, heroImageId: string): Promise<string> {
-  const bytes = await c.bytes(`/assets/${heroImageId}${qs(PHOTO_CROP)}`);
+  const bytes = await cropPhoto(await c.bytes(`/assets/${heroImageId}`), PHOTO_CROP);
   const folder = await pagesFolder(c.dx, orgRow);
   const form = new FormData();
   form.append("title", "page-image");

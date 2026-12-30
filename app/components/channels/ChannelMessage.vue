@@ -275,11 +275,7 @@ const getRelativeTime = (dateString?: string): string => {
 // Get user avatar URL
 const getAvatarUrl = (avatarId?: string): string | undefined => {
   if (!avatarId) return undefined;
-  return filesComposable.getUrl(avatarId, {
-    width: 40,
-    height: 40,
-    fit: "cover",
-  });
+  return filesComposable.getUrl(avatarId, "thumb-sm");
 };
 
 // Check if current user is the author

@@ -86,7 +86,7 @@ const authorName = computed(() => {
 
 const avatarUrl = computed(() => {
   const a = author.value;
-  if (a?.avatar) return assetImageUrl(config.public.directus.url, a.avatar, "avatar");
+  if (a?.avatar) return assetImageUrl(config.public.directus.url, a.avatar, "thumb-sm");
   return `https://ui-avatars.com/api/?name=${encodeURIComponent(authorName.value)}&background=e2e8f0&color=475569&size=48`;
 });
 

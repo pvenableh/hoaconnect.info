@@ -51,6 +51,7 @@
     "audit:ai-marks": "tsx scripts/audit-ai-marks.ts",
     "audit:saving-states": "tsx scripts/audit-saving-states.ts",
     "audit:raw-error-text": "tsx scripts/audit-raw-error-text.ts",
+    "audit:asset-sizes": "tsx scripts/audit-asset-sizes.ts",
     "generate:types": "dotenv -- sh -c 'directus-sdk-typegen -u $DIRECTUS_URL -t $DIRECTUS_STATIC_TOKEN -o ./core/types/directus.ts'",
     "release:minor": "node scripts/bump-version.mjs minor",
     "release:major": "node scripts/bump-version.mjs major",

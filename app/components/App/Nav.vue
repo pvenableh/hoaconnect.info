@@ -299,7 +299,7 @@ const contextAwareStatusBadge = computed(() => {
 // signed-in user's community.
 const orgLogoUrl = computed(() => {
   const fileId = orgMarkFileId(activeHoa.value) ?? orgMarkFileId(currentOrg.value?.organization?.settings);
-  return fileId ? assetImageUrl(config.public.directus.url, fileId, "logoWide") : null;
+  return fileId ? assetImageUrl(config.public.directus.url, fileId, "logo-wide") : null;
 });
 
 // Get organization name - prefer activeHoa for public pages
@@ -338,7 +338,7 @@ const marketingNavItems = [
 // User avatar URL - show Directus avatar if available
 const userAvatarUrl = computed(() => {
   if (user.value?.avatar) {
-    return assetImageUrl(config.public.directus.url, user.value.avatar, "avatar");
+    return assetImageUrl(config.public.directus.url, user.value.avatar, "thumb-sm");
   }
   return null;
 });

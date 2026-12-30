@@ -86,7 +86,7 @@ export function useMentionable(input: {
       id: p.id,
       label: p.name,
       email: p.email ?? undefined,
-      avatar: p.avatar ? assetImageUrl(config.public.directus.url, p.avatar, "avatar") : null,
+      avatar: p.avatar ? assetImageUrl(config.public.directus.url, p.avatar, "thumb-sm") : null,
     }));
   }
 

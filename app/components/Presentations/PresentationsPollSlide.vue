@@ -157,7 +157,7 @@ const statusLabel = computed(() => (poll.value?.status === "closed" ? "Closed" :
       <ol class="poll-slide__options" :aria-label="showCounts ? 'Results' : 'Options'">
         <li v-for="opt in poll.options" :key="opt.id" class="poll-slide__option">
           <div v-if="showCounts" class="poll-slide__bar" :style="{ width: `${percent(opt.id)}%` }" aria-hidden="true" />
-          <img v-if="opt.image" :src="`${opt.image}?width=160&height=160&fit=cover`" alt="" class="poll-slide__thumb" loading="lazy" />
+          <img v-if="opt.image" :src="`${opt.image}?key=thumb-md`" alt="" class="poll-slide__thumb" loading="lazy" />
           <span class="poll-slide__label">
             {{ opt.label }}
             <span v-if="opt.summary" class="poll-slide__summary">{{ opt.summary }}</span>

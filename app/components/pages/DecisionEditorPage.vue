@@ -460,7 +460,7 @@ const subtitle = computed(() =>
           <div v-if="!isNew">
             <p class="block text-sm font-medium t-text-secondary mb-1.5">Cover image (optional)</p>
             <div v-if="decision?.cover" class="flex items-center gap-3">
-              <img :src="`${decision.cover.url}?width=320&height=120&fit=cover`" alt="" class="h-16 w-40 rounded-lg object-cover" />
+              <img :src="`${decision.cover.url}?key=banner`" alt="" class="h-16 w-40 rounded-lg object-cover" />
               <AppButton v-if="isDraft" type="button" variant="outline" size="sm" @click="removeCover">
                 <Icon name="lucide:trash-2" class="size-4 mr-1.5 text-destructive" />
                 Remove cover
@@ -541,7 +541,7 @@ const subtitle = computed(() =>
                 <div class="border-t t-border pt-3 space-y-2">
                   <div v-if="element.images.length" class="flex flex-wrap gap-2">
                     <div v-for="img in element.images" :key="img.id" class="relative">
-                      <img :src="`${img.url}?width=192&height=128&fit=cover`" :alt="img.title || ''" class="h-16 w-24 rounded-lg object-cover" />
+                      <img :src="`${img.url}?key=card-3x2`" :alt="img.title || ''" class="h-16 w-24 rounded-lg object-cover" />
                       <AppButton
                         v-if="isDraft && element.key"
                         type="button"

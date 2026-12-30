@@ -11,6 +11,7 @@
  * `glass-*`) and the `type-*` scale — not shadcn's `bg-card` / `border-border`.
  */
 import { blankComments, hasMarker, lineAt } from "./audit-kit";
+import { ASSET_PRESETS } from "../../core/shared/asset-url";
 
 export interface Hit {
   line: number;
@@ -1440,4 +1441,35 @@ export function findUnmarkedAiCall(src: string, file: string, ctx: AiMarkContext
   const first = hits[0]!;
   const via = first.wrapper ? ` (calls ${first.wrapper.name ?? first.wrapper.use})` : "";
   return { hits: [{ line: first.line, text: `reaches a model route without <AiSpendMark>${via}: ${first.text}` }], allowed: 0 };
+}
+
+/* ──────────────────────────────── asset-sizes ──────────────────────────────── */
+
+/**
+ * asset-sizes — an image is shown at a named Directus preset (`?key=<preset>`,
+ * core/shared/asset-url.ts), never at a size, crop, format or quality spelled
+ * out in the URL. Directus stores a copy per size asked for, and will refuse
+ * anything but a preset (docs/plan-directus-image-presets.md). Flags:
+ *   size    — `?width=`, `&height=`, `fit=`, `quality=`, `transforms=`, `background=`, `withoutEnlargement=`
+ *   format  — `format=png|jpg|jpeg|webp|avif|tiff` (not `format=csv`, `format=mjml`…)
+ *   object  — a size object handed to an asset helper or read: `getUrl(id, { width…`
+ *   preset  — `key=<name>` on an asset URL, where Directus defines no such preset
+ * A line with another service's absolute URL and no `assets/` is skipped. Or an
+ * `allow-asset-size: <reason>` comment (a URL that isn't a Directus asset).
+ */
+export const ASSET_SIZE_MARKER = "allow-asset-size";
+const PRESET_NAMES = new Set<string>(ASSET_PRESETS);
+
+export function findCustomAssetSizes(src: string, kind: "vue" | "ts") {
+  return scanLines(src, kind, ASSET_SIZE_MARKER, (line) => {
+    // Another service's URL (an avatar generator, a map) on a line with no Directus asset.
+    if (/https?:\/\//.test(line) && !/assets\//.test(line)) return false;
+    if (/[?&](?:width|height|fit|quality|transforms|background|withoutEnlargement)=/.test(line)) return "size";
+    if (/[?&]format=(?:png|jpe?g|webp|avif|tiff)\b/i.test(line)) return "format";
+    if (/\b(?:getUrl|imageUrl|getDirectusAssetUrl|readAsset\w*)\s*\([^)]*\{\s*(?:width|height|fit|format|quality)\s*:/.test(line)) return "object";
+    if (/assets\//.test(line)) {
+      for (const m of line.matchAll(/[?&]key=([a-z0-9-]+)(?![\w$-])/g)) if (!PRESET_NAMES.has(m[1]!)) return "preset";
+    }
+    return false;
+  });
 }

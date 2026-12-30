@@ -49,8 +49,8 @@ export function calloutColor(primary: string | null | undefined): string {
  */
 export function calloutPhotoUrl(directusUrl: string, fileId: string | null | undefined): string | null {
   if (!directusUrl || !fileId) return null;
-  const dark = encodeURIComponent(JSON.stringify([["modulate", { brightness: 0.45 }]]));
-  return `${directusUrl.replace(/\/+$/, "")}/assets/${encodeURIComponent(fileId)}?width=1160&height=480&fit=cover&format=jpg&quality=75&transforms=${dark}`;
+  // The `email-callout` image preset: 1160 × 480, cover, JPEG 75, brightness 0.45.
+  return `${directusUrl.replace(/\/+$/, "")}/assets/${encodeURIComponent(fileId)}?key=email-callout`;
 }
 
 export interface EmailCallout {

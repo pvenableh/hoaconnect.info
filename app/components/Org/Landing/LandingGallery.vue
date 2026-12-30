@@ -86,7 +86,7 @@ const images = await useLandingGalleryImages(
 );
 
 const imgUrl = (id) =>
-  `${config.public.directus.url}/assets/${id}?width=1400&height=1000&fit=cover&quality=80`;
+  `${config.public.directus.url}/assets/${id}?key=gallery`;
 </script>
 
 <style scoped>

@@ -38,7 +38,7 @@ export default defineEventHandler(async (event) => {
     sendRedirect(
       event,
       !maskable && config.public.defaultIconId
-        ? `${config.public.directus.url}/assets/${config.public.defaultIconId}?width=${size}&height=${size}&format=png`
+        ? `${config.public.directus.url}/assets/${config.public.defaultIconId}?key=${size <= 192 ? "icon-192" : "icon-512"}`
         : staticAppIcon(size, maskable),
       302
     );
@@ -48,7 +48,9 @@ export default defineEventHandler(async (event) => {
   try {
     const token = config.directusServerToken;
     const res = await $fetch.raw<ArrayBuffer>(`${config.public.directus.url}/assets/${source.fileId}`, {
-      query: { width: 1024, format: "png" },
+      // Uncropped and see-through (a logo is fitted onto its tile below), at
+      // most 1280 wide: an image preset (core/shared/asset-url.ts).
+      query: { key: "w1280" },
       responseType: "arrayBuffer",
       headers: token ? { Authorization: `Bearer ${token}` } : undefined,
     });

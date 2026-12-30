@@ -50,7 +50,7 @@ const startDate = ref(timestampToDateInput(props.record?.start_date));
 // allow-saving-state: a file upload, not the save
 const uploading = ref(false);
 
-const imageUrl = computed(() => (imageId.value ? getUrl(imageId.value, { width: 96, height: 96, fit: "cover" }) : null));
+const imageUrl = computed(() => (imageId.value ? getUrl(imageId.value, "thumb-sm") : null));
 
 const onFile = async (e: Event) => {
   const picked = (e.target as HTMLInputElement).files?.[0];

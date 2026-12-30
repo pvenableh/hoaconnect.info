@@ -152,7 +152,7 @@ const intentBody = (over: Record<string, any> = {}) => ({ chargeIds: [DUES], met
 describe("GET /api/pay/[token]", () => {
   it("answers the bill, with the no-store, no-referrer and noindex headers", async () => {
     const res = await getHandler(event);
-    expect(res.community).toEqual({ name: "Oak Court HOA", logoUrl: "https://d.test/assets/file-1?width=200&format=png&fit=inside&quality=80", accent: "#336699", slug: "oak-court" });
+    expect(res.community).toEqual({ name: "Oak Court HOA", logoUrl: "https://d.test/assets/file-1?key=email-logo", accent: "#336699", slug: "oak-court" });
     expect(res.units).toEqual(["Unit 201"]);
     expect(res.bills).toEqual([
       { key: expect.any(String), title: "December dues", unitLabel: "Unit 201", dueDate: "2026-12-01", state: "overdue", ticked: true, lines: [{ chargeId: DUES, title: "Operating", fundName: "Operating", cents: 25000, payable: true }] },

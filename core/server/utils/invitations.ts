@@ -75,7 +75,7 @@ export async function issueInvitations(
   if (settings?.logo) {
     const logoId = typeof settings.logo === "string" ? settings.logo : settings.logo?.id;
     if (logoId) {
-      orgLogoUrl = `${config.directus.url}/assets/${logoId}?width=200&format=png&fit=inside&quality=80`;
+      orgLogoUrl = `${config.directus.url}/assets/${logoId}?key=email-logo`;
     }
   }
 

@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
   const link = await openPayLink(event, getRouterParam(event, "token"), "get", now);
   const lc = await readLinkContext(link, { now });
   const config = useRuntimeConfig() as { directus?: { url?: string } };
-  const logoUrl = link.org.logoId && config.directus?.url ? `${config.directus.url}/assets/${link.org.logoId}?width=200&format=png&fit=inside&quality=80` : null;
+  const logoUrl = link.org.logoId && config.directus?.url ? `${config.directus.url}/assets/${link.org.logoId}?key=email-logo` : null;
   const bill = payLinkBillOf(link, lc, { today: dayInZone(BILLING_TIMEZONE()), now, logoUrl, livemode: payLinkMode(link) === "live" });
   if (bill.ways) bill.waysQr = await inlineQr(bill.ways, lc.ctx.extra?.waysPayTo ?? []);
   // A board member reading a preview is not the household opening its link.

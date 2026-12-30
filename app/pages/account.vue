@@ -461,7 +461,7 @@ const avatarInput = ref<HTMLInputElement | null>(null);
 const avatarUrl = computed(() => {
   const avatarId = currentAvatarId.value || user.value?.avatar;
   if (avatarId) {
-    return assetImageUrl(config.public.directus.url, avatarId, "avatarLarge");
+    return assetImageUrl(config.public.directus.url, avatarId, "thumb-md");
   }
   return null;
 });

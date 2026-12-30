@@ -436,28 +436,25 @@ describe("logo lockup", () => {
     }
   });
 
-  it("caps the logo bitmap at 200x120 and sets NO width attribute", () => {
+  it("a logo of unknown size: the email-logo preset, held to 200 px wide by the width attribute", () => {
     const html = buildEmailHtml({
       ...common,
       emailType: "announcement",
       organization: org({ logo: "file-abc", colors: [{ primary: "#454545" }] }),
     });
-    // The cap has to live in the bitmap, not in CSS: Outlook ignores
-    // `max-height`, and a width attribute would upscale a square logo back to
-    // 200px. Natural size IS display size.
-    expect(html).toContain("/assets/file-abc?width=200&height=120");
-    expect(html).toMatch(/<img src="[^"]*file-abc[^"]*" alt="[^"]*" style=/);
-    expect(html).not.toMatch(/<img[^>]*file-abc[^>]*width="200"/);
+    // A preset can't size the bitmap per logo (up to 600 × 240), and Outlook
+    // ignores `max-width`: the width attribute is what holds it to 200 px.
+    expect(html).toContain("/assets/file-abc?key=email-logo");
+    expect(html).toMatch(/<img[^>]*file-abc[^>]*width="200"/);
   });
 
-  it("leaves the web view on the uncapped URL — a real page has room", () => {
+  it("the web view uses the same email-logo preset", () => {
     const html = buildWebViewHtml({
       ...common,
       emailType: "announcement",
       organization: org({ logo: "file-abc", colors: [{ primary: "#454545" }] }),
     });
-    expect(html).toContain("/assets/file-abc?width=200&format=png");
-    expect(html).not.toContain("height=120");
+    expect(html).toContain("/assets/file-abc?key=email-logo");
   });
 
   it("keeps logo precedence: the slot wins, the org name only stands in", () => {

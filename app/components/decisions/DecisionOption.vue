@@ -70,7 +70,7 @@ const voteLabel = computed(() => {
         @click="openImage(i)"
       >
         <img
-          :src="`${img.url}?width=${i === 0 ? 960 : 480}&fit=cover&height=${i === 0 ? 540 : 270}`"
+          :src="`${img.url}?key=card-wide`"
           :alt="img.title || ''"
           class="size-full object-cover"
           loading="lazy"

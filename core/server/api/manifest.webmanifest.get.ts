@@ -149,7 +149,8 @@ export default defineEventHandler(async (event) => {
 
   // Build icon array
   const icons: ManifestIcon[] = [];
-  const iconSizes = [72, 96, 128, 144, 152, 192, 384, 512];
+  // The two sizes browsers use (docs/plan-directus-image-presets.md), each an image preset.
+  const iconSizes = [192, 512] as const;
 
   // Determine icon base URL - org-specific or default from config
   // A community's icons all come from /api/app-icon, which picks its icon, its
@@ -166,14 +167,14 @@ export default defineEventHandler(async (event) => {
     // Dynamic icons from Directus (org-specific or default)
     iconSizes.forEach((size) => {
       icons.push({
-        src: `${iconBaseUrl}?width=${size}&height=${size}&format=png`,
+        src: `${iconBaseUrl}?key=icon-${size}`,
         sizes: `${size}x${size}`,
         type: "image/png",
       });
     });
     // Maskable icon
     icons.push({
-      src: `${iconBaseUrl}?width=512&height=512&format=png`,
+      src: `${iconBaseUrl}?key=icon-512`,
       sizes: "512x512",
       type: "image/png",
       purpose: "maskable",

@@ -40,7 +40,7 @@ describe("documentBrand", () => {
       accent: "#336699", contactLine: "board@lenox.example · 555-0100", icon: null,
     });
     expect(brand.logo).toEqual(new Uint8Array(PNG));
-    expect(request.mock.calls.map((c) => c[0])).toEqual([{ id: "logo", query: { width: 300, format: "png", fit: "inside" } }]);
+    expect(request.mock.calls.map((c) => c[0])).toEqual([{ id: "logo", query: { key: "email-logo" } }]);
   });
 
   it("falls back to the icon when there is no logo", async () => {

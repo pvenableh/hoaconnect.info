@@ -10,36 +10,20 @@
 
 import { failureReason } from "#core/shared/failure-reason"
 import { fitForUpload } from '#core/app/utils/photo-upload'
+import { withPreset, type AssetPreset } from '#core/shared/asset-url'
 
 export const useDirectusFiles = () => {
   const config = useRuntimeConfig()
   const { loggedIn } = useUserSession()
   
   /**
-   * Get file URL with optional transformations
+   * A file's direct Directus URL, at a named image preset when given
+   * (core/shared/asset-url.ts: every size the app shows is a preset).
    */
-  const getUrl = (fileId: string, options?: {
-    width?: number
-    height?: number
-    fit?: 'cover' | 'contain' | 'inside' | 'outside'
-    quality?: number
-    format?: 'jpg' | 'png' | 'webp' | 'tiff' | 'avif'
-  }) => {
+  const getUrl = (fileId: string, preset?: AssetPreset) => {
     if (!fileId) return null
-
     const baseUrl = `${config.public.directus.url}/assets/${fileId}`
-
-    if (!options) return baseUrl
-
-    const params = new URLSearchParams()
-
-    if (options.width) params.append('width', options.width.toString())
-    if (options.height) params.append('height', options.height.toString())
-    if (options.fit) params.append('fit', options.fit)
-    if (options.quality) params.append('quality', options.quality.toString())
-    if (options.format) params.append('format', options.format)
-
-    return `${baseUrl}?${params.toString()}`
+    return preset ? withPreset(baseUrl, preset) : baseUrl
   }
 
   /**
@@ -62,36 +46,6 @@ export const useDirectusFiles = () => {
     return `/api/directus/assets/${fileId}${options?.download ? '?download' : ''}`
   }
 
-  /**
-   * Get optimized image URL that preserves transparency
-   * Uses webp format with 'inside' fit to avoid black backgrounds
-   *
-   * @param fileId - The Directus file ID
-   * @param size - Target size (width). Common sizes: 'xs'=32, 'sm'=64, 'md'=128, 'lg'=256, 'xl'=512
-   * @param options - Additional options to override defaults
-   */
-  const getOptimizedUrl = (
-    fileId: string,
-    size: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | number = 'md',
-    options?: {
-      format?: 'webp' | 'png' | 'avif'
-      quality?: number
-      fit?: 'inside' | 'cover'
-    }
-  ) => {
-    if (!fileId) return null
-
-    const sizeMap = { xs: 32, sm: 64, md: 128, lg: 256, xl: 512 }
-    const width = typeof size === 'number' ? size : sizeMap[size]
-
-    return getUrl(fileId, {
-      width,
-      fit: options?.fit ?? 'inside',
-      format: options?.format ?? 'webp',
-      quality: options?.quality ?? 80
-    })
-  }
-  
   /**
    * List files with optional filtering
    */
@@ -352,7 +306,6 @@ export const useDirectusFiles = () => {
     importFromUrl,
     getUrl,
     getAuthUrl,
-    getOptimizedUrl,
 
     // Folder operations
     listByFolder,

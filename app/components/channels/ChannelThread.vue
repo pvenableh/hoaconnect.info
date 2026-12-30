@@ -35,7 +35,7 @@ const { create: createMention } = useDirectusItems("hoa_channel_mentions");
 const { announce } = useNotifyEvent();
 const { peerFor, refreshPeers } = useDirectMessages();
 const filesComposable = useDirectusFiles();
-const presenceAvatar = (id: string) => filesComposable.getUrl(id, { width: 56, height: 56, fit: "cover" });
+const presenceAvatar = (id: string) => filesComposable.getUrl(id, "thumb-sm");
 
 const orgId = computed(() => props.organizationId);
 const channelSlug = computed(() => props.channelSlug);

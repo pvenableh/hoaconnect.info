@@ -13,6 +13,7 @@
  * answer. The pages (build step 5) keep their own state. The thread goes
  * through `useComments("hoa_ideas", id)`, which routes it here.
  */
+import { withPreset, type AssetPreset } from "#core/shared/asset-url";
 import type { TrackFacts } from "#core/shared/track/stage";
 import type { IdeaEventOut, IdeaImageOut, IdeaListQuery, IdeaOut, IdeaSort } from "#core/shared/ideas/view";
 import type { IdeaEditableField } from "#core/shared/ideas/access";
@@ -182,10 +183,10 @@ export const useIdeas = () => {
   const removeImage = (id: string, fileId: string) =>
     $fetch<{ deleted: string }>(`${one(id)}/images/${encodeURIComponent(fileId)}`, { method: "DELETE", query: orgParam() });
 
-  /** Where a photo is served: the asset proxy, which asks the idea's See rule. */
-  const imageUrl = (fileId: string, params: Record<string, string | number> = {}) => {
-    const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
-    return `/api/directus/assets/${encodeURIComponent(fileId)}${q ? `?${q}` : ""}`;
+  /** Where a photo is served: the asset proxy, which asks the idea's See rule. At a named preset when given. */
+  const imageUrl = (fileId: string, preset?: AssetPreset) => {
+    const url = `/api/directus/assets/${encodeURIComponent(fileId)}`;
+    return preset ? withPreset(url, preset) : url;
   };
 
   // ── Board: status and moderation (whoever runs ideas) ──────────────────────

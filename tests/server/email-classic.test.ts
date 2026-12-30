@@ -80,7 +80,7 @@ describe("classic email", () => {
   });
 
   it("links a 175px logo to the site", () => {
-    expect(html).toContain("https://cms.example/assets/logo-id?width=350");
+    expect(html).toContain("https://cms.example/assets/logo-id?key=email-logo");
     expect(html).toMatch(/<a href="https:\/\/1033lenox\.com"[^>]*>\s*<img[^>]*width="175"/);
   });
 

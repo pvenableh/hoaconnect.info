@@ -25,7 +25,7 @@ defineProps<{
 }>();
 
 const files = useDirectusFiles();
-const avatarUrl = (id: string) => files.getUrl(id, { width: 40, height: 40, fit: "cover" });
+const avatarUrl = (id: string) => files.getUrl(id, "thumb-sm");
 const initials = (name: string) =>
   name
     .split(/\s+/)

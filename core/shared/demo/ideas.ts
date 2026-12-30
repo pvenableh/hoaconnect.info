@@ -28,6 +28,7 @@
  *
  * Nothing here notifies anyone: a seed is not news.
  */
+import { cropPhoto, type PhotoCrop } from "./photo-crop";
 import { DEFAULT_IDEA_CATEGORIES, planCategorySeed } from "../ideas/categories";
 import { ideaDecisionDraft, ideaProjectDraft } from "../ideas/loop";
 import { hideEventNote } from "../ideas/moderation";
@@ -560,10 +561,10 @@ export async function seedDemoIdeas(c: DemoIdeasCtx, t: { orgId: string; adminUs
   log(`  ideas: ${plans.length} on the board (${plans.map((p) => p.idea.status + (p.idea.is_hidden ? "/hidden" : "")).join(", ")})`);
 }
 
-/** Crops of the hero photo, re-encoded to JPEG by Directus, as the image route stores a photo. */
-const PHOTO_CROPS = [
-  { width: 1600, height: 1067, fit: "cover", format: "jpg", quality: 80 },
-  { width: 1200, height: 1200, fit: "cover", format: "jpg", quality: 80 },
+/** Crops of the hero photo, as JPEGs (cropPhoto), as the image route stores a photo. */
+const PHOTO_CROPS: PhotoCrop[] = [
+  { width: 1600, height: 1067 },
+  { width: 1200, height: 1200 },
 ];
 
 async function addPhotos(
@@ -578,7 +579,7 @@ async function addPhotos(
   let added = 0;
   for (let i = 0; i < Math.min(a.count, PHOTO_CROPS.length); i++) {
     const crop = PHOTO_CROPS[i]!;
-    const bytes = await c.bytes(`/assets/${a.heroImageId}${qs(Object.fromEntries(Object.entries(crop).map(([k, v]) => [k, String(v)])))}`);
+    const bytes = await cropPhoto(await c.bytes(`/assets/${a.heroImageId}`), crop);
     const form = new FormData();
     form.append("title", "idea-photo");
     form.append("description", RECORD_FILE_MARKS.idea);

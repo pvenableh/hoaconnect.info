@@ -164,7 +164,7 @@ const ROLL: Array<{ key: "yes" | "no" | "abstain" | "notVoting"; label: string }
       <div v-if="screen.option" class="flex items-center gap-3" data-testid="room-motion-option">
         <img
           v-if="screen.option.image"
-          :src="`${screen.option.image}?width=160&height=160&fit=cover`"
+          :src="`${screen.option.image}?key=thumb-md`"
           alt=""
           class="size-16 sm:size-20 rounded-xl object-cover shrink-0"
           loading="lazy"

@@ -456,7 +456,7 @@ useMarkItemRead("hoa_meetings", () =>
             <ul v-if="selectedImages.length" class="mb-2 grid grid-cols-3 gap-2 sm:grid-cols-4">
               <li v-for="f in selectedImages" :key="f.id">
                 <a :href="f.url" target="_blank" rel="noopener" class="block overflow-hidden rounded-lg border t-border" :aria-label="`Open ${f.filename || 'image'}`">
-                  <img :src="`${f.url}?width=240&height=240&fit=cover`" :alt="f.filename || ''" loading="lazy" class="aspect-square w-full object-cover" />
+                  <img :src="`${f.url}?key=thumb-md`" :alt="f.filename || ''" loading="lazy" class="aspect-square w-full object-cover" />
                 </a>
               </li>
             </ul>

@@ -50,7 +50,7 @@ export type AccountEmailOrg = HoaOrganization & { settings?: BlockSetting | null
 
 const ORG_FIELDS = [
   "id", "name", "legal_name", "slug", "external_url", "email", "phone", "street_address", "city", "state", "zip",
-  { settings: ["id", { logo: ["id", "width", "height"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified"] },
+  { settings: ["id", { logo: ["id", "width", "height", "type"] }, "title", "header_text", "homepage_url", "footer_image", "colors", "theme", "from_name", "from_email", "email_domain_verified"] },
 ];
 
 async function loadOrg(organizationId: string | null | undefined): Promise<AccountEmailOrg | null> {

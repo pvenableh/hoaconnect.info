@@ -269,7 +269,7 @@ const statNum = (v) => (/^\d+$/.test(String(v ?? "").trim()) ? String(v).trim() 
 // crop it cleanly to each block's aspect; format/quality keep payloads small.
 // (Verified the prod Directus allows custom transform params, not just presets.)
 const imgUrl = (id) =>
-  props.imageUrl ? props.imageUrl(id) : `${config.public.directus.url}/assets/${id}?width=1400&quality=80&format=webp`;
+  props.imageUrl ? props.imageUrl(id) : `${config.public.directus.url}/assets/${id}?key=w1600`;
 const bgStyle = (img) => (img?.file ? { backgroundImage: `url('${imgUrl(img.file)}')` } : {});
 
 // Shared copy sub-block (title, eyebrow, body). Render-function so the same

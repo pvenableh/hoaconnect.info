@@ -139,7 +139,7 @@ describe.each([
     expect(html).toContain('href="https://app.test/lenox/requests?new=request"');
     expect(html).toMatch(/requests\?new=request"[^>]*><img[^>]*>Request<\/a>/);
     expect(html).toContain("We are here for you");
-    expect(html).toContain("/assets/hero-id?width=1160");
+    expect(html).toContain("/assets/hero-id?key=email-callout");
     // Square corners: classic Outlook draws no others, so every inbox gets the same email.
     expect(html.match(/border-radius:\s*[1-9][^;"]*/g) ?? []).toEqual([]);
     // The board's names, the buttons, the callout, then the links inside it, in both parts.
@@ -211,7 +211,7 @@ describe.each([
     org = { ...which, settings: { ...which.settings, footer_image: "building-id", homepage_url: "https://lenox.test" } };
     await send("agenda");
     const { html } = sent[0];
-    expect(html).toContain("/assets/building-id?width=1200&format=png");
+    expect(html).toContain("/assets/building-id?key=email-footer");
     expect(html.indexOf("building-id")).toBeGreaterThan(html.indexOf("305.555.0142"));
   });
 

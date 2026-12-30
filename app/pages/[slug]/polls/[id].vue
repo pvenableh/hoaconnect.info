@@ -334,7 +334,7 @@ useHead(() => ({ title: d.value?.title ? `${d.value.title} · Decisions` : "Deci
         </p>
 
         <div v-if="d.cover" class="decision-cover rounded-2xl overflow-hidden t-bg-subtle">
-          <img :data-tone="d.cover.tone ?? undefined" :src="`${d.cover.url}?width=1600&height=600&fit=cover`" alt="" class="size-full object-cover" />
+          <img :data-tone="d.cover.tone ?? undefined" :src="`${d.cover.url}?key=banner`" alt="" class="size-full object-cover" />
         </div>
 
         <!-- Outcome, once closed -->

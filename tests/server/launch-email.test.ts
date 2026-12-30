@@ -51,11 +51,11 @@ describe("the launch email", () => {
   it("shows the icon beside the name when the community has an icon and no logo, and the logo alone when it has one", () => {
     const iconOnly = { ...org, settings: { ...org.settings, logo: null, icon: "icon-file" } };
     const { html } = renderLaunchEmail(input({ organization: iconOnly }));
-    expect(html).toContain("https://d.test/assets/icon-file?width=72");
+    expect(html).toContain("https://d.test/assets/icon-file?key=email-icon");
     expect(html).toContain("A &amp; B &lt;HOA&gt;</span>");
     const withLogo = renderLaunchEmail(input({ organization: { ...org, settings: { ...org.settings, icon: "icon-file" } } })).html;
     expect(withLogo).not.toContain("assets/icon-file");
-    expect(renderLaunchEmail(input({ organization: { ...org, settings: { ...org.settings, logo: null } } })).html).not.toContain("width=72");
+    expect(renderLaunchEmail(input({ organization: { ...org, settings: { ...org.settings, logo: null } } })).html).not.toContain("key=email-icon");
   });
 
   it("has no button without a link, and signs with the board's own words when it wrote them", () => {

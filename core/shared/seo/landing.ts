@@ -58,9 +58,9 @@ export function landingSeo(org: LandingSeoOrg | null | undefined, directusUrl: s
   const og = fileId(seo?.og_image);
   const logo = fileId(s?.logo) || fileId(org.logo);
   const ogImage = og
-    ? `${directusUrl}/assets/${og}?width=1200&height=630&fit=cover&format=jpg`
+    ? `${directusUrl}/assets/${og}?key=og`
     : logo
-      ? `${directusUrl}/assets/${logo}?width=1200&height=630&fit=contain&background=ffffff&format=jpg`
+      ? `${directusUrl}/assets/${logo}?key=og-logo`
       : PLATFORM_OG_IMAGE;
 
   const directives = [seo?.no_index ? "noindex" : null, seo?.no_follow ? "nofollow" : null].filter(Boolean);

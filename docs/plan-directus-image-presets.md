@@ -1,6 +1,6 @@
 # Directus image presets — draft for approval
 
-Status: **approved 2026-12-30; step 1 done (25 presets on the live Directus, 2026-12-30); step 2 next.** Drafted 2026-12-30.
+Status: **approved 2026-12-30; step 1 done (25 presets on the live Directus); step 2 done (code, 2026-12-30); step 3 waits a week, from 2026-12-30.** Drafted 2026-12-30.
 
 ## Why
 
@@ -146,6 +146,51 @@ Branding uploads are already JPEG or PNG only.
   PNG presets was not checked against a transparent source.
 - Rollback: `PATCH /settings` with `storage_asset_presets` set back to the 9
   older presets.
+
+## Step 2 record (2026-12-30)
+
+- `core/shared/asset-url.ts` holds the preset list (`ASSET_PRESETS`, the 25 on
+  Directus) and the only helpers that build a transform: `assetImageUrl`,
+  `withPreset`, `widthPreset(px)` (the smallest `w*` that covers a width) and
+  `emailImagePreset(kind, type)` (a JPEG logo or footer → the `-jpg` preset,
+  anything else → PNG). `getUrl`, `imageUrl` and `getDirectusAssetUrl` take a
+  preset name, not a size object; `getOptimizedUrl` is gone.
+- **Audit `pnpm audit:asset-sizes`** (in `audit:all`, a gate at 0): flags a size,
+  crop, quality or image format spelled out in a URL, a size object handed to an
+  asset helper, and `key=<name>` on an asset URL where Directus has no such
+  preset. Another service's URL (the avatar generator) is skipped; anything else
+  needs `allow-asset-size: <why>`.
+- Where the code differs from the table above:
+  - **App icons:** the app-icon route fetches its source through `w1280` and
+    sizes it with sharp itself, as before; only the default-icon fallback and the
+    manifest use `icon-192` / `icon-512`. The favicon and Apple touch icon use
+    `icon-192`.
+  - **Printed documents** (letterhead logo) use `email-logo`.
+  - **Ideas:** form thumbnail `thumb-md`, card `card-wide`, idea page `w1280`.
+    **Pages:** a width maps through `widthPreset`; the page's share image is `og`.
+  - **Files:** the preview is `w960`, no longer cropped; the list view
+    `thumb-sm`, the grid and picker `thumb-md`.
+  - **Email footers** are usually saved as a bare file id, so they get the PNG
+    preset unless the file's type is known. Logos are read with their type and
+    get the JPEG preset when they are JPEGs.
+  - **A logo of unknown size** in an email (an SVG, or a logo read by id only)
+    gets `width="200"`, because the preset's bitmap can be up to 600 × 240 and
+    Outlook ignores `max-width`. Known sizes keep the explicit width and height
+    as before.
+  - **Demo seeds** crop their photos with sharp (`core/shared/demo/photo-crop.ts`)
+    instead of asking Directus for a crop.
+- Checked: full test suite, typecheck and all 35 audits green; in the browser the
+  avatars and decision images load through `?key=`, every preset returns the right
+  size through the app's proxy, an unknown preset is refused, and the app icons load.
+
+### Before step 3 (presets only)
+
+- **One sent email has a sized image in it:** a 1033 Lenox email (`ce50bfa7…`,
+  sent) shows an image at `?width=100&height=auto`. Under "Presets only" that
+  image stops loading for anyone who opens the email later; mail-provider image
+  caches may keep it. Changing the stored copy wouldn't reach inboxes. Choose: accept
+  it, or add a matching preset first. No other saved email, template or
+  announcement has a sized address (checked 2026-12-30). Recheck before the switch.
 
 ## Not covered
 
