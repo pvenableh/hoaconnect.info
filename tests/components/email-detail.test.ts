@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense } from "vue";
 import { emailFactsSentence, groupRecipients, openedAddresses } from "../../core/shared/email/detail-summary";
 import { SegmentedStandIn } from "../helpers/stand-ins";
 
@@ -101,7 +101,9 @@ vi.stubGlobal("useSendProgress", () => ({
 }));
 vi.stubGlobal("useRequestHeaders", () => ({}));
 vi.stubGlobal("useSeoMeta", () => {});
-vi.stubGlobal("useAsyncData", async () => ({ data: ref({ success: true, email }), status: ref("success"), refresh: vi.fn() }));
+vi.stubGlobal("shallowRef", shallowRef);
+// Nuxt 4 hands useAsyncData's answer back in a shallowRef: the rows are plain objects, not proxies.
+vi.stubGlobal("useAsyncData", async () => ({ data: shallowRef({ success: true, email }), status: ref("success"), refresh: vi.fn() }));
 
 const { default: EmailDetailPage } = await import("../../app/components/pages/EmailDetailPage.vue");
 const { default: AppGroupedRow } = await import("../../app/components/App/GroupedRow.vue");
@@ -132,7 +134,7 @@ const AppBottomSheet = defineComponent({
         : null,
 });
 
-async function mountPage() {
+async function mountPage(components: Record<string, any> = {}) {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(EmailDetailPage, { emailId: "e1" }) }) }), {
     attachTo: document.body,
     global: {
@@ -158,6 +160,7 @@ async function mountPage() {
         Alert: pass(),
         AlertTitle: pass(),
         AlertDescription: pass(),
+        ...components,
       },
     },
   });
@@ -301,6 +304,62 @@ describe("resend to the unknown", () => {
     const w = await mountPage();
     await w.get("[data-testid=detail-resend-open]").trigger("click");
     expect(w.get(".sheet").attributes("data-title")).toBe("Resend to the unknown");
+    w.unmount();
+  });
+});
+
+describe("one recipient's timeline", () => {
+  const DataTable = defineComponent({
+    name: "DataTableStub",
+    props: ["rows"],
+    emits: ["row-click"],
+    setup: () => () => h("table"),
+  });
+  const openEvent = { id: "a1", event: "open", clickedUrl: null, reason: null, timestamp: "2026-12-03T18:00:00.000Z" };
+  const answers = (reply: (recipientId: string) => Promise<unknown>) =>
+    fetchMock.mockImplementation(async (url: string, opts?: any) => {
+      if (url.endsWith("/recipient-activity")) return reply(opts.query.recipientId);
+      return url.endsWith("/activity") ? activity : {};
+    });
+  async function desk() {
+    phone.value = false;
+    const w = await mountPage({ AppDataTable: DataTable });
+    const table = w.findComponent(DataTable);
+    const click = async (i: number) => {
+      table.vm.$emit("row-click", table.props("rows")[i]);
+      await flushPromises();
+    };
+    return { w, click, text: () => w.get("[data-testid=recipient-timeline]").text() };
+  }
+
+  it("shows the events once they are read", async () => {
+    answers(async () => ({ events: [openEvent] }));
+    const { w, click, text } = await desk();
+    await click(0);
+    expect(text()).not.toContain("Loading");
+    expect(text()).toContain("(estimate)");
+    w.unmount();
+  });
+
+  it("says so when the read fails", async () => {
+    answers(async () => Promise.reject(new Error("down")));
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { w, click, text } = await desk();
+    await click(0);
+    expect(text()).toContain("Couldn't load this person's activity");
+    quiet.mockRestore();
+    w.unmount();
+  });
+
+  it("ignores a late answer for the person it has moved on from", async () => {
+    let late!: (v: unknown) => void;
+    answers((id) => (id === "r1" ? new Promise((r) => (late = r)) : Promise.resolve({ events: [] })));
+    const { w, click, text } = await desk();
+    await click(0);
+    await click(1);
+    late({ events: [openEvent] });
+    await flushPromises();
+    expect(text()).toContain("Nothing has been reported");
     w.unmount();
   });
 });

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 // Schema-driven form for one block's variables. Renders a field per schema entry
 // keyed by type (text/html/url/color/image/boolean) and emits a single-key patch
-// on change. Ported from Earnest's BlockVariableEditor, on HOA Connect's tokens.
+// on every change, at once: a wait shared by the fields drops the earlier edit. The
+// history groups a burst into one undo step. Ported from Earnest's BlockVariableEditor, on HOA Connect's tokens.
 import { parseVariablesSchema, type BlockVariableDefinition } from "#core/shared/email/blocks";
 import type { HoaNewsletterBlock } from "#core/types/directus";
 
@@ -14,8 +15,6 @@ const emit = defineEmits<{ (e: "update", key: string, value: any): void }>();
 const schema = computed<BlockVariableDefinition[]>(() =>
   parseVariablesSchema(props.block.variables_schema, props.block.mjml_source)
 );
-
-const debounced = useDebounceFn((key: string, value: any) => emit("update", key, value), 250);
 
 function colorValue(v: any): string {
   const s = String(v ?? "");
@@ -52,7 +51,7 @@ function colorValue(v: any): string {
           :model-value="variables[field.key] ?? ''"
           placeholder="#000000 or transparent"
           class="h-8 text-xs font-mono"
-          @update:model-value="(v: string | number) => debounced(field.key, v)"
+          @update:model-value="(v: string | number) => emit('update', field.key, v)"
         />
       </div>
 
@@ -63,7 +62,7 @@ function colorValue(v: any): string {
         rows="3"
         class="glass-field w-full rounded-lg p-2 text-xs font-mono leading-relaxed"
         :placeholder="field.description || 'Text or basic HTML…'"
-        @input="debounced(field.key, ($event.target as HTMLTextAreaElement).value)"
+        @input="emit('update', field.key, ($event.target as HTMLTextAreaElement).value)"
       />
 
       <!-- image / url / text -->
@@ -78,7 +77,7 @@ function colorValue(v: any): string {
           :placeholder="field.description || (field.type === 'image' ? 'https://…/image.jpg' : field.type === 'url' ? 'https://…' : field.label)"
           class="h-8 text-sm"
           :class="{ 'pl-8': field.type === 'image' || field.type === 'url' }"
-          @update:model-value="(v: string | number) => debounced(field.key, v)"
+          @update:model-value="(v: string | number) => emit('update', field.key, v)"
         />
       </div>
     </div>

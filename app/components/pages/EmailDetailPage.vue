@@ -445,7 +445,8 @@ const recipientQuery = ref("");
 const recipientStatusOptions = computed(() => statusOptions(recipientRows.value));
 const filteredRecipients = computed(() => filterRecipients(recipientRows.value, recipientStatus.value, recipientQuery.value));
 const timelineOpen = ref(false);
-const timelineRow = ref<Record<string, any> | null>(null);
+// Shallow: the late-answer check below compares the row itself, and a deep ref would hold a proxy of it.
+const timelineRow = shallowRef<Record<string, any> | null>(null);
 const timelineLoading = ref(false);
 const timelineFailed = ref(false);
 const timelineEvents = ref<
