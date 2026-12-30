@@ -7,8 +7,10 @@
  * route). A phone camera's photo is often larger. Here a photo over the cap,
  * or of a type the route doesn't take (a HEIC from an iPhone), is redrawn as a
  * JPEG on white: its longest side at most 2560 px, then smaller and at a lower
- * quality until it fits. A PNG with see-through parts is redrawn as a PNG
- * instead (when the route takes PNGs), so it keeps its transparency. EXIF orientation is applied while decoding, so the
+ * quality until it fits. A PNG or WebP with see-through parts keeps its
+ * transparency: a PNG is redrawn as a PNG, a WebP as a WebP. Where the picture
+ * may be shown in an email (`emailSafe`), a see-through WebP becomes a PNG
+ * instead, since Outlook and Gmail don't render WebP. EXIF orientation is applied while decoding, so the
  * picture stays the right way up.
  *
  * It never refuses anything itself. A file that isn't a photo, or a photo it
@@ -41,6 +43,12 @@ export interface PhotoFitOptions {
   types?: readonly string[];
   /** Never draw the longest side below this (a logo stays sharp); fail instead. Default: every step. */
   minEdge?: number;
+  /**
+   * The picture may be shown in an email: never redraw it as a WebP (Outlook
+   * and Gmail don't render it), so a see-through WebP becomes a PNG. Leave
+   * "image/webp" out of `types` too, to redraw a small WebP as well.
+   */
+  emailSafe?: boolean;
 }
 
 export interface PhotoFit {
@@ -96,11 +104,18 @@ async function decode(file: File): Promise<Decoded | null> {
   }
 }
 
-/** A PNG by its type, or by its name when the type is missing. */
-function isPng(file: Pick<File, "type" | "name">): boolean {
+/** Of this image type, by its type, or by its name when the type is missing. */
+function isType(file: Pick<File, "type" | "name">, mime: string, ext: RegExp): boolean {
   const type = (file.type || "").toLowerCase();
-  return type ? type === "image/png" : /\.png$/i.test(file.name || "");
+  return type ? type === mime : ext.test(file.name || "");
 }
+const isPng = (file: Pick<File, "type" | "name">) => isType(file, "image/png", /\.png$/i);
+const isWebp = (file: Pick<File, "type" | "name">) => isType(file, "image/webp", /\.webp$/i);
+
+/** What a photo is redrawn as. */
+type FitFormat = "jpeg" | "png" | "webp";
+const FORMAT_TYPE: Record<FitFormat, string> = { jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+const FORMAT_EXT: Record<FitFormat, string> = { jpeg: "jpg", png: "png", webp: "webp" };
 
 /** The longest side of the copy read to look for clear pixels. */
 const ALPHA_SAMPLE_EDGE = 512;
@@ -123,23 +138,33 @@ function hasTransparency(image: Decoded): boolean {
   }
 }
 
-/** Redraw at most `maxEdge` on the longest side: a PNG keeping its clear parts, else a JPEG on white. */
-async function draw(image: Decoded, maxEdge: number, quality: number, png: boolean): Promise<Blob | null> {
+/** Redraw at most `maxEdge` on the longest side: a PNG or WebP keeping its clear parts, or a JPEG on white. */
+async function draw(image: Decoded, maxEdge: number, quality: number, format: FitFormat): Promise<Blob | null> {
   const scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  if (!png) {
+  if (format === "jpeg") {
     // JPEG has no transparency: a PNG's clear parts become white, not black.
     ctx.fillStyle = "white";
     ctx.fillRect(0, 0, canvas.width, canvas.height);
   }
   ctx.drawImage(image.source, 0, 0, canvas.width, canvas.height);
+  // PNG has no quality setting; JPEG and WebP take one.
   return await new Promise<Blob | null>((resolve) =>
-    png ? canvas.toBlob(resolve, "image/png") : canvas.toBlob(resolve, "image/jpeg", quality),
+    format === "png" ? canvas.toBlob(resolve, "image/png") : canvas.toBlob(resolve, FORMAT_TYPE[format], quality),
   );
+}
+
+/** What to redraw this photo as: see the note at the top. */
+function fitFormat(file: File, image: Decoded, opts: PhotoFitOptions): FitFormat {
+  if (!isPng(file) && !isWebp(file)) return "jpeg";
+  const takes = (mime: string) => !opts.types || opts.types.includes(mime);
+  if (!hasTransparency(image)) return "jpeg";
+  if (isWebp(file) && !opts.emailSafe && takes("image/webp")) return "webp";
+  return takes("image/png") ? "png" : "jpeg";
 }
 
 /** The photo, redrawn to fit the cap when it has to be; see the note at the top. */
@@ -149,18 +174,17 @@ export async function fitPhoto(file: File, opts: PhotoFitOptions = {}): Promise<
   const image = await decode(file);
   if (!image) return { file, status: "failed" };
   try {
-    // A PNG with clear parts stays a PNG (a logo keeps its see-through
-    // background), when the route takes PNGs. PNG has no quality setting, so
-    // only the size steps apply to it.
-    const png = isPng(file) && (!opts.types || opts.types.includes("image/png")) && hasTransparency(image);
-    const type = png ? "image/png" : "image/jpeg";
+    // A PNG or WebP with clear parts keeps them (a logo keeps its
+    // see-through background): a WebP stays a WebP unless it may be emailed,
+    // then it and a PNG become a PNG, when the route takes that type.
+    const format = fitFormat(file, image, opts);
     for (const step of PHOTO_FIT_STEPS) {
       if (opts.minEdge && step.maxEdge < opts.minEdge && Math.max(image.width, image.height) > step.maxEdge) break;
-      const blob = await draw(image, step.maxEdge, step.quality, png).catch(() => null);
+      const blob = await draw(image, step.maxEdge, step.quality, format).catch(() => null);
       if (!blob) return { file, status: "failed" };
       if (blob.size <= max) {
-        const name = `${(file.name || "photo").replace(/\.[^.]+$/, "")}.${png ? "png" : "jpg"}`;
-        return { file: new File([blob], name, { type, lastModified: file.lastModified }), status: "resized" };
+        const name = `${(file.name || "photo").replace(/\.[^.]+$/, "")}.${FORMAT_EXT[format]}`;
+        return { file: new File([blob], name, { type: FORMAT_TYPE[format], lastModified: file.lastModified }), status: "resized" };
       }
     }
     return { file, status: "failed" };

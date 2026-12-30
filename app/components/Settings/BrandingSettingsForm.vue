@@ -842,11 +842,14 @@ const ccSummary = computed(() => {
 // File upload handlers
 // Every image here goes up through one Vercel request (4.5 MB): a photo over
 // 4 MB is redrawn to fit first (fitPhoto), never below 1280 px on its longest
-// side so a logo stays sharp. An SVG or GIF is left as it is.
+// side so a logo stays sharp. An SVG or GIF is left as it is. The logo and
+// footer image head every community email, and Outlook and Gmail don't render
+// WebP: a WebP is redrawn too, as a PNG when it has clear parts.
 const preparingImage = ref(false);
+const BRAND_IMAGE_TYPES = ["image/jpeg", "image/png"];
 async function brandImage(file: File | undefined): Promise<File | null> {
   if (!file || !file.type.startsWith("image/")) return null;
-  const out = await fitForUpload(file, { minEdge: 1280, preparing: preparingImage });
+  const out = await fitForUpload(file, { minEdge: 1280, types: BRAND_IMAGE_TYPES, emailSafe: true, preparing: preparingImage });
   if (out.error) toast.error(out.error);
   return out.file ?? null;
 }

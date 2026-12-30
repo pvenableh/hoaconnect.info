@@ -217,3 +217,37 @@ describe("fitPhoto keeps a see-through PNG a PNG", () => {
     expect(out.file.type).toBe("image/jpeg");
   });
 });
+
+describe("fitPhoto keeps a see-through WebP a WebP, except for email", () => {
+  it("redraws a large WebP with clear pixels as a WebP, stepping quality down too", async () => {
+    alphas = [255, 0];
+    blobSizes = [9 * MB, 3 * MB];
+    const out = await fitPhoto(fakeFile("logo.webp", "image/webp", 9 * MB));
+    expect(out.file.name).toBe("logo.webp");
+    expect(out.file.type).toBe("image/webp");
+    expect(drawn.map((d) => [d.type, d.quality])).toEqual([["image/webp", 0.85], ["image/webp", 0.8]]);
+  });
+
+  it("makes a see-through WebP a PNG when it may be emailed, or when the route doesn't take WebP", async () => {
+    alphas = [0];
+    expect((await fitPhoto(fakeFile("logo.webp", "image/webp", 9 * MB), { emailSafe: true })).file.type).toBe("image/png");
+    expect((await fitPhoto(fakeFile("logo.webp", "image/webp", 9 * MB), { types: ["image/jpeg", "image/png"] })).file.name).toBe("logo.png");
+  });
+
+  it("makes a WebP with no clear pixels a JPEG, as before", async () => {
+    const out = await fitPhoto(fakeFile("pool.webp", "image/webp", 9 * MB));
+    expect(out.file.type).toBe("image/jpeg");
+  });
+
+  it("redraws even a small WebP for an email-bound route that leaves WebP out", async () => {
+    alphas = [0];
+    const out = await fitForUpload(fakeFile("logo.webp", "image/webp", 1 * MB), { types: ["image/jpeg", "image/png", "image/gif"], emailSafe: true });
+    expect(out.file?.type).toBe("image/png");
+  });
+
+  it("emailSafe leaves a small WebP alone when the route takes WebP (the Files route re-encodes it)", async () => {
+    const small = fakeFile("pool.webp", "image/webp", 1 * MB);
+    expect((await fitForUpload(small, { emailSafe: true })).file).toBe(small);
+    expect(drawn).toHaveLength(0);
+  });
+});
