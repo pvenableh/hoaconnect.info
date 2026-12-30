@@ -770,7 +770,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
           <AppButton v-if="years.canUpload && years.startDate && !phone" variant="ghost" size="sm" data-testid="load-earlier-records" @click="referenceOpen = true">Load Earlier Records</AppButton>
           <template v-if="years.canUpload && past && years.years.length">
             <AppButton variant="ghost" size="sm" :aria-expanded="statementsShown" data-testid="statements-toggle" @click="statementsShown = !statementsShown">Statements and Accounts</AppButton>
-            <AppButton size="sm" :disabled="!years.startDate || !past.accounts.length" data-testid="upload-statement" @click="uploadOpen = true">Upload Statement</AppButton>
+            <AppButton size="sm" :disabled="!years.startDate" data-testid="upload-statement" @click="uploadOpen = true">Upload Statements</AppButton>
           </template>
         </template>
       </AppPageHeader>
@@ -808,6 +808,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
           :locked-months="lockedEverywhere"
           @add-opened="addMask = null"
           @changed="load(true)"
+          @upload="uploadOpen = true"
         />
 
         <div v-if="years.startDate && !years.years.length" class="ios-card">
@@ -1104,7 +1105,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
       </template>
 
       <PastBooksReferenceSheet v-if="years?.canUpload" :open="referenceOpen" :org-id="selectedOrgId!" :phone="phone" @close="referenceOpen = false" @loaded="load(true)" />
-      <PastBooksUploadSheet v-if="years?.canUpload && past" v-model:open="uploadOpen" :org-id="selectedOrgId!" :accounts="past.accounts" @done="load(true)" @account-added="load(true)" />
+      <PastBooksStatementWizard v-if="years?.canUpload && past" v-model:open="uploadOpen" :org-id="selectedOrgId!" :past="past" @done="load(true)" @account-added="load(true)" />
     </PageContainer>
   </div>
 </template>

@@ -22,7 +22,7 @@ import {
   balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, readCsvStatement, readOfxStatement, proveImport,
   statementTitle, trimStatement, uploadExternalId, withKnownColumns, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
 } from "#core/shared/bank/statement-import";
-import { last4FromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
+import { last4sFromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
 import { pdfStatementFrom, readPdfStatement, rowsInDoubt, type PdfStatement, type RowInDoubt } from "#core/shared/bank/statement-pdf";
 import { cents } from "#core/shared/money/charge-corrections";
 import { orgHatsFrom } from "#core/server/utils/money-access";
@@ -446,10 +446,12 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
     base.bank = layout?.bank ?? null;
   }
   base.statement = statement;
-  if (statement.problems.length || !statement.rows.length) return { ...base, state: "unreadable" };
+  // A month with no activity: a PDF with no rows, both days and the same balance at each end. It writes nothing and is kept.
+  const quiet = statement.format === "pdf" && !statement.rows.length && !!statement.periodStart && !!statement.periodEnd && statement.openingCents != null && statement.openingCents === statement.closingCents;
+  if (statement.problems.length || (!statement.rows.length && !quiet)) return { ...base, state: "unreadable" };
 
   // An OFX file names its account; Chase names it in a CSV's file name. A warning, never a refusal.
-  const fileLast4 = statement.format === "ofx" ? statement.accountLast4 : statement.format === "csv" ? last4FromFileName(upload.filename) : null;
+  const fileLast4 = statement.format === "ofx" ? statement.accountLast4 : statement.format === "csv" ? last4sFromFileName(upload.filename).named : null;
   if (fileLast4 && account?.mask && String(account.mask).slice(-4) !== fileLast4) {
     base.warnings.push("mask_differs");
   }
@@ -470,8 +472,8 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
   base.incoming = incomingOf(statement.rows);
   if (!start) return { ...base, state: "no_start" };
   base.afterStart = base.incoming.filter((r) => r.date >= start);
-  // Every row late: nothing to upload, whatever else the file lacks.
-  if (base.afterStart.length === base.incoming.length) return { ...base, state: "after_start" };
+  // Every row late: nothing to upload, whatever else the file lacks. A month with no rows is judged by its last day.
+  if (quiet ? statement.periodEnd! >= start : base.afterStart.length === base.incoming.length) return { ...base, state: "after_start" };
   if (openingCents == null || closingCents == null) return { ...base, state: "needs_balances" };
   if (base.afterStart.length && !upload.onlyBeforeStart) return { ...base, state: "after_start" };
 

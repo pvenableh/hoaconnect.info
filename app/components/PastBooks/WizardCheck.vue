@@ -1,0 +1,186 @@
+<!--
+  WizardCheck — step 2 of the upload wizard: the reading, then per account what
+  is ready, what needs a person and what is missing; and the fix screen for one
+  statement. After an import the same screen says what is left.
+-->
+<script setup lang="ts">
+import { onBeforeUnmount } from "vue";
+import { accountLabel } from "~/components/Bank/bank";
+import type { PdfStatement } from "#core/shared/bank/statement-pdf";
+import MonthStrip from "./MonthStrip.vue";
+import WizardQuestion from "./WizardQuestion.vue";
+import { monthName, plural, type StatementWizard, type WizardFile } from "./statement-wizard";
+
+const props = defineProps<{ orgId: string; wizard: StatementWizard }>();
+const emit = defineEmits<{ choose: []; "account-added": []; dirty: [dirty: boolean] }>();
+const phone = usePhoneLayout();
+
+const open = reactive(new Set<string>());
+
+/** The chosen PDF, shown beside its rows on the fix screen. Stays in this browser. */
+const fileUrl = ref<string | null>(null);
+watch(
+  () => props.wizard.fixing?.file,
+  (file) => {
+    if (fileUrl.value) URL.revokeObjectURL(fileUrl.value);
+    fileUrl.value = file && typeof URL.createObjectURL === "function" ? URL.createObjectURL(file) : null;
+    emit("dirty", false);
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  if (fileUrl.value) URL.revokeObjectURL(fileUrl.value);
+});
+
+function check(item: WizardFile, pdf: PdfStatement) {
+  emit("dirty", false);
+  props.wizard.correct(item, pdf);
+}
+const tick = (item: WizardFile, line: number, on: boolean) => props.wizard.change(item, { ticked: on ? [...item.ticked, line] : item.ticked.filter((n) => n !== line) });
+
+/** What a statement needing a person offers. */
+function offers(i: WizardFile) {
+  const standing = props.wizard.standing(i);
+  const p = i.preview;
+  const partly = p?.state === "after_start" && p.afterStart.length < p.rowCount;
+  return {
+    retry: standing === "fix" && !p,
+    fix: standing === "fix" && !!p && ["does_not_add_up", "unreadable", "needs_balances"].includes(p.state),
+    leaveLate: partly,
+    leaveOut: standing === "could_not_read" || (standing === "fix" && !!p && (p.state === "year_refused" || (p.state === "after_start" && !partly))),
+    readAgain: standing === "could_not_read",
+  };
+}
+const nameOf = (i: WizardFile) => (i.span?.periodEnd ? `${monthName(i.span.periodEnd.slice(0, 7))} · ${i.name}` : i.name);
+const wordsOf = (i: WizardFile) => {
+  const standing = props.wizard.standing(i);
+  if (standing === "fix") return props.wizard.words(i);
+  if (standing === "checking") return "Checking…";
+  return i.note || "Not read yet.";
+};
+const summary = (s: StatementWizard["sections"][number]) =>
+  [
+    s.inAlready.length ? `${s.inAlready.length} in` : "",
+    `${s.ready.length} ready`,
+    s.attention.length ? `${s.attention.length} to fix` : "",
+    s.missing.length ? `${s.missing.length} missing` : "",
+  ].filter(Boolean).join(", ");
+const loose = computed(() => props.wizard.loose);
+const short = (i: WizardFile | null) => (i?.span?.periodEnd ? monthName(i.span.periodEnd.slice(0, 7)).split(" ")[0] : "");
+</script>
+
+<template>
+  <div class="space-y-4 text-sm t-text" data-testid="wizard-check">
+    <template v-if="wizard.fixing">
+      <p class="truncate font-medium" data-testid="wizard-fixing">{{ nameOf(wizard.fixing) }}</p>
+      <p v-if="wizard.standing(wizard.fixing) === 'fix'" role="alert" class="text-destructive">{{ wizard.words(wizard.fixing) }}</p>
+      <p v-else-if="wizard.standing(wizard.fixing) === 'ready'" role="status">This one is ready.</p>
+      <template v-if="wizard.fixing.reading">
+        <PastBooksStatementCheck
+          v-if="wizard.fixing.preview"
+          :preview="wizard.fixing.preview"
+          :ticked="wizard.fixing.ticked"
+          :busy="!!wizard.running"
+          :keep-earlier="wizard.keepsEarlier(wizard.fixing)"
+          @tick="(line: number, on: boolean) => tick(wizard.fixing!, line, on)"
+          @leave-earlier="(on: boolean) => wizard.change(wizard.fixing!, { stray: !on })"
+          @only-earlier="wizard.change(wizard.fixing!, { onlyBeforeStart: true })"
+        />
+        <PastBooksPdfFix
+          :key="wizard.fixing.id"
+          :statement="wizard.fixing.reading.pdf"
+          :doubt="wizard.fixing.preview?.doubt ?? []"
+          :problems="wizard.fixing.preview?.problems ?? []"
+          :adds-up="wizard.fixing.preview?.state === 'ready'"
+          :busy="!wizard.fixing.preview"
+          :file-url="fileUrl"
+          @check="(pdf: PdfStatement) => check(wizard.fixing!, pdf)"
+          @dirty="(d: boolean) => emit('dirty', d)"
+        />
+      </template>
+    </template>
+
+    <template v-else>
+      <div v-if="wizard.running" class="space-y-2" data-testid="wizard-running">
+        <p role="status">
+          {{ wizard.stopping ? "Stopping after this one." : `${wizard.running === "reading" ? "Reading" : "Importing"} ${wizard.progress.at} of ${wizard.progress.of}. Keep this page open.` }}
+        </p>
+        <AppButton type="button" size="sm" variant="outline" :disabled="wizard.stopping" data-testid="wizard-stop" @click="wizard.stop()">Stop</AppButton>
+      </div>
+      <p v-else-if="wizard.done !== null" role="status" class="font-medium" data-testid="wizard-done">
+        {{ plural(wizard.done, "statement") }} {{ wizard.done === 1 ? "is" : "are" }} in Past Years.
+      </p>
+      <p v-if="wizard.stopped" role="alert" class="text-destructive" data-testid="wizard-stopped">{{ wizard.stopped }}</p>
+      <p v-if="wizard.spent" class="t-text-muted tabular-nums" data-testid="wizard-spent">{{ Math.round(wizard.spent).toLocaleString("en-US") }} AI credits used.</p>
+
+      <WizardQuestion v-for="q in wizard.questions" :key="q.key" :org-id="orgId" :wizard="wizard" :question="q" @account-added="emit('account-added')" />
+
+      <ul v-if="loose.length" class="divide-y t-border">
+        <li v-for="i in loose" :key="i.id" class="space-y-1 py-2" data-testid="wizard-loose">
+          <p class="truncate">{{ i.name }}</p>
+          <p class="t-text-muted">{{ i.note || "Not read yet." }}</p>
+          <div v-if="i.status === 'could_not_read'" class="flex flex-wrap items-center gap-2">
+            <AppButton type="button" size="sm" variant="outline" :disabled="!!wizard.running" @click="wizard.readAgain(i)">Read Again</AppButton>
+            <AiSpendMark />
+            <AppButton type="button" size="sm" variant="ghost" @click="wizard.leaveOut(i)">Leave Out</AppButton>
+          </div>
+        </li>
+      </ul>
+
+      <section v-for="s in wizard.sections" :key="s.account.id" class="space-y-2" :data-account="s.account.id">
+        <div>
+          <h3 class="font-medium">{{ accountLabel(s.account) }}</h3>
+          <p class="t-text-muted" data-testid="wizard-summary">{{ summary(s) }}</p>
+        </div>
+        <MonthStrip :cells="s.cells" />
+
+        <ul v-if="s.attention.length || s.missing.length || s.breaks.length" class="divide-y t-border">
+          <li v-for="i in s.attention" :key="i.id" class="space-y-1 py-2" data-testid="wizard-attention" :data-standing="wizard.standing(i)">
+            <p class="truncate">{{ nameOf(i) }}</p>
+            <p class="t-text-muted">{{ wordsOf(i) }}</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <AppButton v-if="offers(i).fix" type="button" size="sm" variant="outline" data-testid="wizard-fix" @click="wizard.openFix(i)">Fix</AppButton>
+              <AppButton v-if="offers(i).leaveLate" type="button" size="sm" variant="outline" data-testid="wizard-leave-late" @click="wizard.change(i, { onlyBeforeStart: true })">Leave Them Out</AppButton>
+              <AppButton v-if="offers(i).retry" type="button" size="sm" variant="outline" @click="wizard.retry(i)">Try Again</AppButton>
+              <template v-if="offers(i).readAgain">
+                <AppButton type="button" size="sm" variant="outline" :disabled="!!wizard.running" data-testid="wizard-read-again" @click="wizard.readAgain(i)">Read Again</AppButton>
+                <AiSpendMark />
+              </template>
+              <AppButton v-if="offers(i).leaveOut" type="button" size="sm" variant="ghost" data-testid="wizard-leave-out" @click="wizard.leaveOut(i)">Leave Out</AppButton>
+            </div>
+          </li>
+          <li v-for="m in s.missing" :key="m" class="space-y-1 py-2" data-testid="wizard-missing">
+            <p class="text-warning">{{ monthName(m) }} is missing.</p>
+            <AppButton type="button" size="sm" variant="outline" @click="emit('choose')">Add the File</AppButton>
+          </li>
+          <li v-for="g in s.breaks" :key="g.periodStart" class="space-y-1 py-2" data-testid="wizard-break">
+            <p class="text-warning">{{ g.words }}</p>
+            <div class="flex flex-wrap gap-2">
+              <AppButton v-if="g.before?.reading && wizard.standing(g.before) !== 'in'" type="button" size="sm" variant="ghost" @click="wizard.openFix(g.before)">Check {{ short(g.before) }}</AppButton>
+              <AppButton v-if="g.after?.reading && wizard.standing(g.after) !== 'in'" type="button" size="sm" variant="ghost" @click="wizard.openFix(g.after)">Check {{ short(g.after) }}</AppButton>
+            </div>
+          </li>
+        </ul>
+
+        <template v-if="s.ready.length">
+          <AppButton type="button" size="sm" variant="ghost" :aria-expanded="open.has(s.account.id)" data-testid="wizard-show-ready" @click="open.has(s.account.id) ? open.delete(s.account.id) : open.add(s.account.id)">
+            {{ open.has(s.account.id) ? "Hide" : "Show" }} the {{ s.ready.length }} Ready
+          </AppButton>
+          <ul v-if="open.has(s.account.id)" class="divide-y t-border">
+            <li v-for="i in s.ready" :key="i.id" class="flex items-center gap-3 py-1" data-testid="wizard-ready">
+              <div class="min-w-0 flex-1">
+                <p class="truncate">{{ nameOf(i) }}</p>
+                <p v-if="i.note" class="t-text-muted">{{ i.note }}</p>
+              </div>
+              <span class="t-text-muted">{{ i.preview?.rowCount ? plural(i.preview.toWrite, "row") : "No activity" }}</span>
+              <AppButton type="button" size="sm" variant="ghost" @click="wizard.openFix(i)">Check</AppButton>
+            </li>
+          </ul>
+        </template>
+      </section>
+
+      <p v-if="phone && wizard.done === null && !wizard.sections.length && !wizard.questions.length && !loose.length" class="t-text-muted">Nothing to check yet.</p>
+      <AppButton v-if="!wizard.running && wizard.done === null" type="button" size="sm" variant="ghost" data-testid="wizard-add-files" @click="emit('choose')">Add Files</AppButton>
+    </template>
+  </div>
+</template>

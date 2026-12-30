@@ -175,7 +175,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksUploadSheet: stub("upload"), PastBooksRates: stub("rates"),
+        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
         PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },

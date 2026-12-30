@@ -21,7 +21,7 @@ const PDF_MAX_TOKENS = 20000;
 
 export interface PdfReading {
   statement: PdfStatement;
-  /** The last four digits the statement prints, to compare with the account's mask. Never answered. */
+  /** The last four digits the statement prints, to place it on an account. */
   last4: string | null;
   credits: number;
 }

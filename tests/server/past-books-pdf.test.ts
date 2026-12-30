@@ -12,7 +12,6 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ID, ORG, PERSONAS, seed, stubGlobals, type Db, type Who } from "./__fixtures__/responsibilities-db";
 import { ROLE, stubMoney } from "./__fixtures__/money-env";
 import { readCsvStatement } from "#core/shared/bank/statement-import";
-import { balanceGaps, batchItems, markFiled, markTwins, runBatch, type BatchDeps } from "#core/shared/bank/statement-batch";
 
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
 vi.mock("#core/server/utils/directus-graphql", async (orig) => {
@@ -104,6 +103,7 @@ function db(): Db {
   };
 }
 
+let storageFull = false;
 const state: { who: Who; db: Db } = { who: WHO.admin, db: db() };
 let fake: ReturnType<typeof stubGlobals>;
 const h: Record<string, (e: any) => Promise<any>> = {};
@@ -112,7 +112,14 @@ const parts = (form: Record<string, unknown>) =>
   Object.entries(form).filter(([name]) => name !== "filename").map(([name, v]) =>
     name === "file" ? { name, filename: (form.filename as string | undefined) ?? "statement.pdf", data: v as Buffer } : { name, data: Buffer.from(typeof v === "string" ? v : JSON.stringify(v)) });
 const call = (handler: string, form: Record<string, unknown>) => h[handler]!({ __parts: parts({ orgId: ORG, accountId: "old", file: PDF, ...form }) } as any);
-const readPdf = () => call("read", {});
+/** read-pdf takes no account: the community and the file. */
+const readOnly = (form: Record<string, unknown> = {}) => h.read!({ __parts: parts({ orgId: ORG, file: PDF, ...form }) } as any);
+const readPdf = () => readOnly();
+/** Read, then the free check against the account. */
+const readAndCheck = async () => {
+  const read = await readPdf();
+  return { ...(await preview(read.pdf)), pdf: read.pdf };
+};
 const preview = (pdfStatement: unknown) => call("preview", { pdfStatement });
 const importIt = (pdfStatement: unknown) => call("import", { pdfStatement, clientKey: crypto.randomUUID() });
 const refused = (p: Promise<any>) => p.then((v) => ({ ok: v }), (e) => ({ status: e.statusCode, reason: e.data?.reason, data: e.data, message: e.statusMessage }));
@@ -123,7 +130,9 @@ beforeAll(async () => {
   await stubMoney(state);
   vi.stubGlobal("readMultipartFormData", async (e: any) => e.__parts);
   vi.stubGlobal("ensureOrgStorage", async () => ({ rootId: "root", map: { "records/financial-reports": "folder-reports" } }));
-  vi.stubGlobal("enforceStorageLimit", async () => undefined);
+  vi.stubGlobal("enforceStorageLimit", async () => {
+    if (storageFull) throw Object.assign(new Error("full"), { statusCode: 413, data: { code: "storage_full" } });
+  });
   vi.stubGlobal("addOrgStorageUsage", async () => undefined);
   vi.stubGlobal("requireAiAccess", async (_e: any, surface: string, _org: string, opts: any) => {
     ai.calls.push({ gate: surface, spends: opts?.spends });
@@ -139,6 +148,7 @@ beforeEach(() => {
   state.db = db();
   state.who = WHO.admin;
   fake.reset();
+  storageFull = false;
   Object.assign(ai, { balance: 5000, calls: [], charged: [], activity: [], reply: twelvePages(), replyFor: null, stopReason: "tool_use", gate: null });
 });
 
@@ -148,7 +158,10 @@ const modelCalls = () => ai.calls.filter((c) => c.messages);
 
 describe("a 12-page PDF statement", () => {
   it("is read once under the assistant gate, proves, and imports 148 rows", async () => {
-    const read = await readPdf();
+    const answer = await readPdf();
+    expect(Object.keys(answer).sort()).toEqual(["credits", "last4", "pdf"]);
+    expect(answer).toMatchObject({ last4: "9012", credits: 42 });
+    const read = { ...(await preview(answer.pdf)), pdf: answer.pdf };
     expect(ai.calls[0]).toEqual({ gate: "assistant", spends: true });
     expect(modelCalls()).toHaveLength(1);
     const sent = modelCalls()[0];
@@ -156,11 +169,9 @@ describe("a 12-page PDF statement", () => {
     expect(sent).toMatchObject({ toolChoice: "any", tools: [{ name: "bank_statement" }] });
     expect(ai.charged).toEqual([expect.objectContaining({ orgId: ORG, feature: "ocr" })]);
 
-    expect(read).toMatchObject({ state: "ready", format: "pdf", rowCount: 148, create: 148, opening: 43210.99, closing: 237868.22, proof: { addsUp: true, gap: 0 }, doubt: [], credits: 42 });
+    expect(read).toMatchObject({ state: "ready", format: "pdf", rowCount: 148, create: 148, opening: 43210.99, closing: 237868.22, proof: { addsUp: true, gap: 0 }, doubt: [] });
     expect(read.pdf.rows).toHaveLength(148);
     expect(new Set(read.pdf.rows.map((r: any) => r.page)).size).toBe(12);
-    // The statement's last four (…9012) match the account's mask: no warning.
-    expect(read.warnings).toEqual([]);
     expect(state.db.bank_transactions).toHaveLength(0);
 
     // The import sends back what was read; no second model call.
@@ -177,7 +188,7 @@ describe("a 12-page PDF statement", () => {
     reply.rows[60]!.amount += 100; // one amount misread
     reply.rows.splice(100, 1); // one row missed
     ai.reply = reply;
-    const read = await readPdf();
+    const read = await readAndCheck();
     expect(read.state).toBe("does_not_add_up");
     expect(read.doubt.map((d: any) => d.line)).toEqual([61, 101]);
     expect(read.doubt[0]).toMatchObject({ date: reply.rows[60]!.date, amount: -100 });
@@ -200,7 +211,7 @@ describe("the proof gate: an unproved PDF never imports", () => {
     const reply = twelvePages();
     reply.rows[10]!.amount = 0.01;
     ai.reply = reply;
-    const read = await readPdf();
+    const read = await readAndCheck();
     const r = await refused(importIt(read.pdf));
     expect(r).toMatchObject({ status: 422, reason: "does_not_add_up", data: { preview: { doubt: [{ line: 11 }] } } });
     expect(uploaded()).toHaveLength(0);
@@ -217,7 +228,7 @@ describe("the proof gate: an unproved PDF never imports", () => {
     const reply = twelvePages();
     reply.rows[3]!.date = "sometime";
     ai.reply = reply;
-    const read = await readPdf();
+    const read = await readAndCheck();
     expect(read).toMatchObject({ state: "unreadable", problems: [{ line: 4, reason: "bad_date" }] });
     expect((await refused(importIt(read.pdf))).reason).toBe("unreadable");
   });
@@ -225,7 +236,7 @@ describe("the proof gate: an unproved PDF never imports", () => {
 
 describe("stripping: no account or reference number survives", () => {
   it("not in the answer, the rows, the import, the report or the AI history", async () => {
-    const read = await readPdf();
+    const read = await readAndCheck();
     await importIt(read.pdf);
     const kept = JSON.stringify({
       read,
@@ -249,11 +260,10 @@ describe("stripping: no account or reference number survives", () => {
     expect(JSON.stringify(state.db.bank_transactions)).not.toContain("123456789012");
   });
 
-  it("a last four that differs from the mask is a warning, and is not answered", async () => {
-    ai.reply = { ...twelvePages(), account_last4: "5555" };
+  it("answers only the last four digits of the account number", async () => {
     const read = await readPdf();
-    expect(read.warnings).toEqual(["mask_differs"]);
-    expect(JSON.stringify(read)).not.toContain("5555");
+    expect(read.last4).toBe("9012");
+    expect(JSON.stringify(read)).not.toContain("123456789012");
   });
 });
 
@@ -285,7 +295,7 @@ describe("gates and limits", () => {
   });
 
   it("not a PDF: refused, no call", async () => {
-    expect((await refused(call("read", { file: Buffer.from("Date,Amount\n") }))).reason).toBe("not_pdf");
+    expect((await refused(readOnly({ file: Buffer.from("Date,Amount\n") }))).reason).toBe("not_pdf");
     expect(ai.calls).toHaveLength(0);
   });
 
@@ -298,137 +308,83 @@ describe("gates and limits", () => {
   });
 });
 
-// ── Many months in one drop (PB.10) ─────────────────────────────────────────
-
-describe("a batch of monthly PDFs", () => {
-  /** Month `m` of 2025: a deposit of $100 and a fee of $25, so it opens at 1000 + 75 (m − 1). */
-  const monthReply = (m: number) => {
-    const open = 1000 + 75 * (m - 1);
-    const mm = String(m).padStart(2, "0");
-    return {
-      period_start: `2025-${mm}-01`,
-      period_end: `2025-${mm}-28`,
-      opening_balance: open,
-      closing_balance: open + 75,
-      rows: [
-        { date: `2025-${mm}-03`, description: "ZELLE FROM PAT LEE", amount: 100, balance: open + 100, page: 1 },
-        { date: `2025-${mm}-20`, description: "SERVICE FEE", amount: -25, balance: open + 75, page: 1 },
-      ],
-    };
+describe("nothing is paid for that could not be imported", () => {
+  const nothingSpent = () => {
+    expect(modelCalls()).toHaveLength(0);
+    expect(ai.charged).toHaveLength(0);
   };
-  const pdfOf = (month: number, name = `2025${String(month).padStart(2, "0")}28-statements-9012.pdf`, copy = "") => {
-    const bytes = Buffer.from(`%PDF-1.7\nmonth=${month}${copy}\n`);
-    return { name, size: bytes.length, bytes };
-  };
-  type Pdf = ReturnType<typeof pdfOf>;
 
-  let replies: Map<number, any>;
-  beforeEach(() => {
-    replies = new Map();
-    ai.replyFor = (pdf) => {
-      const m = Number(/month=(\d+)/.exec(pdf)![1]);
-      return replies.get(m) ?? monthReply(m);
-    };
+  it("books kept in QuickBooks: refused before the model is called", async () => {
+    state.db.quickbooks_links = [{ id: "q", organization: ORG, mode: "quickbooks_leads", status: "live" }];
+    expect(await refused(readPdf())).toMatchObject({ status: 409, reason: "quickbooks_leads" });
+    nothingSpent();
   });
 
-  let stop = () => false;
-  const deps: BatchDeps<Pdf, any> = {
-    read: (i) => call("read", { file: i.file.bytes, filename: i.name }),
-    importIt: (i) => call("import", { file: i.file.bytes, filename: i.name, pdfStatement: i.reading.pdf, clientKey: i.clientKey }),
-    stopped: () => stop(),
-    explain: (e: any) => e.statusMessage,
-  };
-  beforeEach(() => {
-    stop = () => false;
-  });
-  const items = (...files: Pdf[]) => batchItems<Pdf, any>(files, () => crypto.randomUUID());
-  const statuses = (list: ReturnType<typeof items>) => list.map((i) => i.status);
-  const imports = () => state.db.bank_statement_imports!.filter((i) => i.state === "imported");
-  /** The filed statements, as GET past-books/accounts answers them. */
-  const filed = async () => ((await h.accounts!({ __query: { orgId: ORG } } as any)) as any).accounts[0].imports;
-
-  it("three months in one drop are read and imported oldest first, each read charged once", async () => {
-    const list = items(pdfOf(3), pdfOf(1), pdfOf(2));
-    expect(await runBatch(list, deps)).toBe("");
-    expect(statuses(list)).toEqual(["imported", "imported", "imported"]);
-    expect(imports().map((i) => i.period_start)).toEqual(["2025-01-01", "2025-02-01", "2025-03-01"]);
-    expect(uploaded()).toHaveLength(6);
-    expect(modelCalls()).toHaveLength(3);
-    expect(ai.charged).toHaveLength(3);
-    expect(balanceGaps(list.map((i) => i.span!), await filed())).toEqual([]);
+  it("no start date: refused before the model is called", async () => {
+    state.db.hoa_organizations = state.db.hoa_organizations!.map((o) => ({ ...o, books_start_date: null }));
+    expect(await refused(readPdf())).toMatchObject({ status: 409, reason: "no_start" });
+    nothingSpent();
   });
 
-  it("a month given twice adds nothing; the same file twice is not even read", async () => {
-    const list = items(pdfOf(1), pdfOf(1, "january-again.pdf", " copy"), pdfOf(1, "jan (1).pdf"));
-    await markTwins(list, async (f) => new Uint8Array(f.bytes).buffer as ArrayBuffer);
-    await runBatch(list, deps);
-    expect(list.filter((i) => i.status === "imported")).toHaveLength(1);
-    expect(list.filter((i) => i.status === "already")).toHaveLength(2);
-    expect(uploaded()).toHaveLength(2);
-    expect(imports()).toHaveLength(1);
-    expect(modelCalls()).toHaveLength(2);
+  it("full storage: refused before the model is called", async () => {
+    storageFull = true;
+    expect(await refused(readPdf())).toMatchObject({ status: 413, data: { code: "storage_full" } });
+    nothingSpent();
+  });
+});
+
+const statement = (over: Record<string, unknown>) => ({ period_start: "2025-02-01", period_end: "2025-02-28", opening_balance: 5000, closing_balance: 5000, rows: [], ...over });
+
+describe("a month with no activity", () => {
+  it("is ready, writes no rows and is kept", async () => {
+    ai.reply = statement({});
+    const read = await readAndCheck();
+    expect(read).toMatchObject({ state: "ready", rowCount: 0, toWrite: 0 });
+    const res = await importIt(read.pdf);
+    expect(res).toMatchObject({ written: 0, already: false, import: { state: "imported", rowCount: 0, periodEnd: "2025-02-28" } });
+    expect(uploaded()).toHaveLength(0);
   });
 
-  it("a month that does not add up stops only that month", async () => {
-    const reply = monthReply(2);
-    reply.rows[0]!.amount = 90;
-    replies.set(2, reply);
-    const list = items(pdfOf(1), pdfOf(2), pdfOf(3));
-    await runBatch(list, deps);
-    expect(statuses(list)).toEqual(["imported", "fix", "imported"]);
-    expect(list[1]).toMatchObject({ note: "It does not add up.", reading: { state: "does_not_add_up", doubt: [{ line: 1 }] } });
-    expect(uploaded()).toHaveLength(4);
+  it("is judged against the books' start by its last day", async () => {
+    ai.reply = statement({ period_start: "2025-12-31", period_end: "2026-01-30" });
+    expect((await readAndCheck()).state).toBe("after_start");
   });
 
-  it("a missing month is named by the balances", async () => {
-    const list = items(pdfOf(1), pdfOf(3));
-    await runBatch(list, deps);
-    expect(statuses(list)).toEqual(["imported", "imported"]);
-    expect(balanceGaps(list.map((i) => i.span!), await filed())).toEqual([
-      { periodStart: "2025-03-01", opening: 1150, previousEnd: "2025-01-28", previousClosing: 1075 },
-    ]);
-    // Dropped later on its own, the missing month closes the chain.
-    const after = items(pdfOf(2));
-    await runBatch(after, deps);
-    expect(balanceGaps(after.map((i) => i.span!), await filed())).toEqual([]);
+  it("with balances that differ is not ready", async () => {
+    ai.reply = statement({ closing_balance: 5001 });
+    expect((await readAndCheck()).state).toBe("unreadable");
+  });
+});
+
+describe("a statement crossing New Year", () => {
+  const january = statement({
+    period_start: "2023-12-30", period_end: "2024-01-31", opening_balance: 110, closing_balance: 140,
+    rows: [{ date: "2023-12-30", description: "B", amount: 10, balance: 120 }, { date: "2024-01-05", description: "C", amount: 20, balance: 140 }],
   });
 
-  it("stopped and resumed, it reads nothing twice", async () => {
-    const list = items(pdfOf(1), pdfOf(2), pdfOf(3));
-    stop = () => ai.charged.length >= 1;
-    await runBatch(list, deps);
-    expect(statuses(list)).toEqual(["imported", "not_read", "not_read"]);
-    expect(modelCalls()).toHaveLength(1);
-    stop = () => false;
-    await runBatch(list, deps);
-    expect(statuses(list)).toEqual(["imported", "imported", "imported"]);
-    expect(modelCalls()).toHaveLength(3);
-    expect(ai.charged).toHaveLength(3);
+  it("keeps its December rows when told an older statement exists, with nothing stored yet", async () => {
+    ai.reply = january;
+    const read = await readAndCheck();
+    // Alone, the first statement's stray days are left out, and it still adds up.
+    expect(read).toMatchObject({ state: "ready", toWrite: 1, stray: 1 });
+    const kept = await call("preview", { pdfStatement: read.pdf, keepEarlier: "1" });
+    expect(kept).toMatchObject({ state: "ready", toWrite: 2, opening: 110 });
+    await call("import", { pdfStatement: read.pdf, keepEarlier: "1", clientKey: crypto.randomUUID() });
+    expect(uploaded().map((r) => r.date)).toEqual(["2023-12-30", "2024-01-05"]);
   });
+});
 
-  it("dropped again after the page was closed, a filed statement is not read", async () => {
-    await runBatch(items(pdfOf(1), pdfOf(2)), deps);
-    ai.calls.length = 0;
-    const again = items(pdfOf(1), pdfOf(2), pdfOf(3));
-    markFiled(again, await filed());
-    await runBatch(again, deps);
-    expect(statuses(again)).toEqual(["already", "already", "imported"]);
-    expect(modelCalls()).toHaveLength(1);
-  });
-
-  it("running out of credits stops the batch and leaves the rest unread", async () => {
-    const list = items(pdfOf(1), pdfOf(2), pdfOf(3));
-    const spend = deps.read;
-    const why = await runBatch(list, {
-      ...deps,
-      read: async (i) => {
-        const r = await spend(i);
-        ai.balance = 0;
-        return r;
-      },
-    });
-    expect(why).toContain("credits are used up");
-    expect(statuses(list)).toEqual(["imported", "not_read", "not_read"]);
-    expect(modelCalls()).toHaveLength(1);
+describe("closed months", () => {
+  it("accounts.get names the months that take no statement", async () => {
+    state.db.past_years = [
+      { id: "y23", organization: ORG, year: 2023, state: "closed", source: "statements" },
+      { id: "y22", organization: ORG, year: 2022, state: "open", source: "reference_ledger" },
+      { id: "y24", organization: ORG, year: 2024, state: "open", source: "statements" },
+    ];
+    const r = (await h.accounts!({ __query: { orgId: ORG } } as any)) as any;
+    expect(r.closedMonths).toHaveLength(24);
+    expect(r.closedMonths).toContain("2022-01");
+    expect(r.closedMonths).toContain("2023-12");
+    expect(r.closedMonths).not.toContain("2024-01");
   });
 });

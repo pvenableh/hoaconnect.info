@@ -13,12 +13,12 @@ import type { PastAccount, PastAccountsAnswer, PastImport } from "./past-books";
 
 /** `addMask`: open the add form with these last four digits (a transfer named an account that is not here). */
 const props = defineProps<{ orgId: string; past: PastAccountsAnswer; addMask?: string | null; /** Months shared with owners, any year. */ lockedMonths?: readonly string[] }>();
-const emit = defineEmits<{ changed: []; "add-opened": [] }>();
+/** `upload`: the host opens the upload wizard, which outlives this list's reloads. */
+const emit = defineEmits<{ changed: []; "add-opened": []; upload: [] }>();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
 
 const shown = computed(() => props.past.accounts.filter((a) => a.statements || a.imports.length));
-const uploadOpen = ref(false);
 const addOpen = ref(false);
 /** The last four the add form starts with. */
 const addLast4 = ref("");
@@ -120,7 +120,7 @@ async function removeAccount(a: PastAccount) {
       </div>
       <div v-if="past.canUpload" class="flex flex-wrap gap-2">
         <AppButton v-if="!phone" size="sm" variant="outline" data-testid="past-add-account" @click="openAdd()">Add an Account</AppButton>
-        <AppButton size="sm" variant="outline" :disabled="!past.startDate" data-testid="past-upload" @click="uploadOpen = true">Upload Statement</AppButton>
+        <AppButton size="sm" variant="outline" :disabled="!past.startDate" data-testid="past-upload" @click="emit('upload')">Upload Statements</AppButton>
       </div>
     </div>
 
@@ -148,8 +148,6 @@ async function removeAccount(a: PastAccount) {
         </ul>
       </li>
     </ul>
-
-    <PastBooksUploadSheet v-if="past.canUpload" v-model:open="uploadOpen" :org-id="orgId" :accounts="past.accounts" @done="emit('changed')" @account-added="emit('changed')" />
 
     <AppBottomSheet v-model:open="addOpen" title="Add an account" description="For an account you have statements of and no bank link.">
       <PastBooksAddAccountForm v-if="addOpen" :org-id="orgId" :initial-mask="addLast4" @added="added" @cancel="addOpen = false" />

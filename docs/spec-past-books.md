@@ -117,7 +117,9 @@ The rule is pure: `dedupeImport(incoming, stored, { horizon })` in
   `LEDGERBAL` as closing, opening = closing − Σ rows. `BANKACCTID` is never stored; its last four
   are checked against the account's mask and a mismatch is a warning.
 - **PDF** (PB.8): the assistant returns rows and balances; the same proof decides. Nothing imports
-  unproved.
+  unproved. A month with no activity (no rows, both dates, the same balance at each end) is ready,
+  writes no rows and is kept; it is judged against the start by its last day. A statement that starts
+  in an earlier year keeps those days when an older statement of the account is in the drop or filed.
 
 ### 2.5 The add-up proof (rule 3)
 
@@ -718,6 +720,8 @@ snapshot:layout`.
 
 | Route | Package | Does |
 |---|---|---|
+| `POST imports/read-pdf` `{ orgId, file }` | PB.8 | Reads one PDF (AI credits); answers `{ pdf, last4, credits }`; takes no account; refuses before spending what the import would refuse (QuickBooks leads, demo, no start, full storage) |
+| `GET accounts` | PB.2 | Accounts with their statements, the start and `closedMonths` |
 | `POST imports/preview` (multipart) | PB.2 | Parses, dedupes, proves; writes nothing; answers rows, already here, not in feed, the proof |
 | `POST imports` `{ clientKey, … , includeNotInFeed: rowIds }` | PB.2 | Writes the import, rows and report in that order; replay on `clientKey` |
 | `DELETE imports/[id]` | PB.2 | Only while its rows have no lines, party or match |
@@ -736,6 +740,11 @@ snapshot:layout`.
 ---
 
 ## 14. Screens, at 375 and 1280
+
+**Upload Statements** (`docs/plan-bank-pdf-wizard.md`, "Wizard design") opens a wizard for every
+file: all accounts' monthly PDFs in one drop (Files, then Check and fix), each read once, the account
+asked and never guessed. A CSV, OFX, QFX or QBO goes to the upload sheet. On a phone PDFs, CSV and
+OFX all go in through **Choose Files**; adding an account and mapping columns are for a computer.
 
 Money › Bank gains a pill **Past Years** (registry row beside the feed, `section: "payments"`,
 needs `money:read` or the bookkeeper grant, `mod("payments")` or `mod("funds")`). Built on the

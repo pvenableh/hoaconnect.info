@@ -23,7 +23,7 @@ decides, nothing unproved imports. No separate converter.
 |---|---|---|---|
 | 1 | ☐ Accuracy trial: read real 2026 statements (all three accounts, the busiest months) with the app's own prompt, read only, and compare with the Chase CSVs | Sonnet | Counts in "Trial results"; faults named |
 | 2 | ☑ Design the wizard, in "Wizard design" below | Opus | A builder can follow it |
-| 3 | ☐ Build the wizard and fix what the trial found | Sonnet | Component, route and pure tests pass |
+| 3 | ☑ Build the wizard and fix what the trial found | Sonnet | Component, route and pure tests pass |
 | 4 | ☐ Download as CSV (a statement, or an account-year): Date, Description, Amount (money in positive) | Sonnet | Tests; full suite and typecheck |
 | 5 | ☐ Review, walk in `payments-test` with made-up statements, guide page, full suite and typecheck | Opus | Walk notes below; all green |
 
@@ -170,6 +170,32 @@ account's tick boxes still work for a PDF. Its imports, column map and typed bal
   Update spec §2.4, §13, §14 and `read-pdf`'s header (it now answers the last four). No cards in the sheet.
   Run lint, the touched tests and `audit:all`. `check:phone` runs in the phase 5 walk.
 - Never on screen: reconcile, parse, batch, proof, dedupe, mask.
+
+## Phase 3 build notes (2026-12-30)
+
+Built: `StatementWizard.vue` (hosted by Past Years and Setup › Bank), `WizardFiles.vue`,
+`WizardCheck.vue`, `WizardQuestion.vue`, `MonthStrip.vue`, `StatementCheck.vue`,
+`statement-wizard.ts`; the pure rules in `statement-batch.ts`; `read-pdf` takes no account and refuses
+before spending; `accounts.get` answers `closedMonths`. `PdfBatch.vue` and `pdf-batch.ts` are gone.
+
+The faults read in the code all held (a failing test each, on the old code): a month with no
+activity was unreadable; January lost its December rows while December waited for a fix; a QuickBooks
+community and one with no start were charged and then refused; a charged, unreadable month was read
+again; one closed month stopped every import.
+
+The trial (phase 1) had not run, so nothing from it is fixed and the cost figure is still the
+estimate.
+
+Departs from the design:
+
+- No **Download as CSV** on Done: phase 4.
+- A year after "checking", "account" and the like (`checking-2024.pdf`) counts as account digits
+  only when an account has them, like four digits before the extension.
+- The fix screen gained **Add a Row** for a statement read with no rows.
+- A file already imported is matched by name and size, as before; the same file twice by its SHA-256.
+
+Not checked on screen: the whole wizard, at any width. Nothing was run against a live server, a model
+or a real statement.
 
 ## Walk and review notes
 

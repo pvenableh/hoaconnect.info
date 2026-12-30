@@ -242,6 +242,8 @@ const { data: past, refresh: refreshPast } = await useAsyncData<PastAccountsAnsw
   { server: false, watch: [selectedOrgId], default: () => null },
 );
 const pastChanged = () => Promise.all([refresh(), refreshPast()]);
+/** The statement upload wizard, hosted here so a reload of the page never removes it. */
+const uploadOpen = ref(false);
 
 /** The account kept from statements that this linked account is, by its last four. */
 function uploadedTwin(a: BankAccount): PastAccount | null {
@@ -506,7 +508,8 @@ const saveCap = () => {
         <p v-if="assistError" role="alert" class="text-sm text-destructive">{{ assistError }}</p>
       </section>
 
-      <PastBooksStatementAccounts v-if="!pending && past && selectedOrgId" :org-id="selectedOrgId" :past="past" @changed="pastChanged" />
+      <PastBooksStatementAccounts v-if="!pending && past && selectedOrgId" :org-id="selectedOrgId" :past="past" @changed="pastChanged" @upload="uploadOpen = true" />
+      <PastBooksStatementWizard v-if="past?.canUpload && selectedOrgId" v-model:open="uploadOpen" :org-id="selectedOrgId" :past="past" @done="pastChanged" @account-added="pastChanged" />
     </PageContainer>
   </div>
 </template>

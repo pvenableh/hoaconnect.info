@@ -29,6 +29,8 @@ export interface PastAccount {
 export interface PastAccountsAnswer {
   canUpload: boolean;
   startDate: string | null;
+  /** YYYY-MM months that take no statement: closed, from another source or shared. */
+  closedMonths?: string[];
   accounts: PastAccount[];
 }
 
@@ -87,8 +89,9 @@ export interface StatementPreview {
   warnings: string[];
 }
 
-/** What read-pdf answers: the preview, and the statement as the assistant read it (stripped). */
-export interface PdfReadAnswer extends StatementPreview {
+/** What read-pdf answers: the statement as the assistant read it (stripped), and the last four digits it prints. */
+export interface PdfReadAnswer {
   pdf: import("#core/shared/bank/statement-pdf").PdfStatement;
+  last4: string | null;
   credits: number;
 }

@@ -32,7 +32,7 @@ const account = (imports: unknown[]) => ({ id: "old", name: "Old savings", mask:
 const show = (imports: unknown[]) =>
   mount(StatementAccounts, {
     props: { orgId: "org-1", past: { canUpload: true, startDate: "2026-01-01", accounts: [account(imports)] } as any },
-    global: { components: { AppButton, AppBottomSheet: none, PastBooksUploadSheet: none } },
+    global: { components: { AppButton, AppBottomSheet: none, PastBooksStatementWizard: none } },
   });
 const press = async (w: ReturnType<typeof show>, label: string) => {
   await w.findAll("button").find((b) => b.text() === label)!.trigger("click");

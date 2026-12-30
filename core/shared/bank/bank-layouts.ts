@@ -52,8 +52,24 @@ export function layoutFor(headers: readonly string[]): BankLayout | null {
   };
 }
 
-/** `Chase1234_Activity….csv` → "1234"; null for any other name. Chase's pattern only. */
-export const last4FromFileName = (name: string | null | undefined): string | null => /^chase(\d{4})_activity/i.exec(String(name ?? "").trim())?.[1] ?? null;
+const YEAR = /^(19|20)\d\d$/;
+
+/**
+ * The account digits a file's name carries. `named`: a form that names an
+ * account (`Chase1234_Activity`, `statements-1234-`, or checking, savings,
+ * account, acct or ending and four digits). `tail`: four digits just before
+ * the extension, which may be a year, so it counts only when an account has them.
+ */
+export function last4sFromFileName(name: string | null | undefined): { named: string | null; tail: string | null } {
+  const s = String(name ?? "").trim();
+  const sure = /^chase(\d{4})_activity/i.exec(s)?.[1] ?? /statements-(\d{4})-/i.exec(s)?.[1];
+  // Four digits followed by a month are a date; a year after one of these words may be one too.
+  const worded = /(?<![a-z])(?:checking|savings|account|acct|ending)[-_. #]*(\d{4})(?!\d)(?![-_.]\d)/i.exec(s)?.[1];
+  const tail = /(?<!\d)(\d{4})\.[a-z]+$/i.exec(s)?.[1] ?? null;
+  if (sure) return { named: sure, tail: null };
+  if (worded && !YEAR.test(worded)) return { named: worded, tail: null };
+  return { named: null, tail: tail ?? worded ?? null };
+}
 
 // ── What the bank said ──────────────────────────────────────────────────────
 

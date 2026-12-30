@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { bankNote, last4FromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
+import { bankNote, last4sFromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
 import { NAME_MAX, csvHeaders, readCsvStatement, readOfxStatement, withKnownColumns } from "#core/shared/bank/statement-import";
 import { payeeKey } from "#core/shared/bank/payee-key";
 
@@ -60,11 +60,23 @@ describe("the Chase layout", () => {
 
 describe("the account in the file name", () => {
   it("is read from Chase's pattern only", () => {
-    expect(last4FromFileName("Chase1111_Activity_20260101.CSV")).toBe("1111");
-    expect(last4FromFileName("chase3333_activity.qbo")).toBe("3333");
-    expect(last4FromFileName("Activity1111.csv")).toBeNull();
-    expect(last4FromFileName("Chase11111_Activity.csv")).toBeNull();
-    expect(last4FromFileName(null)).toBeNull();
+    expect(last4sFromFileName("Chase1111_Activity_20260101.CSV")).toEqual({ named: "1111", tail: null });
+    expect(last4sFromFileName("chase3333_activity.qbo").named).toBe("3333");
+    expect(last4sFromFileName("Activity1111.csv").named).toBeNull();
+    expect(last4sFromFileName("Chase11111_Activity.csv").named).toBeNull();
+    expect(last4sFromFileName(null)).toEqual({ named: null, tail: null });
+  });
+
+  it("reads the digits from the board's own file names", () => {
+    expect(last4sFromFileName("20240131-statements-5129-.pdf").named).toBe("5129");
+    expect(last4sFromFileName("2026-01.checking.5129.pdf").named).toBe("5129");
+    expect(last4sFromFileName("Savings acct 5872 March.pdf").named).toBe("5872");
+    expect(last4sFromFileName("ending-7011.pdf").named).toBe("7011");
+    // A year is not an account: it counts only when an account has those digits.
+    expect(last4sFromFileName("2024.pdf")).toEqual({ named: null, tail: "2024" });
+    expect(last4sFromFileName("checking-2024.pdf")).toEqual({ named: null, tail: "2024" });
+    expect(last4sFromFileName("checking-2024-01.pdf")).toEqual({ named: null, tail: null });
+    expect(last4sFromFileName("march statement 5129.pdf")).toEqual({ named: null, tail: "5129" });
   });
 });
 

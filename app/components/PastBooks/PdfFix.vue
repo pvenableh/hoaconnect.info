@@ -6,7 +6,7 @@
   the PDF itself shows above the rows, at the page of the row being checked;
   on a phone it opens in a new tab. Check Again
   sends the corrected statement back through the same add-up proof: nothing
-  imports until it adds up. Lives inside the upload sheet (no card of its own).
+  imports until it adds up. Lives inside the upload wizard (no card of its own).
 -->
 <script setup lang="ts">
 import type { PdfStatement } from "#core/shared/bank/statement-pdf";
@@ -23,7 +23,8 @@ const props = defineProps<{
   fileUrl?: string | null;
 }>();
 const phone = usePhoneLayout();
-const emit = defineEmits<{ check: [statement: PdfStatement] }>();
+/** `dirty`: typed and not yet checked. */
+const emit = defineEmits<{ check: [statement: PdfStatement]; dirty: [dirty: boolean] }>();
 
 interface Draft {
   key: number;
@@ -40,6 +41,9 @@ const drafts = ref<Draft[]>([]);
 const opening = ref("");
 const closing = ref("");
 const showAll = ref(false);
+/** The drafts as last taken from the statement, to tell unsaved typing. */
+let taken = "";
+const snapshot = () => JSON.stringify([opening.value, closing.value, drafts.value.map((d) => [d.date, d.description, d.amount, d.balance])]);
 
 watch(
   () => props.statement,
@@ -47,9 +51,11 @@ watch(
     drafts.value = s.rows.map((r) => ({ key: nextKey++, date: r.date, description: r.description, amount: text(r.amount), balance: text(r.balance), page: r.page ?? null }));
     opening.value = text(s.opening);
     closing.value = text(s.closing);
+    taken = snapshot();
   },
   { immediate: true },
 );
+watch(snapshot, (now) => emit("dirty", now !== taken));
 
 /** The answer's lines are places in the statement last checked; drafts keep their key across edits. */
 const flagged = computed(() => {
@@ -81,6 +87,11 @@ const num = (v: string): number | null => {
 function addBefore(d: Draft) {
   const at = drafts.value.indexOf(d);
   drafts.value.splice(at, 0, { key: nextKey++, date: d.date, description: "", amount: "", balance: "", page: d.page });
+}
+/** A statement read with no rows has nothing to add before. */
+function addFirst() {
+  drafts.value.push({ key: nextKey++, date: props.statement.periodStart ?? "", description: "", amount: "", balance: "", page: 1 });
+  showAll.value = true;
 }
 function remove(d: Draft) {
   drafts.value = drafts.value.filter((x) => x !== d);
@@ -153,6 +164,7 @@ const count = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
     <div class="flex flex-wrap items-center gap-2">
       <AppButton type="button" size="sm" variant="outline" :disabled="busy" data-testid="pdf-check" @click="check">Check Again</AppButton>
+      <AppButton v-if="!drafts.length" type="button" size="sm" variant="ghost" data-testid="pdf-add-first" @click="addFirst">Add a Row</AppButton>
       <AppButton type="button" size="sm" variant="ghost" data-testid="pdf-show-all" @click="showAll = !showAll">
         {{ showAll ? "Show Only Rows to Check" : `Show All ${drafts.length} Rows` }}
       </AppButton>
