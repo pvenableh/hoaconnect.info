@@ -7,6 +7,7 @@ export default defineEventHandler(async (event) => {
 
   const organizationId = query.organizationId as string;
   const status = query.status as string | undefined;
+  const search = typeof query.search === "string" ? query.search.slice(0, 200) : undefined;
   const page = parseInt(query.page as string) || 1;
   const limit = parseInt(query.limit as string) || 20;
 
@@ -27,7 +28,7 @@ export default defineEventHandler(async (event) => {
   try {
     const rows = await getTypedDirectus().request(readItems("hoa_emails", emailListQuery(filter) as any));
 
-    return { success: true, ...emailListPage(rows as any[], page, limit, status) };
+    return { success: true, ...emailListPage(rows as any[], page, limit, status, search) };
   } catch (error: any) {
     console.error("Email list error:", error);
     throw createError({

@@ -413,7 +413,7 @@ export const useEmailSystem = () => {
    */
   const listEmails = async (
     organizationId: string,
-    options: { status?: string; page?: number; limit?: number } = {}
+    options: { status?: string; page?: number; limit?: number; search?: string } = {}
   ): Promise<EmailListResponse> => {
     if (!loggedIn.value) {
       throw new Error("Authentication required");
@@ -426,6 +426,7 @@ export const useEmailSystem = () => {
       const params = new URLSearchParams({
         organizationId,
         ...(options.status && { status: options.status }),
+        ...(options.search?.trim() && { search: options.search.trim() }),
         ...(options.page && { page: options.page.toString() }),
         ...(options.limit && { limit: options.limit.toString() }),
       });

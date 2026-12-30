@@ -46,4 +46,16 @@ describe("emailListPage", () => {
     expect(drafts.counts).toEqual({ sent: 3, scheduled: 0, draft: 1, failed: 0 });
     expect(emailListPage(mixed, 2, 2).counts).toEqual(drafts.counts);
   });
+
+  it("searches subjects, case-insensitively, without changing the counts", () => {
+    const named = [
+      { id: 1, status: "sent", subject: "Pool closing", date_created: "2026-08-01T00:00:00.000Z", sent_at: "2026-08-01T00:00:00.000Z" },
+      { id: 2, status: "draft", subject: "Roof meeting", date_created: "2026-08-02T00:00:00.000Z", sent_at: null },
+    ];
+    const hit = emailListPage(named, 1, 20, undefined, "  POOL ");
+    expect(hit.emails.map((e) => e.id)).toEqual([1]);
+    expect(hit.pagination.total).toBe(1);
+    expect(hit.counts).toEqual({ sent: 1, scheduled: 0, draft: 1, failed: 0 });
+    expect(emailListPage(named, 1, 20, "draft", "pool").emails).toEqual([]);
+  });
 });

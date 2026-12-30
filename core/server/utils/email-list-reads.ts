@@ -44,9 +44,12 @@ export interface EmailStatusCounts {
  * One page of the emails (of one status, when asked) in list order, its
  * pagination, and the counts of every email whatever the status asked.
  */
-export function emailListPage<T extends DatedEmail>(rows: readonly T[], page: number, limit: number, status?: string) {
+export function emailListPage<T extends DatedEmail>(rows: readonly T[], page: number, limit: number, status?: string, search?: string) {
   const of = (s: string) => rows.filter((r) => r.status === s);
-  const shown = status ? of(status) : rows;
+  const byStatus = status ? of(status) : rows;
+  // Search narrows the page and its pagination; the counts stay the whole community's.
+  const needle = (search ?? "").trim().toLowerCase();
+  const shown = needle ? byStatus.filter((r) => String((r as any).subject ?? "").toLowerCase().includes(needle)) : byStatus;
   return {
     emails: sortEmailList(shown).slice((page - 1) * limit, page * limit),
     pagination: { page, limit, total: shown.length, totalPages: Math.ceil(shown.length / limit) },
