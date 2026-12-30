@@ -10,8 +10,18 @@
 import { readForArea, requireOrgId } from "#core/server/utils/area-reads";
 
 const TEMPLATE_FIELDS = [
-  "id", "name", "email_type", "description", "subject", "content", "content_mode",
-  "greeting", "salutation", "include_board_footer", "organization", "date_updated",
+  "id",
+  "name",
+  "email_type",
+  "description",
+  "subject",
+  "content",
+  "content_mode",
+  "greeting",
+  "salutation",
+  "include_board_footer",
+  "organization",
+  "date_updated",
 ];
 
 export default defineEventHandler(async (event) => {

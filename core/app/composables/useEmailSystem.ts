@@ -314,7 +314,11 @@ export const useEmailSystem = () => {
    */
   const saveDraft = async (
     data: EmailSaveData
-  ): Promise<{ success: boolean; email: { id: string; status: string; subject: string; date_updated?: string | null }; date_updated?: string | null }> => {
+  ): Promise<{
+    success: boolean;
+    email: { id: string; status: string; subject: string; date_updated?: string | null };
+    date_updated?: string | null;
+  }> => {
     if (!loggedIn.value) {
       throw new Error("Authentication required");
     }
@@ -329,7 +333,11 @@ export const useEmailSystem = () => {
         ...getFetchOptions(),
       });
 
-      return response as { success: boolean; email: { id: string; status: string; subject: string; date_updated?: string | null }; date_updated?: string | null };
+      return response as {
+        success: boolean;
+        email: { id: string; status: string; subject: string; date_updated?: string | null };
+        date_updated?: string | null;
+      };
     } catch (err: any) {
       error.value = failureReason(err, "Failed to save draft");
       throw err;
@@ -430,9 +438,7 @@ export const useEmailSystem = () => {
   /**
    * Get a single email by ID
    */
-  const getEmail = async (
-    id: string
-  ): Promise<{ success: boolean; email: HoaEmail & { recipients: HoaEmailRecipient[] } }> => {
+  const getEmail = async (id: string): Promise<{ success: boolean; email: HoaEmail & { recipients: HoaEmailRecipient[] } }> => {
     if (!loggedIn.value) {
       throw new Error("Authentication required");
     }

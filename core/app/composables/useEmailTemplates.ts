@@ -65,8 +65,7 @@ export const useEmailTemplates = () => {
       status: "published",
     } as Partial<HoaEmailTemplate>);
 
-  const update = (id: string, input: Partial<EmailTemplateInput>) =>
-    items.update(id, input as Partial<HoaEmailTemplate>);
+  const update = (id: string, input: Partial<EmailTemplateInput>) => items.update(id, input as Partial<HoaEmailTemplate>);
 
   const remove = (id: string) => items.remove(id);
 

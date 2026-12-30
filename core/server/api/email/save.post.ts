@@ -129,17 +129,13 @@ export default defineEventHandler(async (event) => {
     const schema = await emailComplianceSchema(directus);
 
     // Format attachments for M2M relationship
-    const attachmentsData = attachmentIds && attachmentIds.length > 0
-      ? attachmentIds.map(fileId => ({ directus_files_id: fileId }))
-      : [];
+    const attachmentsData = attachmentIds && attachmentIds.length > 0 ? attachmentIds.map((fileId) => ({ directus_files_id: fileId })) : [];
 
     // Resolve a friendly web_slug so drafts are shareable with a pretty URL.
     // Reuse an existing one; otherwise derive it from the subject, unique per org.
     let webSlug: string | null = null;
     if (emailId) {
-      const existing = (await directus.request(
-        readItem("hoa_emails", emailId, { fields: ["web_slug"] })
-      )) as { web_slug?: string | null };
+      const existing = (await directus.request(readItem("hoa_emails", emailId, { fields: ["web_slug"] }))) as { web_slug?: string | null };
       webSlug = existing?.web_slug || null;
     }
     if (!webSlug) {
