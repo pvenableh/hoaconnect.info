@@ -19,10 +19,16 @@
   Desk keys, on a focused row: ↑/↓ rows, Enter opens, `h` home, `c` category,
   Space selects, ⌘↩ saves and opens the next, Escape closes. The phone labels
   in a sheet and confirms suggestions; selecting is a desk job.
+
+  On a wide screen the form stays beside the rows (`side`,
+  docs/plan-past-years-labelling-speed.md): the open row's, else the ticked
+  rows', else who the money was with. Narrower, the bulk form docks at the
+  bottom of the window and one row opens under itself.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import type { Ref } from "vue";
+import { useIntersectionObserver, useMediaQuery } from "@vueuse/core";
 import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank/bank";
 import { financeLevelOf } from "#core/shared/finance/levels";
 import { groupIdOf, groupByPayee, isStillToExplain } from "#core/shared/bank/past-payees";
@@ -31,7 +37,7 @@ import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import { monthSharedText, monthSpan } from "#core/shared/bank/past-sharing";
 import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
 import {
-  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, stateOf, suggestedRowLines, toCents, visibleRows,
+  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, toCents, visibleRows,
   type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
@@ -44,6 +50,8 @@ const router = useRouter();
 const { modules } = useModules();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
+/** Room for the form beside the rows. */
+const wide = useMediaQuery("(min-width: 1200px)");
 const { can: canUseAi } = useAiAccess();
 
 const years = ref<YearsAnswer | null>(null);
@@ -244,9 +252,11 @@ function noteAdded(row: PastRow, note: RowNote) {
   row.notes = [...(row.notes ?? []), note];
 }
 const selectable = computed(() => editable.value && !phone.value);
+/** The form sits beside the rows. */
+const side = computed(() => wide.value && !phone.value && (editable.value || suggestMode.value));
 
-const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters)).length })));
-const visible = computed(() => visibleRows(rows.value, view.value, filters));
+const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters, names.value)).length })));
+const visible = computed(() => visibleRows(rows.value, view.value, filters, names.value));
 const shown = computed(() => visible.value.slice(0, limit.value));
 watch([view, filters], () => {
   splitShown.value = null;
@@ -289,18 +299,62 @@ const payeeName = (id: string) => {
 const clearFilter = (key: string) => (filters[key as keyof typeof filters] = "");
 const clearFilters = () => Object.assign(filters, emptyFilters());
 
+/** The next rows load as the list's end comes into view. */
+const more = ref<HTMLElement | null>(null);
+useIntersectionObserver(more, ([entry]) => {
+  if (entry?.isIntersecting) limit.value += 200;
+}, { rootMargin: "600px" });
+
 // ── Selection ───────────────────────────────────────────────────────────────
 
-const toggle = (id: string) => {
-  if (openRows.value.some((r) => r.id === id)) selected.value = selected.value.includes(id) ? selected.value.filter((x) => x !== id) : [...selected.value, id];
+/** The row last ticked: shift-click ticks from it. */
+let anchor = "";
+const toggle = (id: string, shift = false) => {
+  if (!openRows.value.some((r) => r.id === id)) return;
+  const on = !selected.value.includes(id);
+  const at = shownOpen.value.findIndex((r) => r.id === id);
+  const from = shift ? shownOpen.value.findIndex((r) => r.id === anchor) : -1;
+  const run = from < 0 ? [id] : shownOpen.value.slice(Math.min(from, at), Math.max(from, at) + 1).map((r) => r.id);
+  selected.value = on ? [...new Set([...selected.value, ...run])] : selected.value.filter((x) => !run.includes(x));
+  anchor = id;
 };
+/** Beside the rows, ticking puts the open row's form away for the ticked rows'. */
+watch(selected, (now) => {
+  if (!side.value || !now.length || !openId.value || saving.active.value) return;
+  openId.value = null;
+  serverError.value = "";
+});
 const shownOpen = computed(() => shown.value.filter((r) => !rowLocked(r)));
 const selectedRows = computed(() => rows.value.filter((r) => selected.value.includes(r.id)));
 const allSelected = computed(() => !!shownOpen.value.length && shownOpen.value.every((r) => selected.value.includes(r.id)));
 const toggleAll = () => (selected.value = allSelected.value ? [] : shownOpen.value.map((r) => r.id));
 /** Past the page: every row that matches. */
 const selectEvery = () => (selected.value = visible.value.filter((r) => !rowLocked(r)).map((r) => r.id));
-const bulkBox = ref<HTMLElement | null>(null);
+/** Amounts to tick by, above a searched or one-payee list: dues apart from an assessment. */
+const amountPicks = computed(() => (selectable.value && (filters.search || filters.payee) ? repeatedAmounts(visible.value.filter((r) => !rowLocked(r))) : []));
+const picked = (ids: string[]) => ids.every((id) => selected.value.includes(id));
+function pickAmount(ids: string[]) {
+  selected.value = picked(ids) ? selected.value.filter((id) => !ids.includes(id)) : [...new Set([...selected.value, ...ids])];
+}
+const selectedText = computed(() => {
+  const list = selectedRows.value;
+  const total = money(list.reduce((s, r) => s + Math.abs(toCents(r.amount)), 0) / 100);
+  const way = list.every((r) => r.amount > 0) ? " in" : list.every((r) => r.amount < 0) ? " out" : "";
+  return `${list.length.toLocaleString("en-US")} ${list.length === 1 ? "row" : "rows"} · ${total}${way}`;
+});
+/** One form for rows of the same direction: ticking more keeps what was chosen. */
+const bulkKey = computed(() => [...new Set(selectedRows.value.map((r) => Math.sign(r.amount)))].sort().join());
+/** What the panel (beside) or the dock (below) holds. */
+const docked = computed<"split" | "row" | "bulk" | null>(() => {
+  if (splitShown.value) return "split";
+  if (side.value && openRow.value) return "row";
+  return selectable.value && selectedRows.value.length && (side.value || bulkOpen.value) ? "bulk" : null;
+});
+function closeBulk() {
+  if (side.value) selected.value = [];
+  bulkOpen.value = false;
+}
+const panelClass = "col-start-2 row-start-1 sticky top-[calc(var(--app-chrome-h,4rem)+0.5rem)] max-h-[calc(100dvh-var(--app-chrome-h,4rem)-var(--app-dock-h,5.5rem)-var(--safe-bottom,0px)-1.5rem)] self-start overflow-y-auto";
 /** The top of the list: its view tabs. */
 const rowsTop = ref<HTMLElement | null>(null);
 const bringUp = async (el: Ref<HTMLElement | null>) => {
@@ -312,7 +366,6 @@ function openBulk() {
   serverError.value = "";
   splitShown.value = null;
   bulkOpen.value = true;
-  void bringUp(bulkBox);
 }
 
 // ── Split by Fund (§6.2) ────────────────────────────────────────────────────
@@ -529,7 +582,7 @@ async function resuggest() {
 /** The routes' refusal, naming the rows when several were sent. */
 function refusedText(e: unknown): string {
   const named = (e as { data?: { data?: { rows?: Array<{ rowId: string }> } } }).data?.data?.rows ?? [];
-  const list = named.length && bulkOpen.value
+  const list = named.length && docked.value === "bulk"
     ? named.slice(0, 5).map((n) => rows.value.find((r) => r.id === n.rowId)).filter(Boolean).map((r) => `${fdate(r!.date)} ${r!.name}`)
     : [];
   return list.length ? `${errorOf(e)} ${list.join(", ")}` : errorOf(e);
@@ -560,7 +613,7 @@ async function send(key: string, url: string, method: "PUT" | "POST", body: Reco
         const elsewhere = !!confirming && confirming !== openId.value;
         if (!elsewhere || !openId.value) serverError.value = text;
         // A row's Confirm button has no editor to show it in.
-        if (elsewhere || (!openId.value && !bulkOpen.value)) toast.error(text);
+        if (elsewhere || (!openId.value && docked.value !== "bulk")) toast.error(text);
         return "refused" as const;
       }
     });
@@ -673,10 +726,13 @@ async function labelPayee(parts: Array<{ rowIds: string[]; label: Record<string,
   return all;
 }
 
-function seeRows(id: string) {
+async function seeRows(id: string) {
   view.value = "all";
   Object.assign(filters, emptyFilters(), { payee: id });
   void bringUp(rowsTop);
+  // Beside the rows they come ticked, so the form is ready.
+  await nextTick();
+  if (side.value && selectable.value) selectEvery();
 }
 
 /** A month's rows, from why it cannot be shared yet. */
@@ -762,7 +818,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
 
 <template>
   <div class="min-h-screen t-bg t-text">
-    <PageContainer class="space-y-4">
+    <PageContainer wide class="space-y-4">
       <AppPageHeader title="Past Years" description="From bank statements. Not reviewed.">
         <template v-if="years" #actions>
           <GuidePanel screen="past-years" />
@@ -884,202 +940,240 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
             </template>
           </template>
 
-          <div v-else ref="rowsPart" class="space-y-4">
-            <PastBooksTransfers
-              v-if="editable"
-              :rows="rows"
-              :accounts="data.accounts"
-              :saving="saving.is('transfers')"
-              :can-add="!!years.canUpload && !!past"
-              :server-error="openId || bulkOpen ? '' : serverError"
-              @confirm="confirmPairs"
-              @leave-out="leaveOut"
-              @add-account="addThatAccount"
-            />
+          <div v-else ref="rowsPart" :class="side ? 'grid grid-cols-[minmax(0,1fr)_23rem] items-start gap-4' : 'space-y-4'">
+            <!-- Who the money was with: above the rows, or beside them until a row is picked. -->
+            <div v-if="editable" v-show="!side || !docked" class="space-y-4" :class="side ? panelClass : ''" data-testid="past-answers">
+              <PastBooksTransfers
+                v-if="editable"
+                :rows="rows"
+                :accounts="data.accounts"
+                :saving="saving.is('transfers')"
+                :can-add="!!years.canUpload && !!past"
+                :server-error="openId || docked === 'bulk' ? '' : serverError"
+                @confirm="confirmPairs"
+                @leave-out="leaveOut"
+                @add-account="addThatAccount"
+              />
 
-            <PastBooksPayees
-              v-if="editable"
-              :key="`payees-${data.year}`"
-              :year="data"
-              :org-id="selectedOrgId!"
-              :phone="phone"
-              :saving="saving.is('payee')"
-              :server-error="openId || bulkOpen ? '' : serverError"
-              :label="labelPayee"
-              @see="seeRows"
-              @explain="seeNameless"
-              @vendor-added="addVendor"
-            />
-
-            <div ref="rowsTop" class="scroll-mt-[calc(var(--app-chrome-h,4rem)+0.5rem)]">
-              <AppTabLine v-model="view" :items="tabs" label="Rows" />
-            </div>
-            <AppFilterSheet :chips="chips" @remove="clearFilter" @clear="clearFilters">
-              <div class="space-y-1">
-                <Label for="py-account">Account</Label>
-                <select id="py-account" v-model="filters.account" :class="selectClass">
-                  <option value="">All accounts</option>
-                  <option v-for="a in data.accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
-                </select>
-              </div>
-              <div class="space-y-1">
-                <Label for="py-unit">Home</Label>
-                <select id="py-unit" v-model="filters.unit" :class="selectClass">
-                  <option value="">All homes</option>
-                  <option v-for="u in data.units" :key="u.id" :value="u.id">{{ u.label }}</option>
-                </select>
-              </div>
-              <div v-if="data.fundsOn" class="space-y-1">
-                <Label for="py-fund">Fund</Label>
-                <select id="py-fund" v-model="filters.fund" :class="selectClass">
-                  <option value="">All funds</option>
-                  <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
-                </select>
-              </div>
-              <div class="space-y-1">
-                <Label for="py-month">Month</Label>
-                <select id="py-month" v-model="filters.month" :class="selectClass">
-                  <option value="">All months</option>
-                  <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
-                </select>
-              </div>
-            </AppFilterSheet>
-
-            <!-- With rows ticked the buttons stay in reach, however far down the ticked row is. -->
-            <div v-if="(selectable || canReview) && visible.length" class="flex flex-wrap items-center gap-3 text-sm" :class="selected.length ? 'sticky top-[var(--app-chrome-h,0px)] z-10 t-bg py-2' : ''" data-testid="selection-bar">
-              <label v-if="selectable" class="flex items-center gap-2">
-                <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
-                Select all shown
-              </label>
-              <AppButton v-if="selectable && visible.length > shown.length" size="sm" variant="ghost" data-testid="select-every" @click="selectEvery">Select All {{ visible.length.toLocaleString("en-US") }}</AppButton>
-              <template v-if="selected.length">
-                <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
-                <AppButton size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
-                <AppButton size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="splitSelected">Split by Fund</AppButton>
-                <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
-              </template>
-              <AiSpendMark v-if="canReview" />
-              <AppButton
-                v-if="canReview"
-                size="sm"
-                variant="outline"
-                :class="phone ? 'min-h-11' : ''"
-                :disabled="reviewing || !reviewIds.length"
-                data-testid="review-open"
-                @click="review"
-              >
-                {{ reviewing ? "Reviewing…" : "Review with the Assistant" }}
-              </AppButton>
-            </div>
-
-            <PastBooksReview
-              v-if="reviewShown"
-              :key="`review-${data.year}`"
-              :answer="reviewShown"
-              :rows="rows"
-              :names="names"
-              :saving="saving.is('review')"
-              :server-error="openId ? '' : serverError"
-              @accept="acceptReview"
-              @edit="editSuggestion"
-              @reject="(id) => dropSuggestions([id])"
-              @open="showRow"
-              @close="reviewShown = null"
-            />
-
-            <section v-if="splitShown" class="ios-card p-4 space-y-2" data-testid="split-proposal">
-              <h2 class="type-card t-text">Split {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "row" : "rows" }} by fund</h2>
-              <p class="text-sm t-text-muted">From the past rates, each payment for the months it covers. Nothing is saved until you confirm.</p>
-              <ul class="text-sm tabular-nums space-y-0.5">
-                <li v-for="f in splitShown.totals.funds" :key="f.fund ?? ''">{{ f.fund ? names.fund(f.fund) : "No fund set on the rate" }}: {{ money(f.amount) }}</li>
-                <li v-if="splitShown.totals.paidAhead">Paid ahead for after your start: {{ money(splitShown.totals.paidAhead) }}</li>
-                <li v-if="splitShown.totals.unexplained" class="text-warning">Not explained yet: {{ money(splitShown.totals.unexplained) }}</li>
-              </ul>
-              <details v-if="splitShown.skipped.length" class="text-sm">
-                <summary class="cursor-pointer t-text">{{ splitShown.skipped.length }} not split</summary>
-                <ul class="mt-1 space-y-0.5 t-text-muted">
-                  <li v-for="k in splitShown.skipped" :key="k.rowId">{{ splitRowName(k.rowId) }}: {{ k.message }}</li>
-                </ul>
-              </details>
-              <p v-if="serverError" class="text-sm text-destructive" role="alert">{{ serverError }}</p>
-              <div class="flex flex-wrap gap-2">
-                <AppButton size="sm" :saving="saving.is('split')" :disabled="!splitShown.rows.length" data-testid="split-confirm" @click="confirmSplit">Confirm {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "Row" : "Rows" }}</AppButton>
-                <AppButton size="sm" variant="ghost" @click="splitShown = null">Cancel</AppButton>
-              </div>
-            </section>
-
-            <div v-if="bulkOpen && selectedRows.length" ref="bulkBox" class="ios-card p-4 scroll-mt-[calc(var(--app-chrome-h,4rem)+4rem)]" data-testid="bulk-editor">
-              <PastBooksLineEditor
-                :key="selected.join()"
+              <PastBooksPayees
+                v-if="editable"
+                :key="`payees-${data.year}`"
                 :year="data"
-                :rows="selectedRows"
-                bulk
-                :saving="saving.is('bulk')"
-                :server-error="serverError"
                 :org-id="selectedOrgId!"
+                :phone="phone"
+                :narrow="side"
+                :saving="saving.is('payee')"
+                :server-error="openId || docked === 'bulk' ? '' : serverError"
+                :label="labelPayee"
+                @see="seeRows"
+                @explain="seeNameless"
                 @vendor-added="addVendor"
-                @save="(lines) => saveBulk(lines)"
-                @close="bulkOpen = false"
               />
             </div>
 
-            <p v-if="view === 'explain' && visible.length" class="text-sm t-text-muted tabular-nums" data-testid="explain-text">{{ explainText }}</p>
+            <div class="min-w-0 space-y-4" :class="side ? 'col-start-1 row-start-1' : ''">
+              <div ref="rowsTop" class="scroll-mt-[calc(var(--app-chrome-h,4rem)+0.5rem)]">
+                <AppTabLine v-model="view" :items="tabs" label="Rows" />
+              </div>
+              <AppFilterSheet :chips="chips" @remove="clearFilter" @clear="clearFilters">
+                <div class="space-y-1">
+                  <Label for="py-account">Account</Label>
+                  <select id="py-account" v-model="filters.account" :class="selectClass">
+                    <option value="">All accounts</option>
+                    <option v-for="a in data.accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
+                  </select>
+                </div>
+                <div class="space-y-1">
+                  <Label for="py-unit">Home</Label>
+                  <select id="py-unit" v-model="filters.unit" :class="selectClass">
+                    <option value="">All homes</option>
+                    <option v-for="u in data.units" :key="u.id" :value="u.id">{{ u.label }}</option>
+                  </select>
+                </div>
+                <div v-if="data.fundsOn" class="space-y-1">
+                  <Label for="py-fund">Fund</Label>
+                  <select id="py-fund" v-model="filters.fund" :class="selectClass">
+                    <option value="">All funds</option>
+                    <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
+                  </select>
+                </div>
+                <div class="space-y-1">
+                  <Label for="py-month">Month</Label>
+                  <select id="py-month" v-model="filters.month" :class="selectClass">
+                    <option value="">All months</option>
+                    <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
+                  </select>
+                </div>
+              </AppFilterSheet>
 
-            <div v-if="nothingToExplain" class="ios-card">
-              <AppEmptyState icon="lucide:check" title="Nothing left to explain." size="sm" />
-            </div>
-            <div v-else-if="!visible.length" class="ios-card">
-              <AppEmptyState icon="lucide:search" title="No rows match" description="Try another view or clear the filters." size="sm" />
-            </div>
-            <div v-else ref="list" class="ios-card" @keydown="onKeydown">
-              <ul class="divide-y" data-testid="past-rows">
-                <template v-for="r in shown" :key="r.id">
-                  <PastBooksRow
-                    :row="r"
-                    :names="names"
-                    :phone="phone"
-                    :editable="rowEditable(r)"
-                    :locked="rowLocked(r)"
-                    :confirms-helper="confirmsHelper && !rowLocked(r)"
-                    :suggestable="suggestable(r)"
-                    :can-note="canNote"
-                    :notes-open="notesId === r.id"
-                    :selectable="selectable && !rowLocked(r)"
-                    :selected="selected.includes(r.id)"
-                    :open="openId === r.id"
-                    :saving="saving.is(`confirm:${r.id}`)"
-                    @open="toggleOpen(r.id)"
-                    @toggle="toggle(r.id)"
-                    @confirm="confirmRow(r)"
-                    @notes="toggleNotes(r.id)"
-                  />
-                  <li v-if="canNote && notesId === r.id" class="px-3 py-3 sm:px-4">
-                    <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" @added="(n) => noteAdded(r, n)" @close="notesId = null" />
-                  </li>
-                  <li v-if="!phone && openId === r.id" class="px-3 py-3 sm:px-4">
-                    <PastBooksLineEditor
-                      :ref="setEditor"
-                      :key="editorKey(r)"
-                      :year="data"
-                      :rows="[editorRow(r)]"
-                      :read-only="!rowEditable(r) && !suggestable(r)"
-                      :read-only-why="lockedWhy(r)"
-                      :suggest="suggestable(r)"
-                      :saving="saving.is('lines')"
-                      :clearing="saving.is('clear')"
-                      :server-error="serverError"
-                      :org-id="selectedOrgId!"
-                      @vendor-added="addVendor"
-                      @save="(lines, o) => save(r, lines, o.next)"
-                      @clear="clear(r)"
-                      @close="close"
+              <!-- Search and the tick buttons stay in reach, however far down the list is. -->
+              <div class="space-y-2" :class="phone ? '' : 'sticky top-[var(--app-chrome-h,0px)] z-10 t-bg py-2'">
+                <AppInput v-model="filters.search" type="search" placeholder="Search by name, amount or date" aria-label="Search rows" data-testid="row-search" />
+                <div v-if="(selectable || canReview) && visible.length" class="flex flex-wrap items-center gap-3 text-sm" data-testid="selection-bar">
+                  <label v-if="selectable" class="flex items-center gap-2">
+                    <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
+                    Select all shown
+                  </label>
+                  <AppButton v-if="selectable && (visible.length > shown.length || filters.search)" size="sm" :variant="filters.search && !selected.length ? 'outline' : 'ghost'" data-testid="select-every" @click="selectEvery">Select All {{ visible.length.toLocaleString("en-US") }}{{ filters.search ? (visible.length === 1 ? " Match" : " Matches") : "" }}</AppButton>
+                  <template v-if="selected.length">
+                    <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
+                    <AppButton v-if="!side && !bulkOpen" size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
+                    <AppButton size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="splitSelected">Split by Fund</AppButton>
+                    <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
+                  </template>
+                  <AiSpendMark v-if="canReview" />
+                  <AppButton
+                    v-if="canReview"
+                    size="sm"
+                    variant="outline"
+                    :class="phone ? 'min-h-11' : ''"
+                    :disabled="reviewing || !reviewIds.length"
+                    data-testid="review-open"
+                    @click="review"
+                  >
+                    {{ reviewing ? "Reviewing…" : "Review with the Assistant" }}
+                  </AppButton>
+                </div>
+                <div v-if="amountPicks.length" class="flex flex-wrap items-center gap-2 text-sm" data-testid="amount-picks">
+                  <span class="t-text-muted">Tick by amount:</span>
+                  <AppButton v-for="a in amountPicks" :key="a.cents" size="sm" :variant="picked(a.ids) ? 'default' : 'outline'" :aria-pressed="picked(a.ids)" class="tabular-nums" :data-amount="a.cents" @click="pickAmount(a.ids)">{{ money(Math.abs(a.cents) / 100) }} × {{ a.ids.length }}</AppButton>
+                </div>
+              </div>
+
+              <PastBooksReview
+                v-if="reviewShown"
+                :key="`review-${data.year}`"
+                :answer="reviewShown"
+                :rows="rows"
+                :names="names"
+                :saving="saving.is('review')"
+                :server-error="openId ? '' : serverError"
+                @accept="acceptReview"
+                @edit="editSuggestion"
+                @reject="(id) => dropSuggestions([id])"
+                @open="showRow"
+                @close="reviewShown = null"
+              />
+
+              <p v-if="view === 'explain' && visible.length" class="text-sm t-text-muted tabular-nums" data-testid="explain-text">{{ explainText }}</p>
+
+              <div v-if="nothingToExplain" class="ios-card">
+                <AppEmptyState icon="lucide:check" title="Nothing left to explain." size="sm" />
+              </div>
+              <div v-else-if="!visible.length" class="ios-card">
+                <AppEmptyState icon="lucide:search" title="No rows match" description="Try another view or clear the filters." size="sm" />
+              </div>
+              <div v-else ref="list" class="ios-card" @keydown="onKeydown">
+                <ul class="divide-y" data-testid="past-rows">
+                  <template v-for="r in shown" :key="r.id">
+                    <PastBooksRow
+                      :row="r"
+                      :names="names"
+                      :phone="phone"
+                      :editable="rowEditable(r)"
+                      :locked="rowLocked(r)"
+                      :confirms-helper="confirmsHelper && !rowLocked(r)"
+                      :suggestable="suggestable(r)"
+                      :can-note="canNote"
+                      :notes-open="notesId === r.id"
+                      :selectable="selectable && !rowLocked(r)"
+                      :selected="selected.includes(r.id)"
+                      :open="openId === r.id"
+                      :saving="saving.is(`confirm:${r.id}`)"
+                      @open="toggleOpen(r.id)"
+                      @toggle="(shift: boolean) => toggle(r.id, shift)"
+                      @confirm="confirmRow(r)"
+                      @notes="toggleNotes(r.id)"
                     />
-                  </li>
-                </template>
-              </ul>
+                    <li v-if="canNote && notesId === r.id" class="px-3 py-3 sm:px-4">
+                      <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" @added="(n) => noteAdded(r, n)" @close="notesId = null" />
+                    </li>
+                    <li v-if="!phone && !side && openId === r.id" class="px-3 py-3 sm:px-4">
+                      <PastBooksLineEditor
+                        :ref="setEditor"
+                        :key="editorKey(r)"
+                        :year="data"
+                        :rows="[editorRow(r)]"
+                        :read-only="!rowEditable(r) && !suggestable(r)"
+                        :read-only-why="lockedWhy(r)"
+                        :suggest="suggestable(r)"
+                        :saving="saving.is('lines')"
+                        :clearing="saving.is('clear')"
+                        :server-error="serverError"
+                        :org-id="selectedOrgId!"
+                        @vendor-added="addVendor"
+                        @save="(lines, o) => save(r, lines, o.next)"
+                        @clear="clear(r)"
+                        @close="close"
+                      />
+                    </li>
+                  </template>
+                </ul>
+              </div>
+              <div v-if="visible.length > shown.length" ref="more" class="flex justify-center">
+                <AppButton variant="outline" size="sm" data-testid="show-more" @click="limit += 200">Show More · {{ visible.length - shown.length }} left</AppButton>
+              </div>
             </div>
-            <div v-if="visible.length > shown.length" class="flex justify-center">
-              <AppButton variant="outline" size="sm" data-testid="show-more" @click="limit += 200">Show More · {{ visible.length - shown.length }} left</AppButton>
+
+            <div v-if="docked" :class="side ? panelClass : 'sticky bottom-[calc(var(--app-dock-h,5.5rem)+var(--float-gap,0px)+var(--safe-bottom,0px))] z-20 max-h-[55dvh] overflow-y-auto rounded-xl shadow-lg'" data-testid="past-dock">
+              <section v-if="docked === 'split' && splitShown" class="ios-card p-4 space-y-2" data-testid="split-proposal">
+                <h2 class="type-card t-text">Split {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "row" : "rows" }} by fund</h2>
+                <p class="text-sm t-text-muted">From the past rates, each payment for the months it covers. Nothing is saved until you confirm.</p>
+                <ul class="text-sm tabular-nums space-y-0.5">
+                  <li v-for="f in splitShown.totals.funds" :key="f.fund ?? ''">{{ f.fund ? names.fund(f.fund) : "No fund set on the rate" }}: {{ money(f.amount) }}</li>
+                  <li v-if="splitShown.totals.paidAhead">Paid ahead for after your start: {{ money(splitShown.totals.paidAhead) }}</li>
+                  <li v-if="splitShown.totals.unexplained" class="text-warning">Not explained yet: {{ money(splitShown.totals.unexplained) }}</li>
+                </ul>
+                <details v-if="splitShown.skipped.length" class="text-sm">
+                  <summary class="cursor-pointer t-text">{{ splitShown.skipped.length }} not split</summary>
+                  <ul class="mt-1 space-y-0.5 t-text-muted">
+                    <li v-for="k in splitShown.skipped" :key="k.rowId">{{ splitRowName(k.rowId) }}: {{ k.message }}</li>
+                  </ul>
+                </details>
+                <p v-if="serverError" class="text-sm text-destructive" role="alert">{{ serverError }}</p>
+                <div class="flex flex-wrap gap-2">
+                  <AppButton size="sm" :saving="saving.is('split')" :disabled="!splitShown.rows.length" data-testid="split-confirm" @click="confirmSplit">Confirm {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "Row" : "Rows" }}</AppButton>
+                  <AppButton size="sm" variant="ghost" @click="splitShown = null">Cancel</AppButton>
+                </div>
+              </section>
+              <div v-else-if="docked === 'bulk'" class="ios-card p-4 space-y-3" data-testid="bulk-editor">
+                <h2 class="type-card t-text tabular-nums">Label {{ selectedText }}</h2>
+                <PastBooksLineEditor
+                  :key="bulkKey"
+                  :year="data"
+                  :rows="selectedRows"
+                  bulk
+                  :narrow="side"
+                  :docked="!side"
+                  :saving="saving.is('bulk')"
+                  :server-error="serverError"
+                  :org-id="selectedOrgId!"
+                  @vendor-added="addVendor"
+                  @save="(lines) => saveBulk(lines)"
+                  @close="closeBulk"
+                />
+              </div>
+              <div v-else-if="openRow" class="ios-card p-4 space-y-3" data-testid="row-editor">
+                <p class="text-sm t-text break-words tabular-nums">{{ fdate(openRow.date) }} · {{ openRow.name }} · <span class="font-medium">{{ openRow.amount < 0 ? "−" : "+" }}{{ money(Math.abs(openRow.amount)) }}</span></p>
+                <PastBooksLineEditor
+                  :ref="setEditor"
+                  :key="editorKey(openRow)"
+                  :year="data"
+                  :rows="[editorRow(openRow)]"
+                  narrow
+                  :read-only="!rowEditable(openRow) && !suggestable(openRow)"
+                  :read-only-why="lockedWhy(openRow)"
+                  :suggest="suggestable(openRow)"
+                  :saving="saving.is('lines')"
+                  :clearing="saving.is('clear')"
+                  :server-error="serverError"
+                  :org-id="selectedOrgId!"
+                  @vendor-added="addVendor"
+                  @save="(lines, o) => save(openRow!, lines, o.next)"
+                  @clear="clear(openRow)"
+                  @close="close"
+                />
+              </div>
             </div>
 
             <PastBooksLineEditor

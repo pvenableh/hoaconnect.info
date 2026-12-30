@@ -17,7 +17,7 @@
  */
 import { z } from "zod";
 import { EXPENSE_CATEGORY_KEYS } from "#core/shared/finance/categories";
-import { payeeOfRow } from "#core/shared/bank/payee-key";
+import { payeeOfRow, storedPayeeKey } from "#core/shared/bank/payee-key";
 import { cents } from "#core/shared/money/charge-corrections";
 import { vendorLabel } from "#core/shared/finance/vendors";
 import { FEED_ONLY, TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, guardBank, isBeforeStart } from "#core/server/utils/bank";
@@ -79,7 +79,7 @@ export default defineEventHandler(async (event) => {
     const account = row ? accounts.get(bankRefId(row.account) ?? "") : null;
     // Gone, wrong feed, hidden account: not this group's to write.
     if (!row || !account || account.status === "hidden") { out.notGroupable++; continue; }
-    const payee = row.payee_key ? { key: String(row.payee_key), rail: payeeOfRow(row).rail } : payeeOfRow(row);
+    const payee = { key: storedPayeeKey(row), rail: payeeOfRow(row).rail };
     // Never grouped: money in (Q2), a person rail, a row of the books before the start.
     if (cents(row.amount) >= 0 || payee.rail === "person" || isBeforeStart(row, start)) { out.notGroupable++; continue; }
     // Someone handled it since (or it is not the key the person saw), or it is not waiting: left alone, counted.

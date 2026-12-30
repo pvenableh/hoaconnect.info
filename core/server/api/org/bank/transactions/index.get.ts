@@ -32,7 +32,7 @@ import { payeeOf, suggestParties } from "#core/shared/bank/payment-names";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { memoryFactsFor, memoryIndex, memorySpec, payeeGroups, type GroupRow } from "#core/server/utils/bank-learner";
 import { draftOut } from "#core/server/utils/past-lines";
-import { payeeOfRow } from "#core/shared/bank/payee-key";
+import { payeeOfRow, storedPayeeKey } from "#core/shared/bank/payee-key";
 import { suggestLines } from "#core/shared/bank/row-lines";
 import { cents } from "#core/shared/money/charge-corrections";
 import {
@@ -140,7 +140,7 @@ export default defineEventHandler(async (event) => {
   const groupRows: GroupRow[] = [];
   const learnerOut = (t: Record<string, any>) => {
     if ((t.match_kind ?? "none") !== "none" || t.pending === true || t.removed_at || isBeforeStart(t, start)) return {};
-    const payee = t.payee_key ? { key: String(t.payee_key), label: payeeOfRow(t).label } : payeeOfRow(t);
+    const payee = { key: storedPayeeKey(t), label: payeeOfRow(t).label };
     const [best] = suggestLines({ amountCents: cents(t.amount) }, memoryFactsFor(memory, { amount: t.amount, payeeKey: payee.key, name: t.name, merchant: t.merchant }, now));
     const suggestion = best ? draftOut(best) : null;
     groupRows.push({ id: String(t.id), amount: t.amount, payeeKey: payee.key, payeeLabel: payee.label, rail: payeeOfRow(t).rail, suggestion });

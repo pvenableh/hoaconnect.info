@@ -38,6 +38,10 @@ const props = defineProps<{
   orgId?: string;
   /** In bulk, the suggestion to start from. */
   seed?: PastRow["suggestion"];
+  /** In the side panel: one field a line, the buttons kept in view. */
+  narrow?: boolean;
+  /** Docked at the window's bottom: the buttons stay in view. */
+  docked?: boolean;
 }>();
 const emit = defineEmits<{
   save: [lines: Array<ReturnType<typeof wireLine>>, opts: { next: boolean }];
@@ -68,7 +72,11 @@ function firstDrafts(): DraftLine[] {
 const lines = ref<DraftLine[]>(firstDrafts());
 
 // ── The vendor (F13) ──
-const vendorSeed = computed(() => payeeOfRow({ name: row.value.name }).label);
+/** The bank's name for who was paid, offered when every row names the same one. */
+const vendorOffer = computed(() => {
+  const found = new Set(props.rows.map((r) => payeeOfRow({ name: r.name }).label));
+  return found.size === 1 ? [...found][0]! : "";
+});
 const vendorCategory = (l: DraftLine) => l.category || null;
 function picked(l: DraftLine, v: { id: string; label: string; default_category: string | null } | null) {
   if (!v) return;
@@ -114,6 +122,8 @@ function onKeydown(e: KeyboardEvent) {
   }
 }
 watch(lines, () => (refusal.value = ""), { deep: true });
+/** Ticking another row keeps what was chosen; the refusal was about the old set. */
+watch(() => props.rows.length, () => (refusal.value = ""));
 
 function addLine() {
   const rest = Math.max(left.value, 0);
@@ -187,7 +197,7 @@ defineExpose({ focusField, submit, form: root });
       <template v-else>
         <fieldset v-for="(l, i) in lines" :key="l.key" class="space-y-3" :class="i ? 'border-t pt-3' : ''" :data-line="i">
           <legend class="sr-only">Line {{ i + 1 }}</legend>
-          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="grid gap-3" :class="narrow ? '' : 'sm:grid-cols-2 lg:grid-cols-4'">
             <div class="space-y-1">
               <Label :for="`${id}-kind-${l.key}`">What it is</Label>
               <!-- A category belongs to its kind. -->
@@ -232,12 +242,12 @@ defineExpose({ focusField, submit, form: root });
                 :input-id="`${id}-vendor-${l.key}`"
                 :model-value="l.vendor || null"
                 :label="l.vendor ? names.vendor(l.vendor) : ''"
-                :seed="vendorSeed"
+                :offer="vendorOffer"
                 :category="vendorCategory(l)"
                 @update:model-value="l.vendor = $event ?? ''"
                 @picked="picked(l, $event)"
               />
-              <p v-if="!l.vendor" class="text-xs t-text-muted" data-testid="vendor-none">No vendor chosen yet. The name in the box is only a search.</p>
+              <p v-if="!l.vendor" class="text-xs t-text-muted" data-testid="vendor-none">No vendor chosen yet.</p>
             </div>
             <div v-else-if="l.kind === 'expense' && year.vendors.length" class="space-y-1">
               <Label :for="`${id}-vendor-${l.key}`">Vendor (optional)</Label>
@@ -288,7 +298,7 @@ defineExpose({ focusField, submit, form: root });
       <p v-if="refusal || serverError" role="alert" class="text-sm text-destructive" data-testid="editor-error">{{ refusal || serverError }}</p>
     </form>
 
-    <div v-if="!sheet && !readOnly" class="flex flex-wrap items-center justify-end gap-2 pt-3">
+    <div v-if="!sheet && !readOnly" class="flex flex-wrap items-center justify-end gap-2 pt-3" :class="narrow || docked ? 'sticky bottom-0 z-10 bg-card pb-1' : ''">
       <span v-if="!bulk" class="mr-auto text-sm tabular-nums" :class="left ? 'text-warning' : 't-text-muted'" data-testid="editor-left">{{ leftText }}</span>
       <AppButton v-if="!bulk && !suggest && row.lines.length" type="button" variant="ghost" size="sm" :saving="clearing" saving-label="Clearing…" data-testid="editor-clear" @click="emit('clear')">Clear Label</AppButton>
       <AppButton type="button" variant="outline" size="sm" @click="emit('close')">Cancel</AppButton>

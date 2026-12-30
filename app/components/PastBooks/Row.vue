@@ -34,7 +34,9 @@ const props = defineProps<{
   /** This row's Confirm is being written. */
   saving?: boolean;
 }>();
-const emit = defineEmits<{ open: []; toggle: []; confirm: []; notes: [] }>();
+const emit = defineEmits<{ open: []; toggle: [shift: boolean]; confirm: []; notes: [] }>();
+/** Shift held on the box: tick the run of rows from the last one. */
+const shift = ref(false);
 
 const state = computed(() => stateOf(props.row));
 const amount = computed(() => `${props.row.amount < 0 ? "−" : "+"}${money(Math.abs(props.row.amount))}`);
@@ -67,19 +69,21 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
   <li
     :tabindex="0"
     class="px-3 py-3 sm:px-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    :class="open || selected ? 'bg-muted/60' : ''"
     :data-row="row.id"
     :aria-selected="selectable ? selected : undefined"
     :aria-label="`${fdate(row.date)}, ${row.name}, ${amount}, ${STATE_DOTS[state].label}`"
   >
     <div class="flex items-start gap-3">
-      <input
-        v-if="selectable"
-        type="checkbox"
-        class="mt-1"
-        :checked="selected"
-        :aria-label="`Select ${fdate(row.date)} ${row.name}`"
-        @change="emit('toggle')"
-      >
+      <label v-if="selectable" class="-m-2 flex cursor-pointer self-stretch p-2 select-none" @click="shift = $event.shiftKey">
+        <input
+          type="checkbox"
+          class="mt-0.5 size-4"
+          :checked="selected"
+          :aria-label="`Select ${fdate(row.date)} ${row.name}`"
+          @change="emit('toggle', shift)"
+        >
+      </label>
       <div class="min-w-0 flex-1 space-y-0.5" :class="opens && !phone ? 'cursor-pointer' : ''" @click="opens && !phone && emit('open')">
         <p class="flex flex-wrap items-baseline gap-x-3 text-sm t-text">
           <span class="tabular-nums t-text-muted">{{ fdate(row.date) }}</span>

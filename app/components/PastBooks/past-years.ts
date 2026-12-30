@@ -166,21 +166,51 @@ export interface RowFilters {
   month: string;
   /** A payee group (`past-payees.ts`). */
   payee: string;
+  /** Words to find: every one must be on the row. */
+  search: string;
 }
 
-export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "", payee: "" });
+export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "", payee: "", search: "" });
 
-export function matchesFilters(row: PastRow, f: RowFilters): boolean {
+const plain = (text: string) => text.toLowerCase().replace(/[$,]/g, "");
+
+/** What a search reads: the bank's words, the date, the amount, and what the row is labelled or suggested as. */
+function rowText(row: PastRow, names?: Names): string {
+  const [y, m, d] = row.date.split("-").map(Number);
+  const said = names ? [row.vendor ? names.vendor(row.vendor) : "", ...(row.lines.length ? row.lines : row.suggestion ? [row.suggestion] : []).map((l) => `${lineSummary(l, names)} ${l.note ?? ""}`)] : [];
+  return plain([row.name, row.bankNote ?? "", row.date, `${m}/${d}/${y}`, Math.abs(row.amount).toFixed(2), ...said].join(" "));
+}
+
+export function matchesSearch(row: PastRow, search: string, names?: Names): boolean {
+  const words = plain(search).split(/\s+/).filter(Boolean);
+  if (!words.length) return true;
+  const text = rowText(row, names);
+  return words.every((w) => text.includes(w));
+}
+
+/** The amounts that repeat among rows of more than one amount, commonest first: what "Tick by amount" offers. */
+export function repeatedAmounts(rows: readonly PastRow[], most = 6): Array<{ cents: number; ids: string[] }> {
+  const by = new Map<number, string[]>();
+  for (const r of rows) {
+    const c = toCents(r.amount);
+    by.set(c, [...(by.get(c) ?? []), r.id]);
+  }
+  if (by.size < 2) return [];
+  return [...by].map(([cents, ids]) => ({ cents, ids })).filter((a) => a.ids.length > 1).sort((a, b) => b.ids.length - a.ids.length).slice(0, most);
+}
+
+export function matchesFilters(row: PastRow, f: RowFilters, names?: Names): boolean {
   if (f.account && row.account !== f.account) return false;
   if (f.unit && row.unit !== f.unit && !row.lines.some((l) => l.unit === f.unit)) return false;
   if (f.fund && !row.lines.some((l) => l.fund === f.fund)) return false;
   if (f.payee && groupIdOf(row) !== f.payee) return false;
+  if (f.search && !matchesSearch(row, f.search, names)) return false;
   return !f.month || row.date.startsWith(f.month);
 }
 
-export function visibleRows(rows: readonly PastRow[], view: ViewKey, filters: RowFilters): PastRow[] {
+export function visibleRows(rows: readonly PastRow[], view: ViewKey, filters: RowFilters, names?: Names): PastRow[] {
   const keep = VIEWS.find((v) => v.key === view)!.keep;
-  return rows.filter((r) => keep(r) && matchesFilters(r, filters));
+  return rows.filter((r) => keep(r) && matchesFilters(r, filters, names));
 }
 
 /** Money on the row that no confirmed line accounts for, as `GET years` counts it. */

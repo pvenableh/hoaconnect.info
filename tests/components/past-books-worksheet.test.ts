@@ -21,6 +21,12 @@ vi.mock("vue-sonner", () => ({ toast }));
 vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
 
 const phone = ref(false);
+/** A wide screen: the form beside the rows. */
+const wide = vi.hoisted(() => ({ value: false }));
+vi.mock("@vueuse/core", async (original) => {
+  const { ref: make } = await import("vue");
+  return { ...(await original<object>()), useMediaQuery: () => make(wide.value) };
+});
 const confirm = vi.fn(async (_o: unknown) => true);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("shallowRef", shallowRef);
@@ -724,8 +730,9 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     const box = w.get('[data-payee="out|harborview hauling"]');
     await box.get('[data-field="category"]').setValue("utilities");
     const search = box.get('[data-field="vendor"] input');
-    expect((search.element as HTMLInputElement).value).toBe("HARBORVIEW HAULING");
-    // Text in the box is not a choice (F27).
+    // The box starts empty; the bank's name is offered under it.
+    expect((search.element as HTMLInputElement).value).toBe("");
+    // An offer is not a choice (F27).
     expect(box.get('[data-testid="vendor-none"]').text()).toContain("No vendor chosen yet.");
     await search.trigger("focus");
     await flushPromises();
@@ -880,5 +887,88 @@ describe("a sender who pays dues and an assessment", () => {
       expect.objectContaining({ rowIds: ["d1"], label: expect.objectContaining({ category: "dues", fund: "f-op" }) }),
       expect.objectContaining({ rowIds: ["d2"], label: expect.objectContaining({ category: "assessment", fund: "f-sa" }) }),
     ]);
+  });
+});
+
+describe("faster labelling (docs/plan-past-years-labelling-speed.md)", () => {
+  const paid = (id: string, amount: number, name = "SAMPLE WASTE") => row(id, "2026-03-03", amount, name, { payeeKey: payeeKey({ name }) });
+  const tick = async (w: VueWrapper, id: string) => {
+    await w.get(`[data-row="${id}"] input[type="checkbox"]`).trigger("change");
+    await flushPromises();
+  };
+  const search = async (w: VueWrapper, words: string) => {
+    await w.get('[data-testid="row-search"]').setValue(words);
+    await flushPromises();
+  };
+
+  beforeEach(() => {
+    wide.value = false;
+    world.rows = [paid("a", -100), paid("b", -100), paid("c", -450), paid("d", -450), paid("e", -1234.5, "OTHER CO")] as ReturnType<typeof freshRows>;
+  });
+  afterEach(() => (wide.value = false));
+
+  it("finds rows by words or amount, and ticks every match", async () => {
+    const w = await open();
+    await search(w, "sample waste");
+    expect(ids(w)).toEqual(["a", "b", "c", "d"]);
+    expect(w.get('[data-testid="select-every"]').text()).toBe("Select All 4 Matches");
+    await w.get('[data-testid="select-every"]').trigger("click");
+    expect(w.get('[data-testid="bulk-open"]').text()).toBe("Label 4 Rows");
+    await search(w, "$1,234.50");
+    expect(ids(w)).toEqual(["e"]);
+  });
+
+  it("ticks by amount when a searched list has more than one", async () => {
+    const w = await open();
+    expect(w.find('[data-testid="amount-picks"]').exists()).toBe(false);
+    await search(w, "sample");
+    await w.get('[data-amount="-45000"]').trigger("click");
+    expect(w.findAll('[data-row] input:checked').map((x) => x.element.closest<HTMLElement>("[data-row]")!.dataset.row)).toEqual(["c", "d"]);
+  });
+
+  it("wide: the form is beside the rows as soon as one is ticked, and keeps what was chosen", async () => {
+    wide.value = true;
+    const w = await open();
+    expect(w.find('[data-testid="past-dock"]').exists()).toBe(false);
+    await tick(w, "a");
+    expect(w.find('[data-testid="bulk-open"]').exists()).toBe(false);
+    await editor(w).get('select[data-field="category"]').setValue("utilities");
+    await tick(w, "b");
+    expect((editor(w).get('select[data-field="category"]').element as HTMLSelectElement).value).toBe("utilities");
+    calls = [];
+    await save(w);
+    expect(writes()[0]!.body.rowIds).toEqual(["a", "b"]);
+    expect(w.find('[data-testid="past-dock"]').exists()).toBe(false);
+  });
+
+  it("wide: one row opens beside the list, not inside it", async () => {
+    wide.value = true;
+    const w = await open();
+    await openRow(w, "c");
+    expect(w.get('[data-testid="row-editor"]').text()).toContain("SAMPLE WASTE");
+    expect(w.find('[data-testid="past-rows"] [data-testid="line-editor"]').exists()).toBe(false);
+    await tick(w, "a");
+    expect(w.find('[data-testid="row-editor"]').exists()).toBe(false);
+  });
+
+  it("wide: See the Rows brings a payee's rows ticked", async () => {
+    wide.value = true;
+    const w = await open();
+    await w.get('[data-payee="out|sample waste"] [data-testid="payee-see"]').trigger("click");
+    await flushPromises();
+    expect(w.get('[data-testid="bulk-editor"]').text()).toContain("Label 4 rows · $1,100.00 out");
+  });
+
+  it("confirms all the ready payees at once, after they are looked over", async () => {
+    const fee = (id: string, name: string) => row(id, "2026-03-03", -15, name, { payeeKey: name.toLowerCase(), uploaded: true, suggestion: { ...line({ amount: -15, kind: "bank_fee", category: "bank_fees", confirmed: false, suggestedFrom: "pack" }), id: "" } });
+    world.rows = [fee("x", "ALPHA"), fee("y", "BRAVO"), fee("z", "CHARLIE")] as ReturnType<typeof freshRows>;
+    const w = await open();
+    await w.get('[data-testid="payees-review-open"]').trigger("click");
+    await w.get('[data-review="out|charlie"] input').trigger("change");
+    calls = [];
+    await w.get('[data-testid="payees-confirm-all"]').trigger("click");
+    await flushPromises();
+    expect(writes().flatMap((c) => c.body.rowIds)).toEqual(["x", "y"]);
+    expect(toast.success).toHaveBeenCalledWith("2 rows labelled");
   });
 });

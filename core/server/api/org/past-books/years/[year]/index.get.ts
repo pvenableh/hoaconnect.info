@@ -25,7 +25,7 @@ import { lockedMonthsIn, yearSpecs } from "#core/server/utils/past-year-rules";
 import { RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/past-rate-routes";
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
 import { memoryFactsFor, memoryIndex, memorySpec } from "#core/server/utils/bank-learner";
-import { payeeKey } from "#core/shared/bank/payee-key";
+import { storedPayeeKey } from "#core/shared/bank/payee-key";
 import { duesPerBill, pastRateOf } from "#core/shared/bank/past-rates";
 import { PAYMENT_NAME_FIELDS, partyUnitLabel, partyVendorLabel, paymentNameFacts } from "#core/server/utils/payment-names";
 import { isSchemaMissing } from "#core/server/bank/sync";
@@ -108,7 +108,7 @@ export default defineEventHandler(async (event) => {
   const fundOfAccount = new Map((data.accounts ?? []).map((a) => [String(a.id), fundsOn ? accountFundOf({ fund: bankRefId(a.fund) }, funds) : bankRefId(a.fund)]));
   const operating = accountFundOf(null, funds);
   const vendorNames = new Map((data.vendors ?? []).map((v) => [String(v.id), partyVendorLabel(v)]));
-  const keyOf = (r: Record<string, any>): string => r.payee_key || payeeKey(r);
+  const keyOf = (r: Record<string, any>): string => storedPayeeKey(r);
   // The homes each sender's confirmed money-in rows name.
   const confirmed = new Map<string, string[]>();
   for (const r of data.rows ?? []) {

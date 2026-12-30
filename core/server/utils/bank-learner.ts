@@ -15,7 +15,7 @@
 import * as sdk from "@directus/sdk";
 import { expenseCategoryLabel } from "#core/shared/finance/categories";
 import { cents } from "#core/shared/money/charge-corrections";
-import { payeeOfRow } from "#core/shared/bank/payee-key";
+import { payeeOfRow, storedPayeeKey } from "#core/shared/bank/payee-key";
 import {
   assistantFact, directionOf, emptyMemory, learn, memoryFact, type Answer, type Direction, type Memory, type MemoryFact,
 } from "#core/shared/bank/payee-memory";
@@ -57,7 +57,7 @@ async function learn_(orgId: string, rows: readonly LearnRow[]): Promise<void> {
   const todo = rows.flatMap((r) => {
     if (r.pending) return [];
     if (!r.answer && !r.learned) return [];
-    const payee = r.payee_key ? { key: r.payee_key, label: payeeOfRow(r).label } : payeeOfRow(r);
+    const payee = { key: storedPayeeKey(r), label: payeeOfRow(r).label };
     const direction = directionOf(cents(r.amount));
     if (!payee.key || !direction) return [];
     return [{ row: r, payee, direction, key: memoryKey(orgId, direction, payee.key) }];

@@ -33,6 +33,8 @@ const props = defineProps<{
   category?: string | null;
   /** Text to start the search with (Vendors to tidy). */
   seed?: string;
+  /** A name to offer under the empty box: its matches, or adding it, without typing. */
+  offer?: string;
   inputId?: string;
 }>();
 const emit = defineEmits<{ "update:modelValue": [value: string | null]; picked: [vendor: PickedVendor | null] }>();
@@ -49,7 +51,7 @@ let seq = 0;
 async function search() {
   const mine = ++seq;
   try {
-    const r = await $fetch<{ vendors: Hit[]; near: Hit[] }>("/api/org/vendors", { query: { orgId: props.orgId, q: q.value.trim() } });
+    const r = await $fetch<{ vendors: Hit[]; near: Hit[] }>("/api/org/vendors", { query: { orgId: props.orgId, q: q.value.trim() || props.offer || "" } });
     if (mine !== seq) return;
     hits.value = r.vendors ?? [];
     near.value = r.near ?? [];
@@ -70,9 +72,16 @@ const start = () => {
   open.value = true;
   if (!searched.value) void search();
 };
+const offering = () => {
+  if (!props.offer || props.modelValue || q.value) return;
+  open.value = true;
+  void search();
+};
 onMounted(() => {
   if (props.seed) void search();
+  else offering();
 });
+watch(() => props.offer, offering);
 
 function pick(v: PickedVendor | null) {
   emit("update:modelValue", v?.id ?? null);
@@ -84,7 +93,7 @@ function pick(v: PickedVendor | null) {
   searched.value = false;
 }
 
-const typed = computed(() => q.value.trim());
+const typed = computed(() => q.value.trim() || props.offer?.trim() || "");
 const canAdd = computed(() => !!typed.value && searched.value && !hits.value.some((h) => h.label.toLowerCase() === typed.value.toLowerCase()));
 
 async function add() {
@@ -120,6 +129,7 @@ async function add() {
         @focus="start"
       />
       <div v-if="open && searched" class="space-y-1" data-testid="vendor-results">
+        <p v-if="offer && !q && (hits.length || near.length || canAdd)" class="type-meta t-text-muted px-3 pt-1" data-testid="vendor-offer">From the bank's name:</p>
         <AppButton
           v-for="h in hits"
           :key="h.id"
@@ -150,7 +160,7 @@ async function add() {
           v-if="canAdd"
           type="button"
           variant="outline"
-          class="w-full min-h-11 h-auto justify-start whitespace-normal break-all text-left"
+          class="w-full min-h-11 h-auto justify-start whitespace-normal wrap-anywhere text-left"
           :saving="saving.is()"
           saving-label="Adding…"
           data-testid="vendor-add-new"

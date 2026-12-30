@@ -133,9 +133,26 @@ function dropTail(tokens: string[]): string[] {
   }
 }
 
+const ACH_NAME = /\bORIG CO NAME:\s*/i;
+/**
+ * Where the company's name ends in an ACH description. Statements drop or
+ * reorder the labels after it ("Orig Desc Date:", "Desc Entry Descr:", "Ind
+ * Name:"), and each shape once made its own payee.
+ */
+const ACH_END = /\s(?:ORIG(?=\s|$)|DESC\b|CO ENTRY\b|ENTRY DESCR|SEC:|TRACE#|EED:|IND(?=\s+(?:ID|NAME|IND)\b|\s*$))/i;
+
+/** An ACH description cut back to its company name; anything else as it is. */
+function achName(text: string): string {
+  const found = ACH_NAME.exec(text);
+  if (!found) return text;
+  const rest = text.slice(found.index + found[0].length).replace(/\s+/g, " ");
+  const end = rest.search(ACH_END);
+  return `ORIG CO NAME:${end > 0 ? rest.slice(0, end) : rest}`;
+}
+
 /** The label of one description, before falling back to the merchant field. */
 function labelOf(text: string | null | undefined): string {
-  const who = payeeOf(text);
+  const who = payeeOf(text && achName(text));
   if (!who) return "";
   const tokens = dropTail(dropIds(stripPrefixes(split(who))));
   let label = tokens.join(" ");
@@ -154,6 +171,16 @@ export function payeeOfRow(row: PayeeKeyInput): Payee {
     if (label) return { key: nameKey(label), label, rail: PERSON_RAIL.test(String(text)) ? "person" : null };
   }
   return { key: "", label: "", rail: null };
+}
+
+/**
+ * A stored row's payee key. An ACH row is read again from its words, so rows
+ * saved before `achName` group and remember with the rest.
+ */
+export function storedPayeeKey(row: PayeeKeyInput & { payee_key?: unknown }): string {
+  const stored = row.payee_key ? String(row.payee_key) : "";
+  if (stored && !ACH_NAME.test(String(row.name ?? ""))) return stored;
+  return payeeKey(row) || stored;
 }
 
 /** The comparable payee of a bank row; "" when it names no one. */

@@ -2,7 +2,7 @@
  * The payee key (docs/spec-bank-learner.md §2). Every payee here is made up.
  */
 import { describe, expect, it } from "vitest";
-import { payeeKey, payeeLabel, payeeOfRow } from "#core/shared/bank/payee-key";
+import { payeeKey, payeeLabel, payeeOfRow, storedPayeeKey } from "#core/shared/bank/payee-key";
 import { nameKey } from "#core/shared/bank/payment-names";
 
 const KEYS: Array<[string, string]> = [
@@ -102,5 +102,22 @@ describe("person rails (§2.1)", () => {
     expect(payeeOfRow({ name: "CASH APP*FOXGLOVE CLEANING" }).rail).toBe("person");
     expect(payeeOfRow({ name: "PAYPAL *POOLPRO SUPPLY" }).rail).toBeNull();
     expect(payeeOfRow({ name: "SQ *GREENLEAF LAWN" }).rail).toBeNull();
+  });
+});
+
+describe("ACH wording cut back to the company", () => {
+  it.each([
+    "Orig CO Name:Sample Gas Desc Date: CO Entry Descr:Bill Sec:PPD Ind Name:Maple Court",
+    "Orig CO Name:Sample Gas Orig Desc Date: CO Entry Descr:Bill Sec:PPD Eed: Ind ID: Ind Name:Maple Court",
+    "Orig CO Name:Sample Gas Desc Entry Descr:Bill",
+    "Orig CO Name:Sample Gas Entry Descr:Bill",
+    "Orig CO Name:Sample Gas Ind Name:Maple Court",
+    "Orig CO Name:Sample Gas Desc:Bill Ind Ind Name:Maple Court",
+    "ORIG CO NAME:SAMPLE GAS ORIG ID:9900 DESC DATE:10/25 CO ENTRY DESCR:BILL",
+  ])("%s", (name) => expect(payeeKey({ name })).toBe("sample gas"));
+
+  it("reads a stored ACH row again, and leaves any other stored key", () => {
+    expect(storedPayeeKey({ name: "Orig CO Name:Sample Gas Ind Name:Maple Court", payee_key: "sample gas ind name maple court" })).toBe("sample gas");
+    expect(storedPayeeKey({ name: "SOMETHING ELSE", payee_key: "kept as saved" })).toBe("kept as saved");
   });
 });

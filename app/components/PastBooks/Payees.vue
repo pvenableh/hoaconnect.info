@@ -20,6 +20,8 @@ const props = defineProps<{
   year: YearAnswer;
   orgId: string;
   phone?: boolean;
+  /** In the side panel, which scrolls by itself. */
+  narrow?: boolean;
   saving?: boolean;
   serverError?: string;
   /** Labels each part's rows with its one line; true when all of them took it. */
@@ -89,17 +91,17 @@ let restTimer: ReturnType<typeof setTimeout> | undefined;
 onBeforeUnmount(() => clearTimeout(restTimer));
 
 /** The panel stays where it is and the next payee takes the focus. */
-async function answered(g: Group, at: number) {
+async function answered(id: string, at: number) {
   openId.value = null;
   await nextTick();
   const next = shown.value[Math.min(at, shown.value.length - 1)];
-  if (next && next.id !== g.id) root.value?.querySelector<HTMLElement>(`[data-payee="${CSS.escape(next.id)}"] button`)?.focus();
+  if (next && next.id !== id) root.value?.querySelector<HTMLElement>(`[data-payee="${CSS.escape(next.id)}"] button`)?.focus();
 }
 
 /** The panel does not move when the counts above it change height (F33). */
-async function send(g: Group, parts: Array<{ rowIds: string[]; label: Record<string, unknown> }>) {
-  const at = shown.value.findIndex((x) => x.id === g.id);
-  pressed.value = g.id;
+async function send(id: string, parts: Array<{ rowIds: string[]; label: Record<string, unknown> }>) {
+  const at = shown.value.findIndex((x) => x.id === id);
+  pressed.value = id;
   const top = () => root.value?.getBoundingClientRect().top ?? 0;
   const was = top();
   clearTimeout(restTimer);
@@ -108,14 +110,15 @@ async function send(g: Group, parts: Array<{ rowIds: string[]; label: Record<str
   // A refused answer keeps its payee where it is, so there is nothing to wait for.
   if (ok) restTimer = setTimeout(() => (resting.value = false), PAUSE_MS);
   else resting.value = false;
-  if (ok) await answered(g, at);
+  if (ok) await answered(id, at);
   await nextTick();
-  const moved = top() - was;
+  const moved = props.narrow ? 0 : top() - was;
   if (moved) window.scrollBy({ top: moved, behavior: "instant" });
+  return ok;
 }
 
-function confirm(g: Group) {
-  if (resting.value) return;
+/** The suggestion as label requests. */
+function partsOf(g: Group) {
   const s = g.suggestion!;
   // Dues and assessments are saved apart, each with its own account's category and fund (F31).
   const parts = new Map<string, PastRow[]>();
@@ -123,7 +126,7 @@ function confirm(g: Group) {
     const key = s.kind === "owner_payment" ? `${r.suggestion?.category ?? ""}|${r.suggestion?.fund ?? ""}` : "";
     parts.set(key, [...(parts.get(key) ?? []), r]);
   }
-  void send(g, [...parts.values()].map((rows) => {
+  return [...parts.values()].map((rows) => {
     const funds = new Set(rows.map((r) => r.suggestion?.fund ?? null));
     return {
       rowIds: rows.map((r) => r.id),
@@ -138,12 +141,37 @@ function confirm(g: Group) {
         suggestedReason: s.suggestedReason ?? null,
       },
     };
-  }));
+  });
+}
+
+function confirm(g: Group) {
+  if (!resting.value) void send(g.id, partsOf(g));
+}
+
+// ── All that are ready, once looked over ──
+const readyGroups = computed(() => ordered.value.filter((g) => ready.value.has(g.id)));
+const reviewing = ref(false);
+const unticked = ref(new Set<string>());
+const chosen = computed(() => readyGroups.value.filter((g) => !unticked.value.has(g.id)));
+const chosenRows = computed(() => chosen.value.reduce((n, g) => n + g.rowIds.length, 0));
+function reviewAll() {
+  openId.value = null;
+  unticked.value = new Set();
+  reviewing.value = true;
+}
+function tick(id: string) {
+  const next = new Set(unticked.value);
+  if (!next.delete(id)) next.add(id);
+  unticked.value = next;
+}
+async function confirmAll() {
+  if (resting.value || !chosen.value.length) return;
+  if (await send("all", chosen.value.flatMap(partsOf))) reviewing.value = false;
 }
 
 function save(g: Group, lines: Array<ReturnType<typeof wireLine>>) {
   const { amount: _whole, forMonths: _months, ...label } = lines[0]!;
-  void send(g, [{ rowIds: [...g.rowIds], label }]);
+  void send(g.id, [{ rowIds: [...g.rowIds], label }]);
 }
 </script>
 
@@ -156,7 +184,27 @@ function save(g: Group, lines: Array<ReturnType<typeof wireLine>>) {
       </p>
       <p v-else class="text-sm t-text-muted">Every payee is labelled.</p>
     </div>
-    <ul v-if="groups.length" class="divide-y rounded-xl border">
+    <div v-if="reviewing" class="space-y-2" data-testid="payees-review">
+      <p class="text-sm t-text">Look these over. Untick any that is wrong.</p>
+      <ul class="divide-y rounded-xl border" :class="narrow ? '' : 'max-h-[60vh] overflow-y-auto'">
+        <li v-for="g in readyGroups" :key="g.id" :data-review="g.id">
+          <label class="flex cursor-pointer items-start gap-3 p-3">
+            <input type="checkbox" class="mt-0.5 size-4" :checked="!unticked.has(g.id)" @change="tick(g.id)">
+            <span class="min-w-0 space-y-0.5">
+              <span class="block text-sm t-text break-words tabular-nums"><span class="font-medium">{{ g.label }}</span> · {{ rowsWord(g.rowIds.length) }} · {{ money(g.totalCents / 100) }} {{ g.direction }}</span>
+              <span class="block text-xs t-text-muted">{{ suggestionText(g) }}</span>
+            </span>
+          </label>
+        </li>
+      </ul>
+      <div class="flex flex-wrap gap-2">
+        <AppButton size="sm" :saving="saving" :disabled="saving || !chosen.length" data-testid="payees-confirm-all" @click="confirmAll">Confirm {{ chosen.length }} {{ chosen.length === 1 ? "Payee" : "Payees" }} · {{ rowsWord(chosenRows) }}</AppButton>
+        <AppButton size="sm" variant="ghost" @click="reviewing = false">Cancel</AppButton>
+      </div>
+    </div>
+    <AppButton v-else-if="readyGroups.length > 1" size="sm" data-testid="payees-review-open" @click="reviewAll">Confirm All {{ readyGroups.length }} Ready</AppButton>
+    <!-- Held to part of the window, so the rows start on the first screen. -->
+    <ul v-if="groups.length && !reviewing" class="divide-y rounded-xl border" :class="narrow || phone || openId ? '' : 'max-h-[45vh] overflow-y-auto'">
       <li v-for="g in shown" :key="g.id" class="space-y-2 p-3" :data-payee="g.id">
         <div class="flex flex-wrap items-start justify-between gap-2">
           <div class="min-w-0 space-y-0.5">

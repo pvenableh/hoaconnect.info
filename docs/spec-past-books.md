@@ -745,6 +745,9 @@ snapshot:layout`.
 
 ## 14. Screens, at 375 and 1280
 
+Search, the form beside the rows on wide screens, ticking by amount and Confirm All Ready:
+`docs/plan-past-years-labelling-speed.md`.
+
 **Upload Statements** (`docs/plan-bank-pdf-wizard.md`, "Wizard design") opens a wizard for every
 file: all accounts' monthly PDFs in one drop (Files, then Check and fix), each read once, the account
 asked and never guessed. A CSV, OFX, QFX or QBO goes to the upload sheet. On a phone PDFs, CSV and
