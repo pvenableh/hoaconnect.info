@@ -8,6 +8,7 @@
  */
 
 import { isConnectionAddon, isPhoneAddon } from "#core/shared/billing/addons";
+import { uploadSizeError } from "#core/app/utils/photo-upload";
 
 export interface StorageFile {
   id: string;
@@ -173,6 +174,9 @@ export const useOrgStorage = () => {
     file: File,
     opts: { folderId?: string; source?: StorageSource; title?: string } = {}
   ) => {
+    // Over the host's body limit, the request would fail with no reason given.
+    const tooBig = uploadSizeError(file);
+    if (tooBig) throw new Error(tooBig);
     const fd = new FormData();
     fd.append("file", file);
     if (orgId()) fd.append("orgId", orgId()!);

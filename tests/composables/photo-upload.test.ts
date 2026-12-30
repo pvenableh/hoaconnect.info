@@ -2,7 +2,7 @@
 // is redrawn smaller; everything else comes back as it was. The canvas and
 // createImageBitmap are mocked: happy-dom has neither.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { FILE_TOO_BIG, PHOTO_TOO_BIG, fitForUpload, fitPhoto, isPhoto, needsFit, PHOTO_UPLOAD_MAX_BYTES } from "#core/app/utils/photo-upload";
+import { FILE_TOO_BIG, PHOTO_TOO_BIG, fitForUpload, fitPhoto, isPhoto, needsFit, PHOTO_UPLOAD_MAX_BYTES, uploadSizeError } from "#core/app/utils/photo-upload";
 
 const MB = 1024 * 1024;
 
@@ -153,5 +153,18 @@ describe("fitForUpload", () => {
     drawn = [];
     blobSizes = [9 * MB, 9 * MB, 9 * MB, 9 * MB];
     expect(await fitForUpload(fakeFile("b.jpg", "image/jpeg", 30 * MB))).toEqual({ error: PHOTO_TOO_BIG });
+  });
+});
+
+describe("uploadSizeError", () => {
+  it("passes a file at the cap and refuses one over it, with the photo or file message", () => {
+    expect(uploadSizeError(fakeFile("a.pdf", "application/pdf", PHOTO_UPLOAD_MAX_BYTES))).toBeNull();
+    expect(uploadSizeError(fakeFile("a.pdf", "application/pdf", PHOTO_UPLOAD_MAX_BYTES + 1))).toBe(FILE_TOO_BIG);
+    expect(uploadSizeError(fakeFile("a.jpg", "image/jpeg", 6 * MB))).toBe(PHOTO_TOO_BIG);
+    expect(uploadSizeError(fakeFile("scan.heic", "", 6 * MB))).toBe(PHOTO_TOO_BIG);
+  });
+
+  it("takes a different cap", () => {
+    expect(uploadSizeError(fakeFile("a.pdf", "application/pdf", 2 * MB), 1 * MB)).toBe(FILE_TOO_BIG);
   });
 });

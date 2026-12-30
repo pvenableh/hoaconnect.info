@@ -9,6 +9,7 @@
  */
 
 import { failureReason } from "#core/shared/failure-reason"
+import { uploadSizeError } from '#core/app/utils/photo-upload'
 
 export const useDirectusFiles = () => {
   const config = useRuntimeConfig()
@@ -156,6 +157,9 @@ export const useDirectusFiles = () => {
     if (!loggedIn.value) {
       throw new Error('Authentication required')
     }
+    // Over the host's body limit, the request would fail with no reason given.
+    const tooBig = uploadSizeError(file)
+    if (tooBig) throw new Error(tooBig)
 
     const formData = new FormData()
     formData.append('file', file)

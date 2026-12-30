@@ -136,6 +136,16 @@ export const PHOTO_TOO_BIG = "That photo is over 4 MB. Save a smaller copy and t
 export const FILE_TOO_BIG = "That file is over 4 MB. Save a smaller copy and try again.";
 
 /**
+ * The size check alone, for an upload that sends the file as picked: the
+ * message when it is over the cap, else null. Checked in the browser because
+ * the host refuses an oversized body before the route can say why.
+ */
+export function uploadSizeError(file: Pick<File, "type" | "name" | "size">, maxBytes = PHOTO_UPLOAD_MAX_BYTES): string | null {
+  if (file.size <= maxBytes) return null;
+  return isPhoto(file) ? PHOTO_TOO_BIG : FILE_TOO_BIG;
+}
+
+/**
  * fitPhoto, then the size check every upload shares: the file to send, or the
  * message to show when it is still over the cap (a photo that couldn't be
  * made to fit, or any other file over it). `preparing` is true while a photo
@@ -155,6 +165,7 @@ export async function fitForUpload(
       if (opts.preparing) opts.preparing.value = false;
     }
   }
-  if (ready.size > max) return { error: isPhoto(file) ? PHOTO_TOO_BIG : FILE_TOO_BIG };
+  const error = uploadSizeError({ type: file.type, name: file.name, size: ready.size }, max);
+  if (error) return { error };
   return { file: ready };
 }
