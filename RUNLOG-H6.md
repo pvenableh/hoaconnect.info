@@ -61,3 +61,17 @@ The new member row, two sent emails, one draft ("Copy of H6 proof one") and one 
 
 1. May the test community get a street address, so a Community email can prove unsubscribe?
 2. Please click both links in "H6 proof one" to prove a tracked click.
+
+## Addendum 2026-12-30: Community send with the unsubscribe link
+
+Peter authorised, in chat: a fake street address on `payments-test`, and one Community email to the two authorised addresses.
+
+- **Org setting changed (the only one).** `hoa_organizations` (Payments Test HOA): `street_address` null -> `1 Test Street`, `zip` null -> `33139` (city Miami Beach and state FL were already set). The check (`orgMailingAddress`) needs a street plus a city or zip. Reverting means setting both back to null.
+- **Send.** "H6 community proof two", class Community, custom audience of the two authorised members (checked by member id in the send dialog: exactly two, nobody skipped). CC and BCC empty. One Send press, no schedule. Status `sent`, 2 recipient rows, both `sent`. The five test-*@ members got nothing.
+- **Guard.** `OUTBOUND_EMAIL_ONLY_TO` in this worktree's `.env` widened to the two addresses for the send, then restored to the original single address (checked in the file after). The dev server started for this was stopped.
+- **Read-only checks (no link opened or clicked).**
+  - Both members hold a valid 32-character unsubscribe token. The send path reads it live per recipient and builds the footer link `/unsubscribe?token=...&e=<email id>`, plus a List-Unsubscribe header.
+  - Tracking: the send carries the email id, so click and open tracking are switched on for the message (`withTracking`). The rewrite itself happens at SendGrid and shows only in the delivered copy; not seen from here.
+  - The link's host is `APP_URL`, which is the live site. Live site, made-up token: `/unsubscribe?token=...` renders the "invalid link" state, not the no-token page. A real token therefore lands on the signed page (the bare link is what shows "doesn't say whose subscription").
+  - The body has a link to https://example.com/h6-link for click tracking.
+- **For Peter:** open "H6 community proof two" in either inbox. Click the example.com link in the body (tracked click), then the unsubscribe link in the footer. It should open a page naming the community and asking to confirm. Do not confirm unless you want to opt that member out.
