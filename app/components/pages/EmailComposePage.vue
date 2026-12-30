@@ -23,6 +23,8 @@ const props = defineProps<{
   mode?: "notice";
   /** A template to start from (the Templates page's Use). */
   template?: string;
+  /** `ai`: a new email that opens in the builder with the AI wizard open (the New email sheet's AI start). */
+  start?: "ai";
 }>();
 
 // Phones (W9.2): a plain email opens the NoticeComposer; a designed (block)
@@ -305,7 +307,22 @@ const openTemplatePicker = async () => {
   }
 };
 
-const applyTemplate = (tpl: HoaEmailTemplate) => {
+const { confirm } = useConfirm();
+
+/** Words on the page that applying a template would replace. */
+const hasWordsToReplace = () => !!form.subject.trim() || !/^(\s|<p>(<br\s*\/?>)?<\/p>)*$/.test(form.content);
+
+/** Starts from the template; asks first when the email already has words. Says whether it applied. */
+const applyTemplate = async (tpl: HoaEmailTemplate): Promise<boolean> => {
+  if (hasWordsToReplace()) {
+    showTemplatePicker.value = false;
+    const ok = await confirm({
+      title: `Replace this email with "${tpl.name}"?`,
+      body: "The subject and content you have written will be replaced by the template's. You can undo this only by leaving without saving.",
+      confirmLabel: "Replace",
+    });
+    if (!ok) return false;
+  }
   if (tpl.subject) form.subject = tpl.subject;
   openContent(tpl.content || form.content, tpl.content_mode, tpl.content ? (tpl as any).builder_canvas : null);
   if (tpl.email_type) pickEmailType(tpl.email_type);
@@ -314,6 +331,7 @@ const applyTemplate = (tpl: HoaEmailTemplate) => {
   if (tpl.include_board_footer != null) form.includeBoardFooter = tpl.include_board_footer;
   showTemplatePicker.value = false;
   toast.success(`Started from "${tpl.name}"`);
+  return true;
 };
 
 // The Templates page's "Use" arrives as ?template=<id>: start from it once,
@@ -329,8 +347,8 @@ watch(
       });
       const tpl = templates.find((t) => t.id === props.template);
       if (tpl) {
-        applyTemplate(tpl);
         startedFromTemplate.value = true;
+        await applyTemplate(tpl);
       }
     } catch {
       toast.error("That template didn't load");
@@ -338,6 +356,14 @@ watch(
   },
   { immediate: true }
 );
+
+// The New email sheet's AI start (?start=ai): a new email that opens in the
+// builder, with the AI wizard open. Never for a saved draft or a template start.
+const openAiWizard = ref(false);
+if (props.start === "ai" && !props.emailId && !props.template) {
+  form.contentMode = "builder";
+  openAiWizard.value = true;
+}
 
 const showSaveTemplate = ref(false);
 const savingTemplate = useSaving();
@@ -382,7 +408,6 @@ const saveAsTemplate = async () => {
 };
 
 // ---- Merge fields ----
-const { confirm } = useConfirm();
 const tiptapRef = ref<{ insertText: (t: string) => void } | null>(null);
 const mjmlRef = ref<HTMLTextAreaElement | null>(null);
 const mjmlHasCursor = ref(false);
@@ -1522,6 +1547,7 @@ useSeoMeta({
                       v-model:mjml="form.content"
                       v-model:canvas="builderCanvas"
                       :org-id="orgId"
+                      :open-wizard="openAiWizard"
                       @update:subject="
                         (s: string) => {
                           if (s) form.subject = s;

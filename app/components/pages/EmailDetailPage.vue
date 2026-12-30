@@ -1,13 +1,7 @@
 <script setup lang="ts">
 import { escapeRichText } from "#core/shared/rich-text";
 import { toast } from "vue-sonner";
-import {
-  Dialog,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { HoaEmailsFile } from "#core/types/directus";
 import { recipientChip } from "#core/shared/email/send-progress";
 import { planUnknownResend } from "#core/shared/email/resend-unknown";
@@ -163,7 +157,7 @@ const deliveryChartData = computed(() => {
     { label: "Delivered", value: delivered, color: "#22c55e" },
     { label: "Failed", value: failed, color: "#ef4444" },
     { label: "Pending", value: pending, color: "#a1a1aa" },
-  ].filter(d => d.value > 0);
+  ].filter((d) => d.value > 0);
 });
 
 const engagementChartData = computed(() => {
@@ -174,14 +168,14 @@ const engagementChartData = computed(() => {
     { label: "Clicks", value: activityStats.value.uniqueClicks, color: "#8b5cf6" },
     { label: "Bounces", value: activityStats.value.bounces, color: "#f97316" },
     { label: "Spam Reports", value: activityStats.value.spamReports, color: "#ef4444" },
-  ].filter(d => d.value > 0);
+  ].filter((d) => d.value > 0);
 });
 
 const eventTypeBreakdown = computed(() => {
   if (!recentActivity.value.length) return [];
 
   const counts: Record<string, number> = {};
-  recentActivity.value.forEach(a => {
+  recentActivity.value.forEach((a) => {
     counts[a.event] = (counts[a.event] || 0) + 1;
   });
 
@@ -197,11 +191,13 @@ const eventTypeBreakdown = computed(() => {
     deferred: "#eab308",
   };
 
-  return Object.entries(counts).map(([event, value]) => ({
-    label: event.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase()),
-    value,
-    color: colorMap[event] || "#71717a",
-  })).sort((a, b) => b.value - a.value);
+  return Object.entries(counts)
+    .map(([event, value]) => ({
+      label: event.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+      value,
+      color: colorMap[event] || "#71717a",
+    }))
+    .sort((a, b) => b.value - a.value);
 });
 
 // Delete confirmation
@@ -230,6 +226,20 @@ const canRemove = computed(() => canRemoveEmail(email.value?.status, ((email.val
 // Edit draft
 const handleEdit = () => {
   navigateToOrg(comms.path(`/compose?id=${props.emailId}`));
+};
+
+// Duplicate: a copy as a draft with no schedule, counters or recipients, opened to edit.
+const duplicating = useSaving();
+const handleDuplicate = async () => {
+  await duplicating.run(async () => {
+    try {
+      const res = await $fetch<{ draftId: string }>(`/api/email/${props.emailId}/duplicate`, { method: "POST" });
+      toast.success("Copied to a new draft");
+      await navigateToOrg(comms.path(`/compose?id=${res.draftId}`));
+    } catch (error: any) {
+      toast.error(failureReason(error, "Couldn't copy the email"));
+    }
+  });
 };
 
 // "Resend to these N unknown" (core/shared/email/resend-unknown.ts): only for a
@@ -301,7 +311,7 @@ const factsSentence = computed(() =>
         uniqueOpens: activityStats.value?.uniqueOpens ?? null,
         bounces: activityStats.value?.bounces ?? null,
       })
-    : "",
+    : ""
 );
 const recipientGroups = computed(() => groupRecipients(recipientRows.value, openedSet.value, !!activityStats.value));
 // Opens are matched to people from the latest events the activity route
@@ -420,13 +430,10 @@ const recipientColumns = [
   { key: "status", label: "Status", sortable: true },
 ];
 
-const attachmentKey = (a: string | HoaEmailsFile) =>
-  typeof a === "string" ? a : a.id;
+const attachmentKey = (a: string | HoaEmailsFile) => (typeof a === "string" ? a : a.id);
 
 const attachmentFile = (a: string | HoaEmailsFile) =>
-  typeof a === "object" && a && typeof a.directus_files_id === "object"
-    ? a.directus_files_id
-    : null;
+  typeof a === "object" && a && typeof a.directus_files_id === "object" ? a.directus_files_id : null;
 
 const formatFileSize = (bytes: number) => {
   if (!bytes || bytes === 0) return "0 B";
@@ -480,595 +487,547 @@ const deliveryItems = computed(() => {
 <template>
   <div class="min-h-screen t-bg-subtle">
     <PageContainer>
-        <!-- Header -->
-        <div class="mb-6">
-          <AppButton variant="ghost" size="sm" @click="handleBack" class="mb-4">
-            <Icon name="lucide:arrow-left" class="w-4 h-4 mr-2" />
-            Back to Emails
-          </AppButton>
-        </div>
+      <!-- Header -->
+      <div class="mb-6">
+        <AppButton variant="ghost" size="sm" @click="handleBack" class="mb-4">
+          <Icon name="lucide:arrow-left" class="w-4 h-4 mr-2" />
+          Back to Emails
+        </AppButton>
+      </div>
 
-        <!-- Loading State -->
-        <div v-if="fetchStatus === 'pending'" class="text-center py-12">
-          <Icon
-            name="lucide:loader-2"
-            class="w-8 h-8 animate-spin mx-auto mb-4"
-          />
-          <p class="text-sm t-text-secondary">Loading email...</p>
-        </div>
+      <!-- Loading State -->
+      <div v-if="fetchStatus === 'pending'" class="text-center py-12">
+        <Icon name="lucide:loader-2" class="w-8 h-8 animate-spin mx-auto mb-4" />
+        <p class="text-sm t-text-secondary">Loading email...</p>
+      </div>
 
-        <!-- Not Found State -->
-        <div v-else-if="!email" class="text-center py-12">
-          <Alert variant="destructive" class="max-w-md mx-auto">
-            <Icon name="lucide:alert-circle" class="w-4 h-4" />
-            <AlertTitle>Email Not Found</AlertTitle>
-            <AlertDescription>
-              The email you're looking for doesn't exist or has been deleted.
-            </AlertDescription>
-          </Alert>
-          <AppButton @click="handleBack" class="mt-4">
-            Back to Emails
-          </AppButton>
-        </div>
+      <!-- Not Found State -->
+      <div v-else-if="!email" class="text-center py-12">
+        <Alert variant="destructive" class="max-w-md mx-auto">
+          <Icon name="lucide:alert-circle" class="w-4 h-4" />
+          <AlertTitle>Email Not Found</AlertTitle>
+          <AlertDescription> The email you're looking for doesn't exist or has been deleted. </AlertDescription>
+        </Alert>
+        <AppButton @click="handleBack" class="mt-4"> Back to Emails </AppButton>
+      </div>
 
-        <!-- Email Details - Two Column Layout -->
-        <div v-else class="flex flex-col lg:flex-row gap-6">
-          <!-- Left Column - Email Preview (max 600px) -->
-          <div class="w-full lg:w-[600px] lg:flex-shrink-0 space-y-6">
-            <!-- Email Header -->
-            <AppCard>
-              <div class="px-6">
-                <div class="flex justify-between items-start">
-                  <div class="space-y-2">
-                    <div class="flex items-center gap-2 flex-wrap">
-                      <span
-                        class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-md capitalize"
-                        :class="getStatusBadgeClass(email.status || 'draft')"
-                      >
-                        {{ email.status || 'draft' }}
-                      </span>
-                      <span class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-md t-bg-subtle t-text-secondary capitalize">
-                        {{ email.email_type }}
-                      </span>
-                    </div>
-                    <CardTitle class="text-xl">{{ email.subject }}</CardTitle>
-                    <!-- The facts sentence leads (W9.4): sent when, to how many, opened, bounced. -->
-                    <AppFactsLine data-testid="email-facts">{{ factsSentence }}</AppFactsLine>
-                    <CardDescription v-if="!isPhone" class="text-xs">
-                      <!-- Once sent, when it went; before that, when it was written. -->
-                      <template v-if="email.sent_at">Sent {{ formatDate(email.sent_at) }}</template>
-                      <template v-else>{{ formatDate(email.date_created) }}</template>
-                    </CardDescription>
-                  </div>
-                  <div class="flex gap-2">
-                    <AppButton
-                      v-if="email.status === 'draft'"
-                      variant="outline"
-                      size="sm"
-                      @click="handleEdit"
+      <!-- Email Details - Two Column Layout -->
+      <div v-else class="flex flex-col lg:flex-row gap-6">
+        <!-- Left Column - Email Preview (max 600px) -->
+        <div class="w-full lg:w-[600px] lg:flex-shrink-0 space-y-6">
+          <!-- Email Header -->
+          <AppCard>
+            <div class="px-6">
+              <div class="flex justify-between items-start">
+                <div class="space-y-2">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span
+                      class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-md capitalize"
+                      :class="getStatusBadgeClass(email.status || 'draft')"
                     >
-                      <Icon name="lucide:edit" class="w-4 h-4" />
-                    </AppButton>
-                    <AppButton
-                      v-if="canRemove"
-                      variant="destructive"
-                      size="sm"
-                      :aria-label="email.status === 'draft' ? 'Delete draft' : 'Remove failed email'"
-                      data-testid="detail-remove-email"
-                      @click="showDeleteDialog = true"
+                      {{ email.status || "draft" }}
+                    </span>
+                    <span
+                      class="inline-flex items-center px-2.5 py-0.5 text-xs font-medium rounded-md t-bg-subtle t-text-secondary capitalize"
                     >
-                      <Icon name="lucide:trash-2" class="w-4 h-4" />
-                    </AppButton>
+                      {{ email.email_type }}
+                    </span>
                   </div>
+                  <CardTitle class="text-xl">{{ email.subject }}</CardTitle>
+                  <!-- The facts sentence leads (W9.4): sent when, to how many, opened, bounced. -->
+                  <AppFactsLine data-testid="email-facts">{{ factsSentence }}</AppFactsLine>
+                  <CardDescription v-if="!isPhone" class="text-xs">
+                    <!-- Once sent, when it went; before that, when it was written. -->
+                    <template v-if="email.sent_at">Sent {{ formatDate(email.sent_at) }}</template>
+                    <template v-else>{{ formatDate(email.date_created) }}</template>
+                  </CardDescription>
                 </div>
-              </div>
-            </AppCard>
-
-            <!-- Delivery Stats -->
-            <AppSummaryStrip
-              v-if="!isPhone && (email.status === 'sent' || email.status === 'failed')"
-              :items="deliveryItems"
-            />
-
-            <!-- Why it failed, and trying again -->
-            <AppCard v-if="failureReasons.length" data-testid="detail-failure-reasons">
-              <CardContent class="py-4 space-y-3">
-                <div class="flex flex-wrap items-start gap-3">
-                  <div class="min-w-0 flex-1 text-sm">
-                    <p class="font-medium flex items-center gap-1.5">
-                      <Icon name="lucide:alert-triangle" class="w-4 h-4 text-destructive" />
-                      {{ failedCount }} {{ failedCount === 1 ? "recipient" : "recipients" }} failed
-                    </p>
-                    <p class="t-text-secondary">
-                      SendGrid refused {{ failedCount === 1 ? "this message" : "these messages" }}, so nothing reached {{ failedCount === 1 ? "this person" : "these people" }}.
-                    </p>
-                  </div>
+                <div class="flex gap-2">
+                  <AppButton v-if="email.status === 'draft'" variant="outline" size="sm" @click="handleEdit">
+                    <Icon name="lucide:edit" class="w-4 h-4" />
+                  </AppButton>
                   <AppButton
-                    v-if="retryPlan.memberIds.length"
-                    size="sm"
                     variant="outline"
-                    :saving="retrying.is()"
-                    saving-label="Making draft…"
-                    data-testid="detail-retry-failed"
-                    @click="handleRetryFailed"
+                    size="sm"
+                    aria-label="Duplicate email"
+                    :saving="duplicating.is()"
+                    data-testid="detail-duplicate-email"
+                    @click="handleDuplicate"
                   >
-                    <Icon name="lucide:rotate-cw" class="w-4 h-4 mr-1.5" />
-                    Retry {{ retryPlan.memberIds.length }} failed
+                    <Icon name="lucide:copy" class="w-4 h-4" />
+                  </AppButton>
+                  <AppButton
+                    v-if="canRemove"
+                    variant="destructive"
+                    size="sm"
+                    :aria-label="email.status === 'draft' ? 'Delete draft' : 'Remove failed email'"
+                    data-testid="detail-remove-email"
+                    @click="showDeleteDialog = true"
+                  >
+                    <Icon name="lucide:trash-2" class="w-4 h-4" />
                   </AppButton>
                 </div>
-                <ul class="space-y-2">
-                  <li
-                    v-for="item in failureReasons"
-                    :key="item.reason"
-                    class="rounded-lg t-bg-subtle p-3 text-sm"
-                  >
-                    <p v-if="item.hint" class="font-medium">{{ item.hint }}</p>
-                    <p class="t-text-secondary break-words" :class="item.hint ? 'text-xs mt-1' : ''">
-                      <span v-if="failureReasons.length > 1 || item.count !== failedCount">{{ item.count }} × </span>{{ item.reason }}
-                    </p>
-                  </li>
-                </ul>
-                <p v-if="retryPlan.memberIds.length" class="text-xs t-text-muted">
-                  Retry makes a draft addressed to just {{ retryPlan.memberIds.length === 1 ? "this person" : "these people" }}. Nothing is sent until you review it and press Send.
-                </p>
-              </CardContent>
-            </AppCard>
+              </div>
+            </div>
+          </AppCard>
 
-            <!-- Resend to the unknown (after an hour with no SendGrid event) -->
-            <AppCard v-if="resendPlan" data-testid="detail-resend-unknown">
-              <CardContent class="py-4 flex flex-wrap items-center gap-3">
+          <!-- Delivery Stats -->
+          <AppSummaryStrip v-if="!isPhone && (email.status === 'sent' || email.status === 'failed')" :items="deliveryItems" />
+
+          <!-- Why it failed, and trying again -->
+          <AppCard v-if="failureReasons.length" data-testid="detail-failure-reasons">
+            <CardContent class="py-4 space-y-3">
+              <div class="flex flex-wrap items-start gap-3">
                 <div class="min-w-0 flex-1 text-sm">
-                  <p class="font-medium">
-                    {{ resendPlan.memberIds.length + resendPlan.waiting }} unknown
+                  <p class="font-medium flex items-center gap-1.5">
+                    <Icon name="lucide:alert-triangle" class="w-4 h-4 text-destructive" />
+                    {{ failedCount }} {{ failedCount === 1 ? "recipient" : "recipients" }} failed
                   </p>
                   <p class="t-text-secondary">
-                    <template v-if="resendPlan.memberIds.length">
-                      SendGrid hasn't reported on {{ resendPlan.memberIds.length === 1 ? "this person" : "these people" }} in over an hour, so the email most likely didn't reach them.
-                    </template>
-                    <template v-if="resendPlan.waiting">
-                      {{ resendPlan.waiting }} {{ resendPlan.waiting === 1 ? "is" : "are" }} still within the hour SendGrid gets to report, until {{ resendReadyAt }}.
-                    </template>
+                    SendGrid refused {{ failedCount === 1 ? "this message" : "these messages" }}, so nothing reached
+                    {{ failedCount === 1 ? "this person" : "these people" }}.
                   </p>
                 </div>
                 <AppButton
-                  v-if="resendPlan.memberIds.length"
+                  v-if="retryPlan.memberIds.length"
                   size="sm"
                   variant="outline"
-                  :saving="resending.is()"
+                  :saving="retrying.is()"
                   saving-label="Making draft…"
-                  data-testid="detail-resend-open"
-                  @click="resendSheetOpen = true"
+                  data-testid="detail-retry-failed"
+                  @click="handleRetryFailed"
                 >
-                  <Icon name="lucide:mail-plus" class="w-4 h-4 mr-1.5" />
-                  Resend to {{ resendPlan.memberIds.length }} unknown
-                </AppButton>
-              </CardContent>
-            </AppCard>
-
-            <!-- Recipients grouped by what happened (phones, W9.4); the desk keeps its table below. -->
-            <section v-if="isPhone && recipientGroups.length" class="space-y-4" data-testid="recipient-groups" aria-label="Recipients">
-              <div
-                v-for="group in recipientGroups"
-                :key="group.key"
-                class="space-y-2"
-                :data-testid="`recipient-group-${group.key}`"
-              >
-                <h2 class="type-section px-1">
-                  {{ group.label }} <span class="t-text-muted tabular-nums" data-testid="recipient-group-count">· {{ group.rows.length }}</span>
-                </h2>
-                <AppGroupedList>
-                  <AppGroupedRow
-                    v-for="row in groupRowsShown(group)"
-                    :key="row.id"
-                    :title="row.recipient_name || row.recipient_email || 'Recipient'"
-                    :meta="row.recipient_name ? row.recipient_email : undefined"
-                    :status="recipientDot(row).tone"
-                    :status-label="recipientDot(row).label"
-                    :trailing="recipientDot(row).label"
-                    data-testid="recipient-group-row"
-                  />
-                </AppGroupedList>
-                <AppButton
-                  v-if="group.rows.length > GROUP_PREVIEW && !expandedGroups.has(group.key)"
-                  variant="ghost"
-                  size="sm"
-                  class="w-full"
-                  :data-testid="`recipient-group-show-all-${group.key}`"
-                  @click="showAllIn(group.key)"
-                >
-                  Show all {{ group.rows.length }}
+                  <Icon name="lucide:rotate-cw" class="w-4 h-4 mr-1.5" />
+                  Retry {{ retryPlan.memberIds.length }} failed
                 </AppButton>
               </div>
-              <p v-if="unmatchedOpens" class="type-meta t-text-muted px-1" data-testid="recipient-opens-note">
-                {{ unmatchedOpens }} more {{ unmatchedOpens === 1 ? "person" : "people" }} opened; their opens are older than the latest events shown here.
+              <ul class="space-y-2">
+                <li v-for="item in failureReasons" :key="item.reason" class="rounded-lg t-bg-subtle p-3 text-sm">
+                  <p v-if="item.hint" class="font-medium">{{ item.hint }}</p>
+                  <p class="t-text-secondary break-words" :class="item.hint ? 'text-xs mt-1' : ''">
+                    <span v-if="failureReasons.length > 1 || item.count !== failedCount">{{ item.count }} × </span>{{ item.reason }}
+                  </p>
+                </li>
+              </ul>
+              <p v-if="retryPlan.memberIds.length" class="text-xs t-text-muted">
+                Retry makes a draft addressed to just {{ retryPlan.memberIds.length === 1 ? "this person" : "these people" }}. Nothing is
+                sent until you review it and press Send.
               </p>
-            </section>
+            </CardContent>
+          </AppCard>
 
-            <!-- Email Content Preview -->
-            <AppCard>
-              <div class="px-6">
-                <CardTitle class="text-sm font-medium t-text-secondary">Email Preview</CardTitle>
+          <!-- Resend to the unknown (after an hour with no SendGrid event) -->
+          <AppCard v-if="resendPlan" data-testid="detail-resend-unknown">
+            <CardContent class="py-4 flex flex-wrap items-center gap-3">
+              <div class="min-w-0 flex-1 text-sm">
+                <p class="font-medium">{{ resendPlan.memberIds.length + resendPlan.waiting }} unknown</p>
+                <p class="t-text-secondary">
+                  <template v-if="resendPlan.memberIds.length">
+                    SendGrid hasn't reported on {{ resendPlan.memberIds.length === 1 ? "this person" : "these people" }} in over an hour, so
+                    the email most likely didn't reach them.
+                  </template>
+                  <template v-if="resendPlan.waiting">
+                    {{ resendPlan.waiting }} {{ resendPlan.waiting === 1 ? "is" : "are" }} still within the hour SendGrid gets to report,
+                    until {{ resendReadyAt }}.
+                  </template>
+                </p>
               </div>
-              <CardContent class="p-0">
-                <div class="border rounded-lg overflow-hidden t-bg-subtle">
-                  <div class="max-w-[600px] mx-auto bg-white">
-                    <div class="p-4">
-                      <!-- A sandboxed frame, not v-html: an email may be raw HTML with its own
+              <AppButton
+                v-if="resendPlan.memberIds.length"
+                size="sm"
+                variant="outline"
+                :saving="resending.is()"
+                saving-label="Making draft…"
+                data-testid="detail-resend-open"
+                @click="resendSheetOpen = true"
+              >
+                <Icon name="lucide:mail-plus" class="w-4 h-4 mr-1.5" />
+                Resend to {{ resendPlan.memberIds.length }} unknown
+              </AppButton>
+            </CardContent>
+          </AppCard>
+
+          <!-- Recipients grouped by what happened (phones, W9.4); the desk keeps its table below. -->
+          <section v-if="isPhone && recipientGroups.length" class="space-y-4" data-testid="recipient-groups" aria-label="Recipients">
+            <div v-for="group in recipientGroups" :key="group.key" class="space-y-2" :data-testid="`recipient-group-${group.key}`">
+              <h2 class="type-section px-1">
+                {{ group.label }}
+                <span class="t-text-muted tabular-nums" data-testid="recipient-group-count">· {{ group.rows.length }}</span>
+              </h2>
+              <AppGroupedList>
+                <AppGroupedRow
+                  v-for="row in groupRowsShown(group)"
+                  :key="row.id"
+                  :title="row.recipient_name || row.recipient_email || 'Recipient'"
+                  :meta="row.recipient_name ? row.recipient_email : undefined"
+                  :status="recipientDot(row).tone"
+                  :status-label="recipientDot(row).label"
+                  :trailing="recipientDot(row).label"
+                  data-testid="recipient-group-row"
+                />
+              </AppGroupedList>
+              <AppButton
+                v-if="group.rows.length > GROUP_PREVIEW && !expandedGroups.has(group.key)"
+                variant="ghost"
+                size="sm"
+                class="w-full"
+                :data-testid="`recipient-group-show-all-${group.key}`"
+                @click="showAllIn(group.key)"
+              >
+                Show all {{ group.rows.length }}
+              </AppButton>
+            </div>
+            <p v-if="unmatchedOpens" class="type-meta t-text-muted px-1" data-testid="recipient-opens-note">
+              {{ unmatchedOpens }} more {{ unmatchedOpens === 1 ? "person" : "people" }} opened; their opens are older than the latest
+              events shown here.
+            </p>
+          </section>
+
+          <!-- Email Content Preview -->
+          <AppCard>
+            <div class="px-6">
+              <CardTitle class="text-sm font-medium t-text-secondary">Email Preview</CardTitle>
+            </div>
+            <CardContent class="p-0">
+              <div class="border rounded-lg overflow-hidden t-bg-subtle">
+                <div class="max-w-[600px] mx-auto bg-white">
+                  <div class="p-4">
+                    <!-- A sandboxed frame, not v-html: an email may be raw HTML with its own
                            styles. No scripts and no origin of ours; its links open in a tab. -->
-                      <iframe
-                        :srcdoc="emailDocument"
-                        sandbox="allow-popups allow-popups-to-escape-sandbox"
-                        title="Email preview"
-                        class="block w-full h-[60vh] bg-white"
-                        data-testid="email-preview"
-                      />
-                    </div>
+                    <iframe
+                      :srcdoc="emailDocument"
+                      sandbox="allow-popups allow-popups-to-escape-sandbox"
+                      title="Email preview"
+                      class="block w-full h-[60vh] bg-white"
+                      data-testid="email-preview"
+                    />
                   </div>
                 </div>
-              </CardContent>
-            </AppCard>
-
-            <!-- Attachments -->
-            <AppCard v-if="email.attachments && email.attachments.length > 0">
-              <div class="px-6">
-                <CardTitle class="text-sm font-medium flex items-center gap-2">
-                  <Icon name="lucide:paperclip" class="w-4 h-4" />
-                  Attachments ({{ email.attachments.length }})
-                </CardTitle>
               </div>
-              <CardContent class="pt-0">
-                <div class="space-y-1">
-                  <div
-                    v-for="attachment in email.attachments"
-                    :key="attachmentKey(attachment)"
-                    class="flex items-center gap-2 p-2 t-bg-subtle rounded text-sm"
-                  >
-                    <Icon name="lucide:file" class="w-4 h-4 t-text-muted" />
-                    <span class="truncate flex-1">
-                      {{ attachmentFile(attachment)?.filename_download || 'Attachment' }}
-                    </span>
-                    <span class="text-xs t-text-muted">
-                      {{ formatFileSize(attachmentFile(attachment)?.filesize) }}
-                    </span>
-                  </div>
+            </CardContent>
+          </AppCard>
+
+          <!-- Attachments -->
+          <AppCard v-if="email.attachments && email.attachments.length > 0">
+            <div class="px-6">
+              <CardTitle class="text-sm font-medium flex items-center gap-2">
+                <Icon name="lucide:paperclip" class="w-4 h-4" />
+                Attachments ({{ email.attachments.length }})
+              </CardTitle>
+            </div>
+            <CardContent class="pt-0">
+              <div class="space-y-1">
+                <div
+                  v-for="attachment in email.attachments"
+                  :key="attachmentKey(attachment)"
+                  class="flex items-center gap-2 p-2 t-bg-subtle rounded text-sm"
+                >
+                  <Icon name="lucide:file" class="w-4 h-4 t-text-muted" />
+                  <span class="truncate flex-1">
+                    {{ attachmentFile(attachment)?.filename_download || "Attachment" }}
+                  </span>
+                  <span class="text-xs t-text-muted">
+                    {{ formatFileSize(attachmentFile(attachment)?.filesize) }}
+                  </span>
                 </div>
-              </CardContent>
-            </AppCard>
-
-            <!-- Send progress (the send queue) -->
-            <AppCard v-if="isQueuedSend && sendProgress.progress.value" data-testid="detail-send-progress">
-              <CardContent class="py-4">
-                <CommunicationsSendProgress
-                  :progress="sendProgress.progress.value"
-                  :resuming="sendProgress.resuming.value"
-                  :resume-error="sendProgress.resumeError.value"
-                  @resume="sendProgress.resume()"
-                />
-              </CardContent>
-            </AppCard>
-
-            <!-- Recipients List (the desk) -->
-            <AppCard v-if="!isPhone && email.recipients && email.recipients.length > 0">
-              <div class="px-6">
-                <CardTitle class="text-sm font-medium">
-                  Recipients ({{ email.recipients.length }})
-                </CardTitle>
               </div>
-              <CardContent class="pt-0">
-                <div class="max-h-60 overflow-y-auto">
-                  <AppDataTable
-                    :columns="recipientColumns"
-                    :rows="email.recipients"
-                    sticky-header
-                    empty-title="No recipients"
-                    empty-description="This email has nobody on it yet."
-                    empty-icon="lucide:users"
-                  >
-                    <template #cell-recipient_name="{ value }">{{ value || "—" }}</template>
-                    <template #cell-recipient_email="{ value }">
-                      <span class="t-text-secondary">{{ value }}</span>
-                    </template>
-                    <template #cell-status="{ value, row }">
-                      <span
-                        v-if="isQueuedSend"
-                        class="inline-flex items-center px-1.5 py-0.5 text-xs font-medium rounded"
-                        :class="chipFor(row).class"
-                        :title="(row as any).error_message || undefined"
-                        data-testid="recipient-chip"
-                      >
-                        {{ chipFor(row).label }}
-                      </span>
-                      <span
-                        v-else
-                        class="inline-flex items-center px-1.5 py-0.5 text-xs font-medium rounded capitalize"
-                        :class="getRecipientStatusBadgeClass((value as string) || 'pending')"
-                      >
-                        {{ value || "pending" }}
-                      </span>
-                    </template>
-                  </AppDataTable>
-                </div>
-              </CardContent>
-            </AppCard>
-          </div>
+            </CardContent>
+          </AppCard>
 
-          <!-- Right Column - Activity Tabs -->
-          <div class="flex-1 min-w-0">
-            <AppCard class="h-full">
-              <div class="px-6">
-                <CardTitle class="flex items-center gap-2">
-                  <Icon name="lucide:activity" class="w-5 h-5" />
-                  Email Activity
-                </CardTitle>
-              </div>
-              <CardContent>
-                <AppSegmentedControl
-                  v-model="activeTab"
-                  :items="tabItems"
-                  size="sm"
-                  fill
-                  label="Email detail views"
-                  class="mb-4"
-                />
+          <!-- Send progress (the send queue) -->
+          <AppCard v-if="isQueuedSend && sendProgress.progress.value" data-testid="detail-send-progress">
+            <CardContent class="py-4">
+              <CommunicationsSendProgress
+                :progress="sendProgress.progress.value"
+                :resuming="sendProgress.resuming.value"
+                :resume-error="sendProgress.resumeError.value"
+                @resume="sendProgress.resume()"
+              />
+            </CardContent>
+          </AppCard>
 
-                <AppTabPanels :value="activeTab" :items="tabItems">
-
-                  <!-- Activity List Tab -->
-                  <div v-if="activeTab === 'activity'" class="mt-0">
-                    <!-- Engagement Stats Row -->
-                    <div
-                      v-if="activityStats"
-                      class="grid grid-cols-4 gap-2 mb-4"
+          <!-- Recipients List (the desk) -->
+          <AppCard v-if="!isPhone && email.recipients && email.recipients.length > 0">
+            <div class="px-6">
+              <CardTitle class="text-sm font-medium"> Recipients ({{ email.recipients.length }}) </CardTitle>
+            </div>
+            <CardContent class="pt-0">
+              <div class="max-h-60 overflow-y-auto">
+                <AppDataTable
+                  :columns="recipientColumns"
+                  :rows="email.recipients"
+                  sticky-header
+                  empty-title="No recipients"
+                  empty-description="This email has nobody on it yet."
+                  empty-icon="lucide:users"
+                >
+                  <template #cell-recipient_name="{ value }">{{ value || "—" }}</template>
+                  <template #cell-recipient_email="{ value }">
+                    <span class="t-text-secondary">{{ value }}</span>
+                  </template>
+                  <template #cell-status="{ value, row }">
+                    <span
+                      v-if="isQueuedSend"
+                      class="inline-flex items-center px-1.5 py-0.5 text-xs font-medium rounded"
+                      :class="chipFor(row).class"
+                      :title="(row as any).error_message || undefined"
+                      data-testid="recipient-chip"
                     >
-                      <div class="text-center p-2 rounded-lg bg-blue-100 dark:bg-blue-500/15">
-                        <p class="text-lg font-bold text-blue-700 dark:text-blue-200">{{ activityStats.uniqueOpens }}</p>
-                        <p class="text-xs text-blue-700 dark:text-blue-200">Opens</p>
-                      </div>
-                      <div class="text-center p-2 rounded-lg bg-purple-100 dark:bg-purple-500/15">
-                        <p class="text-lg font-bold text-purple-700 dark:text-purple-200">{{ activityStats.uniqueClicks }}</p>
-                        <p class="text-xs text-purple-700 dark:text-purple-200">Clicks</p>
-                      </div>
-                      <div class="text-center p-2 rounded-lg bg-warning/15">
-                        <p class="text-lg font-bold text-warning">{{ activityStats.bounces }}</p>
-                        <p class="text-xs text-warning">Bounces</p>
-                      </div>
-                      <div class="text-center p-2 rounded-lg bg-destructive/15">
-                        <p class="text-lg font-bold text-destructive">{{ activityStats.spamReports }}</p>
-                        <p class="text-xs text-destructive">Spam</p>
-                      </div>
-                    </div>
+                      {{ chipFor(row).label }}
+                    </span>
+                    <span
+                      v-else
+                      class="inline-flex items-center px-1.5 py-0.5 text-xs font-medium rounded capitalize"
+                      :class="getRecipientStatusBadgeClass((value as string) || 'pending')"
+                    >
+                      {{ value || "pending" }}
+                    </span>
+                  </template>
+                </AppDataTable>
+              </div>
+            </CardContent>
+          </AppCard>
+        </div>
 
-                    <!-- Clicked URLs -->
-                    <div v-if="clickedUrls.length > 0" class="mb-4">
-                      <h4 class="text-sm font-medium t-text-secondary mb-2 flex items-center gap-2">
-                        <Icon name="lucide:link" class="w-4 h-4" />
-                        Top Links
-                      </h4>
-                      <div class="space-y-1">
-                        <div
-                          v-for="link in clickedUrls.slice(0, 5)"
-                          :key="link.url"
-                          class="flex items-center justify-between p-2 t-bg-subtle rounded text-sm"
-                        >
-                          <a
-                            :href="link.url"
-                            target="_blank"
-                            class="text-primary hover:underline truncate max-w-[70%]"
-                          >
-                            {{ link.url }}
-                          </a>
-                          <span class="t-text-muted text-xs">{{ link.count }} clicks</span>
-                        </div>
-                      </div>
-                    </div>
+        <!-- Right Column - Activity Tabs -->
+        <div class="flex-1 min-w-0">
+          <AppCard class="h-full">
+            <div class="px-6">
+              <CardTitle class="flex items-center gap-2">
+                <Icon name="lucide:activity" class="w-5 h-5" />
+                Email Activity
+              </CardTitle>
+            </div>
+            <CardContent>
+              <AppSegmentedControl v-model="activeTab" :items="tabItems" size="sm" fill label="Email detail views" class="mb-4" />
 
-                    <!-- Activity Feed -->
-                    <div>
-                      <h4 class="text-sm font-medium t-text-secondary mb-2">Recent Activity</h4>
-                      <div v-if="recentActivity.length > 0" class="space-y-1 max-h-[400px] overflow-y-auto">
-                        <div
-                          v-for="activity in recentActivity"
-                          :key="activity.id"
-                          class="flex items-center gap-2 p-2 hover:t-bg-subtle rounded"
-                        >
-                          <div
-                            :class="[
-                              'p-1 rounded-full flex-shrink-0',
-                              getActivityEventInfo(activity.event).color,
-                            ]"
-                          >
-                            <Icon
-                              :name="getActivityEventInfo(activity.event).icon"
-                              class="w-3 h-3"
-                            />
-                          </div>
-                          <div class="flex-1 min-w-0">
-                            <div class="text-sm">
-                              <span class="font-medium">{{ getActivityEventInfo(activity.event).label }}</span>
-                              <span v-if="activity.recipientName" class="t-text-muted">
-                                - {{ activity.recipientName }}
-                              </span>
-                            </div>
-                            <div v-if="activity.clickedUrl" class="text-xs text-primary truncate">
-                              {{ activity.clickedUrl }}
-                            </div>
-                          </div>
-                          <div class="text-xs t-text-muted flex-shrink-0">
-                            {{ formatShortDate(activity.timestamp) }}
-                          </div>
-                        </div>
-                      </div>
-                      <div v-else class="text-center py-8 t-text-muted">
-                        <Icon name="lucide:inbox" class="w-8 h-8 mx-auto mb-2" />
-                        <p class="text-sm">No activity yet</p>
+              <AppTabPanels :value="activeTab" :items="tabItems">
+                <!-- Activity List Tab -->
+                <div v-if="activeTab === 'activity'" class="mt-0">
+                  <!-- Engagement Stats Row -->
+                  <div v-if="activityStats" class="grid grid-cols-4 gap-2 mb-4">
+                    <div class="text-center p-2 rounded-lg bg-blue-100 dark:bg-blue-500/15">
+                      <p class="text-lg font-bold text-blue-700 dark:text-blue-200">{{ activityStats.uniqueOpens }}</p>
+                      <p class="text-xs text-blue-700 dark:text-blue-200">Opens</p>
+                    </div>
+                    <div class="text-center p-2 rounded-lg bg-purple-100 dark:bg-purple-500/15">
+                      <p class="text-lg font-bold text-purple-700 dark:text-purple-200">{{ activityStats.uniqueClicks }}</p>
+                      <p class="text-xs text-purple-700 dark:text-purple-200">Clicks</p>
+                    </div>
+                    <div class="text-center p-2 rounded-lg bg-warning/15">
+                      <p class="text-lg font-bold text-warning">{{ activityStats.bounces }}</p>
+                      <p class="text-xs text-warning">Bounces</p>
+                    </div>
+                    <div class="text-center p-2 rounded-lg bg-destructive/15">
+                      <p class="text-lg font-bold text-destructive">{{ activityStats.spamReports }}</p>
+                      <p class="text-xs text-destructive">Spam</p>
+                    </div>
+                  </div>
+
+                  <!-- Clicked URLs -->
+                  <div v-if="clickedUrls.length > 0" class="mb-4">
+                    <h4 class="text-sm font-medium t-text-secondary mb-2 flex items-center gap-2">
+                      <Icon name="lucide:link" class="w-4 h-4" />
+                      Top Links
+                    </h4>
+                    <div class="space-y-1">
+                      <div
+                        v-for="link in clickedUrls.slice(0, 5)"
+                        :key="link.url"
+                        class="flex items-center justify-between p-2 t-bg-subtle rounded text-sm"
+                      >
+                        <a :href="link.url" target="_blank" class="text-primary hover:underline truncate max-w-[70%]">
+                          {{ link.url }}
+                        </a>
+                        <span class="t-text-muted text-xs">{{ link.count }} clicks</span>
                       </div>
                     </div>
                   </div>
 
-                  <!-- Charts Tab -->
-                  <div v-if="activeTab === 'charts'" class="mt-0">
-                    <!-- Delivery Chart -->
-                    <div class="mb-6">
-                      <h4 class="text-sm font-medium t-text-secondary mb-3">Delivery Status</h4>
-                      <div v-if="deliveryChartData.length > 0" class="space-y-2">
-                        <div
-                          v-for="item in deliveryChartData"
-                          :key="item.label"
-                          class="flex items-center gap-3"
-                        >
-                          <div class="w-24 text-sm t-text-secondary">{{ item.label }}</div>
-                          <div class="flex-1 h-6 t-bg-subtle rounded-full overflow-hidden">
-                            <div
-                              class="h-full rounded-full transition-all duration-500"
-                              :style="{
-                                width: `${(item.value / (email.recipient_count || 1)) * 100}%`,
-                                backgroundColor: item.color,
-                              }"
-                            ></div>
+                  <!-- Activity Feed -->
+                  <div>
+                    <h4 class="text-sm font-medium t-text-secondary mb-2">Recent Activity</h4>
+                    <div v-if="recentActivity.length > 0" class="space-y-1 max-h-[400px] overflow-y-auto">
+                      <div
+                        v-for="activity in recentActivity"
+                        :key="activity.id"
+                        class="flex items-center gap-2 p-2 hover:t-bg-subtle rounded"
+                      >
+                        <div :class="['p-1 rounded-full flex-shrink-0', getActivityEventInfo(activity.event).color]">
+                          <Icon :name="getActivityEventInfo(activity.event).icon" class="w-3 h-3" />
+                        </div>
+                        <div class="flex-1 min-w-0">
+                          <div class="text-sm">
+                            <span class="font-medium">{{ getActivityEventInfo(activity.event).label }}</span>
+                            <span v-if="activity.recipientName" class="t-text-muted"> - {{ activity.recipientName }} </span>
                           </div>
-                          <div class="w-12 text-sm font-medium text-right">{{ item.value }}</div>
+                          <div v-if="activity.clickedUrl" class="text-xs text-primary truncate">
+                            {{ activity.clickedUrl }}
+                          </div>
+                        </div>
+                        <div class="text-xs t-text-muted flex-shrink-0">
+                          {{ formatShortDate(activity.timestamp) }}
                         </div>
                       </div>
-                      <div v-else class="text-center py-4 t-text-muted text-sm">
-                        No delivery data available
-                      </div>
                     </div>
+                    <div v-else class="text-center py-8 t-text-muted">
+                      <Icon name="lucide:inbox" class="w-8 h-8 mx-auto mb-2" />
+                      <p class="text-sm">No activity yet</p>
+                    </div>
+                  </div>
+                </div>
 
-                    <!-- Engagement Chart -->
-                    <div class="mb-6">
-                      <h4 class="text-sm font-medium t-text-secondary mb-3">Engagement</h4>
-                      <div v-if="engagementChartData.length > 0" class="space-y-2">
-                        <div
-                          v-for="item in engagementChartData"
-                          :key="item.label"
-                          class="flex items-center gap-3"
-                        >
-                          <div class="w-24 text-sm t-text-secondary">{{ item.label }}</div>
-                          <div class="flex-1 h-6 t-bg-subtle rounded-full overflow-hidden">
-                            <div
-                              class="h-full rounded-full transition-all duration-500"
-                              :style="{
-                                width: `${Math.min((item.value / (email.delivered_count || 1)) * 100, 100)}%`,
-                                backgroundColor: item.color,
-                              }"
-                            ></div>
-                          </div>
-                          <div class="w-12 text-sm font-medium text-right">{{ item.value }}</div>
+                <!-- Charts Tab -->
+                <div v-if="activeTab === 'charts'" class="mt-0">
+                  <!-- Delivery Chart -->
+                  <div class="mb-6">
+                    <h4 class="text-sm font-medium t-text-secondary mb-3">Delivery Status</h4>
+                    <div v-if="deliveryChartData.length > 0" class="space-y-2">
+                      <div v-for="item in deliveryChartData" :key="item.label" class="flex items-center gap-3">
+                        <div class="w-24 text-sm t-text-secondary">{{ item.label }}</div>
+                        <div class="flex-1 h-6 t-bg-subtle rounded-full overflow-hidden">
+                          <div
+                            class="h-full rounded-full transition-all duration-500"
+                            :style="{
+                              width: `${(item.value / (email.recipient_count || 1)) * 100}%`,
+                              backgroundColor: item.color,
+                            }"
+                          ></div>
                         </div>
-                      </div>
-                      <div v-else class="text-center py-4 t-text-muted text-sm">
-                        No engagement data yet
+                        <div class="w-12 text-sm font-medium text-right">{{ item.value }}</div>
                       </div>
                     </div>
+                    <div v-else class="text-center py-4 t-text-muted text-sm">No delivery data available</div>
+                  </div>
 
-                    <!-- Event Type Breakdown -->
-                    <div>
-                      <h4 class="text-sm font-medium t-text-secondary mb-3">Event Breakdown</h4>
-                      <div v-if="eventTypeBreakdown.length > 0" class="space-y-2">
-                        <div
-                          v-for="item in eventTypeBreakdown"
-                          :key="item.label"
-                          class="flex items-center gap-3"
-                        >
-                          <div class="w-24 text-sm t-text-secondary truncate">{{ item.label }}</div>
-                          <div class="flex-1 h-6 t-bg-subtle rounded-full overflow-hidden">
-                            <div
-                              class="h-full rounded-full transition-all duration-500"
-                              :style="{
-                                width: `${(item.value / recentActivity.length) * 100}%`,
-                                backgroundColor: item.color,
-                              }"
-                            ></div>
-                          </div>
-                          <div class="w-12 text-sm font-medium text-right">{{ item.value }}</div>
+                  <!-- Engagement Chart -->
+                  <div class="mb-6">
+                    <h4 class="text-sm font-medium t-text-secondary mb-3">Engagement</h4>
+                    <div v-if="engagementChartData.length > 0" class="space-y-2">
+                      <div v-for="item in engagementChartData" :key="item.label" class="flex items-center gap-3">
+                        <div class="w-24 text-sm t-text-secondary">{{ item.label }}</div>
+                        <div class="flex-1 h-6 t-bg-subtle rounded-full overflow-hidden">
+                          <div
+                            class="h-full rounded-full transition-all duration-500"
+                            :style="{
+                              width: `${Math.min((item.value / (email.delivered_count || 1)) * 100, 100)}%`,
+                              backgroundColor: item.color,
+                            }"
+                          ></div>
                         </div>
-                      </div>
-                      <div v-else class="text-center py-4 t-text-muted text-sm">
-                        No events recorded
+                        <div class="w-12 text-sm font-medium text-right">{{ item.value }}</div>
                       </div>
                     </div>
+                    <div v-else class="text-center py-4 t-text-muted text-sm">No engagement data yet</div>
+                  </div>
 
-                    <!-- Rates Summary -->
-                    <div v-if="activityStats && email.delivered_count" class="mt-6 grid grid-cols-2 gap-4">
-                      <!-- These two rates measure the Opens and Clicks tiles above,
+                  <!-- Event Type Breakdown -->
+                  <div>
+                    <h4 class="text-sm font-medium t-text-secondary mb-3">Event Breakdown</h4>
+                    <div v-if="eventTypeBreakdown.length > 0" class="space-y-2">
+                      <div v-for="item in eventTypeBreakdown" :key="item.label" class="flex items-center gap-3">
+                        <div class="w-24 text-sm t-text-secondary truncate">{{ item.label }}</div>
+                        <div class="flex-1 h-6 t-bg-subtle rounded-full overflow-hidden">
+                          <div
+                            class="h-full rounded-full transition-all duration-500"
+                            :style="{
+                              width: `${(item.value / recentActivity.length) * 100}%`,
+                              backgroundColor: item.color,
+                            }"
+                          ></div>
+                        </div>
+                        <div class="w-12 text-sm font-medium text-right">{{ item.value }}</div>
+                      </div>
+                    </div>
+                    <div v-else class="text-center py-4 t-text-muted text-sm">No events recorded</div>
+                  </div>
+
+                  <!-- Rates Summary -->
+                  <div v-if="activityStats && email.delivered_count" class="mt-6 grid grid-cols-2 gap-4">
+                    <!-- These two rates measure the Opens and Clicks tiles above,
                            so they take the same two hues. They used to be cyan and
                            indigo, which tied them to nothing and put cyan — the
                            workspace accent — on something that is not an action. -->
-                      <div class="text-center p-4 rounded-lg bg-blue-100 dark:bg-blue-500/15">
-                        <p class="text-2xl font-bold text-blue-700 dark:text-blue-200">
-                          {{ Math.round((activityStats.uniqueOpens / email.delivered_count) * 100) }}%
-                        </p>
-                        <p class="text-sm text-blue-700 dark:text-blue-200">Open Rate</p>
-                      </div>
-                      <div class="text-center p-4 rounded-lg bg-purple-100 dark:bg-purple-500/15">
-                        <p class="text-2xl font-bold text-purple-700 dark:text-purple-200">
-                          {{ activityStats.uniqueOpens ? Math.round((activityStats.uniqueClicks / activityStats.uniqueOpens) * 100) : 0 }}%
-                        </p>
-                        <p class="text-sm text-purple-700 dark:text-purple-200">Click-to-Open</p>
-                      </div>
+                    <div class="text-center p-4 rounded-lg bg-blue-100 dark:bg-blue-500/15">
+                      <p class="text-2xl font-bold text-blue-700 dark:text-blue-200">
+                        {{ Math.round((activityStats.uniqueOpens / email.delivered_count) * 100) }}%
+                      </p>
+                      <p class="text-sm text-blue-700 dark:text-blue-200">Open Rate</p>
+                    </div>
+                    <div class="text-center p-4 rounded-lg bg-purple-100 dark:bg-purple-500/15">
+                      <p class="text-2xl font-bold text-purple-700 dark:text-purple-200">
+                        {{ activityStats.uniqueOpens ? Math.round((activityStats.uniqueClicks / activityStats.uniqueOpens) * 100) : 0 }}%
+                      </p>
+                      <p class="text-sm text-purple-700 dark:text-purple-200">Click-to-Open</p>
                     </div>
                   </div>
-                </AppTabPanels>
-              </CardContent>
-            </AppCard>
-          </div>
+                </div>
+              </AppTabPanels>
+            </CardContent>
+          </AppCard>
         </div>
+      </div>
 
-        <!-- Resend to the unknown: who it reaches, then a confirm naming the count (a centred dialog at the desk). -->
-        <AppBottomSheet
-          v-model:open="resendSheetOpen"
-          title="Resend to the unknown"
-          :description="`A new draft of this email, addressed to the ${peopleLabel(resendPeople.length)} SendGrid never reported on.`"
-          :detents="['medium', 'large']"
-          :confirm-discard="false"
-          size="sm"
-        >
-          <div class="space-y-3" data-testid="resend-sheet">
-            <AppGroupedList>
-              <AppGroupedRow
-                v-for="person in resendPeople"
-                :key="person.id"
-                :title="person.name"
-                :meta="person.email && person.email !== person.name ? person.email : undefined"
-                data-testid="resend-sheet-person"
-              />
-            </AppGroupedList>
-            <p class="type-meta t-text-secondary">
-              Some of them may already have this email, so they could get it twice. Nothing is sent now: you review the draft and send it yourself.
-            </p>
-          </div>
-          <template #footer>
-            <AppButton variant="outline" data-testid="resend-sheet-cancel" @click="resendSheetOpen = false">Cancel</AppButton>
-            <AppButton :disabled="!resendPeople.length" data-testid="resend-sheet-confirm" @click="handleResendUnknown">
-              Make Draft for {{ peopleLabel(resendPeople.length) }}
+      <!-- Resend to the unknown: who it reaches, then a confirm naming the count (a centred dialog at the desk). -->
+      <AppBottomSheet
+        v-model:open="resendSheetOpen"
+        title="Resend to the unknown"
+        :description="`A new draft of this email, addressed to the ${peopleLabel(resendPeople.length)} SendGrid never reported on.`"
+        :detents="['medium', 'large']"
+        :confirm-discard="false"
+        size="sm"
+      >
+        <div class="space-y-3" data-testid="resend-sheet">
+          <AppGroupedList>
+            <AppGroupedRow
+              v-for="person in resendPeople"
+              :key="person.id"
+              :title="person.name"
+              :meta="person.email && person.email !== person.name ? person.email : undefined"
+              data-testid="resend-sheet-person"
+            />
+          </AppGroupedList>
+          <p class="type-meta t-text-secondary">
+            Some of them may already have this email, so they could get it twice. Nothing is sent now: you review the draft and send it
+            yourself.
+          </p>
+        </div>
+        <template #footer>
+          <AppButton variant="outline" data-testid="resend-sheet-cancel" @click="resendSheetOpen = false">Cancel</AppButton>
+          <AppButton :disabled="!resendPeople.length" data-testid="resend-sheet-confirm" @click="handleResendUnknown">
+            Make Draft for {{ peopleLabel(resendPeople.length) }}
+          </AppButton>
+        </template>
+      </AppBottomSheet>
+
+      <!-- Delete Confirmation Dialog -->
+      <Dialog :open="showDeleteDialog" @update:open="(v) => deleting.active.value || (showDeleteDialog = v)">
+        <AppDialogContent>
+          <DialogHeader>
+            <DialogTitle>{{ email?.status === "draft" ? "Delete Draft" : "Remove Failed Email" }}</DialogTitle>
+            <DialogDescription>
+              <template v-if="email?.status === 'draft'">
+                Are you sure you want to delete this email draft? This action cannot be undone.
+              </template>
+              <template v-else>
+                This email reached nobody. Removing it takes it off the list for good, along with its failed recipient rows. This action
+                cannot be undone.
+              </template>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter :ref="deleting.root">
+            <AppButton variant="outline" @click="showDeleteDialog = false"> Cancel </AppButton>
+            <AppButton
+              variant="destructive"
+              :saving="deleting.is()"
+              :saving-label="email?.status === 'draft' ? 'Deleting…' : 'Removing…'"
+              @click="handleDelete"
+            >
+              {{ email?.status === "draft" ? "Delete" : "Remove" }}
             </AppButton>
-          </template>
-        </AppBottomSheet>
-
-        <!-- Delete Confirmation Dialog -->
-        <Dialog :open="showDeleteDialog" @update:open="(v) => deleting.active.value || (showDeleteDialog = v)">
-          <AppDialogContent>
-            <DialogHeader>
-              <DialogTitle>{{ email?.status === "draft" ? "Delete Draft" : "Remove Failed Email" }}</DialogTitle>
-              <DialogDescription>
-                <template v-if="email?.status === 'draft'">
-                  Are you sure you want to delete this email draft? This action cannot be undone.
-                </template>
-                <template v-else>
-                  This email reached nobody. Removing it takes it off the list for good, along with its failed recipient rows. This action cannot be undone.
-                </template>
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter :ref="deleting.root">
-              <AppButton variant="outline" @click="showDeleteDialog = false">
-                Cancel
-              </AppButton>
-              <AppButton variant="destructive" :saving="deleting.is()" :saving-label="email?.status === 'draft' ? 'Deleting…' : 'Removing…'" @click="handleDelete">
-                {{ email?.status === 'draft' ? 'Delete' : 'Remove' }}
-              </AppButton>
-            </DialogFooter>
-          </AppDialogContent>
-        </Dialog>
-      </PageContainer>
+          </DialogFooter>
+        </AppDialogContent>
+      </Dialog>
+    </PageContainer>
   </div>
 </template>

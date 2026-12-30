@@ -5,7 +5,10 @@ import type { StoredCanvas } from "#core/shared/email/canvas";
 // Authoring-only: it emits the live assembled MJML (v-model:mjml) which the host
 // composer writes into the email body, so the existing send/preview pipeline
 // delivers it unchanged. The host previews via its own MJML preview.
-const props = defineProps<{ orgId: string | null | undefined }>();
+const props = defineProps<{
+  orgId: string | null | undefined;
+  /** Open the AI wizard once, when the builder shows (the New email sheet's AI start). */ openWizard?: boolean;
+}>();
 const emit = defineEmits<{ (e: "update:subject", value: string): void }>();
 
 // v-model:mjml — the assembled document the host stores as the email content.
@@ -37,6 +40,17 @@ const showWizard = ref(false);
 // "Off means off": no AI button or wizard for someone who can't draft with AI.
 const { can } = useAiAccess();
 const aiDraftOn = computed(() => can("draft"));
+// Once, as soon as AI is known to be allowed: someone who can't draft with AI just gets the builder.
+let wizardAsked = false;
+watch(
+  aiDraftOn,
+  (on) => {
+    if (!on || !props.openWizard || wizardAsked) return;
+    wizardAsked = true;
+    showWizard.value = true;
+  },
+  { immediate: true }
+);
 function onAiApply(payload: { subject: string; previewText: string; sections: any[] }) {
   builder.populateFromAI(payload.sections);
   if (payload.subject) emit("update:subject", payload.subject);
