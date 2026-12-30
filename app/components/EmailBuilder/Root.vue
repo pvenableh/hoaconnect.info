@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { StoredCanvas } from "#core/shared/email/canvas";
+
 // The email block-builder — sidebar palette + drag-drop canvas + AI wizard.
 // Authoring-only: it emits the live assembled MJML (v-model:mjml) which the host
 // composer writes into the email body, so the existing send/preview pipeline
@@ -9,8 +11,13 @@ const emit = defineEmits<{ (e: "update:subject", value: string): void }>();
 // v-model:mjml — the assembled document the host stores as the email content.
 const mjmlOut = defineModel<string>("mjml", { default: "" });
 
+// v-model:canvas — the blocks, saved beside the content. Read once, as the
+// builder opens: the host gives it a new :key to show another canvas.
+const canvasOut = defineModel<StoredCanvas | null>("canvas", { default: null });
+
 const orgIdRef = toRef(props, "orgId");
 const builder = useEmailBuilder(orgIdRef);
+if (canvasOut.value) builder.load(canvasOut.value);
 
 onMounted(() => builder.loadLibrary());
 watch(orgIdRef, () => builder.loadLibrary());
@@ -18,9 +25,10 @@ watch(orgIdRef, () => builder.loadLibrary());
 // Push assembled MJML up whenever the canvas changes (empty canvas → empty body,
 // so switching to the builder with no blocks doesn't clobber existing content).
 watch(
-  builder.mjml,
-  (v) => {
+  [builder.mjml, builder.stored],
+  ([v, stored]) => {
     mjmlOut.value = builder.isEmpty.value ? "" : v;
+    canvasOut.value = stored;
   },
   { immediate: false }
 );

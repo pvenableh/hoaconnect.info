@@ -9,6 +9,10 @@ import { findUnknownTags } from "#core/shared/email/merge-fields";
 import { EMAIL_VISIBILITIES, emailVisibilityOf, mayBePublic, type EmailVisibility } from "#core/shared/email/visibility";
 import { recurrenceOptions, recurrenceSentence, type RecurrenceRule } from "#core/shared/email/recurrence";
 import { canBeEssential, defaultEmailClass, isEmailClass, type EmailClass } from "#core/shared/email/email-class";
+import type { StoredCanvas } from "#core/shared/email/canvas";
+import { readCanvas } from "#core/shared/email/canvas";
+import { openedSubject } from "#core/shared/email/draft";
+import { useEmailDraft } from "#core/app/composables/useEmailDraft";
 import { countWords, scheduleConfirm, scheduleTime, sendConfirm } from "#core/shared/email/notice";
 
 const props = defineProps<{
@@ -85,6 +89,24 @@ const setEmailClass = (value: string) => {
 // The block-builder authors MJML into form.content, so the save/send/preview
 // pipeline treats "builder" exactly as "mjml" — only the editor UI differs.
 const apiContentMode = computed<"visual" | "mjml">(() => (form.contentMode === "builder" ? "mjml" : form.contentMode));
+
+// The builder's blocks, saved beside the content so a draft or a template
+// reopens in the builder. Content changed anywhere else no longer comes from
+// them, so they go. A new key makes the builder open another canvas.
+const builderCanvas = shallowRef<StoredCanvas | null>(null);
+const builderKey = ref(0);
+const openContent = (content: string, mode: unknown, canvas: unknown) => {
+  builderCanvas.value = mode === "mjml" ? readCanvas(canvas) : null;
+  builderKey.value++;
+  form.content = content;
+  form.contentMode = mode !== "mjml" ? "visual" : builderCanvas.value ? "builder" : "mjml";
+};
+watch(
+  () => form.content,
+  () => {
+    if (form.contentMode !== "builder") builderCanvas.value = null;
+  }
+);
 
 // Attachment state
 interface AttachmentInfo {
@@ -201,15 +223,14 @@ watch(
   existingEmail,
   (email) => {
     if (email) {
-      form.subject = email.subject || "";
-      form.content = email.content || "";
+      form.subject = openedSubject(email.subject);
+      openContent(email.content || "", (email as any).content_mode, (email as any).builder_canvas);
       form.emailType = email.email_type || "basic";
       form.emailClass =
         isEmailClass((email as any).email_class) && canBeEssential(form.emailType)
           ? (email as any).email_class
           : defaultEmailClass(form.emailType);
       form.visibility = emailVisibilityOf((email as any).visibility);
-      form.contentMode = (email as any).content_mode === "mjml" ? "mjml" : "visual";
       form.greeting = email.greeting || "";
       form.salutation = email.salutation || "";
       form.includeBoardFooter = email.include_board_footer ?? true;
@@ -286,9 +307,8 @@ const openTemplatePicker = async () => {
 
 const applyTemplate = (tpl: HoaEmailTemplate) => {
   if (tpl.subject) form.subject = tpl.subject;
-  if (tpl.content) form.content = tpl.content;
+  openContent(tpl.content || form.content, tpl.content_mode, tpl.content ? (tpl as any).builder_canvas : null);
   if (tpl.email_type) pickEmailType(tpl.email_type);
-  form.contentMode = tpl.content_mode === "mjml" ? "mjml" : "visual";
   if (tpl.greeting != null) form.greeting = tpl.greeting;
   if (tpl.salutation != null) form.salutation = tpl.salutation;
   if (tpl.include_board_footer != null) form.includeBoardFooter = tpl.include_board_footer;
@@ -351,6 +371,7 @@ const saveAsTemplate = async () => {
         greeting: form.greeting || null,
         salutation: form.salutation || null,
         include_board_footer: form.includeBoardFooter,
+        builder_canvas: canvasForSave(),
       });
       toast.success("Saved as template");
       showSaveTemplate.value = false;
@@ -446,6 +467,27 @@ const targetingForSave = () => {
   }
   return { recipientFilter: recipientFilter.value as "all" | "owners" | "tenants", recipientIds: undefined };
 };
+
+const canvasForSave = () => (form.contentMode === "builder" ? builderCanvas.value : null);
+
+/** Everything a save of this email writes: Save Draft, autosave, and the save before a first send or test. */
+const draftBody = () => ({
+  subject: form.subject,
+  content: form.content,
+  emailType: form.emailType,
+  emailClass: form.emailClass,
+  visibility: form.visibility,
+  ...targetingForSave(),
+  contentMode: apiContentMode.value,
+  greeting: form.greeting || undefined,
+  salutation: form.salutation || undefined,
+  includeBoardFooter: form.includeBoardFooter,
+  headerText: form.headerText || undefined,
+  attachmentIds: form.attachmentIds.length > 0 ? [...form.attachmentIds] : undefined,
+  cc: form.cc.length > 0 ? [...form.cc] : undefined,
+  bcc: form.bcc.length > 0 ? [...form.bcc] : undefined,
+  canvas: canvasForSave() ?? undefined,
+});
 
 // ── Who can open the web version (docs/email-sending.md §12) ──────────────
 // Public is offered only for an email to all members; narrowing the audience
@@ -563,6 +605,8 @@ const handlePreview = async () => {
 
 // Save, send, schedule and the test send: one at a time, the page held meanwhile.
 const saving = useSaving();
+/** The same, with autosave held off: it waits for one on its way and starts none beside this. */
+const runHeld = <T,>(key: string, work: () => Promise<T>) => saving.run(key, () => draft.hold(work));
 
 // Save draft
 const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
@@ -572,33 +616,21 @@ const handleSaveDraft = async (key: "draft" | "unschedule" = "draft") => {
   }
   const org = orgId.value;
 
-  return saving.run(key, async () => {
+  return runHeld(key, async () => {
     try {
       const result = await guarded((expect) =>
         emailSystem.saveDraft({
           ...(expect ? { expect } : {}),
           emailId: currentEmailId.value,
           organizationId: org,
-          subject: form.subject,
-          content: form.content,
-          emailType: form.emailType,
-          emailClass: form.emailClass,
-          visibility: form.visibility,
-          ...targetingForSave(),
-          contentMode: apiContentMode.value,
-          greeting: form.greeting || undefined,
-          salutation: form.salutation || undefined,
-          includeBoardFooter: form.includeBoardFooter,
-          headerText: form.headerText || undefined,
+          ...draftBody(),
           status: "draft",
-          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-          cc: form.cc.length > 0 ? form.cc : undefined,
-          bcc: form.bcc.length > 0 ? form.bcc : undefined,
         })
       );
       // "Review theirs": their draft is on screen, nothing was saved.
       if (!result) return;
       currentEmailId.value = result.email.id;
+      draft.finish();
       toast.success("Draft saved");
       navigateToOrg(comms.path());
       return result;
@@ -625,7 +657,7 @@ const handleSend = async () => {
     return;
   }
 
-  await saving.run("send", async () => {
+  await runHeld("send", async () => {
     try {
       // For new emails, save first to create the record, then send
       let emailId = currentEmailId.value;
@@ -634,21 +666,8 @@ const handleSend = async () => {
         // Save as draft first to get an emailId
         const saveResult = await emailSystem.saveDraft({
           organizationId: org,
-          subject: form.subject,
-          content: form.content,
-          emailType: form.emailType,
-          emailClass: form.emailClass,
-          visibility: form.visibility,
-          ...targetingForSave(),
-          contentMode: apiContentMode.value,
-          greeting: form.greeting || undefined,
-          salutation: form.salutation || undefined,
-          includeBoardFooter: form.includeBoardFooter,
-          headerText: form.headerText || undefined,
+          ...draftBody(),
           status: "draft",
-          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
-          cc: form.cc.length > 0 ? form.cc : undefined,
-          bcc: form.bcc.length > 0 ? form.bcc : undefined,
         });
         emailId = saveResult.email.id;
         // A send that fails from here is tried again on this same email.
@@ -679,6 +698,7 @@ const handleSend = async () => {
       // A saved draft is checked before it goes out; "Review theirs" sends nothing.
       const result = await guarded(send);
       if (!result) return;
+      draft.finish();
 
       const held = result.stats.suppressed;
       const heldNote =
@@ -770,33 +790,26 @@ const handleSchedule = async () => {
     return;
   }
 
-  await saving.run("schedule", async () => {
+  await runHeld("schedule", async () => {
     try {
+      // A scheduled email has never stored its CC/BCC (RUNLOG-H1.md, question 2).
+      const { cc: _cc, bcc: _bcc, ...body } = draftBody();
       const done = await guarded((expect) =>
         emailSystem.saveDraft({
           ...(expect ? { expect } : {}),
           emailId: currentEmailId.value,
           organizationId: org,
-          subject: form.subject,
-          content: form.content,
-          emailType: form.emailType,
-          emailClass: form.emailClass,
-          visibility: form.visibility,
-          contentMode: apiContentMode.value,
-          greeting: form.greeting || undefined,
-          salutation: form.salutation || undefined,
-          includeBoardFooter: form.includeBoardFooter,
-          headerText: form.headerText || undefined,
+          ...body,
           status: "scheduled",
           scheduledAt: when.toISOString(),
           recurrenceRule: recurrenceRule.value,
           recurrenceTimeZone: recurrenceRule.value !== "none" ? browserTimeZone : null,
           recipientFilter: rf,
           recipientIds: rids,
-          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
         })
       );
       if (!done) return;
+      draft.finish();
       toast.success(repeatSentence.value ? `Scheduled. ${repeatSentence.value}` : `Scheduled for ${when.toLocaleString()}`);
       navigateToOrg(comms.path());
     } catch (error: any) {
@@ -978,6 +991,64 @@ watch(
 // Track current email ID (from props or after auto-save)
 const currentEmailId = ref<string | undefined>(props.emailId);
 
+// ---- The draft saves itself (useEmailDraft) ----
+// Only a draft: a scheduled email changes when Schedule or Save Draft is
+// pressed. A draft that failed to load never saves its empty form over itself,
+// and on a phone the NoticeComposer saves its own words.
+const draft = useEmailDraft({
+  emailId: currentEmailId,
+  payload: draftBody,
+  enabled: () => !!orgId.value && !phoneView.value && (!props.emailId || existingEmail.value?.status === "draft"),
+  hasContent: () => !!form.subject.trim() || !/^(\s|<p>(<br\s*\/?>)?<\/p>)*$/.test(form.content) || form.attachmentIds.length > 0,
+  askToLeave: () =>
+    confirm({
+      title: "Leave without saving?",
+      body: "Your latest changes couldn't be saved and will be lost.",
+      confirmLabel: "Leave",
+      destructive: true,
+    }),
+  save: async (body, { keepalive }): Promise<boolean> => {
+    try {
+      const result = await guarded((expect) =>
+        emailSystem.saveDraft(
+          {
+            ...body,
+            ...(expect ? { expect } : {}),
+            emailId: currentEmailId.value,
+            organizationId: orgId.value!,
+            status: "draft",
+            autosave: true,
+          },
+          { keepalive }
+        )
+      );
+      if (!result) return false;
+      if (!currentEmailId.value) {
+        currentEmailId.value = result.email.id;
+        rememberInAddress(result.email.id);
+      }
+      return true;
+    } catch (e: any) {
+      if (e?.data?.data?.code === "not_a_draft") {
+        draft.stop();
+        toast.error(failureReason(e, "This email is no longer a draft, so your latest changes were not saved."));
+      }
+      throw e;
+    }
+  },
+});
+const draftFailure = computed(() => (draft.failure.value ? failureReason(draft.failure.value, "The draft didn't save") : undefined));
+onBeforeRouteLeave(() => draft.confirmLeave());
+
+/** A new email's first save puts its id in the address, so a reload opens it again. The page itself stays as it is. */
+const rememberInAddress = (id: string) => {
+  // Saved on the way out: the address already belongs to the next page.
+  if (window.location.pathname !== composePath) return;
+  const current = `${composePath}?id=${encodeURIComponent(id)}`;
+  window.history.replaceState({ ...window.history.state, current }, "", current);
+};
+const composePath = typeof window !== "undefined" ? window.location.pathname : "";
+
 // ---- Someone else on this draft (docs/spec-presence.md) ----
 // Presence while a saved draft differs from what was loaded; the save-time
 // check on its save, schedule and send. "Review theirs" copies my subject and
@@ -987,7 +1058,11 @@ const loadedSnapshot = ref<string | null>(null);
 watch(
   existingEmail,
   (email) => {
-    if (email) nextTick(() => (loadedSnapshot.value = formSnapshot()));
+    if (email)
+      nextTick(() => {
+        loadedSnapshot.value = formSnapshot();
+        draft.rebase();
+      });
   },
   { immediate: true }
 );
@@ -1026,7 +1101,7 @@ const phoneView = computed<"notice" | "designed" | null>(() => {
 });
 // What the NoticeComposer starts from: the draft, or the template's words.
 const noticeSeed = computed(() => {
-  if (existingEmail.value) return existingEmail.value;
+  if (existingEmail.value) return { ...existingEmail.value, subject: openedSubject(existingEmail.value.subject) };
   if (startedFromTemplate.value) return { subject: form.subject, content: form.content, email_type: form.emailType } as any;
   return null;
 });
@@ -1091,6 +1166,8 @@ const handleTestEmail = async () => {
 
   await saving.run("test", async () => {
     testEmailResults.value = [];
+    // The test's "View in browser" link opens the stored draft: store the latest words first.
+    await draft.flush();
 
     try {
       // Auto-save as draft first if no email ID exists
@@ -1100,19 +1177,8 @@ const handleTestEmail = async () => {
       if (!emailId) {
         const saveResult = await emailSystem.saveDraft({
           organizationId: org,
-          subject: form.subject,
-          content: form.content,
-          emailType: form.emailType,
-          emailClass: form.emailClass,
-          visibility: form.visibility,
-          ...targetingForSave(),
-          contentMode: apiContentMode.value,
-          greeting: form.greeting || undefined,
-          salutation: form.salutation || undefined,
-          includeBoardFooter: form.includeBoardFooter,
-          headerText: form.headerText || undefined,
+          ...draftBody(),
           status: "draft",
-          attachmentIds: form.attachmentIds.length > 0 ? form.attachmentIds : undefined,
         });
         emailId = saveResult.email.id;
         currentEmailId.value = emailId;
@@ -1155,7 +1221,14 @@ useSeoMeta({
 </script>
 
 <template>
-  <div class="min-h-screen t-bg-subtle">
+  <div
+    class="min-h-screen t-bg-subtle"
+    @keydown.capture="draft.touch"
+    @pointerdown.capture="draft.touch"
+    @input.capture="draft.touch"
+    @paste.capture="draft.touch"
+    @drop.capture="draft.touch"
+  >
     <div :class="phoneView ? 'px-4 pb-6 pt-2' : 'p-6'">
       <div :ref="saving.root" class="max-w-5xl mx-auto">
         <!-- Phones and Quick notice (W9.2): the plain NoticeComposer, or a
@@ -1253,6 +1326,7 @@ useSeoMeta({
           description="Create and send emails to your HOA members."
         >
           <template #actions>
+            <CommunicationsDraftSavePill :state="draft.state.value" :reason="draftFailure" @retry="draft.flush()" />
             <AppButton variant="outline" size="sm" @click="openTemplatePicker">
               <Icon name="lucide:layout-template" class="w-4 h-4 mr-2" />
               Start from template
@@ -1444,8 +1518,10 @@ useSeoMeta({
                   />
                   <div v-else-if="form.contentMode === 'builder'" @focusin="onBuilderFocusin">
                     <EmailBuilderRoot
-                      :org-id="orgId"
+                      :key="builderKey"
                       v-model:mjml="form.content"
+                      v-model:canvas="builderCanvas"
+                      :org-id="orgId"
                       @update:subject="
                         (s: string) => {
                           if (s) form.subject = s;

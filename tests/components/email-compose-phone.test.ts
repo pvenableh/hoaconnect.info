@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+import { defineComponent, h, ref, resolveComponent, shallowRef, Suspense } from "vue";
 import AppDeskOnly from "../../app/components/App/DeskOnly.vue";
 import { useDeskLink } from "../../core/app/composables/useDeskLink";
 
@@ -52,6 +52,9 @@ vi.stubGlobal("useEmailSystem", () => ({
   previewEmail: vi.fn(),
 }));
 vi.stubGlobal("useEmailTemplates", () => ({}));
+const leaveGuards: Array<() => Promise<boolean>> = [];
+vi.stubGlobal("onBeforeRouteLeave", (fn: () => Promise<boolean>) => leaveGuards.push(fn));
+vi.stubGlobal("shallowRef", shallowRef);
 vi.stubGlobal("useEditingPresence", () => ({ others: ref([]) }));
 vi.stubGlobal("useSaveGuard", (await import("#core/app/composables/useSaveGuard")).useSaveGuard);
 vi.stubGlobal("useOrgStorage", () => ({}));
@@ -344,5 +347,109 @@ describe("EmailComposePage keeps one draft", () => {
     expect(saveDraft).toHaveBeenCalledTimes(1);
     go();
     await flushPromises();
+  });
+});
+
+/**
+ * The draft saves itself, and a builder draft reopens as blocks
+ * (useEmailDraft.test.ts has the timing and the overlaps).
+ */
+describe("EmailComposePage autosave", () => {
+  const canvas = {
+    version: 1,
+    backgroundColor: "#ffffff",
+    blocks: [
+      {
+        block: {
+          id: "b1",
+          name: "Hero",
+          slug: "hero",
+          category: "hero",
+          mjml_source: "<mj-text>{{{t}}}</mj-text>",
+          variables_schema: null,
+        },
+        variables: { t: "Hi" },
+      },
+    ],
+  };
+  const setupState = (w: any) => (w.findComponent(EmailComposePage).vm as any).$.setupState;
+  const leave = () => leaveGuards.at(-1)!();
+  const calls = () => saveDraft.mock.calls.map((c) => (c as any[])[0]);
+  async function edit(w: any, change: Record<string, unknown>) {
+    await w.find(".min-h-screen").trigger("keydown", { key: "a" });
+    Object.assign(setupState(w).form, change);
+    await flushPromises();
+  }
+  beforeEach(() => {
+    phone.value = false;
+    window.history.replaceState({}, "", "/demo/admin/communications/compose");
+  });
+
+  it("stores a new email with no subject yet, puts its id in the address, and updates that one after", async () => {
+    const w = await mountPage();
+    await edit(w, { content: "<p>Until Friday</p>" });
+    expect(await leave()).toBe(true);
+    await edit(w, { subject: "Pool closed" });
+    expect(await leave()).toBe(true);
+    expect(calls().map((c) => [c.emailId, c.subject, c.autosave, c.status])).toEqual([
+      [undefined, "", true, "draft"],
+      ["e1", "Pool closed", true, "draft"],
+    ]);
+    expect(window.location.pathname + window.location.search).toBe("/demo/admin/communications/compose?id=e1");
+    w.unmount();
+  });
+
+  it("reopens a stored builder draft in the builder and saves its blocks back", async () => {
+    draft = {
+      id: "d4",
+      subject: "Untitled email",
+      content: "<mjml>x</mjml>",
+      content_mode: "mjml",
+      builder_canvas: canvas,
+      status: "draft",
+      recipient_filter: "all",
+    };
+    const w = await mountPage({ emailId: "d4" });
+    expect(setupState(w).form).toMatchObject({ contentMode: "builder", subject: "" });
+    await edit(w, { subject: "Spring" });
+    await leave();
+    expect(calls()[0]).toMatchObject({ emailId: "d4", contentMode: "mjml", content: "<mjml>x</mjml>", canvas });
+    // Written by hand instead: the blocks no longer say what the email says.
+    await edit(w, { contentMode: "mjml" });
+    await edit(w, { content: "<mjml>y</mjml>" });
+    await leave();
+    expect(calls().at(-1)).toMatchObject({ content: "<mjml>y</mjml>" });
+    expect(calls().at(-1).canvas).toBeUndefined();
+    w.unmount();
+  });
+
+  it("opens the same draft as MJML while the canvas field is absent", async () => {
+    draft = { id: "d4", subject: "Spring", content: "<mjml>x</mjml>", content_mode: "mjml", status: "draft", recipient_filter: "all" };
+    const w = await mountPage({ emailId: "d4" });
+    expect(setupState(w).form.contentMode).toBe("mjml");
+    w.unmount();
+  });
+
+  it("reopens a builder template as blocks", async () => {
+    const w = await mountPage();
+    setupState(w).applyTemplate({ id: "t9", name: "Newsletter", content: "<mjml>t</mjml>", content_mode: "mjml", builder_canvas: canvas });
+    await flushPromises();
+    expect(setupState(w).form).toMatchObject({ contentMode: "builder", content: "<mjml>t</mjml>" });
+    expect(setupState(w).builderCanvas).toEqual(canvas);
+    w.unmount();
+  });
+
+  it.each(["scheduled", "sending", "sent"])("never autosaves an email that is %s, or one that didn't load", async (status) => {
+    draft = { id: "d5", subject: "Dues", content: "<p>x</p>", content_mode: "visual", status, recipient_filter: "all" };
+    const w = await mountPage({ emailId: "d5" });
+    await edit(w, { subject: "Dues, changed" });
+    expect(await leave()).toBe(true);
+    draft = null;
+    const missing = await mountPage({ emailId: "d6" });
+    await edit(missing, { subject: "Typed over nothing" });
+    await leave();
+    expect(saveDraft).not.toHaveBeenCalled();
+    w.unmount();
+    missing.unmount();
   });
 });

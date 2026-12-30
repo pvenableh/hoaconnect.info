@@ -8,6 +8,7 @@
  * or committee holding it.
  */
 import { readForArea, requireOrgId } from "#core/server/utils/area-reads";
+import { CANVAS_FIELD, hasCanvasField } from "#core/server/utils/email-canvas";
 
 const TEMPLATE_FIELDS = [
   "id",
@@ -26,11 +27,12 @@ const TEMPLATE_FIELDS = [
 
 export default defineEventHandler(async (event) => {
   const orgId = requireOrgId(getQuery(event).orgId);
+  const canvas = await hasCanvasField(getTypedDirectus(), "hoa_email_templates");
   const { rows } = await readForArea(event, orgId, "communications", {
     templates: {
       collection: "hoa_email_templates",
       filter: { status: { _eq: "published" }, _or: [{ organization: { _eq: orgId } }, { organization: { _null: true } }] },
-      fields: TEMPLATE_FIELDS,
+      fields: canvas ? [...TEMPLATE_FIELDS, CANVAS_FIELD] : TEMPLATE_FIELDS,
       sort: ["sort", "name"],
       limit: 200,
     },

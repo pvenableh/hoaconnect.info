@@ -1,6 +1,7 @@
 import { readItem, readItems } from "@directus/sdk";
 import { emailComplianceSchema } from "../../utils/email-compliance";
 import { emailQueueSchema } from "../../utils/email-send-queue";
+import { CANVAS_FIELD, hasCanvasField } from "../../utils/email-canvas";
 
 // The send queue's fields (Phase 3b), read once `pnpm add:email-send-queue` has run.
 const QUEUE_EMAIL_FIELDS = [
@@ -32,12 +33,15 @@ export default defineEventHandler(async (event) => {
     // the type's default without it.
     const schema = await emailComplianceSchema(directus).catch(() => ({ members: false, emailClass: false }));
     const queue = await emailQueueSchema(directus).catch(() => false);
+    const canvas = await hasCanvasField(directus, "hoa_emails");
 
     // Get email with organization info and attachment details
     const email = (await directus.request(
       readItem("hoa_emails", id, {
         fields: [
           ...(schema.emailClass ? ["email_class" as const] : []),
+          // The builder's blocks, so a designed draft reopens in the builder.
+          ...(canvas ? [CANVAS_FIELD as any] : []),
           "id",
           "status",
           "subject",

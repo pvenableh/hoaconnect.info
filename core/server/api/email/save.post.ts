@@ -9,6 +9,9 @@ import { assertEmailFilesInOrg } from "#core/server/utils/org-files";
 import { createAs } from "#core/server/utils/create-as";
 import { PUBLIC_NEEDS_EVERYONE, emailVisibilityOf, mayBePublic } from "#core/shared/email/visibility";
 import { assertUnchanged, noteSave, type ExpectedStamp } from "#core/server/utils/assert-unchanged";
+import { CANVAS_FIELD, hasCanvasField } from "#core/server/utils/email-canvas";
+import { readCanvas } from "#core/shared/email/canvas";
+import { storedSubject } from "#core/shared/email/draft";
 
 interface SaveEmailBody {
   emailId?: string;
@@ -38,6 +41,14 @@ interface SaveEmailBody {
   visibility?: string;
   /** The save-time check (docs/spec-presence.md §3): the draft's `date_updated` the composer loaded. */
   expect?: ExpectedStamp | null;
+  /** The block builder's canvas (core/shared/email/canvas.ts). Left out, the stored one is cleared: `content` no longer comes from it. */
+  canvas?: unknown;
+  /**
+   * The composer saving by itself. It may store an unfinished draft (no subject
+   * or no content yet), only ever writes a draft, and never touches the status
+   * or the schedule, so it can't pull back an email scheduled or sent elsewhere.
+   */
+  autosave?: boolean;
 }
 
 export default defineEventHandler(async (event) => {
@@ -47,14 +58,14 @@ export default defineEventHandler(async (event) => {
   const {
     emailId,
     organizationId,
-    subject,
-    content,
+    subject: requestedSubject,
+    content: requestedContent,
     emailType,
     contentMode = "visual",
     greeting,
     salutation,
     includeBoardFooter = true,
-    status = "draft",
+    status: requestedStatus = "draft",
     scheduledAt,
     recurrenceRule: requestedRule = "none",
     recurrenceTimeZone,
@@ -68,7 +79,12 @@ export default defineEventHandler(async (event) => {
     emailClass: requestedClass,
     visibility: requestedVisibility,
     expect,
+    canvas,
   } = body;
+  const autosave = body.autosave === true;
+  const status = autosave ? "draft" : requestedStatus;
+  const subject = autosave ? storedSubject(requestedSubject) : requestedSubject;
+  const content = autosave ? (requestedContent ?? "") : requestedContent;
 
   if (!isRecurrenceRule(requestedRule)) {
     throw createError({ statusCode: 400, message: `Unknown repeat: ${String(requestedRule)}` });
@@ -76,7 +92,7 @@ export default defineEventHandler(async (event) => {
   const recurrenceRule = requestedRule;
 
   // Validation
-  if (!organizationId || !subject || !content || !emailType) {
+  if (!organizationId || !subject || (!content && !autosave) || !emailType) {
     throw createError({
       statusCode: 400,
       message: "Missing required fields: organizationId, subject, content, emailType",
@@ -138,7 +154,9 @@ export default defineEventHandler(async (event) => {
       const existing = (await directus.request(readItem("hoa_emails", emailId, { fields: ["web_slug"] }))) as { web_slug?: string | null };
       webSlug = existing?.web_slug || null;
     }
-    if (!webSlug) {
+    // Not from an autosave: the slug is kept once made, and a subject still being
+    // typed would leave "po" for good. The first press of Save, Schedule or Send makes it.
+    if (!webSlug && !autosave) {
       const slugRows = (await directus.request(
         readItems("hoa_emails", {
           filter: {
@@ -182,6 +200,7 @@ export default defineEventHandler(async (event) => {
       // Always written: the column's own default is public.
       visibility,
       ...(schema.emailClass ? { email_class: classResolution.emailClass } : {}),
+      ...((await hasCanvasField(directus, "hoa_emails")) ? { [CANVAS_FIELD]: contentMode === "mjml" ? readCanvas(canvas) : null } : {}),
     };
 
     let email;
@@ -189,7 +208,7 @@ export default defineEventHandler(async (event) => {
       // Verify the email exists and belongs to this organization
       const existingEmail = await directus.request(
         readItem("hoa_emails", emailId, {
-          fields: ["id", "organization", "status"],
+          fields: ["id", "organization", "status", ...(autosave ? [{ attachments: ["directus_files_id"] } as any] : [])],
         })
       );
 
@@ -204,6 +223,14 @@ export default defineEventHandler(async (event) => {
         throw createError({
           statusCode: 403,
           message: "Email does not belong to this organization",
+        });
+      }
+
+      if (autosave && existingEmail.status !== "draft") {
+        throw createError({
+          statusCode: 409,
+          message: "This email is no longer a draft, so your latest changes were not saved.",
+          data: { code: "not_a_draft" },
         });
       }
 
@@ -224,10 +251,21 @@ export default defineEventHandler(async (event) => {
         });
       }
 
+      const data: Record<string, any> = { ...emailData };
+      if (autosave) {
+        for (const key of ["status", "scheduled_at", "next_run_at", "recurrence_rule", "recurrence_timezone", "web_slug"]) delete data[key];
+        if (footerImageId === undefined) delete data.footer_image;
+        // Writing the list replaces every junction row; a save every few seconds only does it for a real change.
+        const stored = ((existingEmail as any).attachments ?? []).map((a: any) => a?.directus_files_id?.id ?? a?.directus_files_id);
+        if (JSON.stringify([...stored].sort()) === JSON.stringify([...(attachmentIds ?? [])].sort())) delete data.attachments;
+      }
+
       // Someone else saved this draft since it was opened: ask before writing over it.
       await assertUnchanged("hoa_emails", emailId, expect ?? null);
 
-      email = await directus.request(updateItem("hoa_emails", emailId, emailData, { fields: ["id", "status", "subject", "date_updated"] }));
+      email = await directus.request(
+        updateItem("hoa_emails", emailId, data as any, { fields: ["id", "status", "subject", "date_updated"] })
+      );
       await noteSave(event, organizationId, "hoa_emails", emailId);
     } else {
       email = await createAs("hoa_emails", emailData as Record<string, unknown>, (session.user as { id?: string } | undefined)?.id ?? null);

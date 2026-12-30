@@ -2,7 +2,8 @@
 // Authoring-only: it holds an ordered canvas of blocks, exposes mutations, and
 // derives the assembled MJML. The host (EmailComposePage) writes that MJML into
 // the email's content field so the EXISTING send/preview pipeline delivers it
-// unchanged — no separate persistence. Ported from Earnest's useTemplateBuilder,
+// unchanged. `stored` is the canvas to keep beside it, and `load` reopens one,
+// so a draft or a template comes back as blocks. Ported from Earnest's useTemplateBuilder,
 // trimmed to the compose-time subset (no template_blocks round-trips).
 
 import { nanoid } from "nanoid";
@@ -13,6 +14,7 @@ import {
   type CanvasBlock,
   type AiGeneratedSection,
 } from "#core/shared/email/blocks";
+import { storeCanvas, type StoredCanvas } from "#core/shared/email/canvas";
 import type { HoaNewsletterBlock } from "#core/types/directus";
 
 export function useEmailBuilder(orgId: Ref<string | null | undefined>) {
@@ -24,6 +26,20 @@ export function useEmailBuilder(orgId: Ref<string | null | undefined>) {
   /** The live assembled MJML for the current canvas. */
   const mjml = computed(() => assembleMjml(canvas.value, { backgroundColor: backgroundColor.value }));
   const isEmpty = computed(() => canvas.value.length === 0);
+  /** The canvas as it is saved; null when empty. */
+  const stored = computed(() => storeCanvas(canvas.value, backgroundColor.value));
+
+  /** Reopen a saved canvas, from the block sources saved with it. */
+  function load(saved: StoredCanvas) {
+    backgroundColor.value = saved.backgroundColor;
+    canvas.value = saved.blocks.map(({ block, variables }, sort) => ({
+      instanceId: nanoid(8),
+      blockId: String(block.id),
+      block,
+      variables: { ...variables },
+      sort,
+    }));
+  }
 
   function reindex() {
     canvas.value.forEach((b, i) => (b.sort = i));
@@ -156,6 +172,8 @@ export function useEmailBuilder(orgId: Ref<string | null | undefined>) {
     backgroundColor,
     mjml,
     isEmpty,
+    stored,
+    load,
     loadLibrary,
     addBlock,
     removeBlock,
