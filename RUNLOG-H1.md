@@ -62,3 +62,7 @@ as MJML, as it does today.
    because fixing it changes who gets mail. Should H5 fix it?
 3. Cancel on a new email now leaves a saved draft behind, because leaving saves. Is that right, or should Cancel offer to
    discard it?
+
+## Schema applied
+
+The `builder_canvas` field is now applied to `hoa_emails` and `hoa_email_templates` in Directus. Types (`core/types/directus.ts`) and the layout snapshot were regenerated, and the H1 canvas tests pass (7 files, 60 tests).
