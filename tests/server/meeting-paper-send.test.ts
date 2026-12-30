@@ -122,6 +122,7 @@ describe("members with no account", () => {
     expect(notify.mock.calls[0]![0].recipientUserIds).toEqual(["u1", "u2", "u3", "u4"]);
     expect(await sendPaperNotice(await input())).toMatchObject({ skipped: "already-sent", already: 5 });
     expect(email).toHaveBeenCalledOnce();
+    expect(email.mock.calls[0]![0].track).toBe(true);
   });
 
   it("a community where nobody has an account still gets it", async () => {

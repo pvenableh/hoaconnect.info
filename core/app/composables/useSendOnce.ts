@@ -13,7 +13,7 @@
  * "Review theirs" sends nothing.
  */
 import { readonly, ref } from "vue";
-import { mayHaveSent } from "#core/shared/email/send-outcome";
+import { isAlreadySent, mayHaveSent } from "#core/shared/email/send-outcome";
 
 export function useSendOnce() {
   /** Why Send is off for good on this page: it `sent`, or it is `unclear` whether it did. */
@@ -29,7 +29,8 @@ export function useSendOnce() {
       if (result !== undefined) locked.value = "sent";
       return result;
     } catch (e) {
-      if (mayHaveSent(e)) locked.value = "unclear";
+      if (isAlreadySent(e)) locked.value = "sent";
+      else if (mayHaveSent(e)) locked.value = "unclear";
       throw e;
     } finally {
       running = false;
