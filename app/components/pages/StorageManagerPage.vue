@@ -18,6 +18,7 @@
  * desk, behind one line "Organise files on a computer" with Copy link.
  */
 import { toast } from "vue-sonner";
+import { PREPARING_PHOTO, needsFit } from "#core/app/utils/photo-upload";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
 import { phoneFileMeta } from "~/components/storage/PhoneFileRow.vue";
 import type {
@@ -176,6 +177,8 @@ async function uploadFiles(fileList: File[]) {
     const id = toast.loading(`Uploading 0/${total}…`);
     try {
       for (const f of fileList) {
+        // A large photo is redrawn smaller before it is sent (useOrgStorage).
+        if (needsFit(f)) toast.loading(PREPARING_PHOTO, { id });
         await storage.upload(f, { folderId, title: f.name });
         done++;
         toast.loading(`Uploading ${done}/${total}…`, { id });

@@ -8,7 +8,7 @@
  */
 
 import { isConnectionAddon, isPhoneAddon } from "#core/shared/billing/addons";
-import { uploadSizeError } from "#core/app/utils/photo-upload";
+import { fitForUpload } from "#core/app/utils/photo-upload";
 
 export interface StorageFile {
   id: string;
@@ -169,16 +169,20 @@ export const useOrgStorage = () => {
       body: { orgId: orgId(), action: "delete", fileId },
     });
 
-  /** Upload a file. Provide either folderId or source (routes to a subfolder). */
+  /**
+   * Upload a file. Provide either folderId or source (routes to a subfolder).
+   * A photo over 4 MB is redrawn smaller first (fitForUpload); anything still
+   * over the host's body limit is refused here, since the request would fail
+   * with no reason given.
+   */
   const upload = async (
     file: File,
     opts: { folderId?: string; source?: StorageSource; title?: string } = {}
   ) => {
-    // Over the host's body limit, the request would fail with no reason given.
-    const tooBig = uploadSizeError(file);
-    if (tooBig) throw new Error(tooBig);
+    const ready = await fitForUpload(file);
+    if (ready.error !== undefined) throw new Error(ready.error);
     const fd = new FormData();
-    fd.append("file", file);
+    fd.append("file", ready.file);
     if (orgId()) fd.append("orgId", orgId()!);
     if (opts.folderId) fd.append("folderId", opts.folderId);
     if (opts.source) fd.append("source", opts.source);

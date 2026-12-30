@@ -11,6 +11,7 @@
  * Emits `select` with the chosen file(s) (id + metadata + asset url).
  */
 import { toast } from "vue-sonner";
+import { PREPARING_PHOTO, needsFit } from "#core/app/utils/photo-upload";
 import { useStorageFormat } from "#core/app/composables/useStorageFormat";
 import type { StorageAccess, StorageFile, StorageFolder, StorageSource, PickedFile } from "#core/app/composables/useOrgStorage";
 import { failureReason } from "#core/shared/failure-reason";
@@ -190,6 +191,8 @@ async function doUpload(list: File[]) {
     const id = toast.loading(`Uploading 0/${list.length}…`);
     for (const f of list) {
       try {
+        // A large photo is redrawn smaller before it is sent (useOrgStorage).
+        if (needsFit(f)) toast.loading(PREPARING_PHOTO, { id });
         const res: any = await storage.upload(f, { source: props.source, title: f.name });
         uploaded.push(
           toPicked({
