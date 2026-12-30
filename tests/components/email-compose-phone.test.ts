@@ -480,6 +480,33 @@ describe("EmailComposePage keeps one draft", () => {
     expect(stored()).toEqual([undefined, "e1", "e1"]);
   });
 
+  const lists = { cc: ["@board", "cc@x.test"], bcc: ["bcc@x.test"] };
+  const saved = () => (saveDraft.mock.lastCall as any[])[0];
+
+  it("Schedule stores the CC and BCC lists", async () => {
+    const scheduled = await desk();
+    Object.assign(scheduled.state.form, lists);
+    scheduled.state.scheduledAt = "2099-01-01T09:00";
+    await scheduled.state.handleSchedule();
+    expect(saved()).toMatchObject({ status: "scheduled", scheduledAt: new Date("2099-01-01T09:00").toISOString(), ...lists });
+    scheduled.w.unmount();
+  });
+
+  it("Save Draft and Send now carry the CC and BCC lists too", async () => {
+    sendEmail.mockReset().mockResolvedValue({ emailId: "e1", stats: { total: 2, delivered: 2, failed: 0 } });
+    const drafted = await desk();
+    Object.assign(drafted.state.form, lists);
+    await drafted.state.handleSaveDraft();
+    expect(saved()).toMatchObject({ status: "draft", ...lists });
+    drafted.w.unmount();
+
+    const sent = await desk();
+    Object.assign(sent.state.form, lists);
+    await sent.state.handleSend({ recipientIds: ["m1", "m2"], leftOut: 0 });
+    expect(sendEmail.mock.calls[0]![0]).toMatchObject(lists);
+    sent.w.unmount();
+  });
+
   it("a draft opened from the list sends its stamp on save and on send (docs/spec-presence.md §3)", async () => {
     draft = {
       id: "d3",

@@ -839,14 +839,12 @@ const handleSchedule = async () => {
 
   await runHeld("schedule", async () => {
     try {
-      // A scheduled email has never stored its CC/BCC (RUNLOG-H1.md, question 2).
-      const { cc: _cc, bcc: _bcc, ...body } = draftBody();
       const done = await guarded((expect) =>
         emailSystem.saveDraft({
           ...(expect ? { expect } : {}),
           emailId: currentEmailId.value,
           organizationId: org,
-          ...body,
+          ...draftBody(),
           status: "scheduled",
           scheduledAt: when.toISOString(),
           recurrenceRule: recurrenceRule.value,
