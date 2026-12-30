@@ -33,143 +33,143 @@ decides, nothing unproved imports. No separate converter.
 
 ## Wizard design
 
-One door: **Upload Statements** opens the wizard for every file. PDFs go through it; a CSV, OFX, QFX or
-QBO is handed to today's upload sheet. No schema change.
+**Upload Statements** opens the wizard for every file. PDFs go through it; a CSV, OFX, QFX or QBO is handed
+to today's upload sheet. No schema change. Two steps and a result: **Files**, **Check and fix**, done.
+Accounts are settled inside Files, because a screen that only lists accounts asks nothing.
 
 ### Frame
 
-- `app/components/PastBooks/StatementWizard.vue`, an `AppBottomSheet` `size="lg"`; same frame as
-  `Dues/Wizard.vue`: "2 of 4 · Files" at the top, Back and one main button in the footer. One child
-  component per step. Closing keeps everything until the page is left; opening returns to the same step.
-- One wizard per screen, hosted by `Worksheet.vue` and `BankSettings.vue`. `StatementAccounts.vue` stops
-  hosting an upload and emits `upload`. The Worksheet button is disabled only when there is no start
-  date: having no account no longer disables it.
-- Phone: every step works at 375. As today, adding an account is for a computer ("Add this account on a
-  computer. Its files wait here.") and the PDF opens in a new tab on Fix.
+- `app/components/PastBooks/StatementWizard.vue`, an `AppBottomSheet` `size="lg"`: "1 of 2 · Files" at the
+  top, one main button in the footer. All state is in `statement-wizard.ts`, held by the wizard (the sheet
+  unmounts its content on close), so closing and opening returns to the same place. Closing while reading
+  stops after the file being read.
+- The sheet treats choosing a file as an edit and would ask "Discard changes?". Bind `:dirty` to unsaved
+  typing on Fix only.
+- Hosted once by `Worksheet.vue` and once by `BankSettings.vue`, outside anything a reload or toggle
+  removes. `StatementAccounts.vue` stops hosting an upload and emits `upload`. The Worksheet button needs a
+  start date, no longer an account.
+- Phone: all of it works at 375, with **Choose Files** as the way in. As today, adding an account is for a
+  computer ("Add this account on a computer") and Fix opens the PDF in a new tab.
 
-### Step 1 · Accounts
+### Step 1 · Files
 
-"Which accounts are your statements from?" Lists each account ("Operating checking ··5129") with its month
-strip (below), and **Add an Account** (`PastBooksAddAccountForm`). Nothing is chosen here: it only shows
-what is in already. With no accounts: "You can add them now, or drop your files and we'll tell you which
-are missing." **Next** is always on.
+- The whole step is an `AppDropTarget` (`:accepts="['Files']"`), so a file dropped beside the box does not
+  open in the browser and lose everything. "Drop all your monthly PDFs here, for every account at once."
+- Files are listed under their account, oldest first, each with Remove. Before anything is paid for:
+  1. **Account from the name.** `last4sFromFileName` replaces `last4FromFileName` (keeping its Chase
+     activity rule): `statements-5129-`; checking, savings, account, acct or ending, then four digits; or
+     four digits just before the extension. The last form counts only when an account has those digits, so
+     `2024.pdf` never invents one.
+  2. **No such account:** "Account ending 5129 isn't here yet", with **Add This Account** (the form opens in
+     place, digits filled) or a select of the accounts here, since one may have been added without its digits.
+     The answer holds for every file with those digits. The new account comes back without `imports`:
+     treat that as none until the list reloads.
+  3. **No account in the name:** "We'll find the account when we read these". Nothing to choose.
+  4. **Not read at all:** already in (`markFiled`, against every account when unnamed), the same file twice
+     (`markTwins`), or over 4 MB (`uploadSizeError`; the host refuses more, though the route says 5).
+  5. **Probably no use:** "3 files look like months that can't take statements: after your books start, or in
+     a closed or shared year." with **Remove Them**. It only suggests, since a name can mislead.
+     `accounts.get` answers `closedMonths` for this: closed years, years from another source, shared months.
+  6. **Missing months**, from the dates in the names: "No file for April 2023. Add it now, or carry on."
+- Above the button, with `AiSpendMark`: "22 statements to read, about 310 AI credits. Longer ones cost
+  more." Main button: **Read 22 Statements**. The figure is `PDF_READ_CREDITS`, corrected from the trial.
 
-**Month strip** (`MonthStrip.vue`): one line per year, twelve small cells J to D, each In, Ready, To fix,
-Not read or Missing. Colour is never the only sign: Missing is an outlined empty cell, To fix has a mark,
-and each cell has an `aria-label` ("March 2023, missing").
+### Paying once
 
-### Step 2 · Files
+- `read-pdf` stops taking an account: `orgId` and `file` in, `{ pdf, last4, credits }` out. Choosing or
+  changing the account then only repeats the free `preview` with `pdfStatement`.
+- **Refuse before spending.** Today `read-pdf` runs its gate with `write: false`, so a community whose books
+  are kept in QuickBooks pays for the read and is refused only at import. That cost one read when each month
+  was imported at once; here it would cost all of them. Use `write: true`, and refuse no start date and full
+  storage (`enforceStorageLimit`) before the AI call.
+- **A failed read may have been charged.** `pdf_unreadable` and `pdf_too_long` are refused after the charge,
+  and today the month goes back to "not read", so the next run pays again. Only 400, 401, 402, 403, 409,
+  413 and 429 leave a file unread, and they stop the run as now where every file would meet them. Anything else, a
+  lost connection included, is a new status `could_not_read`, never in the main button's count, with **Read
+  Again** (with the spend mark) and **Leave Out**. No answer at all also stops the run.
+- Months now wait to be imported, so a reload would lose readings that are paid for. Keep each one, with its
+  corrections, in `sessionStorage` under community id + SHA-256 of the file until it is imported or left out.
 
-- `AppDropTarget` (`:accepts="['Files']"`) plus **Choose Files**. "Drop all your monthly PDFs here, for
-  every account at once." More can be added until reading starts, and again after it ends.
-- Files are listed by account, oldest first, each with its month and a Remove. Before anything is paid for:
-  1. **Account from the name.** Replace `last4FromFileName` with `last4sFromFileName` (keep the Chase
-     activity rule): `statements-5129-`, a word such as checking, savings, account, acct or ending
-     followed by four digits, or four digits just before the extension. Digits that match an account win.
-     Digits that match none count only from the first two forms, so `2024.pdf` is never an account.
-  2. **Account not here:** a group "Account ending 5129 isn't here yet" with **Add This Account** (the
-     form opens in place with the digits filled). Its files join the new account.
-  3. **No account in the name:** a group "We'll find the account when we read these". Nothing to choose.
-  4. **No reading needed:** already filed (`markFiled`, against every account when unnamed), the same file
-     twice (`markTwins`), or over 4 MB (`uploadSizeError`; the host refuses more, though the route says 5).
-     A month whose name says it is after the books' start is set aside, with **Read It Anyway**.
-  5. **Missing months**, from the dates in the names: "No file for April 2023. Add it now, or carry on."
-- Cost, above the button, with `AiSpendMark`: "22 statements to read, about 310 AI credits. Longer ones
-  cost more. Files already here are not read again." Main button: **Read 22 Statements**. The per-read figure
-  is `PDF_READ_CREDITS`, corrected from the trial.
+### Step 2 · Check and fix
 
-### Reading once, account or not
+While reading: "Reading 5 of 22. Keep this page open." and **Stop**. What was read is kept, and a run that
+stops early says why.
 
-- `read-pdf` stops taking an account. It takes `orgId` and `file` and answers `{ pdf, last4, credits }`
-  (`last4` is the same four digits an account shows). It refuses `no_start` **before** the AI call.
-- The wizard then finds the account and calls the free `preview` route with `pdfStatement`. Choosing or
-  changing an account only repeats the preview, so it never costs a second read.
-- **The statement beats the file name.** If its digits match another account, the file moves there, with a
-  note: "Moved: the statement says ··8373." If they match no account, it goes to "Account ending 8373 isn't
-  here yet". If no digits were read, or two accounts share them, a select asks "Which account is this?",
-  starting from the name's match. The browser does this check, so `mask_differs` goes for PDFs.
-- Each reading is kept in `sessionStorage` (community id + SHA-256 of the file) until imported, so a reload
-  and a second drop do not pay again. It holds only the stripped statement; clear it on a community change.
-- A read that was charged but failed (`pdf_unreadable`, `pdf_too_long`) becomes a new status
-  `could_not_read`, outside the main button's count. It offers **Read Again** (with the spend mark) and
-  **Leave Out**. Today "Read the N Left" would pay for it again without saying so.
-
-### Step 3 · Check and fix
-
-Reading shows here: "Reading 5 of 22. Keep this page open." and **Stop**. A stop, no credits, or the
-assistant being off keeps what was read and says why.
-
-Per account: the month strip, one line ("19 ready, 2 to fix, 1 missing"), then only the months needing a
-person. Ready months fold under **Show the 19 Ready**.
+Then, per account: one line ("19 ready, 2 to fix, 1 missing"); a strip of twelve month cells per year (In,
+Ready, To fix, Missing; never by colour alone, each with an `aria-label`); and the months needing a person.
+The rest fold under **Show the 19 Ready**.
 
 | What happened | Words | What they can do |
 |---|---|---|
-| Does not add up | "March 2023 doesn't add up: $412.00 is unaccounted for. A row may be missing or misread." | **Fix** |
-| Rows or a balance not read | "Some rows couldn't be read." / "We couldn't read the starting or ending balance." | **Fix** |
-| Missing, by date | "April 2023 is missing. March ends Mar 31 and the next statement starts May 1." | **Add the File** |
-| Balances do not meet, no month missing | "May 2023 starts at $9,100.00 but April ended at $9,512.00. One of them may be misread." | **Check April**, **Check May** |
-| Rows after the start | "3 rows are from after your books start." | **Leave Them Out** |
-| Not in the bank feed, closed year, shared month | today's words | today's tick boxes, or none |
+| Account unsure | "The file name says 5129 but the statement says 8373. Which account is this?" | A select, starting at the statement's |
+| Does not add up | "March 2023 doesn't add up: $412.00 is unaccounted for." | **Fix** |
+| Rows or a balance not read | "Some rows couldn't be read." | **Fix** |
+| Missing, by date | "April 2023 is missing." | **Add the File** |
+| Balances do not meet, no days missing | "May 2023 starts at $9,100.00 but April ended at $9,512.00." | **Check April**, **Check May** |
+| Some rows after the start | "3 rows are from after your books start." | **Leave Them Out** (`onlyBeforeStart`) |
+| All after the start, closed or shared | today's words | **Leave Out** |
+| No activity | "No activity" among the ready ones | none |
 
-- `missingMonths(spans)` in `statement-batch.ts`: from each account's first to last month (dropped and
-  already in), a month no statement covers. A statement covers the months from its first day plus 7 to its
-  last day, so Dec 30 to Jan 31 is January and a quarterly one covers three. A missing month hides the
-  `balanceGaps` message for the same break. Months before the first or after the last are never called
-  missing: the account may have opened or closed.
-- **Fix** opens `PdfFix` in the wizard, with **Back to the List**. Corrections use the free preview.
-- A missing month or balances that do not meet never blocks the other months.
+- **The account is asked, never guessed.** The add-up check cannot catch a wrong account: any statement adds up in an
+  empty one. The statement's digits place an unnamed file by themselves. When they disagree with the name, are
+  not printed, or fit two accounts, the person chooses. Digits no account has use Files' "isn't here yet"
+  question. A new account choice needs a new `clientKey` (the old one answers `key_used`).
+- **Missing** is by days, not month names, because statements often end on the last business day:
+  `missingSpans(spans)` in `statement-batch.ts` finds more than 7 days between one statement's end and the
+  next one's start, over what is dropped and already in. A month mostly inside such a gap is Missing. That
+  gap hides the `balanceGaps` message for the same break. Nothing before the first or after the last statement
+  is called missing: the account may have opened or closed.
+- **Fix** opens `PdfFix`, with **Back to the List**. Corrections use the free preview.
+- Main button: **Import 19 Statements**, with "804 rows, Jan 2023 to Dec 2024. Every one adds up. 3 stay out."
+  Only ready months are sent, one at a time, oldest first per account; the route proves each again. A refusal
+  about one month (`year_refused`, `month_shared`, `does_not_add_up`) sends it back to the list and the rest carry
+  on. Today `refusesImports` stops on every 409: narrow it. A lost answer is retried with the same `clientKey`.
+- **Done:** the same screen, now "19 statements are in Past Years.", with what is left to fix, **Download as
+  CSV** per account and year, **Add More Files** and **Done**.
 
-### Step 4 · Import
+### Two faults in today's code (read, not run)
 
-- "19 statements, 804 rows, Jan 2023 to Dec 2024. Every one adds up." Below: "3 stay out: March 2023 doesn't
-  add up…". Main button: **Import 19 Statements**. Only `ready` months are sent, one at a time, oldest first
-  per account, and the import route proves each again. If one is refused it goes back to step 3 and the
-  rest carry on, except for refusals every month would meet (`refusesImports`).
-- Then: "19 statements are in Past Years." with the month strip, **Download as CSV** per account and year,
-  **Fix the 2 Left** when there are any, and **Done**.
-
-### Two gaps in today's code to fix in phase 3
-
-- **A month with no activity** (a quiet savings account) reads as `unreadable`, and past that check would
-  read as `after_start` (0 rows of 0). A PDF with no rows, both dates and equal balances must be `ready`:
-  "No activity". It writes no rows and is kept as proof. Compare its period with the start instead.
-- **A statement crossing New Year** (Dec 30 to Jan 31) is previewed before the older month is in, so its
-  December days look like strays and are left out. Send `keepEarlier` whenever an older statement of
-  that account is in the drop or already in.
+- **A month with no activity.** A savings statement from Feb 1 to Feb 28 opens and closes at $5,000.00 with no
+  rows. `prepareStatement` answers `unreadable` because there are no rows, and Fix cannot clear it. Without
+  that line it would answer `after_start`, as 0 late rows equal 0 rows. A PDF with no rows, both dates and equal
+  balances must be `ready`: it writes no rows and is kept as proof. Judge it against the start by its last day.
+- **A statement crossing New Year.** January's runs Dec 30, 2023 to Jan 31, 2024. With nothing older stored, its
+  December rows count as strays and are left out, and the rest still adds up, so nobody is told to look.
+  It happens today when December 2023 is waiting for a fix or had no activity; in the wizard it would happen
+  in every such check, as nothing is stored yet. Send `keepEarlier` whenever an older statement of the account is in
+  the drop or already in. For the very first statement, today's choice stays.
 
 ### CSV, OFX, QFX and QBO
 
-`UploadSheet.vue` stays as the sheet for these, with its PDF and batch parts removed and a `file` prop. A
-drop of one such file opens it straight away; among PDFs, each is listed under "Bank downloads" with **Open**.
-Its answer block (adds up, counts, left out, strays, not in the feed) moves to `StatementCheck.vue`, used by
-the sheet and by Fix. Its imports, column map and typed balances do not change.
+`UploadSheet.vue` stays for these, minus its PDF and batch parts, with a `file` prop. One such file alone opens
+it straight away; among PDFs each is listed under "Bank downloads" with **Open**. Its answer block (adds up,
+counts, left out, strays, not in the feed) moves to `StatementCheck.vue`, which Fix shows too, so a linked
+account's tick boxes still work for a PDF. Its imports, column map and typed balances do not change.
 
 ### Download as CSV (phase 4)
 
-- **A statement:** beside View File in Statements and Accounts.
-- **An account and year:** in the account's heading there, one per year ("Download 2023 as CSV", with
-  "10 of 12 months" when some are missing), and on the wizard's last screen.
-- Columns `Date` (MM/DD/YYYY), `Description`, `Amount` (money in positive, no `$` or commas), via `toCsv` in
-  `core/shared/export/csv.ts`, oldest first. The rows are the account's stored rows dated in the period, not
-  only those the import wrote, so a month partly here already is still whole. Works on a phone; open to
-  whoever can read Past Years. Year means the community's year, as elsewhere in Past Years.
+- **A statement:** beside View File in Statements and Accounts. **An account and year:** in the account's
+  heading there ("Download 2023 as CSV"), and on Done.
+- `Date` (MM/DD/YYYY), `Description`, `Amount` (money in positive, no `$` or commas), oldest first, via `toCsv`
+  in `core/shared/export/csv.ts`. The rows are the account's stored rows dated in the period, not only those the
+  import wrote, so a month partly here before is still whole. For whoever can read Past Years; its years.
 
 ### Files and tests (phase 3)
 
-- New: `StatementWizard.vue`, its step components, `MonthStrip.vue`, `StatementCheck.vue`,
-  `statement-wizard.ts` (state; replaces `pdf-batch.ts`). Delete `PdfBatch.vue`. The rules stay pure in
-  `statement-batch.ts`: split `runBatch` into a read run and an import run, both stoppable.
-- Pure tests: names to digits (both of Peter's forms, `2024.pdf`, digits like a year), `missingMonths`
-  (New Year, quarterly, one gap), missing beats balance gap, a failed read is not read again by the run.
-- Route tests: `read-pdf` without an account, `no_start` before any spend, a month with no activity,
-  nothing imports that does not add up.
-- Component tests: three accounts in one drop; an unnamed file finds its account with one read; an account
-  added midway previews without a read; a wrong name moves; stop and carry on; a CSV opens the sheet.
-- Rewrite the sheet, worksheet and statement-accounts tests that expect the batch. Use `AppButton`,
-  `AppStatusDot`, `AppInput`, `useSaving`; no cards inside the sheet. Run lint, the touched tests,
-  `audit:ai-marks`, `audit:ai-access`, `audit:saving-states`, `audit:raw-buttons` and
-  `audit:unresolved-components`. `check:phone` runs in the phase 5 walk. Update spec §2.4 and §14.
-- Words: never reconcile, parse, batch, proof, dedupe or mask on screen.
+- New: `StatementWizard.vue`, `StatementCheck.vue`, `statement-wizard.ts` (replaces `pdf-batch.ts`), a component
+  per step and one for the month strip. Delete `PdfBatch.vue`. Rules stay pure in `statement-batch.ts`, with
+  `runBatch` split into a read run and an import run.
+- Pure: digits from names (both of Peter's forms, `2024.pdf`); `missingSpans` (Mar 30 to Apr 28 then Apr 29 to
+  May 31 is whole; one absent; a quarterly one); which failures may be read again by the run; one closed month
+  does not stop an import.
+- Route: `read-pdf` with no account; no charge when QuickBooks leads, storage is full or there is no start; both
+  faults above; nothing imports that does not add up.
+- Component: three accounts in one drop; an unnamed file placed with one read; an account added midway with no second
+  read; a name and statement that disagree ask; stop, close and carry on; a CSV opens the sheet.
+- Rewrite the sheet, worksheet, statement-accounts and PDF route tests that expect the batch or an account.
+  Update spec §2.4, §13, §14 and `read-pdf`'s header (it now answers the last four). No cards in the sheet.
+  Run lint, the touched tests and `audit:all`. `check:phone` runs in the phase 5 walk.
+- Never on screen: reconcile, parse, batch, proof, dedupe, mask.
 
 ## Walk and review notes
 
