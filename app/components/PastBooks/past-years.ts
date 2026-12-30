@@ -46,6 +46,17 @@ export interface RowNote {
   at: string | null;
 }
 
+/** A suggestion computed on read: one line, or `parts` when the row is more than one (§6.4). */
+export type PastSuggestion = RowLine & {
+  strength?: "strong" | "suggest";
+  parts?: RowLine[];
+  /** The amount is neither dues nor an assessment. */
+  misfit?: true;
+};
+
+/** A suggestion's lines, each with its own amount. */
+export const suggestionLines = (s: PastSuggestion): RowLine[] => s.parts ?? [s];
+
 /** Here as a past books helper only (PB.11): what they may do, and until when. */
 export interface HelperView {
   level: "read_note" | "suggest";
@@ -64,7 +75,7 @@ export interface PastRow {
   /** Notes on the row (PB.11), oldest first; absent before the schema is there. */
   notes?: RowNote[];
   /** Computed by the read for a row with no lines; never stored. */
-  suggestion?: (RowLine & { strength?: "strong" | "suggest" }) | null;
+  suggestion?: PastSuggestion | null;
   /** Why no home is suggested: the sender is on several. */
   homeChoice?: string | null;
   /** The payee's key (bank learner §2). */
@@ -178,7 +189,7 @@ const plain = (text: string) => text.toLowerCase().replace(/[$,]/g, "");
 /** What a search reads: the bank's words, the date, the amount, and what the row is labelled or suggested as. */
 function rowText(row: PastRow, names?: Names): string {
   const [y, m, d] = row.date.split("-").map(Number);
-  const said = names ? [row.vendor ? names.vendor(row.vendor) : "", ...(row.lines.length ? row.lines : row.suggestion ? [row.suggestion] : []).map((l) => `${lineSummary(l, names)} ${l.note ?? ""}`)] : [];
+  const said = names ? [row.vendor ? names.vendor(row.vendor) : "", ...(row.lines.length ? row.lines : row.suggestion ? suggestionLines(row.suggestion) : []).map((l) => `${lineSummary(l, names)} ${l.note ?? ""}`)] : [];
   return plain([row.name, row.bankNote ?? "", row.date, `${m}/${d}/${y}`, Math.abs(row.amount).toFixed(2), ...said].join(" "));
 }
 
@@ -329,7 +340,7 @@ export const amountText = (cents: number) => (cents / 100).toFixed(2);
 /** The row's lines as drafts, or a first line: the home already on the row, else the usual kind for its sign (§4.1). */
 export function draftsFor(row: PastRow, year: Pick<YearAnswer, "accounts" | "fundsOn">): DraftLine[] {
   const sign = Math.sign(row.amount) || 1;
-  const from = row.lines.length ? row.lines : row.suggestion ? [row.suggestion] : [];
+  const from = row.lines.length ? row.lines : row.suggestion ? suggestionLines(row.suggestion) : [];
   if (from.length) {
     return from.map((l) =>
       blankLine(l.kind, {

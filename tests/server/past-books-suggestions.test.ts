@@ -79,7 +79,7 @@ describe("GET past-books/years/:year suggestions", () => {
     expect(rows.get("dues").suggestion).toMatchObject({ kind: "owner_payment", unit: "u5a", category: "dues", suggestedFrom: "dues_amount", suggestedReason: "Equal to this home's dues", amount: 400, confirmed: false });
     expect(rows.get("out").suggestion).toMatchObject({ kind: "transfer", otherRow: "in", suggestedFrom: "pairing", suggestedReason: "The same amount moved between your accounts", amount: -900 });
     expect(rows.get("in").suggestion).toMatchObject({ kind: "transfer", otherRow: "out", suggestedFrom: "pairing" });
-    expect(rows.get("home").suggestion).toMatchObject({ kind: "owner_payment", unit: "u4b", suggestedReason: "The home already chosen for this row" });
+    expect(rows.get("home").suggestion).toMatchObject({ kind: "owner_payment", unit: "u4b", suggestedReason: expect.stringContaining("is not this home's dues or an assessment"), misfit: true, category: null });
     expect(rows.get("plain").suggestion).toBeNull();
     expect(rows.get("dues").lines).toEqual([]);
   });
@@ -100,5 +100,20 @@ describe("GET past-books/years/:year suggestions", () => {
   it("a closed year suggests nothing", async () => {
     state.db.past_years!.push({ id: "y25", organization: ORG, year: 2025, scope_key: `${ORG}:2025`, source: "statements", state: "closed" });
     expect([...(await read()).values()].every((r) => r.suggestion === null)).toBe(true);
+  });
+});
+
+describe("GET past-books/years/:year suggestions with assessments", () => {
+  it("names the assessment over dues, splits a combined payment, and marks a misfit", async () => {
+    state.db.past_rates!.push({ id: "a1", organization: ORG, from_month: "2025-03", stream: "assessment", scope: "all", units: null, method: "equal", amount: 8200, unit_amounts: null, frequency: "once", title: "Roof", fund_lines: null });
+    state.db.bank_transactions!.push(
+      up("roof", "chk", 8200, "2025-02-03", { unit: "u4b" }),
+      up("both", "chk", 8580, "2025-03-04", { unit: "u4b" }),
+      up("nameless", "chk", 8200, "2025-03-05", { name: "DEPOSIT" }),
+    );
+    const rows = await read();
+    expect(rows.get("roof").suggestion).toMatchObject({ unit: "u4b", category: "assessment", amount: 8200, forMonths: [{ month: "2025-03", amount: 8200 }] });
+    expect(rows.get("both").suggestion.parts.map((l: any) => [l.category, l.amount])).toEqual([["assessment", 8200], ["dues", 380]]);
+    expect(rows.get("nameless").suggestion).toMatchObject({ kind: "owner_payment", unit: null, category: "assessment" });
   });
 });

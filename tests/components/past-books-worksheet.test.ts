@@ -971,4 +971,32 @@ describe("faster labelling (docs/plan-past-years-labelling-speed.md)", () => {
     expect(writes().flatMap((c) => c.body.rowIds)).toEqual(["x", "y"]);
     expect(toast.success).toHaveBeenCalledWith("2 rows labelled");
   });
+
+  it("holds a misfit and a payment with no home back from Confirm All, and says why", async () => {
+    const paid = (id: string, who: string, amount: number, patch: Record<string, unknown>) =>
+      row(id, "2026-03-03", amount, who, { payeeKey: who.toLowerCase(), uploaded: true, suggestion: { ...line({ amount, kind: "owner_payment", category: "dues", unit: "u4b", confirmed: false, suggestedFrom: "same_payee" }), id: "", ...patch } });
+    const fee = (id: string, name: string) => row(id, "2026-03-03", -15, name, { payeeKey: name.toLowerCase(), uploaded: true, suggestion: { ...line({ amount: -15, kind: "bank_fee", category: "bank_fees", confirmed: false, suggestedFrom: "pack" }), id: "" } });
+    world.rows = [
+      fee("x", "ALPHA"), fee("y", "BRAVO"),
+      paid("m", "MADE UP ONE", 500, { category: null, misfit: true }),
+      paid("n", "MADE UP TWO", 8200, { category: "assessment", unit: null }),
+    ] as ReturnType<typeof freshRows>;
+    const w = await open();
+    expect(w.get('[data-payee="in|made up one"] [data-testid="payee-held"]').text()).toBe("Held back. $500.00 is not this home's dues or an assessment.");
+    expect(w.get('[data-payee="in|made up two"] [data-testid="payee-held"]').text()).toBe("Held back. Which home paid is not known.");
+    expect(w.find('[data-payee="in|made up one"] [data-testid="payee-confirm"]').exists()).toBe(false);
+    await w.get('[data-testid="payees-review-open"]').trigger("click");
+    expect(w.findAll("[data-review]").map((r) => r.attributes("data-review"))).toEqual(["out|alpha", "out|bravo"]);
+  });
+
+  it("confirms an assessment and dues row with both its lines", async () => {
+    const part = (amount: number, category: string, month: string) => ({ ...line({ amount, kind: "owner_payment", category, unit: "u4b", confirmed: false, suggestedFrom: "same_payee", forMonths: [{ month, amount }], monthsBy: "rule" }), id: "" });
+    const parts = [part(2634.61, "assessment", "2026-03"), part(400, "dues", "2026-03")];
+    world.rows = [row("b", "2026-03-03", 3034.61, "MADE UP ONE", { payeeKey: "made up one", uploaded: true, suggestion: { ...parts[0], amount: 3034.61, forMonths: null, parts } })] as ReturnType<typeof freshRows>;
+    const w = await open();
+    calls = [];
+    await w.get('[data-testid="payee-confirm"]').trigger("click");
+    await flushPromises();
+    expect(writes()[0]!.body.rows[0].lines.map((l: any) => [l.category, l.amount])).toEqual([["assessment", 2634.61], ["dues", 400]]);
+  });
 });

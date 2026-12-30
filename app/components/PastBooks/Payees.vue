@@ -11,10 +11,11 @@ import { groupByPayee, isStillToExplain, type PayeeGroup } from "#core/shared/ba
 import { needsVendor } from "#core/shared/bank/row-lines";
 import {
   KIND_LABELS, EXPENSE_CATEGORIES, OWNER_CATEGORIES, contextOf, draftsFor, namesOf, refusalText, toCents, toLineDraft, wireLine,
-  type PastRow, type YearAnswer,
+  suggestionLines, type PastRow, type YearAnswer,
 } from "./past-years";
 
 type Group = PayeeGroup<NonNullable<PastRow["suggestion"]>>;
+type Part = { rowIds: string[]; label: Record<string, unknown> } | { rows: Array<{ rowId: string; lines: Array<Record<string, unknown>> }> };
 
 const props = defineProps<{
   year: YearAnswer;
@@ -25,7 +26,7 @@ const props = defineProps<{
   saving?: boolean;
   serverError?: string;
   /** Labels each part's rows with its one line; true when all of them took it. */
-  label: (parts: Array<{ rowIds: string[]; label: Record<string, unknown> }>) => Promise<boolean>;
+  label: (parts: Part[]) => Promise<boolean>;
 }>();
 const emit = defineEmits<{ see: [groupId: string]; explain: []; "vendor-added": [vendor: { id: string; name: string }] }>();
 
@@ -37,15 +38,33 @@ const names = computed(() => namesOf(props.year));
 const byId = computed(() => new Map(props.year.rows.map((r) => [r.id, r])));
 const rowsOf = (g: Group) => g.rowIds.map((id) => byId.value.get(id)!).filter(Boolean);
 
+/** Why a payee is left out of the bulk confirm, by group: a person looks at its rows. */
+const held = computed(() => {
+  const out = new Map<string, string>();
+  for (const g of groups.value) {
+    const rows = rowsOf(g);
+    const some = (n: number) => (rows.length === 1 ? "" : `${n.toLocaleString("en-US")} of ${rows.length.toLocaleString("en-US")} rows: `);
+    const misfit = rows.filter((r) => r.suggestion?.misfit);
+    const homeless = rows.filter((r) => r.suggestion?.kind === "owner_payment" && !r.suggestion.unit);
+    if (misfit.length) {
+      const what = misfit.length === 1 ? `${money(Math.abs(misfit[0]!.amount))} is not` : "the amounts are not";
+      out.set(g.id, `Held back. ${some(misfit.length)}${what} this home's dues or an assessment.`);
+    } else if (homeless.length) out.set(g.id, rows.length === 1 ? "Held back. Which home paid is not known." : `Held back. ${some(homeless.length)}the home that paid is not known.`);
+  }
+  return out;
+});
+
 /** Would the suggestion save as it stands, on every one of the rows? */
 const ready = computed(() => {
   const ctx = contextOf(props.year);
   return new Set(
     groups.value
-      .filter((g) => g.suggestion && rowsOf(g).every((r) => {
+      .filter((g) => g.suggestion && !held.value.has(g.id) && rowsOf(g).every((r) => {
         if (needsVendor(r.suggestion)) return false;
         const fund = props.year.accounts.find((a) => a.id === r.account)?.fund ?? null;
-        const lines = draftsFor({ ...r, lines: [] }, props.year).map((d) => toLineDraft(d, Math.sign(r.amount), fund, toCents(r.amount), props.year.fundsOn));
+        const drafts = draftsFor({ ...r, lines: [] }, props.year);
+        const whole = drafts.length === 1 ? toCents(r.amount) : undefined;
+        const lines = drafts.map((d) => toLineDraft(d, Math.sign(r.amount), fund, whole, props.year.fundsOn));
         return !refusalText(r, lines, ctx);
       }))
       .map((g) => g.id),
@@ -58,7 +77,7 @@ const shown = computed(() => (every.value ? ordered.value : ordered.value.slice(
 const categoryLabel = (key: string) => [...EXPENSE_CATEGORIES, ...OWNER_CATEGORIES].find((c) => c.key === key)?.label ?? key;
 /** "Dues", or "Dues and Special assessment" when two accounts' rows differ. */
 function ownerText(g: Group): string {
-  const found = [...new Set(rowsOf(g).map((r) => r.suggestion?.category).filter(Boolean))] as string[];
+  const found = [...new Set(rowsOf(g).flatMap((r) => (r.suggestion ? suggestionLines(r.suggestion) : [])).map((l) => l.category).filter(Boolean))] as string[];
   return found.length ? found.map(categoryLabel).join(" and ") : KIND_LABELS.owner_payment;
 }
 function suggestionText(g: Group): string {
@@ -99,7 +118,7 @@ async function answered(id: string, at: number) {
 }
 
 /** The panel does not move when the counts above it change height (F33). */
-async function send(id: string, parts: Array<{ rowIds: string[]; label: Record<string, unknown> }>) {
+async function send(id: string, parts: Part[]) {
   const at = shown.value.findIndex((x) => x.id === id);
   pressed.value = id;
   const top = () => root.value?.getBoundingClientRect().top ?? 0;
@@ -118,8 +137,15 @@ async function send(id: string, parts: Array<{ rowIds: string[]; label: Record<s
 }
 
 /** The suggestion as label requests. */
-function partsOf(g: Group) {
+function partsOf(g: Group): Part[] {
   const s = g.suggestion!;
+  // A row of two lines, or one naming its month, is sent with its own lines.
+  if (rowsOf(g).some((r) => r.suggestion?.parts || r.suggestion?.forMonths?.length)) {
+    return [{ rows: rowsOf(g).map((r) => ({
+      rowId: r.id,
+      lines: suggestionLines(r.suggestion!).map(({ id: _id, confirmed: _confirmed, strength: _strength, parts: _parts, misfit: _misfit, ...l }: any) => l),
+    })) }];
+  }
   // Dues and assessments are saved apart, each with its own account's category and fund (F31).
   const parts = new Map<string, PastRow[]>();
   for (const r of rowsOf(g)) {
@@ -213,6 +239,7 @@ function save(g: Group, lines: Array<ReturnType<typeof wireLine>>) {
             </p>
             <p v-if="g.suggestion" class="text-xs t-text-muted">Suggested: {{ suggestionText(g) }}</p>
             <p v-else-if="g.homeChoice" class="text-xs t-text-muted" data-testid="payee-home-choice">{{ g.homeChoice }}</p>
+            <p v-if="held.has(g.id)" class="text-xs t-text-muted" data-testid="payee-held">{{ held.get(g.id) }}</p>
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <AppButton v-if="ready.has(g.id)" size="sm" variant="outline" :saving="saving && pressed === g.id" :disabled="saving" :aria-disabled="resting || undefined" :class="resting && 'opacity-50'" data-testid="payee-confirm" @click="confirm(g)">Confirm</AppButton>

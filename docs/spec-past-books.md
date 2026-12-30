@@ -216,8 +216,9 @@ without the uploaded row, and each refusing route answers 409 `before_start` for
 
 **An assessment with no home** (Peter, 2026-12-30). An owner payment whose category is Assessment may
 be saved with no home, for a deposit the bank gives no name for. It counts in the year's totals and its
-fund, in no home's history, reads "No home yet" on the row, in its own view and in the year's CSV, and
-is never suggested: every suggestion names a home.
+fund, in no home's history, reads "No home yet" on the row, in its own view and in the year's CSV.
+It is suggested only when the amount is exactly an assessment that more than one home owes (§6.4);
+every other suggestion names a home, and Confirm All never takes one with none.
 
 ### 4.2 Kinds
 
@@ -270,7 +271,9 @@ export function rowState(lines): "unlabelled" | "suggested" | "labelled" | "part
 export function suggestLines(row, facts): LineDraft[];  // same payee as last time, equal to a home's dues, pairing
 ```
 
-`suggestLines` is now wired. `GET past-books/years/:year` computes suggestions on read for rows with no lines, in the order in `docs/spec-bank-learner.md` §4. They are never stored.
+`suggestLines` is now wired. `GET past-books/years/:year` computes suggestions on read for rows with no lines, in the order in `docs/spec-bank-learner.md` §4. They are never stored. With past rates
+it also reads each payment's amount against the home's bills (§6.4); such a suggestion may carry
+`parts` (two lines or more) or `misfit`.
 
 ---
 
@@ -341,6 +344,10 @@ export function proposeFundSplit(input: {
 }): { lines: LineDraft[]; why: string[] };
 ```
 
+0. **An assessment first** (§6.4): with no typed or memo months, a payment of exactly an open
+   one-time assessment's amount, or that plus one open month's dues, covers it, even when it is billed
+   up to six months after the payment arrived. An amount that is also one month's open dues follows
+   the usual order, as does an assessment billed month after month.
 1. **Months it covers** (plan §2.4a rules 1–4): typed or memo months first; else open months oldest
    first; else the next unpaid months; an amount equal to next month's owed and not this month's
    goes to next month, with the reason.
@@ -363,6 +370,28 @@ per row, or in bulk: "Split 40 rows by fund").
 and the month it changed. Grouped into proposed rates ("31 of 36 homes paid $400.00 a month from
 January; 5 paid $460.00 from July"), each saved with `basis: from_payments` (W6) and no fund lines
 until a person sets them.
+
+### 6.4 What an amount is: `core/shared/bank/past-charges.ts` (pure)
+
+`chargesByHome(owedTable(…), startMonth)` gives each home its past bills: a month's dues, and each
+assessment's amount. `matchCharge(home, cents, date)` answers, in this order:
+
+| Amount | Answer |
+|---|---|
+| One month's dues | dues |
+| An assessment billed by six months after the date | assessment, dated to its month |
+| That plus one month's dues | two lines, assessment and dues |
+| 2 to 12 months of dues | dues |
+| Anything else, for a home with dues on record | neither |
+
+- The home comes from the row, the sender or the dues rule, as before. This answer beats the
+  account's default, so a known payer's assessment is not offered as dues.
+- **Neither** keeps the home, names no category (a special assessment account still says assessment),
+  says "$500.00 is not this home's dues or an assessment. Check what it is.", and is `misfit`.
+- With no home known: an amount only one home owes names that home; one several homes owe is
+  suggested as an assessment with no home (§4.1). Only an exact assessment, never a combination.
+- **Confirm All** (by payee) holds back a payee with a misfit row or a row with no home, and says why.
+- With no rates, or no dues rate and no matching assessment, nothing changes.
 
 ---
 

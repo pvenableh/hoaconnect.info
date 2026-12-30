@@ -31,7 +31,7 @@ answer labels every matching row after a preview.
 One nested session each, in order. Each ends with tests, a walk in the test community and a local
 commit. No push.
 
-### Q1 — Assessments are recognised (Sonnet; no schema, no AI)
+### Q1 — Assessments are recognised (Sonnet; no schema, no AI) ✓ built 2026-12-30
 
 - A suggestion for money in that equals an assessment's amount per home, or that amount plus a month's
   dues, from the past rates. It names the assessment and, when two lines, shows both.
@@ -98,7 +98,7 @@ Q1–Q3 need none. Later, only if wanted, each as its own script, dry run first,
 
 | # | Question | Recommendation |
 |---|---|---|
-| D1 | May an exact assessment amount be suggested with no home? (A home-less assessment can be saved as of 2026-12-30.) | Yes, but never in Confirm All |
+| D1 | May an exact assessment amount be suggested with no home? (A home-less assessment can be saved as of 2026-12-30.) | Yes, but never in Confirm All. Built this way in Q1 |
 | D2 | May check images, with their account and routing numbers, be sent to the model? | Only if the numbers can be blacked out in the browser first; otherwise do not build Q4 |
 | D3 | Should questions use AI wording? | No: fixed sentences in Q2; AI only for Q3 and Q4 |
 

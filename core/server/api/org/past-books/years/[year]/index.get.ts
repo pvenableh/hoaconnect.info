@@ -26,7 +26,9 @@ import { RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/past-rate-rout
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
 import { memoryFactsFor, memoryIndex, memorySpec } from "#core/server/utils/bank-learner";
 import { storedPayeeKey } from "#core/shared/bank/payee-key";
-import { duesPerBill, pastRateOf } from "#core/shared/bank/past-rates";
+import { addMonths, duesPerBill, monthsBetween, owedTable, pastRateOf } from "#core/shared/bank/past-rates";
+import { chargesByHome } from "#core/shared/bank/past-charges";
+import { overridesOf } from "#core/server/utils/past-rate-routes";
 import { PAYMENT_NAME_FIELDS, partyUnitLabel, partyVendorLabel, paymentNameFacts } from "#core/server/utils/payment-names";
 import { isSchemaMissing } from "#core/server/bank/sync";
 import { homeOfSender, isPastLink, type HomeAnswer, type HomePerson } from "#core/shared/bank/past-homes";
@@ -63,6 +65,8 @@ export default defineEventHandler(async (event) => {
       funds: { collection: "finance_funds", fields: ["id", "name", "kind"], filter: org, limit: -1 },
       vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund"], filter: org, limit: -1 },
+      // What a person typed a home owed in a month: the bills a payment's amount is read against.
+      overrides: { collection: "past_years", fields: ["id", "overrides"], filter: org, limit: -1 },
       // Who is on each home, and the names saved on them: whose home a sender is (past-homes.ts).
       owners: {
         collection: "hoa_member_units",
@@ -128,6 +132,11 @@ export default defineEventHandler(async (event) => {
     labels: new Map((data.units ?? []).map((u) => [String(u.id), partyUnitLabel(u)])),
   };
   const senders = new Map<string, HomeAnswer>();
+  const startMonth = start ? start.slice(0, 7) : null;
+  const first = rates.map((r) => r.fromMonth).sort()[0];
+  const charges = startMonth && first && first < startMonth
+    ? chargesByHome(owedTable(rates, facts, monthsBetween(first, addMonths(startMonth, -1)), overridesOf(data.overrides ?? [])), startMonth)
+    : undefined;
   const suggestions =
     made?.state === "closed"
       ? null
@@ -156,7 +165,7 @@ export default defineEventHandler(async (event) => {
           const own = fundOfAccount.get(String(bankRefId(r.account) ?? "")) ?? null;
           const kind = funds.find((f) => f.id === (own ?? operating))?.kind ?? null;
           return { fundId: fundsOn ? own : null, fundKind: kind };
-        });
+        }, charges);
   // The picker adds through the vendor routes, which ask this.
   const canAddVendors = viewer.access.canLabel && gateOn(read[ORG_GATE_KEY]?.[0], "expenses") && (await canEnterMoney(event, orgId));
   return {
@@ -200,7 +209,7 @@ export default defineEventHandler(async (event) => {
         payeeKey: keyOf(r),
         suggestion: lockedMonths.includes(String(r.date).slice(0, 7)) ? null : (suggestions?.get(String(r.id)) ?? null),
         /** Why no home is suggested, when the sender is on several. */
-        homeChoice: suggestions?.has(String(r.id)) ? null : ((s) => (s && "choose" in s ? s.reason : null))(senders.get(String(r.id))),
+        homeChoice: suggestions?.get(String(r.id))?.unit ? null : ((s) => (s && "choose" in s ? s.reason : null))(senders.get(String(r.id))),
       })),
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
     funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund") })),

@@ -713,13 +713,21 @@ async function saveBulk(lines: Wire[]) {
 // ── Who the money was with (F6) ──
 
 /** Answers true when every row of the group took the label. */
-async function labelPayee(parts: Array<{ rowIds: string[]; label: Record<string, unknown> }>): Promise<boolean> {
+async function labelPayee(parts: Array<{ rowIds: string[]; label: Record<string, unknown> } | { rows: Array<{ rowId: string; lines: Array<Record<string, unknown>> }> }>): Promise<boolean> {
   let done = 0;
   let all = true;
-  for (const { rowIds, label } of parts) {
-    const took = await labelMany("payee", rowIds, label);
+  for (const part of parts) {
+    const of = "rows" in part ? part.rows.length : part.rowIds.length;
+    let took = 0;
+    if ("rows" in part) {
+      for (let i = 0; i < of; i += 500) {
+        const chunk = part.rows.slice(i, i + 500);
+        if (!(await send("payee", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rows: chunk }))) break;
+        took += chunk.length;
+      }
+    } else took = await labelMany("payee", part.rowIds, part.label);
     done += took;
-    if (took < rowIds.length) {
+    if (took < of) {
       all = false;
       break;
     }

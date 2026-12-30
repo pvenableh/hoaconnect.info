@@ -149,6 +149,8 @@ export function suggestionsFor(
   homeOf?: (row: Record<string, any>) => SuggestFacts["home"],
   /** The fund of a row's account and its kind: what a suggested owner payment is into. */
   accountOf?: (row: Record<string, any>) => { fundId: string | null; fundKind: string | null },
+  /** Each home's bills from the past rates (past-charges.ts). */
+  charges?: SuggestFacts["charges"],
 ) {
   const open = rows.filter((r) => !hasLines(String(r.id)));
   const lone = transfers.lone ? rows.filter((r) => hasLines(String(r.id)) && transfers.lone!(String(r.id))) : [];
@@ -168,10 +170,21 @@ export function suggestionsFor(
     open.flatMap((r) => {
       const id = String(r.id);
       const [best] = suggestLines(
-        { amountCents: cents(r.amount), name: r.name, uploaded: r.source === "upload" },
-        { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)), home: homeOf?.(r), ...memoryOf?.(r) },
+        { amountCents: cents(r.amount), date: String(r.date).slice(0, 10), name: r.name, uploaded: r.source === "upload" },
+        { rowUnitId: bankRefId(r.unit), pairRowId: pairOf.get(id), dues: duesOf(String(r.date).slice(0, 7)), charges, home: homeOf?.(r), ...memoryOf?.(r) },
       );
-      return best ? [[id, draftOut(accountOf ? ownerPaymentDefaults(best, accountOf(r)) : best)] as const] : [];
+      if (!best) return [];
+      const account = accountOf?.(r);
+      // With funds off a suggestion names no fund; a rate's fund line is kept when they are on.
+      const filled = <T extends LineDraft>(l: T): T =>
+        !account ? l : ownerPaymentDefaults(account.fundId === null && l.kind === "owner_payment" ? { ...l, fundId: null } : l, account);
+      // An amount that fits nothing is not called dues: the person says what it is.
+      const main = best.misfit && account?.fundKind !== "special_assessment" ? { ...filled(best), category: null } : filled(best);
+      return [[id, {
+        ...draftOut(main),
+        ...(best.parts && best.parts.length > 1 ? { parts: best.parts.map((p) => draftOut({ ...filled(p), strength: best.strength })) } : {}),
+        ...(best.misfit ? { misfit: true as const } : {}),
+      }] as const];
     }),
   );
 }
@@ -185,8 +198,8 @@ export const draftOut = (l: SuggestedLine) => ({
   member: null,
   fund: l.fundId ?? null,
   category: l.category ?? null,
-  forMonths: null,
-  monthsBy: null,
+  forMonths: l.forMonths?.map((m) => ({ month: m.month, amount: m.cents / 100 })) ?? null,
+  monthsBy: l.monthsBy ?? null,
   vendor: l.vendorId ?? null,
   otherRow: l.otherRowId ?? null,
   note: null,

@@ -4,6 +4,9 @@
  * split is arithmetic: a person confirms it (one row, or many through
  * `lines/bulk`).
  *
+ *   0. A payment of exactly an assessment's amount, or that plus a month's
+ *      dues, covers the assessment first, even one billed up to six months
+ *      after it arrived (§6.4).
  *   1. Months it covers: months typed (or read from a memo) first; else an
  *      amount equal to next month's open amount and not this month's goes to
  *      next month; else the open months up to the month it arrived, oldest
@@ -22,6 +25,7 @@
  */
 import type { ApplyOrder } from "../funds/allocate";
 import type { LineDraft } from "./row-lines";
+import { AHEAD_MONTHS } from "./past-charges";
 import { addMonths, type OwedLine, type OwedMonth, type RateStream } from "./past-rates";
 
 /** Money already confirmed for a home's month; `stream` null when the line names none. */
@@ -136,6 +140,45 @@ function monthOrder(open: readonly Open[], payment: SplitPayment): { months: str
 }
 
 /**
+ * The open lines a payment of exactly an assessment's amount covers first
+ * (§6.4): the earliest open one-time assessment billed by six months after it arrived,
+ * alone or with a month's dues. Null when the amount is also one month's dues:
+ * then the usual order stands. An assessment billed month after month follows
+ * the usual order too: paying a month is paying its dues and assessment.
+ */
+function assessmentFirst(open: readonly Open[], payment: SplitPayment): { lines: Array<{ month: string; line: OwedLine; left: number }>; title: string } | null {
+  const arrived = payment.date.slice(0, 7);
+  const all = open.flatMap((m) => m.lines.map((l) => ({ month: m.month, l })));
+  const bills = new Map<string, { month: string; stream: RateStream; lines: typeof all[number]["l"][] }>();
+  for (const { month, l } of all) {
+    const key = `${month}|${l.line.stream === "dues" ? "dues" : (l.line.rateId ?? l.line.title)}`;
+    const bill = bills.get(key) ?? { month, stream: l.line.stream, lines: [] };
+    bill.lines.push(l);
+    bills.set(key, bill);
+  }
+  const sum = (b: { lines: ReadonlyArray<{ left: number }> }) => b.lines.reduce((s, l) => s + l.left, 0);
+  const amount = payment.amountCents;
+  const list = [...bills.values()].filter((b) => sum(b) > 0);
+  if (list.some((b) => b.stream === "dues" && sum(b) === amount)) return null;
+  const horizon = addMonths(arrived, AHEAD_MONTHS);
+  const billedIn = (rateId: string | null) => new Set(all.filter((x) => x.l.line.rateId === rateId).map((x) => x.month)).size;
+  const assessments = list.filter((b) => b.stream === "assessment" && b.month <= horizon && billedIn(b.lines[0]!.line.rateId) === 1);
+  const dues = list.filter((b) => b.stream === "dues");
+  const take = (...picked: typeof list) => ({
+    lines: picked.flatMap((b) => b.lines.filter((l) => l.left).map((l) => ({ month: b.month, line: l.line, left: l.left }))),
+    title: picked[0]!.lines[0]!.line.title,
+  });
+  const exact = assessments.find((b) => sum(b) === amount);
+  if (exact) return take(exact);
+  for (const a of assessments) {
+    const fit = dues.filter((d) => sum(d) === amount - sum(a));
+    const month = fit.find((d) => d.month <= arrived) ?? fit[0];
+    if (month) return take(a, month);
+  }
+  return null;
+}
+
+/**
  * The fund lines of one owner payment (§6.2). Lines are suggestions
  * (`suggested_from: split_rule`); months by rule, or by the person who typed
  * them.
@@ -152,6 +195,17 @@ export function proposeFundSplit(input: SplitInput): SplitResult {
 
   let left = payment.amountCents;
   const taken: Array<PaidLine & { stream: RateStream; short: number }> = [];
+  const first = order.typed ? null : assessmentFirst(open, payment);
+  if (first) {
+    if (order.why) why.length = 0;
+    why.push(`${money(payment.amountCents)} is the assessment "${first.title}"${first.lines.some((l) => l.line.stream === "dues") ? " and a month of dues" : ""}.`);
+    for (const f of first.lines) {
+      const l = byMonth.get(f.month)!.lines.find((x) => x.line === f.line)!;
+      taken.push({ month: f.month, stream: l.line.stream, fundId: l.line.fundId, cents: f.left, short: 0 });
+      left -= f.left;
+      l.left = 0;
+    }
+  }
   for (const month of order.months) {
     if (!left) break;
     for (const l of byMonth.get(month)!.lines) {

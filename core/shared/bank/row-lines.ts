@@ -15,6 +15,7 @@
  *     add to it and none is `unexplained`.
  */
 import { EXPENSE_CATEGORY_KEYS, OWNER_PAYMENT_KEYS, expenseCategoryLabel } from "../finance/categories";
+import { chargeReason, matchCharge, type Charge, type HomeCharges } from "./past-charges";
 import type { HomeAnswer } from "./past-homes";
 import type { LearnKind, MemoryFact } from "./payee-memory";
 import { operatingOf } from "./past-year-figures";
@@ -290,6 +291,8 @@ export interface SuggestFacts {
   home?: HomeAnswer;
   /** Each home's dues for one period, in cents. */
   dues?: ReadonlyArray<{ unitId: string; cents: number }>;
+  /** Each home's bills from the past rates: what tells an assessment from dues. */
+  charges?: ReadonlyMap<string, HomeCharges>;
   /** A row on another account of the opposite amount near the date. */
   pairRowId?: string | null;
   /** The payee's leading answer in memory (`memoryFact`), with what a person reads it as ("Landscaping · Greenleaf Lawn"). */
@@ -320,11 +323,22 @@ export const needsVendor = (s: { kind: string; vendor?: string | null; suggested
   s?.kind === "expense" && !s.vendor && s.suggestedFrom !== "same_payee";
 
 /** A suggestion and how sure it is: only memory is ever strong. */
-export type SuggestedLine = LineDraft & { strength: "strong" | "suggest" };
+export type SuggestedLine = LineDraft & {
+  strength: "strong" | "suggest";
+  /** Every line, when the row is more than one; the first is this one without its own amount. */
+  parts?: LineDraft[];
+  /** The amount is neither dues nor an assessment: never confirmed in bulk. */
+  misfit?: true;
+};
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 /** "2026-12-02" → "2 Dec". */
 const dayMonth = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1] ?? ""}`.trim();
+
+/** A bill as the lines of a suggestion, one per fund, naming its month. */
+function billLines(bill: Charge, category: "dues" | "assessment", base: Omit<LineDraft, "amountCents">): LineDraft[] {
+  return bill.lines.map((l) => ({ ...base, amountCents: l.cents, fundId: l.fundId, category, forMonths: [{ month: bill.month, cents: l.cents }], monthsBy: "rule" as const }));
+}
 
 /** What a person reads beside a memory suggestion (spec §4, source 4). */
 export function memoryReason(m: Pick<MemoryFact, "count" | "total" | "correctedOn"> & { label?: string | null }): string {
@@ -340,28 +354,42 @@ export function memoryReason(m: Pick<MemoryFact, "count" | "total" | "correctedO
  * several); the payee's memory; the vendor pack; the assistant's stored
  * answer. Each is a suggestion until a person confirms it.
  */
-export function suggestLines(row: { amountCents: number; name?: string | null; uploaded?: boolean }, facts: SuggestFacts): SuggestedLine[] {
+export function suggestLines(row: { amountCents: number; date?: string; name?: string | null; uploaded?: boolean }, facts: SuggestFacts): SuggestedLine[] {
   const amountCents = row.amountCents;
   const out: SuggestedLine[] = [];
   if (!amountCents) return out;
   const seen = new Set<string>();
-  const push = (l: LineDraft, strength: SuggestedLine["strength"] = "suggest") => {
+  const push = (l: LineDraft, strength: SuggestedLine["strength"] = "suggest", extra: Pick<SuggestedLine, "parts" | "misfit"> = {}) => {
     const key = `${l.kind}:${l.unitId ?? ""}:${l.vendorId ?? ""}:${l.category ?? ""}:${l.otherRowId ?? ""}`;
     const wrongWay = DIRECTION[l.kind] !== 0 && DIRECTION[l.kind] !== sign(amountCents) && !isRefund(l.kind, sign(amountCents), !!row.uploaded);
     // A suggestion always names the home: leaving it out is a person's choice.
     if (seen.has(key) || wrongWay || (HOME_KINDS.has(l.kind) && !l.unitId)) return;
     seen.add(key);
-    out.push({ ...l, strength });
+    out.push({ ...l, strength, ...extra });
+  };
+  /** One line as it is; several as one suggestion that carries them. */
+  const pushBill = (lines: LineDraft[]) =>
+    lines.length === 1 ? push(lines[0]!) : push({ ...lines[0]!, amountCents, forMonths: null, monthsBy: null }, "suggest", { parts: lines });
+  /** An owner's payment for a home, as the past rates read its amount. */
+  const paidBy = (unitId: string, from: SuggestedFrom, reason: string) => {
+    const base = { amountCents, kind: "owner_payment" as const, unitId, suggestedFrom: from };
+    const match = row.date ? matchCharge(facts.charges?.get(unitId), amountCents, row.date) : null;
+    if (!match || match.type === "dues") return push({ ...base, suggestedReason: reason });
+    if (match.type === "neither") return push({ ...base, suggestedReason: `${reason}. ${chargeReason(match, amountCents)}` }, "suggest", { misfit: true });
+    const why = { suggestedReason: `${reason}. ${chargeReason(match, amountCents)}` };
+    const lines = [
+      ...billLines(match.assessment, "assessment", { ...base, ...why }),
+      ...(match.type === "both" ? billLines(match.dues, "dues", { ...base, ...why }) : []),
+    ];
+    pushBill(lines);
   };
   const direction = amountCents < 0 ? "out" : "in";
-  if (facts.rowUnitId && amountCents > 0) {
-    push({ amountCents, kind: "owner_payment", unitId: facts.rowUnitId, suggestedFrom: "same_payee", suggestedReason: "The home already chosen for this row" });
-  }
+  if (facts.rowUnitId && amountCents > 0) paidBy(facts.rowUnitId, "same_payee", "The home already chosen for this row");
   if (facts.pairRowId) push({ amountCents, kind: "transfer", otherRowId: facts.pairRowId, suggestedFrom: "pairing", suggestedReason: "The same amount moved between your accounts" });
   const home = amountCents > 0 ? facts.home : null;
-  if (home && "unitId" in home) push({ amountCents, kind: "owner_payment", unitId: home.unitId, suggestedFrom: "same_payee", suggestedReason: home.reason });
+  if (home && "unitId" in home) paidBy(home.unitId, "same_payee", home.reason);
+  const theirs = home && "choose" in home ? new Set(home.choose) : null;
   if (amountCents > 0 && facts.dues?.length) {
-    const theirs = home && "choose" in home ? new Set(home.choose) : null;
     const hits = facts.dues.filter((d) => d.cents === amountCents && (!theirs || theirs.has(d.unitId)));
     if (hits.length === 1) push({ amountCents, kind: "owner_payment", unitId: hits[0]!.unitId, category: "dues", suggestedFrom: "dues_amount", suggestedReason: "Equal to this home's dues" });
   }
@@ -379,6 +407,21 @@ export function suggestLines(row: { amountCents: number; name?: string | null; u
   if (bank) push({ amountCents, kind: bank, category: FIXED_CATEGORY[bank], suggestedFrom: "pack", suggestedReason: "The bank's own words" });
   if (facts.pack && amountCents < 0) {
     push({ amountCents, kind: "expense", category: facts.pack.category, suggestedFrom: "pack", suggestedReason: `Usually ${expenseCategoryLabel(facts.pack.category)} for communities` });
+  }
+  // No home is known: an amount that is an assessment's still says what the money is.
+  if (amountCents > 0 && row.date && facts.charges && !out.some((l) => l.kind === "owner_payment")) {
+    const found = [...facts.charges].flatMap(([unitId, charges]) => {
+      if (theirs && !theirs.has(unitId)) return [];
+      const match = matchCharge(charges, amountCents, row.date!);
+      return match?.type === "assessment" ? [{ unitId, bill: match.assessment }] : [];
+    });
+    if (found.length === 1) paidBy(found[0]!.unitId, "split_rule", "Only this home owes this amount");
+    else if (found.length) {
+      const bill = found[0]!.bill;
+      const lines = billLines(bill, "assessment", { kind: "owner_payment", unitId: null, suggestedFrom: "split_rule", suggestedReason: `Equal to the assessment "${bill.title}". Which home paid is not known.` });
+      // The one suggestion that names no home (spec §4.1).
+      out.push(lines.length === 1 ? { ...lines[0]!, strength: "suggest" } : { ...lines[0]!, amountCents, forMonths: null, monthsBy: null, strength: "suggest", parts: lines });
+    }
   }
   if (facts.assistant) {
     const a = facts.assistant;

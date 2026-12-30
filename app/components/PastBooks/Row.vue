@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";
 import { HELPER_CONFIRM_TEXT, isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
-import { lineSummary, stateOf, STATE_DOTS, type Names, type PastRow } from "./past-years";
+import { lineSummary, stateOf, STATE_DOTS, type Names, type PastRow, suggestionLines } from "./past-years";
 
 const props = defineProps<{
   row: PastRow;
@@ -43,7 +43,7 @@ const amount = computed(() => `${props.row.amount < 0 ? "−" : "+"}${money(Math
 /** "Suggested: Unit 7 · Owner payment", and who suggested it when a helper did. */
 const summary = computed(() => {
   if (!props.row.lines.length) {
-    if (props.row.suggestion) return `Suggested: ${lineSummary(props.row.suggestion, props.names)}`;
+    if (props.row.suggestion) return `Suggested: ${suggestionLines(props.row.suggestion).map((l) => lineSummary(l, props.names)).join(" · ")}`;
     return props.row.unit ? `Home already chosen: ${props.names.unit(props.row.unit)}` : "";
   }
   const shown = props.row.lines.slice(0, 3).map((l) => lineSummary(l, props.names));
