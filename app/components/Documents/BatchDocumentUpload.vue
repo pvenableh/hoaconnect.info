@@ -3,13 +3,15 @@ import { toast } from "vue-sonner";
 import { useDropZone } from "@vueuse/core";
 import type { HoaDocumentCategory } from "#core/types/directus";
 import { failureReason } from "#core/shared/failure-reason";
-import { FILE_TOO_BIG, PHOTO_UPLOAD_MAX_BYTES } from "#core/app/utils/photo-upload";
+import { FILE_TOO_BIG, PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, fitForUpload, isPhoto, needsFit } from "#core/app/utils/photo-upload";
 
 interface QueuedFile {
   id: string;
   file: File;
   title: string;
   status: "pending" | "uploading" | "success" | "error";
+  /** A large photo being redrawn smaller before it is sent. */
+  preparing?: boolean;
   errorMessage?: string;
 }
 
@@ -87,10 +89,12 @@ const generateTitle = (filename: string): string => {
  */
 const addFilesToQueue = (picked: File[]) => {
   // One upload is one Vercel request (4.5 MB): a file over 4 MB is refused here, not at the host.
-  const tooBig = picked.filter((f) => f.size > PHOTO_UPLOAD_MAX_BYTES);
+  // A photo over it is kept: it is redrawn smaller when its turn comes.
+  const isTooBig = (f: File) => f.size > PHOTO_UPLOAD_MAX_BYTES && !isPhoto(f);
+  const tooBig = picked.filter(isTooBig);
   for (const f of tooBig.slice(0, 3)) toast.error(`${f.name}: ${FILE_TOO_BIG}`);
   if (tooBig.length > 3) toast.error(`${tooBig.length - 3} more files are over 4 MB.`);
-  const files = picked.filter((f) => f.size <= PHOTO_UPLOAD_MAX_BYTES);
+  const files = picked.filter((f) => !isTooBig(f));
   if (!files.length) return;
   const newFiles: QueuedFile[] = files.map((file) => ({
     id: crypto.randomUUID(),
@@ -180,6 +184,19 @@ const uploadQueue = async (organizationId: string) => {
     queuedFile.status = "uploading";
 
     try {
+      // A photo over 4 MB is redrawn smaller first; the row says so meanwhile.
+      if (needsFit(queuedFile.file)) {
+        queuedFile.preparing = true;
+        let ready: Awaited<ReturnType<typeof fitForUpload>>;
+        try {
+          ready = await fitForUpload(queuedFile.file);
+        } finally {
+          queuedFile.preparing = false;
+        }
+        if (ready.error !== undefined) throw new Error(ready.error);
+        queuedFile.file = ready.file;
+      }
+
       // Upload the file
       const fileResult = (await uploadFile(queuedFile.file, {
         title: queuedFile.title,
@@ -643,6 +660,9 @@ const allComplete = computed(
             </p>
             <p class="text-xs t-text-muted truncate">
               {{ queuedFile.file.name }} · {{ formatSize(queuedFile.file.size) }}
+            </p>
+            <p v-if="queuedFile.preparing" class="text-xs t-text-muted mt-0.5" role="status">
+              {{ PREPARING_PHOTO }}
             </p>
             <p v-if="queuedFile.errorMessage" class="text-xs text-destructive mt-0.5">
               {{ queuedFile.errorMessage }}

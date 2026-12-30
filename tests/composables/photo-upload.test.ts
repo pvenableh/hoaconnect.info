@@ -17,7 +17,9 @@ let bitmap: { width: number; height: number; close: ReturnType<typeof vi.fn> };
 let createImageBitmapMock: ReturnType<typeof vi.fn>;
 /** The size of each JPEG the canvas makes, by try. */
 let blobSizes: number[];
-let drawn: Array<{ width: number; height: number; quality: number }>;
+let drawn: Array<{ width: number; height: number; quality: number; type: string }>;
+/** The alpha of every pixel the canvas reads back (255: opaque). */
+let alphas: number[];
 
 beforeEach(() => {
   bitmap = { width: 4032, height: 3024, close: vi.fn() };
@@ -25,13 +27,19 @@ beforeEach(() => {
   vi.stubGlobal("createImageBitmap", createImageBitmapMock);
   blobSizes = [];
   drawn = [];
+  alphas = [255, 255, 255, 255];
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(function (this: HTMLCanvasElement) {
-    return { fillStyle: "", fillRect: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D;
+    return {
+      fillStyle: "",
+      fillRect: vi.fn(),
+      drawImage: vi.fn(),
+      getImageData: () => ({ data: Uint8ClampedArray.from(alphas.flatMap((a) => [0, 0, 0, a])) }),
+    } as unknown as CanvasRenderingContext2D;
   } as any);
-  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback, _type?: string, quality?: number) {
-    drawn.push({ width: this.width, height: this.height, quality: quality ?? 1 });
+  vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(function (this: HTMLCanvasElement, cb: BlobCallback, type?: string, quality?: number) {
+    drawn.push({ width: this.width, height: this.height, quality: quality ?? 1, type: type ?? "image/png" });
     const size = blobSizes[drawn.length - 1] ?? 1 * MB;
-    const blob = new Blob(["x"], { type: "image/jpeg" });
+    const blob = new Blob(["x"], { type: type ?? "image/png" });
     Object.defineProperty(blob, "size", { value: size });
     cb(blob);
   });
@@ -166,5 +174,46 @@ describe("uploadSizeError", () => {
 
   it("takes a different cap", () => {
     expect(uploadSizeError(fakeFile("a.pdf", "application/pdf", 2 * MB), 1 * MB)).toBe(FILE_TOO_BIG);
+  });
+});
+
+describe("fitPhoto keeps a see-through PNG a PNG", () => {
+  it("redraws a large PNG with clear pixels as a PNG", async () => {
+    alphas = [255, 0, 255, 128];
+    const out = await fitPhoto(fakeFile("logo.png", "image/png", 9 * MB));
+    expect(out.status).toBe("resized");
+    expect(out.file.name).toBe("logo.png");
+    expect(out.file.type).toBe("image/png");
+    expect(drawn.every((d) => d.type === "image/png")).toBe(true);
+  });
+
+  it("steps a PNG down by size only, and refuses one that never fits", async () => {
+    alphas = [0];
+    blobSizes = [9 * MB, 9 * MB, 3 * MB];
+    const out = await fitPhoto(fakeFile("logo.png", "image/png", 9 * MB));
+    expect(out.file.type).toBe("image/png");
+    expect(drawn.map((d) => Math.max(d.width, d.height))).toEqual([2560, 2048, 1600]);
+
+    drawn = [];
+    blobSizes = [9 * MB, 9 * MB, 9 * MB, 9 * MB];
+    expect(await fitForUpload(fakeFile("logo.png", "image/png", 30 * MB))).toEqual({ error: PHOTO_TOO_BIG });
+  });
+
+  it("makes a PNG with no clear pixels a JPEG, as before", async () => {
+    const out = await fitPhoto(fakeFile("scan.png", "image/png", 9 * MB));
+    expect(out.file.name).toBe("scan.jpg");
+    expect(out.file.type).toBe("image/jpeg");
+  });
+
+  it("makes a see-through PNG a JPEG when the route doesn't take PNGs", async () => {
+    alphas = [0];
+    const out = await fitPhoto(fakeFile("logo.png", "image/png", 9 * MB), { types: ["image/jpeg"] });
+    expect(out.file.type).toBe("image/jpeg");
+  });
+
+  it("leaves a see-through JPEG-bound type alone: only PNGs are kept", async () => {
+    alphas = [0];
+    const out = await fitPhoto(fakeFile("pool.heic", "image/heic", 9 * MB));
+    expect(out.file.type).toBe("image/jpeg");
   });
 });

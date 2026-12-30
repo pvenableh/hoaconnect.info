@@ -7,7 +7,8 @@
  * route). A phone camera's photo is often larger. Here a photo over the cap,
  * or of a type the route doesn't take (a HEIC from an iPhone), is redrawn as a
  * JPEG on white: its longest side at most 2560 px, then smaller and at a lower
- * quality until it fits. EXIF orientation is applied while decoding, so the
+ * quality until it fits. A PNG with see-through parts is redrawn as a PNG
+ * instead (when the route takes PNGs), so it keeps its transparency. EXIF orientation is applied while decoding, so the
  * picture stays the right way up.
  *
  * It never refuses anything itself. A file that isn't a photo, or a photo it
@@ -95,18 +96,50 @@ async function decode(file: File): Promise<Decoded | null> {
   }
 }
 
-async function draw(image: Decoded, maxEdge: number, quality: number): Promise<Blob | null> {
+/** A PNG by its type, or by its name when the type is missing. */
+function isPng(file: Pick<File, "type" | "name">): boolean {
+  const type = (file.type || "").toLowerCase();
+  return type ? type === "image/png" : /\.png$/i.test(file.name || "");
+}
+
+/** The longest side of the copy read to look for clear pixels. */
+const ALPHA_SAMPLE_EDGE = 512;
+
+/** Does the picture have any clear or see-through pixel? Read from a small copy; false if it can't be read. */
+function hasTransparency(image: Decoded): boolean {
+  try {
+    const scale = Math.min(1, ALPHA_SAMPLE_EDGE / Math.max(image.width, image.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(image.width * scale));
+    canvas.height = Math.max(1, Math.round(image.height * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return false;
+    ctx.drawImage(image.source, 0, 0, canvas.width, canvas.height);
+    const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    for (let i = 3; i < data.length; i += 4) if (data[i]! < 255) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/** Redraw at most `maxEdge` on the longest side: a PNG keeping its clear parts, else a JPEG on white. */
+async function draw(image: Decoded, maxEdge: number, quality: number, png: boolean): Promise<Blob | null> {
   const scale = Math.min(1, maxEdge / Math.max(image.width, image.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));
   const ctx = canvas.getContext("2d");
   if (!ctx) return null;
-  // JPEG has no transparency: a PNG's clear parts become white, not black.
-  ctx.fillStyle = "white";
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (!png) {
+    // JPEG has no transparency: a PNG's clear parts become white, not black.
+    ctx.fillStyle = "white";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
   ctx.drawImage(image.source, 0, 0, canvas.width, canvas.height);
-  return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  return await new Promise<Blob | null>((resolve) =>
+    png ? canvas.toBlob(resolve, "image/png") : canvas.toBlob(resolve, "image/jpeg", quality),
+  );
 }
 
 /** The photo, redrawn to fit the cap when it has to be; see the note at the top. */
@@ -116,13 +149,18 @@ export async function fitPhoto(file: File, opts: PhotoFitOptions = {}): Promise<
   const image = await decode(file);
   if (!image) return { file, status: "failed" };
   try {
+    // A PNG with clear parts stays a PNG (a logo keeps its see-through
+    // background), when the route takes PNGs. PNG has no quality setting, so
+    // only the size steps apply to it.
+    const png = isPng(file) && (!opts.types || opts.types.includes("image/png")) && hasTransparency(image);
+    const type = png ? "image/png" : "image/jpeg";
     for (const step of PHOTO_FIT_STEPS) {
       if (opts.minEdge && step.maxEdge < opts.minEdge && Math.max(image.width, image.height) > step.maxEdge) break;
-      const blob = await draw(image, step.maxEdge, step.quality).catch(() => null);
+      const blob = await draw(image, step.maxEdge, step.quality, png).catch(() => null);
       if (!blob) return { file, status: "failed" };
       if (blob.size <= max) {
-        const name = `${(file.name || "photo").replace(/\.[^.]+$/, "")}.jpg`;
-        return { file: new File([blob], name, { type: "image/jpeg", lastModified: file.lastModified }), status: "resized" };
+        const name = `${(file.name || "photo").replace(/\.[^.]+$/, "")}.${png ? "png" : "jpg"}`;
+        return { file: new File([blob], name, { type, lastModified: file.lastModified }), status: "resized" };
       }
     }
     return { file, status: "failed" };
