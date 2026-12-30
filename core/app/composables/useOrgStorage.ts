@@ -173,13 +173,14 @@ export const useOrgStorage = () => {
    * Upload a file. Provide either folderId or source (routes to a subfolder).
    * A photo over 4 MB is redrawn smaller first (fitForUpload); anything still
    * over the host's body limit is refused here, since the request would fail
-   * with no reason given.
+   * with no reason given. Files are picked into emails, so a redrawn
+   * see-through WebP becomes a PNG (emailSafe), as the route stores it anyway.
    */
   const upload = async (
     file: File,
     opts: { folderId?: string; source?: StorageSource; title?: string } = {}
   ) => {
-    const ready = await fitForUpload(file);
+    const ready = await fitForUpload(file, { emailSafe: true });
     if (ready.error !== undefined) throw new Error(ready.error);
     const fd = new FormData();
     fd.append("file", ready.file);

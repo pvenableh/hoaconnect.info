@@ -10,6 +10,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { brandVars, buildEmailHtml, logoBox, resolveEmailTypeStyle, type EmailType } from "#core/server/utils/email-templates-mjml";
+import { applyMergeFields } from "#core/server/utils/email-merge";
 import { composeEmail, fillPartial, PARTIALS } from "#core/server/utils/email-partials";
 import { contrastRatio, onColor } from "#core/shared/color-contrast";
 
@@ -87,6 +88,29 @@ describe("partials: byte-stable against the string builder", () => {
   it("the composer preview (body only)", async () => {
     const html = buildEmailHtml({ ...full, emailType: "newsletter", organization: org(branded), forPreview: true });
     await expect(html).toMatchFileSnapshot(`./__fixtures__/email-html/newsletter-preview.html`);
+  });
+});
+
+/** Merged as the send merges it: the body first, then the greeting inside buildEmailHtml. */
+describe("merge fields in a whole email", () => {
+  const body = '<p>Your unit is {{unit}}.</p><p>We have {{vehicle|"no vehicle"}} on file for {{full_name}}.</p>';
+  const merged = (values: Record<string, string>) =>
+    buildEmailHtml({ ...full, content: applyMergeFields(body, values), mergeValues: values, emailType: "announcement", organization: org() });
+
+  it("blank fields: the tag's own fallback, the default one, or nothing", async () => {
+    const html = merged({ first_name: "", full_name: " ", unit: "", vehicle: "" });
+    expect(html).toContain("We have no vehicle on file for neighbor.");
+    expect(html).toContain("Your unit is .");
+    expect(html).toContain("Dear neighbor,");
+    expect(html).not.toContain("{{");
+    await expect(html).toMatchFileSnapshot(`./__fixtures__/email-html/merge-blank.html`);
+  });
+
+  it("filled fields: the fallback never shows", async () => {
+    const html = merged({ first_name: "Grace", full_name: "Grace Hopper", unit: "12B", vehicle: "2022 Toyota RAV4" });
+    expect(html).toContain("We have 2022 Toyota RAV4 on file for Grace Hopper.");
+    expect(html).not.toContain("no vehicle");
+    await expect(html).toMatchFileSnapshot(`./__fixtures__/email-html/merge-filled.html`);
   });
 });
 

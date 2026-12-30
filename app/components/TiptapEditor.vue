@@ -206,8 +206,10 @@ const handleFileUpload = async (event: Event) => {
 
   try {
     // One upload is one Vercel request (4.5 MB): a photo over 4 MB, or a
-    // HEIC, is redrawn as a JPEG that fits first.
-    const ready = await fitForUpload(picked, { types: ["image/jpeg", "image/png", "image/webp", "image/gif"], preparing: preparingPhoto });
+    // HEIC, is redrawn as a JPEG that fits first. What is written here may be
+    // emailed (the email and notice composers), and Outlook and Gmail don't
+    // render WebP: a WebP is redrawn too, as a PNG when it has clear parts.
+    const ready = await fitForUpload(picked, { types: ["image/jpeg", "image/png", "image/gif"], emailSafe: true, preparing: preparingPhoto });
     if (ready.error) {
       toast.error(ready.error);
       return;

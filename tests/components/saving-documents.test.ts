@@ -12,6 +12,8 @@ import { gate, openScreen } from "../helpers/saving-page";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), info: vi.fn(), loading: vi.fn() }) }));
 const { toast } = await import("vue-sonner");
+const fitMock = vi.hoisted(() => vi.fn());
+vi.mock("#core/app/utils/photo-upload", async (orig) => ({ ...(await orig<object>()), fitForUpload: (...a: unknown[]) => fitMock(...a) }));
 
 let categories: any[] = [];
 const create = vi.fn(async (_d: any): Promise<any> => ({ id: "doc1" }));
@@ -98,6 +100,44 @@ describe("uploading several", () => {
     vi.advanceTimersByTime(600);
     expect(inner.emitted("complete")).toHaveLength(1);
     vi.useRealTimers();
+  });
+
+  it("takes a photo over 4 MB, says Preparing photo while it is redrawn, and uploads the smaller one", async () => {
+    const MB = 1024 * 1024;
+    const sized = (name: string, type: string, bytes: number) => {
+      const f = new File(["x"], name, { type });
+      Object.defineProperty(f, "size", { value: bytes });
+      return f;
+    };
+    const { w, state } = await openScreen(BatchDocumentUpload);
+    state.addFilesToQueue([sized("lobby.HEIC", "image/heic", 9 * MB), sized("audit.pdf", "application/pdf", 6 * MB)]);
+    expect(toast.error).toHaveBeenCalledWith("audit.pdf: That file is over 4 MB. Save a smaller copy and try again.");
+    expect(state.fileQueue.map((f: any) => f.file.name)).toEqual(["lobby.HEIC"]);
+
+    const small = sized("lobby.jpg", "image/jpeg", 2 * MB);
+    const g = gate({ file: small });
+    fitMock.mockImplementationOnce(() => g.wait);
+    const done = state.uploadAll();
+    await flushPromises();
+    expect(w.text()).toContain("Preparing photo…");
+    expect(upload).not.toHaveBeenCalled();
+    g.go();
+    await done;
+    expect(w.text()).not.toContain("Preparing photo…");
+    const sent = upload.mock.calls[0]![0];
+    expect([sent.name, sent.size]).toEqual(["lobby.jpg", 2 * MB]);
+  });
+
+  it("marks a photo that can't be made to fit, and sends nothing for it", async () => {
+    const big = new File(["x"], "pool.jpg", { type: "image/jpeg" });
+    Object.defineProperty(big, "size", { value: 30 * 1024 * 1024 });
+    const { state } = await openScreen(BatchDocumentUpload);
+    state.addFilesToQueue([big]);
+    fitMock.mockResolvedValueOnce({ error: "That photo is over 4 MB. Save a smaller copy and try again." });
+    await state.uploadAll();
+    expect(upload).not.toHaveBeenCalled();
+    expect(state.fileQueue[0].status).toBe("error");
+    expect(state.fileQueue[0].errorMessage).toBe("That photo is over 4 MB. Save a smaller copy and try again.");
   });
 });
 
