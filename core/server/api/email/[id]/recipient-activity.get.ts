@@ -22,7 +22,7 @@ export default defineEventHandler(async (event) => {
       readItems("hoa_email_activity", {
         filter: {
           organization: { _eq: organizationId },
-          email_recipient: { _and: [{ id: { _eq: recipientId } }, { email: { _eq: id } }] },
+          email_recipient: { id: { _eq: recipientId }, email: { _eq: id } },
         },
         fields: ["id", "event", "clicked_url", "reason", "event_timestamp", "date_created"],
         sort: ["event_timestamp", "date_created"],
