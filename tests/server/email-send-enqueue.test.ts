@@ -24,7 +24,17 @@ vi.mock("#core/server/utils/sendgrid", async (orig) => ({
   },
 }));
 
-const ORG = { id: "org-a", name: "Oak Court", slug: "oak", street_address: "1 Elm St", city: "Austin", state: "TX", zip: "78701", email: "board@oak.test", settings: { cc_bcc_threshold: 5 } };
+const ORG = {
+  id: "org-a",
+  name: "Oak Court",
+  slug: "oak",
+  street_address: "1 Elm St",
+  city: "Austin",
+  state: "TX",
+  zip: "78701",
+  email: "board@oak.test",
+  settings: { cc_bcc_threshold: 5 },
+};
 const TOKEN = (i: number) => `T${String(i).padStart(31, "x")}`;
 
 let store: MemoryStore;
@@ -36,7 +46,16 @@ let body: any;
 function people(n: number, over: (i: number) => Record<string, unknown> = () => ({})) {
   return Array.from({ length: n }, (_, k) => {
     const i = k + 1;
-    return { id: `m-${i}`, first_name: `First${i}`, last_name: `Last${i}`, email: `p${i}@example.com`, owed: 100 + i, units: [{ is_primary_unit: true, unit_id: { unit_number: `${i}A` } }], unsubscribe_token: TOKEN(i), ...over(i) };
+    return {
+      id: `m-${i}`,
+      first_name: `First${i}`,
+      last_name: `Last${i}`,
+      email: `p${i}@example.com`,
+      owed: 100 + i,
+      units: [{ is_primary_unit: true, unit_id: { unit_number: `${i}A` } }],
+      unsubscribe_token: TOKEN(i),
+      ...over(i),
+    };
   });
 }
 
@@ -59,7 +78,14 @@ function setup(n: number, over?: (i: number) => Record<string, unknown>) {
   members = people(n, over);
   store = new MemoryStore();
   h.store = store;
-  for (const m of members) store.addMember({ id: m.id, email: m.email, unsubscribe_token: m.unsubscribe_token, email_bounced: m.email_bounced, email_community_opt_out: m.email_community_opt_out });
+  for (const m of members)
+    store.addMember({
+      id: m.id,
+      email: m.email,
+      unsubscribe_token: m.unsubscribe_token,
+      email_bounced: m.email_bounced,
+      email_community_opt_out: m.email_community_opt_out,
+    });
   // The members carry no balance column; "Balance due" comes from their open charges.
   const charges = members.map((m) => ({ member: m.id, amount_remaining: m.owed }));
   directus = fakeDirectus(store, { org, members, charges, board: ["chair@oak.test"] });
@@ -76,7 +102,13 @@ beforeEach(async () => {
   sent.length = 0;
   h.queue = true;
   org = { ...ORG, settings: { ...ORG.settings } };
-  body = { organizationId: ORG.id, subject: "Hi {{first_name}}", content: "<p>Unit {{unit}} owes {{outstanding_balance}}</p>", emailType: "announcement", includeBoardFooter: false };
+  body = {
+    organizationId: ORG.id,
+    subject: "Hi {{first_name}}",
+    content: "<p>Unit {{unit}} owes {{outstanding_balance}}</p>",
+    emailType: "announcement",
+    includeBoardFooter: false,
+  };
   vi.spyOn(console, "error").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.spyOn(console, "log").mockImplementation(() => {});
@@ -121,7 +153,11 @@ describe("enqueue (D)", () => {
     body.recipientIds = members.map((m) => m.id);
     body.emailType = "notice";
     const res2 = await (await send())({});
-    expect(rows().filter((x) => x.status === "suppressed").map((x) => x.member)).toEqual(["m-2"]);
+    expect(
+      rows()
+        .filter((x) => x.status === "suppressed")
+        .map((x) => x.member)
+    ).toEqual(["m-2"]);
     expect(store.email(res2.emailId).total_recipients).toBe(4);
   });
 
@@ -136,7 +172,9 @@ describe("enqueue (D)", () => {
   it("34. mints tokens once for community mail and reads them back; essential mints nothing", async () => {
     setup(3, () => ({ unsubscribe_token: null }));
     body.recipientIds = members.map((m) => m.id);
-    await (await send())({});
+    await (
+      await send()
+    )({});
     const mints = directus.ops.filter((o) => o.op === "updateItemsBatch" && o.collection === "hoa_members");
     expect(mints).toHaveLength(1);
     expect(mints[0].data).toHaveLength(3);
@@ -146,7 +184,9 @@ describe("enqueue (D)", () => {
     setup(3, () => ({ unsubscribe_token: null }));
     body.recipientIds = members.map((m) => m.id);
     body.emailType = "notice";
-    await (await send())({});
+    await (
+      await send()
+    )({});
     expect(directus.ops.filter((o) => o.op === "updateItemsBatch")).toHaveLength(0);
   });
 
@@ -178,14 +218,28 @@ describe("enqueue (D)", () => {
     store = new MemoryStore();
     store.addEmail({ id: "e1", status: "draft" });
     const plan = planRows({
-      emailId: "e1", runKey: "m:k", recipients: people(3), suppressed: [], ccEmails: [], bccEmails: [], threshold: 5, merge: () => ({}),
+      emailId: "e1",
+      runKey: "m:k",
+      recipients: people(3),
+      suppressed: [],
+      ccEmails: [],
+      bccEmails: [],
+      threshold: 5,
+      merge: () => ({}),
     });
     expect(new Set(plan.rows.map((r) => r.dedupe_key)).size).toBe(3);
     plan.rows.push({ ...plan.rows[0]!, position: 4 });
     await expect(
       writeSnapshot(store, {
-        emailId: "e1", runKey: "m:k", rows: plan.rows, total: 4, suppressedCount: 0, worker: "inline",
-        clock: { now: () => Date.now() }, expect: () => true, restoreStatus: "draft",
+        emailId: "e1",
+        runKey: "m:k",
+        rows: plan.rows,
+        total: 4,
+        suppressedCount: 0,
+        worker: "inline",
+        clock: { now: () => Date.now() },
+        expect: () => true,
+        restoreStatus: "draft",
       })
     ).rejects.toMatchObject({ errors: [{ extensions: { code: "RECORD_NOT_UNIQUE" } }] });
     expect(store.rows.size).toBe(0);
@@ -197,14 +251,27 @@ describe("enqueue (D)", () => {
     setup(3, (i) => (i === 2 ? { email: null } : {}));
     body.recipientIds = members.map((m) => m.id);
     const res = await (await send())({});
-    expect(rows().find((x) => x.member === "m-2")).toMatchObject({ status: "failed", error_message: "No email address", recipient_email: null });
+    expect(rows().find((x) => x.member === "m-2")).toMatchObject({
+      status: "failed",
+      error_message: "No email address",
+      recipient_email: null,
+    });
     expect(store.email(res.emailId).total_recipients).toBe(2);
     expect(sent.map((m) => m.to)).toEqual(["p1@example.com", "p3@example.com"]);
   });
 
   it("38. the scheduled path enqueues and never sends inline; a compliance refusal still marks it failed", async () => {
     setup(3);
-    store.addEmail({ id: "sched-1", organization: ORG.id, status: "scheduled", scheduled_at: "2026-11-01T10:00:00.000Z", email_type: "notice", recipient_filter: "all", subject: "Dues", web_slug: "dues" });
+    store.addEmail({
+      id: "sched-1",
+      organization: ORG.id,
+      status: "scheduled",
+      scheduled_at: "2026-11-01T10:00:00.000Z",
+      email_type: "notice",
+      recipient_filter: "all",
+      subject: "Dues",
+      web_slug: "dues",
+    });
     const { sendEmailJob } = await import("#core/server/utils/sendEmailJob");
     const r = await sendEmailJob("sched-1");
     expect(r).toMatchObject({ queued: true, total: 3, delivered: 0 });
@@ -215,7 +282,16 @@ describe("enqueue (D)", () => {
     // A community send from an org with no address: refused, marked failed by the tick's enqueue.
     setup(2);
     org.street_address = null;
-    store.addEmail({ id: "sched-2", organization: ORG.id, status: "scheduled", scheduled_at: "2026-11-01T10:00:00.000Z", email_type: "newsletter", recipient_filter: "all", subject: "News", web_slug: "news" });
+    store.addEmail({
+      id: "sched-2",
+      organization: ORG.id,
+      status: "scheduled",
+      scheduled_at: "2026-11-01T10:00:00.000Z",
+      email_type: "newsletter",
+      recipient_filter: "all",
+      subject: "News",
+      web_slug: "news",
+    });
     const { enqueueDue } = await import("#core/server/utils/email-send-enqueue");
     const out = await enqueueDue(directus, store, { now: () => Date.parse("2026-11-03T12:00:00Z") });
     expect(out.refused).toEqual(["sched-2"]);
@@ -228,7 +304,9 @@ describe("enqueue (D)", () => {
     setup(1);
     body.recipientIds = ["m-1"];
     h.queue = true;
-    await (await send())({});
+    await (
+      await send()
+    )({});
     const mf = rows()[0]!.member_fields!;
     expect(Object.keys(mf).sort()).toEqual(MERGE_FIELDS.map((f) => f.token).sort());
     expect(Object.values(mf).every((v) => typeof v === "string")).toBe(true);
@@ -243,7 +321,9 @@ describe("enqueue (D)", () => {
     body.recipientIds = members.map((m) => m.id);
     body.cc = ["@board"];
     body.bcc = ["p2@example.com", "pm@oak.test"];
-    await (await send())({});
+    await (
+      await send()
+    )({});
     expect(rows().every((x) => x.kind === "member")).toBe(true);
     expect(rows()[0]!.copies).toEqual({ cc: ["chair@oak.test"], bcc: ["p2@example.com", "pm@oak.test"] });
     expect(sent[0].cc).toEqual([{ email: "chair@oak.test" }]);
@@ -293,6 +373,16 @@ describe("enqueue (D)", () => {
     expect(writes()).toEqual([]);
   });
 
+  it("409s a re-send of an email that already went out, before any write", async () => {
+    setup(2);
+    store.addEmail({ id: "done", organization: ORG.id, status: "sent" });
+    body.recipientIds = members.map((m) => m.id);
+    body.emailId = "done";
+    await expect((await send())({})).rejects.toMatchObject({ statusCode: 409, data: { code: "already_sent" } });
+    expect(writes()).toEqual([]);
+    expect(sent).toHaveLength(0);
+  });
+
   it("62. checkSendCompliance and partitionAudience run once per send", async () => {
     const cls = await import("#core/shared/email/email-class");
     const un = await import("#core/shared/email/unsubscribe");
@@ -300,7 +390,9 @@ describe("enqueue (D)", () => {
     const c = vi.spyOn(un, "checkSendCompliance");
     setup(60);
     body.recipientIds = members.map((m) => m.id);
-    await (await send())({});
+    await (
+      await send()
+    )({});
     expect(p).toHaveBeenCalledTimes(1);
     expect(c).toHaveBeenCalledTimes(1);
   });
