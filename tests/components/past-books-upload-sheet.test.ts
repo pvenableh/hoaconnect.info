@@ -26,6 +26,7 @@ vi.stubGlobal("$fetch", async (url: string, opts: { body: FormData }) => {
 });
 
 const { default: UploadSheet } = await import("../../app/components/PastBooks/UploadSheet.vue");
+const { default: AddAccountForm } = await import("../../app/components/PastBooks/AddAccountForm.vue");
 const { default: PdfFix } = await import("../../app/components/PastBooks/PdfFix.vue");
 const { default: PdfBatch } = await import("../../app/components/PastBooks/PdfBatch.vue");
 
@@ -354,7 +355,7 @@ describe("a bank it knows", () => {
     answers = [{ ...base, bank: "Chase" }];
     const w = mount(UploadSheet, {
       props: { open: true, orgId: "org-1", accounts },
-      global: { components: { AppBottomSheet, AppButton, AppStatusDot, AppInput: pass, Label: pass, Icon: pass, NuxtLink: pass } },
+      global: { components: { AppBottomSheet, AppButton, AppStatusDot, PastBooksAddAccountForm: AddAccountForm, AppInput: pass, Label: pass, Icon: pass, NuxtLink: pass, FundsFundSelect: pass } },
     });
     const input = w.get('input[type="file"]');
     expect(input.attributes("accept")).toContain(".qbo");
@@ -375,6 +376,17 @@ describe("a bank it knows", () => {
     const w = await chooseFile("Chase9999_Activity.csv", [account("a", "1111"), account("b", "3333")]);
     expect(calls).toHaveLength(0);
     expect(w.get('[data-testid="upload-no-such-account"]').text()).toContain("ending 9999. Add that account first");
+  });
+
+  it("adds the account the file names, chooses it and reads the file (F29)", async () => {
+    const w = await chooseFile("Chase9999_Activity.csv", [account("a", "1111"), account("b", "3333")]);
+    await w.get('[data-testid="upload-add-account"]').trigger("click");
+    const form = w.findComponent(AddAccountForm);
+    expect(form.props("initialMask")).toBe("9999");
+    form.vm.$emit("added", account("new", "9999"));
+    await flushPromises();
+    expect(w.emitted("account-added")).toHaveLength(1);
+    expect(calls[0]!.fields.accountId).toBe("new");
   });
 });
 

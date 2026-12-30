@@ -1104,7 +1104,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
       </template>
 
       <PastBooksReferenceSheet v-if="years?.canUpload" :open="referenceOpen" :org-id="selectedOrgId!" :phone="phone" @close="referenceOpen = false" @loaded="load(true)" />
-      <PastBooksUploadSheet v-if="years?.canUpload && past" v-model:open="uploadOpen" :org-id="selectedOrgId!" :accounts="past.accounts" @done="load(true)" />
+      <PastBooksUploadSheet v-if="years?.canUpload && past" v-model:open="uploadOpen" :org-id="selectedOrgId!" :accounts="past.accounts" @done="load(true)" @account-added="load(true)" />
     </PageContainer>
   </div>
 </template>

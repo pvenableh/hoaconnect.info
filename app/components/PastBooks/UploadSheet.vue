@@ -28,7 +28,7 @@ import type { ColumnMapDraft, PastAccount, PdfReadAnswer, StatementPreview } fro
 
 const props = defineProps<{ orgId: string; accounts: PastAccount[] }>();
 const open = defineModel<boolean>("open", { default: false });
-const emit = defineEmits<{ done: [] }>();
+const emit = defineEmits<{ done: []; "account-added": [] }>();
 
 const { buildOrgPath } = useOrgNavigation();
 const phone = usePhoneLayout();
@@ -152,6 +152,21 @@ const missingAccount = computed(() => {
   const last4 = file.value && !accountId.value ? last4FromFileName(file.value.name) : null;
   return last4 && !withFileDigits(file.value!.name).length ? last4 : null;
 });
+
+/** The add form, open under the file that names a missing account. */
+const adding = ref(false);
+watch(missingAccount, (last4) => {
+  if (!last4) adding.value = false;
+});
+/** The new account is chosen and the file already picked is read for it. */
+function accountAdded(account: PastAccount | null) {
+  adding.value = false;
+  emit("account-added");
+  if (!account) return;
+  accountId.value = account.id;
+  restart();
+  void read();
+}
 
 /** A batch month in the single-statement view: what was read, checked again (no credits). */
 function fixMonth(item: PdfBatchItem) {
@@ -374,6 +389,10 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           <p v-if="missingAccount" class="text-xs t-text" data-testid="upload-no-such-account">
             This file is for an account ending {{ missingAccount }}. Add that account first, or choose the one it belongs to.
           </p>
+          <template v-if="missingAccount && !phone">
+            <PastBooksAddAccountForm v-if="adding" :org-id="orgId" :initial-mask="missingAccount" class="pt-2" @added="accountAdded" @cancel="adding = false" />
+            <AppButton v-else type="button" size="sm" variant="outline" data-testid="upload-add-account" @click="adding = true">Add This Account</AppButton>
+          </template>
         </div>
         <div v-if="!batch.active" class="space-y-1">
           <Label for="pb-file">Statement file (CSV, OFX, QFX, QBO or PDF)</Label>

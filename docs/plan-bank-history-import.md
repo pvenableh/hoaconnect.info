@@ -1,6 +1,6 @@
 # Plan — Bring in bank history: the Chase files for 1033 Lenox, done the way a user would
 
-Status: **all three runs done, 2026-12-29.** Open: F29 (§8). Conductor prompt: `docs/prompts/bank-history-import-conductor.md`.
+Status: **all three runs done, 2026-12-29.** Open: nothing from this plan's findings, apart from the note on F33 (§8). Conductor prompt: `docs/prompts/bank-history-import-conductor.md`.
 
 Behind this plan (a session reads only the part its row names):
 - `docs/spec-past-books.md` — Past Years: upload, the balance proof, what a row is, one source per year, sharing.
@@ -397,3 +397,11 @@ By payee (of 73, transfers aside): fully right **0 → 2** (interest, fees); rig
 **Rows redone as dues (2026-12-30).** The 259 owner payments confirmed before the F31 fix (147 in 2025, 112 in 2026) were labelled again through Past Years with Peter signed in: Dues, and the fund of the account the money came into (Operating, or the 40-Year Special Assessment for the five on 5872). Compared with a reading taken before: every owner payment in both years now has a category and a fund, no unit, amount, kind, vendor or note changed, and no other row changed. Neither year is closed or shared.
 
 Later the same day Peter had the five payments on 5872 changed from Dues to Assessment (same home, same fund), matching what the F31 fix now suggests. So the answer sheet, which says Dues for them, is out of date on those five.
+
+**F29 fixed (2026-12-30).** The upload sheet offers Add This Account under the message; the new account is chosen and the picked file is read for it. The add form is `PastBooks/AddAccountForm.vue`, shared with Past statements.
+
+**Tried on screen (2026-12-30), in `payments-test` with a made-up statement.**
+- F29: worked from the file to the preview.
+- F33: the panel held its place, including with a 60px block above it removed during the press (added by hand to force the case). Still true: an answered payee leaves the list, so the next payee's Confirm slides to the same spot, and a second press there would answer that one.
+- Bank page pairing: with the filter switched off locally the page offered a long list of pairs between rows that name someone; with it on, "Nothing to match". A pair the bank calls a transfer was not there to try on screen; the unit tests cover it.
+- Left in `payments-test`: the account "Screen test 9999", its 20-row 2024 statement, a few labels and the payees remembered from them.

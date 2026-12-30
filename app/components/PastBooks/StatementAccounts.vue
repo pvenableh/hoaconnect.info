@@ -20,10 +20,8 @@ const phone = usePhoneLayout();
 const shown = computed(() => props.past.accounts.filter((a) => a.statements || a.imports.length));
 const uploadOpen = ref(false);
 const addOpen = ref(false);
-const name = ref("");
-const mask = ref("");
-const fund = ref("");
-const saving = useSaving();
+/** The last four the add form starts with. */
+const addLast4 = ref("");
 /** Why a statement over a shared month cannot be removed; null when it can. */
 function sharedWhy(i: { periodStart: string | null; periodEnd: string | null }): string | null {
   const from = (i.periodStart ?? i.periodEnd)?.slice(0, 7);
@@ -33,13 +31,9 @@ function sharedWhy(i: { periodStart: string | null; periodEnd: string | null }):
 }
 /** Each statement's Remove. */
 const removing = useSaving({ rows: true });
-const addError = ref("");
 
-function openAdd() {
-  name.value = "";
-  mask.value = "";
-  fund.value = "";
-  addError.value = "";
+function openAdd(last4 = "") {
+  addLast4.value = last4;
   addOpen.value = true;
 }
 
@@ -47,26 +41,15 @@ watch(
   () => props.addMask,
   (last4) => {
     if (!last4) return;
-    openAdd();
-    mask.value = last4;
+    openAdd(last4);
     emit("add-opened");
   },
   { immediate: true },
 );
 
-async function addAccount() {
-  if (!name.value.trim()) return;
-  await saving.run(async () => {
-    addError.value = "";
-    try {
-      await $fetch("/api/org/past-books/accounts", { method: "POST", body: { orgId: props.orgId, name: name.value.trim(), mask: mask.value.trim(), fund: fund.value || null } });
-      toast.success("Account added");
-      addOpen.value = false;
-      emit("changed");
-    } catch (e) {
-      addError.value = errorOf(e);
-    }
-  });
+function added() {
+  addOpen.value = false;
+  emit("changed");
 }
 
 const period = (i: PastImport) => `${fdate(i.periodStart)} to ${fdate(i.periodEnd)}`;
@@ -136,7 +119,7 @@ async function removeAccount(a: PastAccount) {
         </p>
       </div>
       <div v-if="past.canUpload" class="flex flex-wrap gap-2">
-        <AppButton v-if="!phone" size="sm" variant="outline" data-testid="past-add-account" @click="openAdd">Add an Account</AppButton>
+        <AppButton v-if="!phone" size="sm" variant="outline" data-testid="past-add-account" @click="openAdd()">Add an Account</AppButton>
         <AppButton size="sm" variant="outline" :disabled="!past.startDate" data-testid="past-upload" @click="uploadOpen = true">Upload Statement</AppButton>
       </div>
     </div>
@@ -166,28 +149,10 @@ async function removeAccount(a: PastAccount) {
       </li>
     </ul>
 
-    <PastBooksUploadSheet v-if="past.canUpload" v-model:open="uploadOpen" :org-id="orgId" :accounts="past.accounts" @done="emit('changed')" />
+    <PastBooksUploadSheet v-if="past.canUpload" v-model:open="uploadOpen" :org-id="orgId" :accounts="past.accounts" @done="emit('changed')" @account-added="emit('changed')" />
 
     <AppBottomSheet v-model:open="addOpen" title="Add an account" description="For an account you have statements of and no bank link.">
-      <form :ref="saving.root" class="space-y-3" data-testid="past-add-form" @submit.prevent="addAccount">
-        <div class="space-y-1">
-          <Label for="pa-name">Account name</Label>
-          <AppInput id="pa-name" v-model="name" maxlength="120" placeholder="Operating checking" />
-        </div>
-        <div class="space-y-1">
-          <Label for="pa-mask">Last four digits (optional)</Label>
-          <AppInput id="pa-mask" v-model="mask" inputmode="numeric" maxlength="4" />
-        </div>
-        <div class="space-y-1">
-          <Label for="pa-fund">Holds the fund</Label>
-          <FundsFundSelect id="pa-fund" :org-id="orgId" :model-value="fund" @update:model-value="fund = $event" />
-        </div>
-        <p v-if="addError" role="alert" class="text-sm text-destructive">{{ addError }}</p>
-        <div class="flex justify-end gap-2">
-          <AppButton type="button" variant="outline" @click="addOpen = false">Cancel</AppButton>
-          <AppButton type="submit" :saving="saving.is()" :disabled="!name.trim()">Add Account</AppButton>
-        </div>
-      </form>
+      <PastBooksAddAccountForm v-if="addOpen" :org-id="orgId" :initial-mask="addLast4" @added="added" @cancel="addOpen = false" />
     </AppBottomSheet>
   </section>
 </template>
