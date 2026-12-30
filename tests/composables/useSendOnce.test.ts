@@ -31,6 +31,15 @@ describe("useSendOnce", () => {
     }
   });
 
+  it("treats a 409 already_sent as sent, not unclear, and stays off", async () => {
+    const once = useSendOnce();
+    const dup = vi.fn(() => Promise.reject(Object.assign(new Error("sent"), { statusCode: 409, data: { code: "already_sent" } })));
+    await expect(once.attempt(dup)).rejects.toThrow("sent");
+    expect(once.locked.value).toBe("sent");
+    await once.attempt(dup);
+    expect(dup).toHaveBeenCalledTimes(1);
+  });
+
   it("comes back after a refusal, and after nothing was sent", async () => {
     const once = useSendOnce();
     await expect(once.attempt(refused)).rejects.toThrow("no");

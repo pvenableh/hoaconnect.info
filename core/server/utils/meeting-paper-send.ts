@@ -335,6 +335,7 @@ export async function sendPaperNotice(input: PaperSendInput): Promise<PaperSendR
         contentPartial: parts.contentPartial,
         letter: true,
         preheader: parts.preheader,
+        track: true,
       });
     } catch (e) {
       emailError = String((e as Error)?.message || e);

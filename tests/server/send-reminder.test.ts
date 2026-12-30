@@ -71,6 +71,11 @@ describe("sendReminder", () => {
     expect(o.pushActions).toEqual([{ action: "calendar", title: "Add to calendar", path: "/api/meetings/e1/calendar", root: true }]);
   });
 
+  it("the email twin asks for open and click tracking", async () => {
+    await sendReminder(ORG, { ...composed("dues"), channels: ["bell", "push", "email"] } as never);
+    expect(notify.mock.calls[0]![0].email).toMatchObject({ track: true });
+  });
+
   it("push off → push: false, as before", async () => {
     const c = { ...composed("dues"), channels: ["bell"] } as never;
     await sendReminder(ORG, c);

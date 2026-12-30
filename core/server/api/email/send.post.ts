@@ -77,7 +77,29 @@ export default defineEventHandler(async (event) => {
   await requireUserSession(event);
   const body = await readBody<SendEmailBody>(event);
 
-  const { organizationId, subject, subtitle, content, emailType, contentMode = "visual", recipientIds, greeting, salutation, includeBoardFooter = true, emailId, attachmentIds, urgent, headerText, footerImageId, cc, bcc, emailClass: requestedClass, recipientFilter: requestedFilter, visibility: requestedVisibility, expect } = body;
+  const {
+    organizationId,
+    subject,
+    subtitle,
+    content,
+    emailType,
+    contentMode = "visual",
+    recipientIds,
+    greeting,
+    salutation,
+    includeBoardFooter = true,
+    emailId,
+    attachmentIds,
+    urgent,
+    headerText,
+    footerImageId,
+    cc,
+    bcc,
+    emailClass: requestedClass,
+    recipientFilter: requestedFilter,
+    visibility: requestedVisibility,
+    expect,
+  } = body;
 
   // Validation
   if (!organizationId || !subject || !content || !emailType || !recipientIds?.length) {
@@ -147,6 +169,10 @@ export default defineEventHandler(async (event) => {
       }
       if (existing.status === "sending") {
         throw createError({ statusCode: 409, message: "This email is already being sent.", data: { code: "send_in_progress" } });
+      }
+      // Already went out (another tab, a lost answer): never mail everyone twice.
+      if (existing.status === "sent") {
+        throw createError({ statusCode: 409, message: "This email has already been sent.", data: { code: "already_sent" } });
       }
       // Sending a draft someone else changed since it was opened would send words nobody read: ask first.
       await assertUnchanged("hoa_emails", emailId, expect ?? null);
@@ -245,9 +271,11 @@ export default defineEventHandler(async (event) => {
       // The queue sets `sending` itself, under the lease, as its first write.
       ...(queued ? {} : { status: "sending", recipient_count: members.length }),
     };
-    const email = (emailId
-      ? await directus.request(updateItem("hoa_emails", emailId, emailData as any))
-      : await createAsCaller(event, "hoa_emails", { organization: organizationId, status: "draft", ...emailData })) as { id: string };
+    const email = (
+      emailId
+        ? await directus.request(updateItem("hoa_emails", emailId, emailData as any))
+        : await createAsCaller(event, "hoa_emails", { organization: organizationId, status: "draft", ...emailData })
+    ) as { id: string };
     if (emailId) await noteSave(event, organizationId, "hoa_emails", emailId);
 
     // CC/BCC: group tokens (@board / @property_manager) and free-form
@@ -268,7 +296,7 @@ export default defineEventHandler(async (event) => {
           suppressedCount: plan.suppressedCount,
           worker: "inline",
           clock: { now: () => Date.now() },
-          expect: (status) => status !== "sending",
+          expect: (status) => status !== "sending" && status !== "sent",
           restoreStatus: previousStatus,
         });
       } catch (e) {

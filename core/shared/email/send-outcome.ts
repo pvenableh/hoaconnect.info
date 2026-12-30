@@ -11,3 +11,9 @@ export function mayHaveSent(err: any): boolean {
   if (status >= 400 && status < 500) return status === 408;
   return !/nothing (was sent|went out)/i.test(String(err?.data?.message ?? ""));
 }
+
+/** The server refused because this email already went out (409 `already_sent`). */
+export function isAlreadySent(err: any): boolean {
+  const status = Number(err?.statusCode ?? err?.status ?? err?.response?.status);
+  return status === 409 && (err?.data?.code ?? err?.data?.data?.code ?? err?.response?._data?.data?.code) === "already_sent";
+}

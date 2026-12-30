@@ -511,6 +511,7 @@ export const sendReminder: ReminderSender = async (org, c) => {
           emailType: email.emailType,
           badgeLabel: email.badgeLabel,
           contentPartial: email.contentPartial,
+          track: true,
         }
       : null,
   });

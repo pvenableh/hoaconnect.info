@@ -275,6 +275,7 @@ export const sendOrganizationEmail = async ({
   bcc,
   fromAddress,
   headers,
+  track,
 }: {
   to: string;
   toName?: string;
@@ -298,6 +299,8 @@ export const sendOrganizationEmail = async ({
    * core/shared/email/unsubscribe.ts.
    */
   headers?: Record<string, string>;
+  /** Open and click tracking for community mail with no `hoa_emails` row: meeting papers, reminders, statements. */
+  track?: boolean;
 }): Promise<{ success: true; messageId: string | null }> => {
   const config = useRuntimeConfig();
 
@@ -416,7 +419,7 @@ export const sendOrganizationEmail = async ({
 
   // An `email_id` is a `hoa_emails` row: a community email or notice, on every path that
   // sends one. Account and transactional mail has none, and stays untracked.
-  if (mergedCustomArgs.email_id) withTracking(msg);
+  if (mergedCustomArgs.email_id || track === true) withTracking(msg);
 
   // Log detailed info about the email being sent
   console.log(`[SendGrid] Preparing to send email:`);

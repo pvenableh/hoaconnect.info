@@ -52,6 +52,8 @@ interface BrandedCta {
 }
 
 export interface BrandedTransactionalOptions {
+  /** Open and click tracking on, for community mail (meeting papers, reminders, statements). Default off. */
+  track?: boolean;
   organizationId: string;
   /** Directus user ids to email. */
   recipientUserIds: string[];
@@ -404,6 +406,7 @@ export async function sendBrandedTransactionalEmail(opts: BrandedTransactionalOp
         ...withReplyTo(opts.replyToFor?.(u.id)),
         ...(opts.attachments?.length ? { attachments: opts.attachments } : {}),
         organizationId: opts.organizationId,
+        ...(opts.track ? { track: true } : {}),
       });
       sent++;
     } catch (e) {
