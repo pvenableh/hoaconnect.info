@@ -45,6 +45,14 @@ beforeEach(() => {
   confirm.mockClear();
 });
 
+describe("Download as CSV", () => {
+  it("offers each statement and each year of an account", () => {
+    const w = show([imp, { ...imp, id: "draft", state: "draft", periodStart: "2024-01-01", periodEnd: "2024-12-31" }]);
+    expect(w.findAll('[data-testid="statement-csv"]').map((a) => a.attributes("href"))).toEqual(["/api/org/past-books/accounts/old/rows.csv?orgId=org-1&statement=i1"]);
+    expect(w.findAll('[data-testid="year-csv"]').map((a) => a.text())).toEqual(["Download 2025 as CSV"]);
+  });
+});
+
 describe("removing", () => {
   it("a labelled statement asks again, then takes the labels with it", async () => {
     labelled = 212;

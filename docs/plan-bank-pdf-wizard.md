@@ -24,7 +24,7 @@ decides, nothing unproved imports. No separate converter.
 | 1 | ☑ Accuracy trial: read real 2026 statements (all three accounts, the busiest months) with the app's own prompt, read only, and compare with the Chase CSVs | Sonnet | Counts in "Trial results"; faults named |
 | 2 | ☑ Design the wizard, in "Wizard design" below | Opus | A builder can follow it |
 | 3 | ☑ Build the wizard and fix what the trial found | Sonnet | Component, route and pure tests pass |
-| 4 | ☐ Download as CSV (a statement, or an account-year): Date, Description, Amount (money in positive) | Sonnet | Tests; full suite and typecheck |
+| 4 | ☑ Download as CSV (a statement, or an account-year): Date, Description, Amount (money in positive) | Sonnet | Tests; full suite and typecheck |
 | 5 | ☐ Review, walk in `payments-test` with made-up statements, guide page, full suite and typecheck | Opus | Walk notes below; all green |
 
 ## Trial results
@@ -210,6 +210,17 @@ Departs from the design:
 
 Not checked on screen: the whole wizard, at any width. Nothing was run against a live server, a model
 or a real statement.
+
+## Phase 4 build notes (2026-12-30)
+
+`GET past-books/accounts/:id/rows.csv` (`statement=` or `year=`), written by `core/shared/bank/past-csv.ts`.
+Each imported statement has **Download CSV** beside View File; an account's heading there and on Done has
+**Download <year> as CSV** (fiscal years, from the statements' periods, so `accounts.get` answers
+`fiscalStartMonth`). Descriptions are one line, and one starting `=`, `+`, `-` or `@` gets an apostrophe.
+
+- Statements and Accounts in Past Years shows to whoever may upload, so a reader who may not (a board
+  member without that right) has no button there, though the route answers them.
+- Not checked on screen, and no file was loaded into QuickBooks.
 
 ## Walk and review notes
 

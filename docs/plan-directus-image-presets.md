@@ -1,6 +1,6 @@
 # Directus image presets — draft for approval
 
-Status: **draft, nothing changed on Directus.** Drafted 2026-12-30.
+Status: **approved 2026-12-30; step 1 done (25 presets on the live Directus, 2026-12-30); step 2 next.** Drafted 2026-12-30.
 
 ## Why
 
@@ -24,10 +24,10 @@ list of sizes, formats and qualities. Once every URL uses a preset
 Presets apply when images are **shown**. They don't help with uploads, so the
 browser resizing before upload (4 MB, Vercel's 4.5 MB body limit) stays.
 
-## Proposed presets (23)
+## Presets (25)
 
 Every preset sets **withoutEnlargement: true**, so a small picture is never blown
-up. "Inside" keeps the whole picture; "cover" crops to fill the box.
+up, except `icon-192` and `icon-512`: the manifest declares those exact sizes. "Inside" keeps the whole picture; "cover" crops to fill the box.
 
 ### Thumbnails and avatars: square, cover, WebP, quality 80
 
@@ -69,8 +69,16 @@ up. "Inside" keeps the whole picture; "cover" crops to fill the box.
 | Key | Size | Format | Replaces today |
 |---|---|---|---|
 | `email-logo` | 600 × 240, inside | PNG, quality 80 | invitation, resend, pay page and template logos (`width=200`, `width=${logoWidth*2}`, `width=${box.width*2}&height=…`, `&height=${maxHeight}`). The email's own `width` attribute sets the shown size; one 2× source covers every box |
+| `email-logo-jpg` | 600 × 240, inside | JPEG, quality 82 | the same, for a logo stored as a JPEG |
 | `email-icon` | 144 × 144, inside | PNG, quality 80 | email icon 72×72 (now sharp at 2×) |
 | `email-footer` | 1200 wide, inside | PNG, quality 80 | footer image `width=1200&format=png&fit=cover` |
+| `email-footer-jpg` | 1200 wide, inside | JPEG, quality 82 | the same, for a footer stored as a JPEG |
+
+Email header and footer images may be PNG or JPEG (decision 2). A preset has
+one fixed format, so each has a PNG and a JPEG version. The code (step 2) uses
+the JPEG version when the stored file is a JPEG, and the PNG version for
+everything else (PNG, and any older WebP, SVG or GIF), so transparency is kept.
+Branding uploads are already JPEG or PNG only.
 | `email-callout` | 1160 × 480, cover | JPEG, quality 75, transform `modulate brightness 0.45` | callout banner (`core/shared/email/callout.ts`) |
 
 ### Sharing and app icons
@@ -78,11 +86,19 @@ up. "Inside" keeps the whole picture; "cover" crops to fill the box.
 | Key | Size | Format | Replaces today |
 |---|---|---|---|
 | `og` | 1200 × 630, cover | JPEG, quality 82 | SEO share image, community page share image (`imageUrl(…, 1200)`) |
-| `og-logo` | 1200 × 630, contain, white background | JPEG | SEO fallback when only a logo exists |
+| `og-logo` | inside 1200 × 630, on white (`flatten`) | JPEG | SEO fallback when only a logo exists. A preset has no background setting, so the logo is fitted inside the box and flattened onto white, not padded out to exactly 1200 × 630 |
 | `icon-192` | 192 × 192 | PNG | manifest icons |
 | `icon-512` | 512 × 512 | PNG | manifest icons, and the app-icon route's default-icon fallback |
 
-## Decisions for you
+## Decisions (Peter, 2026-12-30)
+
+1. **Yes**, two app icon sizes.
+2. **Header and footer images may be PNG or JPEG**, keeping transparent PNGs:
+   PNG and JPEG versions of `email-logo` and `email-footer` (above).
+3. **Yes**, landing sections at 1600.
+4. **Yes**, one 96 px avatar for chips.
+
+### As drafted
 
 1. **App icon sizes.** The manifest asks Directus for 8 sizes (72, 96, 128,
    144, 152, 192, 384, 512). Current browsers need only 192 and 512. Proposal:
@@ -114,6 +130,22 @@ up. "Inside" keeps the whole picture; "cover" crops to fill the box.
 4. **Optional clean-up:** remove stored copies of sizes no preset makes (Directus
    keeps them as extra objects in the bucket). Only after step 3, and only once
    the Spaces migration is done.
+
+## Step 1 record (2026-12-30)
+
+- Live Directus 11.13.4 at `admin.hoaconnect.info`. Before: transformations
+  "All", 9 older presets (`small-contain`, `medium`, `medium-contain`, `large`,
+  `large-contain`, `xlarge`, `small-png`, `medium-png`, `large-png`), none used by
+  the app's code. **Kept**; the 25 new presets were added after them (34 in all).
+  Transformations stay "All".
+- Logos use quality 90 and JPEG versions quality 82; the rest as listed.
+- Checked: the demo community's 2400 × 1612 JPEG (`0effbba2…`) fetched through
+  every new preset returned 200 with the right format and size (`w2560` kept
+  2400, no enlargement; the footer photo was 443 KB as PNG, 173 KB as JPEG). This
+  stored one copy per preset of that one demo image. Transparency through the
+  PNG presets was not checked against a transparent source.
+- Rollback: `PATCH /settings` with `storage_asset_presets` set back to the 9
+  older presets.
 
 ## Not covered
 

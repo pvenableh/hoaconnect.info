@@ -81,6 +81,7 @@ beforeAll(async () => {
   h.remove = (await import("#core/server/api/org/past-books/imports/[id].delete")).default;
   h.account = (await import("#core/server/api/org/past-books/accounts.post")).default;
   h.accounts = (await import("#core/server/api/org/past-books/accounts.get")).default;
+  h.csv = (await import("#core/server/api/org/past-books/accounts/[id]/rows.csv.get")).default;
   h.removeAccount = (await import("#core/server/api/org/past-books/accounts/[id].delete")).default;
   h.sameAs = (await import("#core/server/api/org/past-books/accounts/[id]/same-as.post")).default;
 });
@@ -504,6 +505,46 @@ describe("GET accounts: what Setup › Bank and the upload sheet read", () => {
     expect((await list()).canUpload).toBe(false);
     state.who = WHO.owner;
     expect(await refused(list())).toMatchObject({ status: 403 });
+  });
+});
+
+describe("Download as CSV", () => {
+  const download = (accountId: string, query: Record<string, unknown>) => h.csv!(ev({ params: { id: accountId }, query: { orgId: ORG, ...query } }));
+  const lines = (csv: string) => csv.split("\n").slice(1);
+  const row = (id: string, account: string, date: string, extra: Record<string, unknown> = {}) => ({
+    id, organization: ORG, account, date, amount: "-12.50", name: id, source: "upload", pending: false, removed_at: null, ...extra,
+  });
+
+  it("gives one statement and one year the account's stored rows", async () => {
+    const res = await importIt({ accountId: "old", file: file("year-signed.csv"), columnMap: SIGNED });
+    const whole = await download("old", { statement: res.import.id });
+    expect(whole.split("\n")[0]).toBe("Date,Description,Amount");
+    expect(lines(whole)).toHaveLength(148);
+    expect(lines(whole)[0]).toMatch(/^01\/\d\d\/2025,/);
+    expect(await download("old", { year: "2025" })).toBe(whole);
+    expect(lines(await download("old", { year: "2024" }))).toEqual([""].slice(1));
+  });
+
+  it("stops at the books' start and leaves out removed, pending and other accounts' rows", async () => {
+    state.db.bank_transactions!.push(
+      row("gone", "chk", "2025-05-01", { removed_at: "2026-01-01T00:00:00Z" }),
+      row("waiting", "chk", "2025-05-02", { pending: true }),
+      row("theirs", "old", "2025-05-03"),
+      row("kept", "chk", "2025-05-04"),
+    );
+    expect(lines(await download("chk", { year: "2025" }))).toEqual(["05/04/2025,kept,-12.50", "11/03/2025,p1,-500.00", "11/20/2025,p2,700.00"]);
+    expect(lines(await download("chk", { year: "2026" }))).toEqual([]);
+  });
+
+  it("is for whoever reads Past Years, and only for what is this community's", async () => {
+    state.who = WHO.keeper;
+    expect(await download("chk", { year: "2025" })).toContain("p1");
+    state.who = WHO.owner;
+    expect(await refused(download("chk", { year: "2025" }))).toMatchObject({ status: 403 });
+    state.who = WHO.admin;
+    expect(await refused(download("nobody", { year: "2025" }))).toMatchObject({ status: 404 });
+    expect(await refused(download("chk", { statement: "nope" }))).toMatchObject({ status: 404 });
+    expect(await refused(download("chk", {}))).toMatchObject({ status: 400 });
   });
 });
 

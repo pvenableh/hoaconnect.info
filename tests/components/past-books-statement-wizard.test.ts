@@ -122,6 +122,9 @@ describe("three accounts in one drop", () => {
     expect(new Set(made("imports").map((c) => c.fields.clientKey)).size).toBe(4);
     expect(w.get('[data-testid="wizard-done"]').text()).toBe("4 statements are in Past Years.");
     expect(w.emitted("done")).toHaveLength(1);
+    expect(w.findAll('[data-testid="wizard-csv"]').map((a) => [a.text(), a.attributes("href")])).toEqual(
+      ["checking", "savings", "reserve"].map((id) => ["Download 2025 as CSV", `/api/org/past-books/accounts/${id}/rows.csv?orgId=org-1&year=2025`]),
+    );
   });
 });
 

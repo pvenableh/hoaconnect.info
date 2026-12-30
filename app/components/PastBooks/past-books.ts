@@ -31,8 +31,14 @@ export interface PastAccountsAnswer {
   startDate: string | null;
   /** YYYY-MM months that take no statement: closed, from another source or shared. */
   closedMonths?: string[];
+  /** 1-12: the month the fiscal year begins. */
+  fiscalStartMonth?: number;
   accounts: PastAccount[];
 }
+
+/** A `Date, Description, Amount` file of one statement or one fiscal year of an account. */
+export const rowsCsvUrl = (orgId: string, accountId: string, of: { statement: string } | { year: number }) =>
+  `/api/org/past-books/accounts/${encodeURIComponent(accountId)}/rows.csv?${new URLSearchParams({ orgId, ...("statement" in of ? { statement: of.statement } : { year: String(of.year) }) })}`;
 
 export interface PreviewRow {
   line: number;
