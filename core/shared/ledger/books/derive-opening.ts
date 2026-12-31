@@ -18,6 +18,8 @@ import { toCents, type DeriveBase, type SrcCharge } from "./derive";
 import { fundOf, sourceKey, type DraftEntry, type DraftLine } from "./draft";
 import { postChargeDue, postL15Waive, postL27PaymentPlan, postL35InterestTakenBack, type ChargeRow, type PlanChargePart } from "./rules-charges";
 import { postL28Opening, postL29OpeningCorrection, type OpeningCorrectionLine, type OpeningInput } from "./rules-books";
+import { loansAtStart, type LoanRows } from "./derive-loans";
+import { postL29LoanOpening } from "./rules-loans";
 import { assertValidEntry } from "./validate";
 
 type Ref = string | { id?: unknown } | null | undefined;
@@ -62,6 +64,8 @@ export interface OpeningRows {
   yearToDate?: OpeningInput["year_to_date"];
   /** The stored year to date could not be read (`books_openings.year_to_date`); L28 is then a gap, not an entry without it. */
   yearToDateError?: string;
+  /** `books_openings.opened_at`: a loan recorded after it corrects the opening (L29); one recorded by then is in it (L28). */
+  openedAt?: string | null;
 }
 
 interface Cut {
@@ -137,7 +141,7 @@ export function openingCashByFund(entries: ReadonlyArray<{ kind?: string; lines:
   return out;
 }
 
-export function deriveOpening(base: DeriveBase, rows: OpeningRows): void {
+export function deriveOpening(base: DeriveBase, rows: OpeningRows, loanRows: LoanRows = {}): void {
   const { input, ctx, entries, guarded, skip } = base;
   const tz = orgTimeZone({ timezone: rows.timezone });
   const localDay = (ts: string | null | undefined): string | null => (!ts ? null : String(ts).length <= 10 ? String(ts) : localIsoDate(tz, new Date(ts)));
@@ -257,6 +261,14 @@ export function deriveOpening(base: DeriveBase, rows: OpeningRows): void {
   const early = adjustments.filter((a) => postedOn(a) <= start);
   const later = adjustments.filter((a) => postedOn(a) > start);
 
+  const owedAtStart = loansAtStart(base, loanRows, start);
+  const recordedLater = (at: string | null | undefined) => {
+    const opened = Date.parse(rows.openedAt ?? "");
+    return !!at && !Number.isNaN(opened) && Date.parse(at) > opened;
+  };
+  const inOpening = owedAtStart.filter((l) => !recordedLater(l.loan.date_created));
+  const loanFunds = new Set(inOpening.map((l) => fundOf(l.fund, ctx)));
+
   /** The opening charges an owner adjustment brought forward, by part. */
   const chargesOf = (a: AdjustmentRecord) => sourceCharges.filter((c) => c.source === "opening" && idOf(c.source_id) === a.id);
   /** Charges and credits of an owner adjustment, ready for either rule; a cancelled charge posts nothing. */
@@ -288,6 +300,7 @@ export function deriveOpening(base: DeriveBase, rows: OpeningRows): void {
     const byId = new Map((rows.funds ?? []).map((f) => [f.id, f]));
     const openedDay = day(rec.openedAt) ?? start;
     const inBooks = (rows.funds ?? []).filter((f) => {
+      if (loanFunds.has(f.id)) return true;
       if ((f.status ?? "active") !== "active" && (day(f.opening_balance_date) ?? "") < start) return false;
       const created = day(f.date_created);
       // A fund made after the opening opens at zero on its own day (books check rule 20(a)).
@@ -323,7 +336,7 @@ export function deriveOpening(base: DeriveBase, rows: OpeningRows): void {
 
     const parts = early.map(ownerParts);
     // Nothing to open (every balance is zero, nobody owes or holds credit): there is no entry, as a zero opening is no event.
-    if (!banks.some((b) => b.balance_cents) && !parts.some((p) => p.charges.length || p.credits.length) && !rows.yearToDate?.some((y) => y.cents)) {
+    if (!banks.some((b) => b.balance_cents) && !parts.some((p) => p.charges.length || p.credits.length) && !rows.yearToDate?.some((y) => y.cents) && !inOpening.length) {
       skip("opening entry with every balance zero");
       return null;
     }
@@ -337,10 +350,17 @@ export function deriveOpening(base: DeriveBase, rows: OpeningRows): void {
         charges: parts.flatMap((p) => p.charges),
         credits: parts.flatMap((p) => p.credits),
         year_to_date: rows.yearToDate,
+        loans: inOpening.map((l) => ({ loan: l.loan.id, fund: l.fund, cents: l.owed_cents })),
       },
       ctx,
     );
   });
+
+  // L29: a loan recorded after the books opened.
+  for (const l of owedAtStart) {
+    if (inOpening.includes(l)) continue;
+    guarded("L29", `hoa_loans/${l.loan.id}`, () => postL29LoanOpening({ id: l.loan.id, fund: l.fund, owed_cents: l.owed_cents }, start, ctx));
+  }
 
   // L29: one entry per adjustment posted after the start (an owner's charge and its fees share it).
   for (const a of later) {

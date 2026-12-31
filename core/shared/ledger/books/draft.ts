@@ -11,13 +11,14 @@
 import type { AccountCode } from "../chart";
 
 /** Spec §7. Raise it, with a change-log line in the spec, when any rule's lines change. */
-export const RULES_VERSION = 1;
+export const RULES_VERSION = 2;
 
 export type RuleId =
   | "L1" | "L2" | "L3" | "L4" | "L5" | "L6" | "L7" | "L8" | "L9" | "L10"
   | "L11" | "L12" | "L13" | "L14" | "L15" | "L16" | "L17" | "L18" | "L19" | "L20"
   | "L21" | "L22" | "L23" | "L24" | "L25" | "L26" | "L27" | "L28" | "L29" | "L30"
-  | "L31" | "L32" | "L33" | "L34" | "L35" | "L36" | "L37";
+  | "L31" | "L32" | "L33" | "L34" | "L35" | "L36" | "L37"
+  | "L38" | "L39" | "L40";
 
 export type EntryKind = "event" | "reversal" | "opening" | "adjusting" | "closing";
 export type MadeBy = "app" | "rebuild" | "accountant" | "board";
@@ -33,6 +34,8 @@ export interface DraftLine {
   charge?: string | null;
   member?: string | null;
   unit?: string | null;
+  /** Which bank loan a `2300` line is for (L28, L29, L38 to L40). */
+  loan?: string | null;
 }
 
 export interface DraftEntry {
@@ -142,7 +145,7 @@ export function lateFeeKey(transactionId: string, n: number): string {
 const NETTED: ReadonlySet<AccountCode> = new Set<AccountCode>(["1000", "1050", "1060", "1150", "1200", "1210", "2110", "2200", "2210", "5080"]);
 
 function lineKey(l: DraftLine): string {
-  return [l.account, l.fund, l.bank_account ?? "", l.counter_fund ?? "", l.charge ?? "", l.member ?? "", l.unit ?? ""].join("|");
+  return [l.account, l.fund, l.bank_account ?? "", l.counter_fund ?? "", l.charge ?? "", l.member ?? "", l.unit ?? "", l.loan ?? ""].join("|");
 }
 
 /** Net the nettable lines with the same references and drop every zero line, keeping first-seen order. */

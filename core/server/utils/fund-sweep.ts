@@ -7,6 +7,7 @@ import { readItems } from "@directus/sdk";
 import { FEED_ONLY } from "#core/shared/bank/past-rows";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { sweepAccountFor, sweepSuggestions, type SweepBankAccount, type SweepInput, type SweepSuggestion, type SweepTransfer } from "#core/shared/funds/sweep";
+import { loanMoneyRows, loanMoneySpec } from "#core/shared/loans/money";
 import { receivablesFieldsOn } from "./allocations";
 import { isSchemaMissing } from "#core/server/bank/sync";
 import { readPayoutContext } from "./payout-accounts";
@@ -34,7 +35,7 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
   const org = { organization: { _eq: orgId } };
   const deposits = receivablesFieldsOn();
   const [row] = ((await getTypedDirectus().request(
-    readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } } as never, fields: ["id", "timezone", "fund_routing"] as never, limit: 1 })
+    readItems("hoa_organizations" as never, { filter: { id: { _eq: orgId } } as never, fields: ["id", "timezone", "fund_routing", "books_start_date"] as never, limit: 1 })
   )) ?? []) as any[];
 
   let read: Record<string, any[]>;
@@ -58,6 +59,7 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
         filter: { ...org, status: { _in: ["proposed", "approved", "done"] } },
         limit: -1,
       },
+      loanEntries: loanMoneySpec(orgId),
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund", "status", "receives_payments"], filter: org, limit: -1 },
       matched: {
         collection: "bank_transactions",
@@ -108,6 +110,7 @@ export async function readSweepState(orgId: string): Promise<SweepState | null> 
             return { ...a, account: landed };
           }),
           expenses: (read.expenses ?? []).map((e) => ({ ...e, account: expenseAccount.get(String(e.id)) ?? null })),
+          loans: loanMoneyRows(read.loanEntries, row?.books_start_date),
           transfers: (read.transfers ?? []) as SweepTransfer[],
           linkedTransferIds: [...linked],
           deposits,

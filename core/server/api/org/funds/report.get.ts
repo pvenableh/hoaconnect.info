@@ -53,6 +53,7 @@ export default defineEventHandler(async (event) => {
     })),
     // Online payment fees the community covered (D-4): Operating's money out, in the balance and the report alike.
     coveredFees: read.coveredFees.map((c) => ({ date: c.date, direction: c.direction, amount: c.amount, category: c.category, label: c.label, fund: null })),
+    loans: read.loans.map((l) => ({ fund: l.fund, date: l.date, amount: l.amount })),
     unidentified: needsNameOf(read.unnamed),
     opening: line ? { ...line, adjustedSince: line.adjustedSince.map((a) => ({ ...a, fund: a.fundId ? (fundName.get(a.fundId) ?? null) : null })) } : null,
   };

@@ -38,6 +38,7 @@ import { monthYear } from "#core/shared/finance/month-totals";
 import type { PastStatement } from "#core/shared/bank/past-summary";
 import { adjustmentOf, openingOf, statementTotalNow } from "#core/shared/money/opening";
 import { cents } from "#core/shared/money/charge-corrections";
+import { loanMoneyRows, loanMoneySpec } from "#core/shared/loans/money";
 import { moneyPosition } from "#core/shared/reporting/position";
 
 const idOf = (v: unknown): string | null =>
@@ -113,6 +114,7 @@ export default defineEventHandler(async (event) => {
     // Every name a vendor goes by, its old ones included: an owner's copy of a title never holds one while vendors are hidden.
     vendors: { collection: "hoa_vendors", filter: { organization: { _eq: orgId } }, fields: ["company", "name"], limit: -1 },
     vendorNames: { collection: "payment_names", filter: { organization: { _eq: orgId }, vendor: { _nnull: true } }, fields: ["name"], limit: -1 },
+    loanEntries: loanMoneySpec(orgId),
     ...startSpecs,
     // The opening's cash, for the balances between months: what the start date needs, and the total.
     startOpening: { ...startSpecs.startOpening, fields: [...startSpecs.startOpening.fields, "statement_total"] },
@@ -208,6 +210,7 @@ export default defineEventHandler(async (event) => {
           expenses: [...((read.expenses ?? []) as any[]), ...((read.bills ?? []) as any[])],
           transfers: (read.transfers ?? []) as any[],
           coveredFees,
+          loans: loanMoneyRows(read.loanEntries, booksStartFrom(read)),
           charges: numericMoney((read.openCharges ?? []) as any[], ["amount", "amount_paid", "amount_remaining"]).map((c: any) => ({ ...c, fund: idOf(c.fund) })),
           mode,
           leads: org?.quickbooks_leads === true,

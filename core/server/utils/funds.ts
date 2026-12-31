@@ -15,6 +15,7 @@ import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { isCountedMoney } from "#core/shared/money/summary";
 import { gateOn } from "#core/server/utils/addons";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
+import { loanMoneyRows, loanMoneySpec, type LoanMoneyRow } from "#core/shared/loans/money";
 import { coveredFeeTxSpec, coveredFeesFromRows, type CoveredFeeEntry } from "#core/shared/reporting/covered-fees";
 
 export const FUND_KINDS = ["operating", "reserve", "special_assessment", "other"] as const;
@@ -51,6 +52,8 @@ export interface FundRows {
   transfers: any[];
   /** Online payment fees the community covered (D-4): pass to `fundBalances`. Empty when narrowed to a fund other than Operating. */
   coveredFees: CoveredFeeEntry[];
+  /** Bank loan money: pass to `fundBalances`, `dueToFunds` and `dueBetweenFunds`. Never narrowed to one fund. */
+  loans: LoanMoneyRow[];
   [extra: string]: any[];
 }
 
@@ -103,12 +106,14 @@ export async function readFundRows(
       limit: -1,
     },
     // The community's Stripe mode: allocations pass `isCountedMoney` below (spec-one-set-of-books I3).
-    modeOrg: { collection: "hoa_organizations", fields: ["id", "payments_test_mode"], filter: { id: { _eq: orgId } }, limit: 1 },
+    modeOrg: { collection: "hoa_organizations", fields: ["id", "payments_test_mode", "books_start_date"], filter: { id: { _eq: orgId } }, limit: 1 },
+    loanEntries: loanMoneySpec(orgId),
     ...(opts.fees !== false && (!f || opts.operating) ? { coveredFeeTx: coveredFeeTxSpec(orgId) } : {}),
     ...(opts.extra ?? {}),
   };
   const read = (await readItemsBatch(specs as any)) as FundRows;
   read.coveredFees = coveredFeesFromRows(read.coveredFeeTx);
+  read.loans = loanMoneyRows(read.loanEntries, (read as any).modeOrg?.[0]?.books_start_date);
   // Pending, failed and other-mode rows book nothing: the rule collected and income share.
   const mode = modeOfOrg(((read as any).modeOrg ?? [])[0] ?? null, isStripeLiveMode());
   read.allocations = (read.allocations ?? []).filter((a: any) => isCountedMoney(a, mode));

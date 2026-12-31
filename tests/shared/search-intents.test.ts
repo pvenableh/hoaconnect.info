@@ -89,6 +89,8 @@ describe("fund_balance", () => {
     ],
     fundExpenses: [{ id: "e1", fund: "res", status: "paid", amount: "500", paid_date: "2026-11-05" }],
     fundTransfers: [{ id: "t1", from_fund: "op", to_fund: "res", amount: "1000", status: "done", date: "2026-11-10" }],
+    fundLoanEntries: [],
+    fundBooksStart: [{ books_start_date: null }],
     // A $300 card payment the community covered: Stripe's $9.00 is Operating's money out (D-4).
     fundFeeTransactions: [
       {
@@ -106,6 +108,15 @@ describe("fund_balance", () => {
         text: "Reserve holds $53,000.00 (27% of its $200,000.00 target).",
       }),
     ]);
+  });
+
+  it("counts loan money received and principal repaid", () => {
+    const loan = { id: "L1", fund: "res" };
+    const fundLoanEntries = [
+      { id: "d1", loan, kind: "draw", date: "2026-11-11", principal: "400000" },
+      { id: "p1", loan, kind: "payment", date: "2026-11-12", principal: "1000" },
+    ];
+    expect(answer("What is in the reserve fund?", { ...facts, fundLoanEntries }, admin)[0]!.text).toContain("Reserve holds $452,000.00");
   });
 
   it("lists every open fund for a general question; a closed fund is left out", () => {

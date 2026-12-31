@@ -21,6 +21,7 @@
  * no accounts, until it is recorded done or its bank rows are found.
  */
 import { methodOf } from "../receivables/record";
+import type { LoanMoneyRow } from "../loans/money";
 import { dueBetweenFunds, type HoldingAccount } from "../bank/holdings";
 import { cents } from "../money/charge-corrections";
 import { isBankMove, type TransferKind } from "./bank-move";
@@ -91,6 +92,8 @@ export interface SweepInput {
   accounts: readonly SweepBankAccount[];
   allocations: readonly SweepAllocation[];
   expenses?: ReadonlyArray<{ id?: string; fund: Ref; amount: unknown; status?: string | null; paid_date?: string | null; expense_date?: string | null; account?: string | null }>;
+  /** Bank loan money (`loanMoneyRows`). */
+  loans: readonly LoanMoneyRow[];
   /** Every transfer that is not rejected or void. */
   transfers: readonly SweepTransfer[];
   /** Transfers that already have their bank rows. */
@@ -239,6 +242,7 @@ function duesInBank(input: SweepInput, inBank: readonly SweepAllocation[]) {
     accounts: input.accounts,
     allocations: inBank as never,
     expenses: (input.expenses ?? []) as never,
+    loans: input.loans,
     transfers: input.transfers as never,
     funds: input.funds as never,
   });

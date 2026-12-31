@@ -10,6 +10,7 @@ import {
   entriesSinceFundOpenings,
   expenseEntriesFromExpenses,
   transferEntriesForFund,
+  loanEntriesFromMoney,
   summarize,
   monthlySeries,
   byCategory,
@@ -19,6 +20,7 @@ import {
   toCsv,
   type LedgerEntry,
 } from "#core/shared/reporting/ledger";
+import type { LoanMoneyRow } from "#core/shared/loans/money";
 import { fundBalances, fundCommitted, operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { buildFinancialReportDoc } from "#core/shared/reporting/report-pdf";
 import { toast } from "vue-sonner";
@@ -40,6 +42,8 @@ const props = defineProps<{
     charges?: Array<{ id: string; fund: string | { id: string } | null }>;
     /** Online payment fees the community covered (D-4): Operating's money out, as ledger entries. */
     coveredFees?: LedgerEntry[];
+    /** Bank loan money: in the balances, never income or spending. */
+    loans?: LoanMoneyRow[];
   } | null;
 }>();
 
@@ -73,6 +77,7 @@ const entries = computed(() => {
     ...expenseEntriesFromExpenses((props.expenses || []).map((e) => ({ ...e, fund: expenseFund.value.get(String(e.id)) ?? null }))),
     // Covered fees are Operating's money out in the balance, so in the report too (D-4).
     ...(props.fundData?.coveredFees || []),
+    ...loanEntriesFromMoney(props.fundData?.loans || []),
   ];
   // One fund's report counts its done transfers in and out (all funds: they net to zero).
   const moved = transferEntriesForFund(props.fundData?.transfers || [], activeFund.value, operatingId.value);
@@ -90,10 +95,11 @@ const fundRows = computed(() => {
   if (!props.fundData || !showFunds.value) return [];
   const d = props.fundData;
   const committed = fundCommitted({ funds: d.funds, expenses: d.expenses });
-  return fundBalances({ funds: d.funds, allocations: d.allocations, expenses: d.expenses, transfers: d.transfers, coveredFees: d.coveredFees || [] })
+  return fundBalances({ funds: d.funds, allocations: d.allocations, expenses: d.expenses, transfers: d.transfers, coveredFees: d.coveredFees || [], loans: d.loans || [] })
     .filter((b) => !activeFund.value || b.fundId === activeFund.value)
     .map((b) => ({ ...b, committed: committed.get(b.fundId) ?? 0 }));
 });
+const hasLoanMoney = computed(() => fundRows.value.some((f) => f.loanMoney));
 const hasOpening = computed(
   () => !!opening.value.openingBalance || !!opening.value.openingBalanceAsOf
 );
@@ -264,6 +270,7 @@ const AGING_COLS = [
         <p class="text-2xl font-semibold tabular-nums mt-1" :class="summary.net >= 0 ? 'text-emerald-600' : 'text-red-600'">
           {{ currency(summary.net) }}
         </p>
+        <p v-if="summary.loanMoney" class="text-[11px] t-text-muted mt-0.5">Not counted: {{ currency(summary.loanMoney) }} of loan money, less principal repaid</p>
       </div>
       <div v-if="hasOpening" class="ios-card p-5">
         <p class="text-xs uppercase tracking-wide t-text-muted">Balance</p>
@@ -293,6 +300,7 @@ const AGING_COLS = [
               <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">In</th>
               <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Out</th>
               <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Transfers</th>
+              <th v-if="hasLoanMoney" class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Loan money, less principal repaid</th>
               <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Balance</th>
               <th class="text-right py-2.5 px-4 text-xs font-medium uppercase tracking-wide t-text-muted">Committed</th>
             </tr>
@@ -307,6 +315,7 @@ const AGING_COLS = [
               <td class="py-2.5 px-4 text-right tabular-nums text-emerald-600">{{ currency(f.moneyIn) }}</td>
               <td class="py-2.5 px-4 text-right tabular-nums text-red-600">{{ currency(f.moneyOut) }}</td>
               <td class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ currency(f.transfersIn - f.transfersOut) }}</td>
+              <td v-if="hasLoanMoney" class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ currency(f.loanMoney) }}</td>
               <td class="py-2.5 px-4 text-right tabular-nums font-semibold" :class="f.balance >= 0 ? 't-text' : 'text-red-600'">{{ currency(f.balance) }}</td>
               <td class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ f.committed ? currency(f.committed) : "—" }}</td>
             </tr>

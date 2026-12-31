@@ -79,7 +79,7 @@ export default defineEventHandler(async (event) => {
   if (rules.law === "fl_718" && fund.kind === "special_assessment") {
     if (patch.purpose !== undefined && !patch.purpose?.trim()) throw conflict("A special assessment keeps its purpose (718.116(10)).");
     if (closing) {
-      const balance = fundBalances({ funds: funds as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers, coveredFees: read.coveredFees }).find((b) => b.fundId === id)?.balance ?? 0;
+      const balance = fundBalances({ funds: funds as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers, coveredFees: read.coveredFees, loans: read.loans }).find((b) => b.fundId === id)?.balance ?? 0;
       if (needsCloseOut(rules.law, { kind: fund.kind, close_out: rules.funds.find((f) => f.id === id)?.close_out }, Math.round(balance * 100))) {
         throw createError({
           statusCode: 409,
@@ -110,6 +110,7 @@ export default defineEventHandler(async (event) => {
       transfers: read.transfers.filter((t) => (t.from_fund?.id ?? t.from_fund) === id || (t.to_fund?.id ?? t.to_fund) === id),
       // Operating's only (fundBalances books them there).
       coveredFees: read.coveredFees,
+      loans: read.loans,
     };
     const held = fundBalances({ funds: funds as FundRow[], ...mine }).find((b) => b.fundId === id)?.balance ?? 0;
     const entry = buildFundClosedEntry({

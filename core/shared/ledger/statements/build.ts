@@ -32,7 +32,7 @@ const CASH_CLASSES: ReadonlyArray<{ key: string; label: string; cashClass: strin
   { key: "other", label: "Other", cashClass: "other" },
 ];
 
-const EXPENSE_CODES = ["5000", "5010", "5020", "5030", "5040", "5050", "5060", "5070", "5080", "5090", "5100", "5110"];
+const EXPENSE_CODES = ["5000", "5010", "5020", "5030", "5040", "5050", "5060", "5070", "5080", "5090", "5100", "5110", "5120"];
 
 /** The receipts line of an income account (§6.3). */
 function receiptKey(account: string): string {
@@ -161,6 +161,7 @@ function readCash(p: Prepared): CashReading {
     else if (isExpense(a)) add(`x_${classKey(a)}`, l.fund, l.amount_cents);
     else if (a === "3100") add("transfers", l.fund, -l.amount_cents);
     else if (a === "3200") add("surplus", l.fund, l.amount_cents);
+    else if (a === "2300") add(l.rule === "L39" ? "loan_repaid" : "loan_received", l.fund, l.rule === "L39" ? l.amount_cents : -l.amount_cents);
     else {
       // 2110, 1150, 1200, 1210, 2200, 2210 and the cash side of L29 (its 3000 line).
       add("other", l.fund, -l.amount_cents);
@@ -203,6 +204,9 @@ function cashReceiptsFrom(p: Prepared): Statement {
   const spent = CASH_CLASSES.map((c) => withBefore(fundRow(p, `x_${c.key}`, `Expenditures — ${c.label.toLowerCase()}`, get(`x_${c.key}`), { effect: -1 })));
   rows.push(...spent, { ...sumRows("expenditures_total", "Total expenditures", spent, columns), effect: 0 });
 
+  // Neither a receipt nor an expenditure, and shown only when there was a loan.
+  if (r.rows.has("loan_received") || r.rows.has("loan_repaid"))
+    rows.push(fundRow(p, "loan_received", "Loan money received", get("loan_received"), { effect: 1 }), fundRow(p, "loan_repaid", "Loan principal repaid", get("loan_repaid"), { effect: -1 }));
   rows.push(
     fundRow(p, "transfers", "Transfers between funds (in, out negative)", get("transfers"), { effect: 1 }),
     fundRow(p, "surplus", "Surplus returned to owners", get("surplus"), { effect: -1 }),
@@ -261,7 +265,12 @@ function balanceSheetFrom(p: Prepared): Statement {
     mark: RECORDS_MARK,
     columns,
     rows: [...assets, totalAssets, ...liabilities, totalLiabilities, fundBalance, sumRows("total_liabilities_and_fund_balance", "Total liabilities and fund balance", [totalLiabilities, fundBalance], columns)],
-    notes: [`At ${p.input.year.end}, before closing. In the total column, amounts due to and from other funds, and loans between them, net to zero and are left out.`],
+    notes: [
+      `At ${p.input.year.end}, before closing. In the total column, amounts due to and from other funds, and loans between them, net to zero and are left out.`,
+      ...p.funds
+        .filter((f) => (fundBalance.cells[f.id] as number) < 0 && (credit("2300").get(f.id) ?? 0) > 0)
+        .map((f) => `${f.name} has a negative fund balance and still owes a bank loan. Money borrowed and spent lowers a fund balance until the loan is repaid.`),
+    ],
   };
 }
 

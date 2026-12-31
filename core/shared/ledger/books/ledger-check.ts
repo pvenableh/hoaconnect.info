@@ -11,9 +11,12 @@
  *   R-L8 nothing waits in 1050 or 1060 for more than ten days
  *   R-L9 the trial balance sums to zero, in each fund and together
  *   R-L10 each number in spec-one-set-of-books equals its ledger figure (one-set-of-books.ts)
+ *   R-L11 each bank loan's `2300` balance equals what the loan's own record says is owed
  */
 import { cents } from "../../money/charge-corrections";
 import { fundBalances, unappliedCredit, type AllocRow, type ExpenseRow, type FundRow, type TransferRow } from "../../funds/balances";
+import type { LoanMoneyRow } from "../../loans/money";
+import { loanOwedOn, type LoanRows } from "./derive-loans";
 import { validateEntry } from "./validate";
 import { trialBalance } from "./trial-balance";
 import { lineSignature, type DeriveResult, type StoredEntry } from "./derive";
@@ -43,6 +46,10 @@ export interface LedgerCheckInput {
   funds: FundRow[];
   expenses: ExpenseRow[];
   transfers: TransferRow[];
+  /** Loan money by fund (`loanMoneyRows`), for R-L5. */
+  loans: readonly LoanMoneyRow[];
+  /** R-L11: the loans and their history. Omitted: no loans. */
+  loanRows?: LoanRows;
   /** R-L10, when the caller has the rows the screens read (omitted: not checked). */
   oneSet?: Omit<OneSetOfBooksInput, "stored">;
 }
@@ -121,7 +128,7 @@ export function checkLedger(input: LedgerCheckInput): LedgerCheckResult[] {
   // R-L5
   {
     const failures: LedgerCheckResult["failures"] = [];
-    const balances = fundBalances({ funds: input.funds, allocations: input.allocations, expenses: input.expenses, transfers: input.transfers, coveredFees: input.coveredFees ?? [], asOf: input.today });
+    const balances = fundBalances({ funds: input.funds, allocations: input.allocations, expenses: input.expenses, transfers: input.transfers, coveredFees: input.coveredFees ?? [], loans: input.loans, asOf: input.today });
     const cash = new Set(["1000", "1050", "1060", "1200", "2200"]);
     const byFund = new Map<string, number>();
     for (const l of allLines) if (cash.has(l.account)) byFund.set(l.fund, (byFund.get(l.fund) ?? 0) + l.amount_cents);
@@ -157,6 +164,27 @@ export function checkLedger(input: LedgerCheckInput): LedgerCheckResult[] {
     add("R-L10", "Every number in One Set of Books equals its ledger figure", r.checked, r.failures, r.left.length ? `Left out until the ledger carries them: ${r.left.join("; ")}` : undefined);
   } else add("R-L10", "Every number in One Set of Books equals its ledger figure", 0, [], "Not checked: no screen rows given");
 
+  // R-L11: what the ledger says each bank loan owes is what its record says. Debt typed by hand names no loan and is listed apart.
+  {
+    const failures: LedgerCheckResult["failures"] = [];
+    const owed = new Map<string, number>();
+    let byHand = 0;
+    for (const l of allLines) {
+      if (l.account !== "2300") continue;
+      if (l.loan) owed.set(l.loan, (owed.get(l.loan) ?? 0) - l.amount_cents);
+      else byHand -= l.amount_cents;
+    }
+    const loans = input.opening ? (input.loanRows?.loans ?? []) : [];
+    for (const loan of loans) {
+      const want = loanOwedOn(loan, input.loanRows!, input.today).owed;
+      const got = owed.get(loan.id) ?? 0;
+      owed.delete(loan.id);
+      if (got !== (want ?? 0)) failures.push({ message: `Loan ${loan.id.slice(0, 8)}: the ledger owes ${usd(got)}, the loan's record ${want == null ? "does not say what is owed" : `says ${usd(want)}`}`, rows: [`hoa_loans/${loan.id}`] });
+    }
+    if (input.opening) for (const [loan, got] of owed) if (got) failures.push({ message: `The ledger owes ${usd(got)} on loan ${loan.slice(0, 8)}, which is not recorded`, rows: [`hoa_loans/${loan}`] });
+    add("R-L11", "What is owed on each bank loan equals its record", loans.length, failures, byHand ? `${usd(byHand)} owed by adjusting entries that name no loan` : undefined);
+  }
+
   // R-L6: a payment allocation's fund equals its charge's fund, or the funds are tied by a due to / due from pair.
   {
     const failures: LedgerCheckResult["failures"] = [];
@@ -189,7 +217,9 @@ export function checkLedger(input: LedgerCheckInput): LedgerCheckResult[] {
     const failures: LedgerCheckResult["failures"] = [];
     let checked = 0;
     const cash = new Map<string, number>();
-    for (const e of input.stored) if (e.kind === "opening") for (const l of e.lines) if (l.account === "1000") cash.set(l.fund, (cash.get(l.fund) ?? 0) + l.amount_cents);
+    // An opening entry that was corrected stays beside its reversal: only what stands counts.
+    const undone = new Set(input.stored.map((e) => e.reverses).filter(Boolean));
+    for (const e of input.stored) if (e.kind === "opening" && !undone.has(e.id)) for (const l of e.lines) if (l.account === "1000") cash.set(l.fund, (cash.get(l.fund) ?? 0) + l.amount_cents);
     for (const f of input.funds) {
       if (!f.opening_balance_date && !cents(f.opening_balance)) continue;
       checked++;

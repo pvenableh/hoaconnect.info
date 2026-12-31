@@ -11,6 +11,8 @@
  *
  * - An allocation of fund F landing in holder H: H holds F's money (H owes F).
  * - A paid expense of F paid from H: H paid on F's behalf (H owes F less).
+ * - Loan money of F landing in H: H holds F's money. Principal paid from H: H
+ *   paid on F's behalf. Spending the lender paid went through no holder.
  * - A done fund move changes nothing: the money and its cash went together.
  * - A done bank move from A to B is a settlement, as `dueToFunds` reads it:
  *   the holder of the sending side pays the holder of the receiving side.
@@ -27,6 +29,7 @@
  * answer equals the Phase 1 `dueToFunds` for the same rows, in the same order.
  */
 import { cents } from "../money/charge-corrections";
+import type { LoanMoneyRow } from "../loans/money";
 import type { AllocRow, ExpenseRow, FundRow, TransferRow } from "../funds/balances";
 import { isBankMove } from "../funds/bank-move";
 
@@ -55,6 +58,8 @@ export function dueBetweenFunds(input: {
   allocations: ReadonlyArray<AllocRow & { account?: Ref }>;
   /** Paid expenses; others are skipped. */
   expenses?: ReadonlyArray<ExpenseRow & { account?: Ref }>;
+  /** Bank loan money (`loanMoneyRows`). */
+  loans: readonly LoanMoneyRow[];
   transfers: ReadonlyArray<TransferRow & { from_account?: Ref; to_account?: Ref }>;
   /** The funds, for their opening-balance dates. Omitted: nothing is cut. */
   funds?: readonly Pick<FundRow, "id" | "opening_balance_date">[];
@@ -100,10 +105,15 @@ export function dueBetweenFunds(input: {
     const fund = refId(a.fund) ?? op;
     add(holderOf(a.account) ?? op, fund, cents(a.amount), a.date);
   }
+  const lenderPaid = new Set(input.loans.flatMap((l) => l.lenderPaid ?? []));
+  const paidWithLoan = new Map(input.loans.flatMap((l) => (l.paidWith ?? []).map((id) => [id, l.account ?? null] as const)));
+  for (const l of input.loans) {
+    if (!l.lenderPaid?.length) add(holderOf(l.account) ?? op, l.fund ?? op, cents(l.amount), l.date);
+  }
   for (const e of input.expenses ?? []) {
-    if (e.status !== "paid") continue;
+    if (e.status !== "paid" || (e.id && lenderPaid.has(e.id))) continue;
     const fund = refId(e.fund) ?? op;
-    add(holderOf(e.account) ?? op, fund, -cents(e.amount), e.paid_date ?? e.expense_date);
+    add(holderOf(e.account ?? paidWithLoan.get(e.id ?? "")) ?? op, fund, -cents(e.amount), e.paid_date ?? e.expense_date);
   }
   for (const t of input.transfers) {
     if (t.status !== "done" || !isBankMove(t)) continue;

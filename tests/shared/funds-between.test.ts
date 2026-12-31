@@ -18,7 +18,7 @@ describe("wrongAccountLines", () => {
   ];
 
   it("one line per holder and owner, netted per pair, and the net sums to zero", () => {
-    const { lines, net } = wrongAccountLines({ operatingFundId: "op", accounts, allocations, transfers: [] });
+    const { lines, net } = wrongAccountLines({ loans: [], operatingFundId: "op", accounts, allocations, transfers: [] });
     expect(lines).toEqual([
       { holder: "op", owner: "sa", amountCents: 15000, coveredCents: 0, uncoveredCents: 15000 },
       { holder: "op", owner: "res", amountCents: 16050, coveredCents: 0, uncoveredCents: 16050 },
@@ -38,7 +38,7 @@ describe("wrongAccountLines", () => {
       { id: "t4", kind: "fund_move", from_fund: "op", to_fund: "sa", amount: 20, status: "proposed" },
       { id: "t5", kind: "bank_move", from_fund: "sa", to_fund: "op", amount: 7, status: "void" },
     ];
-    const { lines, net } = wrongAccountLines({ operatingFundId: "op", accounts, allocations, transfers });
+    const { lines, net } = wrongAccountLines({ loans: [], operatingFundId: "op", accounts, allocations, transfers });
     expect(lines[0]).toMatchObject({ holder: "op", owner: "sa", coveredCents: 10000, uncoveredCents: 5000 });
     // Covered is capped at the line.
     expect(lines[1]).toMatchObject({ holder: "op", owner: "res", coveredCents: 16050, uncoveredCents: 0 });
@@ -50,7 +50,7 @@ describe("wrongAccountLines", () => {
   });
 
   it("a pending move the wrong way covers nothing", () => {
-    const { lines } = wrongAccountLines({
+    const { lines } = wrongAccountLines({ loans: [],
       operatingFundId: "op", accounts, allocations,
       transfers: [{ kind: "bank_move", from_fund: "sa", to_fund: "op", amount: 150, status: "proposed" }],
     });
@@ -61,14 +61,14 @@ describe("wrongAccountLines", () => {
     const transfers: BetweenTransferRow[] = [
       { id: "t1", kind: "bank_move", from_fund: "op", to_fund: "sa", amount: 150, status: "done", date: "2026-11-05" },
     ];
-    const { lines, net } = wrongAccountLines({ operatingFundId: "op", accounts, allocations, transfers });
+    const { lines, net } = wrongAccountLines({ loans: [], operatingFundId: "op", accounts, allocations, transfers });
     expect(lines.find((l) => l.owner === "sa" && l.holder === "op")).toBeUndefined();
     expect(sumNet(net)).toBe(0);
     expect(net.get("sa")).toBe(1000);
   });
 
   it("nothing held for another fund: no lines, empty net", () => {
-    const r = wrongAccountLines({ operatingFundId: "op", allocations: [{ fund: "op", kind: "payment", amount: 50 }], transfers: [] });
+    const r = wrongAccountLines({ loans: [], operatingFundId: "op", allocations: [{ fund: "op", kind: "payment", amount: 50 }], transfers: [] });
     expect(r.lines).toEqual([]);
     expect(sumNet(r.net)).toBe(0);
   });

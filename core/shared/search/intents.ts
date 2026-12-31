@@ -17,6 +17,7 @@ import { meetingVisibleTo } from "../meetings/audience";
 import { featureIsOn } from "../features/feature-state";
 import type { SearchViewer } from "./viewer";
 import { plainText } from "./terms";
+import { loanMoneyRows } from "../loans/money";
 import { fundBalances } from "../funds/balances";
 import { coveredFeesFromRows } from "../reporting/covered-fees";
 import { monthName } from "../finance/month-totals";
@@ -41,6 +42,8 @@ export type FactKey =
   | "fundExpenses"
   | "fundTransfers"
   | "fundFeeTransactions"
+  | "fundLoanEntries"
+  | "fundBooksStart"
   | "monthAllocations"
   | "monthCharges"
   | "decisions"
@@ -506,7 +509,7 @@ export const INTENTS: QuickIntent[] = [
     ],
     module: "funds",
     requires: "money",
-    reads: ["funds", "fundAllocations", "fundExpenses", "fundTransfers", "fundFeeTransactions"],
+    reads: ["funds", "fundAllocations", "fundExpenses", "fundTransfers", "fundFeeTransactions", "fundLoanEntries", "fundBooksStart"],
     answer: ({ facts, q }) => {
       const balances = fundBalances({
         funds: (facts.funds ?? []) as any,
@@ -515,6 +518,7 @@ export const INTENTS: QuickIntent[] = [
         transfers: (facts.fundTransfers ?? []) as any,
         // Online payment fees the community covered (D-4): Operating's money out.
         coveredFees: coveredFeesFromRows(facts.fundFeeTransactions),
+        loans: loanMoneyRows(facts.fundLoanEntries as any, (facts.fundBooksStart as any)?.[0]?.books_start_date),
       }).filter((b) => b.status === "active");
       const kind = /\breserves?\b/i.test(q) ? "reserve" : /\boperating\b/i.test(q) ? "operating" : /special assessment/i.test(q) ? "special_assessment" : null;
       const named = kind ? balances.filter((b) => b.kind === kind) : balances;

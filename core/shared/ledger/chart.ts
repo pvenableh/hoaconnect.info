@@ -110,7 +110,7 @@ export const CHART: readonly LedgerAccount[] = [
   a("2110", "Unidentified money", "liability", [], false, null),
   a("2200", "Due to fund", "liability", ["counter_fund"], false, null),
   a("2210", "Loan from fund", "liability", ["counter_fund"], false, null),
-  a("2300", "Loans payable (bank)", "liability", [], true, null),
+  a("2300", "Loans payable (bank)", "liability", [], false, null),
   a("2400", "Assessments received in advance — reserve (contract liability)", "liability", [], true, null),
   a("3000", "Fund balance", "fund balance", [], false, null),
   a("3100", "Transfers between funds", "fund balance", [], false, "transfers"),

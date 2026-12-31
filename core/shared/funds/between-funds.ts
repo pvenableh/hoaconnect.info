@@ -14,6 +14,7 @@
  *   way or is a bank move pays nothing and is listed in `strayRepayments`.
  */
 import { cents } from "../money/charge-corrections";
+import type { LoanMoneyRow } from "../loans/money";
 import { dueBetweenFunds, type HoldingAccount } from "../bank/holdings";
 import type { AllocRow, ExpenseRow, FundRow, TransferRow } from "./balances";
 import { isBankMove } from "./bank-move";
@@ -54,6 +55,7 @@ export function wrongAccountLines(input: {
   accounts?: readonly HoldingAccount[];
   allocations: ReadonlyArray<AllocRow & { account?: Ref }>;
   expenses?: ReadonlyArray<ExpenseRow & { account?: Ref }>;
+  loans: readonly LoanMoneyRow[];
   transfers: readonly BetweenTransferRow[];
   funds?: readonly Pick<FundRow, "id" | "opening_balance_date">[];
 }): WrongAccounts {
@@ -63,6 +65,7 @@ export function wrongAccountLines(input: {
     operatingFundId: input.operatingFundId,
     accounts: input.accounts,
     allocations: [],
+    loans: [],
     transfers: input.transfers
       .filter((t) => PENDING.has(String(t.status)) && isBankMove(t))
       .map((t) => ({ ...t, status: "done", date: null })),
