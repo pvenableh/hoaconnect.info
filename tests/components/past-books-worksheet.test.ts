@@ -80,7 +80,7 @@ const freshRows = () => [
 ];
 
 let refuse: Array<{ status: number; reason: string; message: string; now?: any }> = [];
-const world = { granted: false, canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, canNote: false, rows: freshRows(), moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }>, lockedMonths: [] as string[] };
+const world = { granted: false, canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, canNote: false, rows: freshRows(), loans: [] as Array<{ id: string; name: string; fund: string | null; lender: string | null }>, moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }>, lockedMonths: [] as string[] };
 let calls: Array<{ url: string; method: string; body?: any; query?: any }> = [];
 /** Thrown by the next write. */
 let failWrite: Array<{ reason: string; message: string; rows?: unknown[] }> = [];
@@ -95,7 +95,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   if (url === "/api/org/past-books/years/2026") {
     return {
       year: 2026, state: world.state, closedAt: world.state === "closed" ? "2027-02-02" : null, closedBy: world.state === "closed" ? "Pat Lee" : null,
-      startDate: "2027-01-01", fundsOn: true, lockedMonths: world.lockedMonths, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, canAddVendors: world.canAddVendors, canNote: world.canNote, rows: world.rows,
+      startDate: "2027-01-01", fundsOn: true, lockedMonths: world.lockedMonths, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, canAddVendors: world.canAddVendors, canNote: world.canNote, rows: world.rows, ...(world.loans.length ? { loans: world.loans } : {}),
       units: [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }],
       funds: [{ id: "f-op", name: "Operating" }, { id: "f-sa", name: "Special assessment" }],
       vendors: [{ id: "v1", name: "Green Lawns" }],
@@ -270,7 +270,7 @@ beforeEach(() => {
   Object.assign(asked, { ready: false, canAsk: true, questions: [], waiting: [], helper: false, fail: null, helpers: false });
   refuse = [];
   world.granted = false;
-  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", canNote: false, rows: freshRows(), moreAccounts: [], lockedMonths: [] });
+  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", canNote: false, rows: freshRows(), loans: [], moreAccounts: [], lockedMonths: [] });
   calls = [];
   failWrite = [];
   phone.value = false;
@@ -305,6 +305,27 @@ describe("views and filters", () => {
     expect(w.get('[data-testid="progress"]').text()).toContain("Operating checking ••6789: 3 of 7 rows labelled");
     // Whoever reads the year, not only who uploads.
     expect(w.get('[data-testid="progress-csv"]').attributes("href")).toContain("/api/org/past-books/accounts/chk/rows.csv?");
+  });
+});
+
+describe("the loan on a line (docs/plan-loan-tracking.md §4.1)", () => {
+  const roof = { id: "loan-1", name: "Roof loan", fund: null, lender: null };
+  const picker = async (loans: typeof world.loans) => {
+    world.loans = loans;
+    const w = await open();
+    await openRow(w, "r1");
+    await editor(w).get('select[data-field="kind"]').setValue("loan_draw");
+    return editor(w).get('select[data-field="loan"]');
+  };
+
+  it("chooses the only loan already", async () => {
+    expect(((await picker([roof])).element as HTMLSelectElement).value).toBe("loan-1");
+  });
+
+  it("asks which, with more than one", async () => {
+    const select = await picker([roof, { ...roof, id: "loan-2", name: "Line of credit" }]);
+    expect((select.element as HTMLSelectElement).value).toBe("");
+    expect(select.findAll("option").map((o) => o.text())).toEqual(["Choose the loan", "Roof loan", "Line of credit"]);
   });
 });
 
@@ -1084,6 +1105,17 @@ describe("faster labelling (docs/plan-past-years-labelling-speed.md)", () => {
     await w.get('[data-payee="out|sample waste"] [data-testid="payee-see"]').trigger("click");
     await flushPromises();
     expect(w.get('[data-testid="bulk-editor"]').text()).toContain("Label 4 rows · $1,100.00 out");
+  });
+
+  it("leaves a loan's payee out of Confirm All (docs/plan-loan-tracking.md §4.3)", async () => {
+    const out = (id: string, name: string, kind: string, category: string) => row(id, "2026-03-03", -15, name, { payeeKey: name.toLowerCase(), uploaded: true, suggestion: { ...line({ amount: -15, kind, category, confirmed: false, suggestedFrom: "pack" }), id: "" } });
+    world.rows = [out("x", "ALPHA", "bank_fee", "bank_fees"), out("y", "BRAVO", "bank_fee", "bank_fees"), out("z", "FIRST HARBOR", "expense", "loan_interest")] as ReturnType<typeof freshRows>;
+    const w = await open();
+    await w.get('[data-testid="payees-review-open"]').trigger("click");
+    calls = [];
+    await w.get('[data-testid="payees-confirm-all"]').trigger("click");
+    await flushPromises();
+    expect(writes().flatMap((c) => c.body.rowIds)).toEqual(["x", "y"]);
   });
 
   it("confirms all the ready payees at once, after they are looked over", async () => {

@@ -193,6 +193,18 @@ describe("the suggestions", () => {
     expect(call).toMatchObject({ toolChoice: "any", tools: [expect.objectContaining({ name: "suggest_labels" })] });
   });
 
+  it("is sent no loan figures (docs/plan-loan-tracking.md §4.3)", async () => {
+    state.db.hoa_loans = [{ id: "ln-1", organization: ORG, title: "Roof loan", status: "active", opening_owed: 550123.45 }];
+    state.db.hoa_loan_terms = [{ id: "lt-1", organization: ORG, loan: "ln-1", rate: 6.875, payment: 6245.14 }];
+    state.db.bank_transactions!.push(txn("r-loan", "2025-03-25", -6245.14, "FIRST HARBOR LOAN PMT"));
+    state.db.bank_row_lines!.push({ id: "l-loan", organization: ORG, row: "r-loan", loan: "ln-1", position: 0, amount: -6245.14, kind: "loan_principal", confirmed_by: PERSONAS.admin.userId });
+    await review();
+    const [call] = modelCalls();
+    const sent = JSON.stringify({ system: call.system, messages: call.messages });
+    for (const fact of ["Roof loan", "550123", "6.875", "6245", "ln-1"]) expect(sent).not.toContain(fact);
+    expect(call.tools[0].input_schema.properties.suggestions.items.properties.kind.enum.filter((k: string) => k.startsWith("loan_"))).toEqual([]);
+  });
+
   it("an owner payment is split by fund from the past rates, as Split by Fund would", async () => {
     state.db.past_rates = structuredClone(RATES);
     const r = await review({ rowIds: ["r-nick"] });

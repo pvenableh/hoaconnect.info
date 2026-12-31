@@ -92,6 +92,7 @@ async function remove() {
       <div v-if="data.canManage" class="flex flex-wrap gap-2" data-testid="loan-actions">
         <AppButton @click="record('payment')">Record a Payment</AppButton>
         <AppButton variant="outline" @click="record('draw')">Record a Draw</AppButton>
+        <AppButton variant="outline" data-testid="loan-add-added" @click="record('added')">Added by the Lender</AppButton>
         <AppButton variant="outline" @click="record('statement')">Add a Lender Statement</AppButton>
         <AppButton variant="outline" @click="record('terms')">Change the Terms</AppButton>
         <AppButton variant="outline" @click="editing = true">Change the Loan</AppButton>
@@ -146,6 +147,7 @@ async function remove() {
                 <p>{{ t.rate.toFixed(2) }}%</p>
               </li>
             </ul>
+            <AppButton v-if="data.canManage" variant="link" size="sm" data-testid="loan-earlier-rate" @click="record('earlier')">Add an Earlier Rate</AppButton>
           </section>
           <section v-if="promises.length">
             <h2 class="type-card">Promises to the bank</h2>
