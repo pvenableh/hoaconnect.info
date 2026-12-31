@@ -9,6 +9,8 @@ import type { QuestionState } from "#core/shared/bank/open-questions";
 export interface QuestionRow {
   status: "here" | "removed" | "not_past";
   rowId: string | null;
+  /** The fiscal year it is listed under; only a row that is here says one. */
+  year?: number;
   date: string | null;
   amount: number | null;
   name: string | null;
@@ -65,6 +67,8 @@ export interface AskDraft {
   year: string;
   accountId: string;
   statementId: string;
+  /** Asked from rows: theirs, and then no year, account or statement. */
+  rows?: Array<{ id: string; text: string }>;
 }
 
 /** "Dec 31", with the year when it is not this one. */
@@ -83,8 +87,9 @@ export function daysAgo(value: string | null, now = new Date()): string {
   return n <= 0 ? "today" : n === 1 ? "yesterday" : `${n} days ago`;
 }
 
-export const askedLine = (q: OpenQuestion, now = new Date()) =>
-  [`${q.askedBy} asked`, shortDay(q.askedAt, now), daysAgo(q.askedAt, now)].filter(Boolean).join(" · ");
+/** `withName`: beside a row, who was asked is said too. */
+export const askedLine = (q: OpenQuestion, now = new Date(), withName = false) =>
+  [withName ? `${q.askedBy} asked ${q.askedFor.name}` : `${q.askedBy} asked`, shortDay(q.askedAt, now), daysAgo(q.askedAt, now)].filter(Boolean).join(" · ");
 
 export function statementLine(s: NonNullable<OpenQuestion["statement"]>): string {
   const full = (d: string | null) => formatCalendarDay(d, { month: "short", day: "numeric", year: "numeric" });
@@ -137,6 +142,34 @@ export function answeredByMe(questions: readonly OpenQuestion[], waiting: readon
     .filter((q) => q.askedFor.isMe && q.answer && !waiting.includes(q.id))
     .sort((a, b) => rank(a) - rank(b) || String(b.answeredAt).localeCompare(String(a.answeredAt)));
 }
+
+/** The chip over the rows a question is about. */
+export const questionOnlyText = (question: string) => `Question: ${question.length > 40 ? `${question.slice(0, 40).trimEnd()}…` : question}`;
+
+/** The row's mark: the one question not closed, or how many. */
+export function rowMark(list: ReadonlyArray<{ state: QuestionState; forName: string; forMe: boolean }> | undefined): string {
+  if (!list?.length) return "";
+  if (list.length > 1) return `${list.length} open questions`;
+  const q = list[0]!;
+  if (q.state === "answered") return q.forMe ? "You answered" : `${q.forName} answered`;
+  return `Question for ${q.forMe ? "you" : q.forName}`;
+}
+
+/** Each row's questions not yet closed, by row id. */
+export function openByRow(questions: readonly OpenQuestion[]) {
+  const map = new Map<string, Array<{ id: string; state: QuestionState; forName: string; forMe: boolean }>>();
+  for (const q of questions) {
+    if (q.state === "closed") continue;
+    for (const r of q.rows) {
+      if (r.rowId) map.set(r.rowId, [...(map.get(r.rowId) ?? []), { id: q.id, state: q.state, forName: q.askedFor.name, forMe: q.askedFor.isMe }]);
+    }
+  }
+  return map;
+}
+
+/** Every question about a row, closed ones too, newest first: its Notes panel. */
+export const questionsOfRow = (questions: readonly OpenQuestion[], rowId: string) =>
+  questions.filter((q) => q.rows.some((r) => r.rowId === rowId)).sort((a, b) => String(b.askedAt).localeCompare(String(a.askedAt)));
 
 /** Is this form's action still the viewer's to take? */
 export function formAvailable(q: OpenQuestion, form: CardForm): boolean {

@@ -1,21 +1,25 @@
 <!--
   RowNotes — the notes on one past bank row (docs/spec-past-books.md §15
   PB.11), oldest first, and a box to add one. A note changes no figure; a past
-  books helper's note is marked and logged under their name.
+  books helper's note is marked and logged under their name. The questions about
+  the row show above them, closed ones too, newest first (§14.5).
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { errorOf, fdate } from "~/components/Bank/bank";
 import { MAX_ROW_NOTE } from "#core/shared/bank/past-helpers";
 import type { PastRow, RowNote } from "./past-years";
+import { questionsOfRow } from "./open-questions";
+import type { OpenQuestionsStore } from "./use-open-questions";
 
-const props = defineProps<{ orgId: string; row: PastRow }>();
+const props = defineProps<{ orgId: string; row: PastRow; store?: OpenQuestionsStore; canGrant?: boolean }>();
 const emit = defineEmits<{ added: [note: RowNote]; close: [] }>();
 
 const text = ref("");
 const saving = useSaving();
 const error = ref("");
 const id = useId();
+const questions = computed(() => (props.store?.answer?.ready ? questionsOfRow(props.store.answer.questions, props.row.id) : []));
 
 async function add() {
   const note = text.value.trim();
@@ -36,6 +40,15 @@ async function add() {
 
 <template>
   <div class="space-y-3" data-testid="row-notes-panel">
+    <template v-if="store && questions.length">
+      <div data-question-section data-testid="row-questions">
+        <p class="type-micro t-text-muted">Questions</p>
+        <div class="divide-y">
+          <PastBooksQuestionCard v-for="q in questions" :key="q.id" compact :store="store" :question="q" :org-id="orgId" :can-grant="canGrant" />
+        </div>
+      </div>
+      <p class="type-micro t-text-muted">Notes</p>
+    </template>
     <ul v-if="row.notes?.length" class="space-y-2 text-sm">
       <li v-for="n in row.notes" :key="n.id" class="space-y-0.5">
         <p class="t-text whitespace-pre-line">{{ n.note }}</p>

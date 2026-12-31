@@ -20,7 +20,7 @@ import {
 } from "#core/shared/bank/open-questions";
 import { activeHelperGrant } from "#core/shared/bank/past-helpers";
 import { isPastRow } from "#core/shared/bank/row-lines";
-import { fiscalYearRange } from "#core/shared/finance/reports";
+import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import { buildPastHelperWorkEntry } from "#core/shared/ledger/entries";
 import { ORG_GATE_KEY } from "#core/server/utils/addons";
 import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
@@ -118,7 +118,7 @@ function askableOr(orgId: string, read: Record<string, any[]>, memberId: string)
 
 // ── What a question looks like ──────────────────────────────────────────────
 
-function rowOut(link: Record<string, any>, orgId: string, start: string | null) {
+function rowOut(link: Record<string, any>, orgId: string, start: string | null, startMonth: number) {
   const row = link.row && typeof link.row === "object" && bankRefId(link.row.organization) === orgId ? link.row : null;
   const text = (link.row_text ?? null) as string | null;
   const none = { rowId: null as string | null, date: null as string | null, amount: null as number | null, name: null as string | null, text: null as string | null, note: null as string | null };
@@ -133,6 +133,8 @@ function rowOut(link: Record<string, any>, orgId: string, start: string | null) 
     ...none,
     status: "here" as const,
     rowId: String(row.id),
+    // The fiscal year it is listed under, so "See the Row" can open it. Only a row that is here says one.
+    year: fiscalYearOf(String(row.date).slice(0, 10), startMonth),
     date: String(row.date).slice(0, 10),
     amount: Number(row.amount),
     name: String(row.name || row.merchant || "Bank row"),
@@ -151,6 +153,7 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
   const members = (read.members ?? []) as any[];
   const nameOf = memberNameByUser(members);
   const start = booksStartFrom(read);
+  const startMonth = startMonthOf(read.fiscalOrg?.[0]);
   const canAsk = viewer.access.canAsk;
   const seesAll = viewer.access.canRead;
   const askable = new Set(askCandidates(orgId, read).filter((c) => askGroupOf(c) !== null).map((c) => c.userId));
@@ -206,7 +209,7 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
             removed: statement.state === "removed",
           }
         : null,
-      rows: (linksOf.get(String(q.id)) ?? []).map((l) => rowOut(l, orgId, start)),
+      rows: (linksOf.get(String(q.id)) ?? []).map((l) => rowOut(l, orgId, start, startMonth)),
       answer: (q.answer ?? null) as string | null,
       answeredBy: q.answer ? (nameOf(answeredBy) ?? "Someone") : null,
       writtenDown: !!q.answer && answeredBy !== askedUser,
@@ -357,7 +360,7 @@ export async function askQuestion(event: H3Event, orgId: string, body: AskBody) 
   } else if (parent) {
     // A follow-up with no rows named is about the same ones: those still past, and those removed since.
     links = (read.questionRows ?? []).flatMap((l) => {
-      const out = rowOut(l, orgId, start);
+      const out = rowOut(l, orgId, start, startMonthOf(read.fiscalOrg?.[0]));
       return out.status === "not_past" ? [] : [{ row: out.rowId, row_text: (l.row_text ?? null) as string | null }];
     });
   }

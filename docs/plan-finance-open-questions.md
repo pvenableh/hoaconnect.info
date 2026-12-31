@@ -2,7 +2,7 @@
 
 Written 2026-12-31. The schema (OQ.1) was applied and the rules and routes (OQ.2) were built the same
 day, and reviewed with the screens designed (OQ.3, `spec-past-books.md` §14.5). The Past Years screens
-(OQ.4) were built that day too; nothing shows on a row yet (OQ.5). Builds on
+(OQ.4) and questions on rows (OQ.5) were built that day too. Builds on
 `spec-past-books.md` (§11 who and gates, §15 PB.11 helpers) and `plan-past-years-questions.md`.
 
 **Aim:** an admin, the President, the Treasurer or the Secretary asks a named person a question about
@@ -312,7 +312,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | **OQ.2** ✓ built 2026-12-31 | Sonnet | `open-questions.ts` (states, who may do what, who waits, who can be picked), `canAsk`, and the routes except files | Pure: every allowed and refused state change. Access: each role against each action, including a switched-on manager who may not ask. Routes: a helper gets only their own and 404 for others; an expired, taken-back or inactive helper gets nothing; a live row or another community's row, year, account or statement is refused; 409 on a stale answer or close; QuickBooks and demo refusals; a helper's answer is logged |
 | **OQ.3** ✓ done 2026-12-31 | Opus | Review of OQ.2 for leaks, then the screen design at 375 and 1280, written into `spec-past-books.md` §14.5, with `docs/mockup-finance-open-questions.html` | A test for each leak found. My account's Earlier History answer is identical with and without questions. The design is shown to Peter before OQ.4 |
 | **OQ.4** ✓ built 2026-12-31 | Sonnet | "Waiting for you", Open Questions, the ask form, answer, close, pass on, write down, follow up. The D9 rename | Component tests: card absent when nothing waits; list grouped by person; ended access shows its two ways on; a helper sees no Open Questions button; a refusal shows in the form and keeps what was typed |
-| **OQ.5** | Sonnet | On rows: Ask on one row or many, the row's mark, questions in the Notes panel, See the Rows, the "Has an open question" view | `VIEWS`: open and answered kept, closed not. Worksheet: asking about ticked rows sends those ids; the chip names what set it; a removed row shows its `row_text` |
+| **OQ.5** ✓ built 2026-12-31 | Sonnet | On rows: Ask on one row or many, the row's mark, questions in the Notes panel, See the Rows, the "Has an open question" view | `VIEWS`: open and answered kept, closed not. Worksheet: asking about ticked rows sends those ids; the chip names what set it; a removed row shows its `row_text` |
 | **OQ.6** | Sonnet | Bell notices with their link, and the Finances line | Notice test: `push: false`, no `email`, no question text, name of a home or amount in it; asking yourself sends nothing. Bell test: the row opens the question. Finances: absent for owners, at zero and when the read fails |
 | **OQ.7** | Sonnet | Files on the question and the answer | Wrong kind and over 4 MB refused; storage counted; a helper opens only their own question's files; nothing opens after access ends; the asset proxy refuses the file |
 | **OQ.8** | Opus | Review of the whole, the full test suite, and a walk as asker, helper, director, bookkeeper and owner | Everything passes. The owner finds no trace. Guides and release notes are updated |
@@ -348,6 +348,12 @@ link, and an asker may tick rows in a closed year, only to ask about them.
 helper's screens and the person asked answering or changing their own answer, which need that
 person's sign-in; component tests cover them. Writing an answer down and then changing it went
 through the same route and `answered_at` match against the real database.
+
+**Walked after OQ.5** in `payments-test` as an asker, at 375 and 1280, light and dark: one row, four
+ticked rows, the mark and Notes panel, writing an answer down, See the Rows (one year and two), the
+view and ticking in the closed year. Not walked: a helper's screens; asking yourself (the signed-in
+account is not in the list of people who can be asked there); and giving access from Ask Someone Else
+(a grant leaves a record that taking it back does not remove).
 
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 

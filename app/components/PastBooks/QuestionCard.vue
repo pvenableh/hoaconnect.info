@@ -21,6 +21,8 @@ const props = defineProps<{
   orgId: string;
   /** Who may give helpers access (`years.canGrant`). */
   canGrant?: boolean;
+  /** In a row's Notes panel: who was asked is said, the rows are not. */
+  compact?: boolean;
 }>();
 /** One object for the life of the screen; writing to it is how it is used. */
 const { store } = props;
@@ -55,7 +57,9 @@ function measure() {
 useResizeObserver(words, measure);
 useResizeObserver(answerWords, measure);
 
-const rows = computed(() => (shown.rows ? q.value.rows : q.value.rows.slice(0, 3)));
+const rows = computed(() => (props.compact ? [] : shown.rows ? q.value.rows : q.value.rows.slice(0, 3)));
+/** Rows still here to be shown in the list. */
+const seeable = computed(() => (props.compact ? 0 : q.value.rows.filter((r) => r.status === "here").length));
 const accountText = computed(() => [q.value.year != null ? `About ${q.value.year}` : q.value.account ? "About" : "", q.value.account ? accountLabel(q.value.account) : ""]
   .filter(Boolean).join(q.value.year != null ? " · " : " "));
 
@@ -205,9 +209,9 @@ const id = useId();
       data-question-words
     >{{ q.question }}</p>
     <AppButton v-if="long.question" variant="link" size="sm" class="h-auto p-0" :aria-expanded="shown.question" @click="shown.question = !shown.question">{{ shown.question ? "Show Less" : "Show All" }}</AppButton>
-    <p class="text-xs t-text-muted" data-testid="question-asked">{{ askedLine(q) }}</p>
+    <p class="text-xs t-text-muted" data-testid="question-asked">{{ askedLine(q, new Date(), compact) }}</p>
 
-    <div v-if="q.year != null || q.account || q.statement || q.rows.length" class="space-y-0.5 text-sm t-text-muted tabular-nums" data-testid="question-about">
+    <div v-if="q.year != null || q.account || q.statement || rows.length" class="space-y-0.5 text-sm t-text-muted tabular-nums" data-testid="question-about">
       <p v-if="q.year != null || q.account">{{ accountText }}</p>
       <p v-if="q.statement">
         {{ statementLine(q.statement) }}<template v-if="q.statement.removed">. It was removed.</template>
@@ -217,7 +221,7 @@ const id = useId();
         {{ r.text ?? r.note }}
         <span v-if="r.status === 'removed' && r.text" class="block">This row was removed with its statement.</span>
       </p>
-      <AppButton v-if="q.rows.length > 3 && !shown.rows" variant="link" size="sm" class="h-auto p-0" @click="shown.rows = true">Show All {{ q.rows.length }} Rows</AppButton>
+      <AppButton v-if="!compact && q.rows.length > 3 && !shown.rows" variant="link" size="sm" class="h-auto p-0" @click="shown.rows = true">Show All {{ q.rows.length }} Rows</AppButton>
     </div>
 
     <p v-if="first" class="text-sm t-text-muted break-words">{{ followsLine(first) }}</p>
@@ -250,6 +254,7 @@ const id = useId();
       <AppButton v-if="canAsk && q.state !== 'open'" size="sm" variant="ghost" :class="tall" data-action="follow" @click="store.asking = `follow:${q.id}`">Ask a Follow-up</AppButton>
       <AppButton v-if="q.can.pass && !lost" size="sm" variant="ghost" :class="tall" data-action="pass" @click="openForm('pass', 'pass')">Ask Someone Else</AppButton>
       <AppButton v-if="q.can.close && q.state === 'open'" size="sm" variant="ghost" :class="tall" data-action="close-open" @click="openForm('close', 'close-open')">Close Question</AppButton>
+      <AppButton v-if="seeable" size="sm" variant="ghost" :class="tall" data-action="see" @click="store.seeing = q">{{ seeable === 1 ? "See the Row" : `See the ${seeable} Rows` }}</AppButton>
     </div>
 
     <form v-else :ref="saving.root" class="max-w-2xl space-y-1" data-testid="question-form" :data-form="form" @submit.prevent="save" @keydown="onKeydown">

@@ -42,6 +42,8 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
   /** The Ask sheet: "new", "follow:{id}" or closed. */
   const asking = ref<string | null>(null);
   const parked = ref<Parked | null>(null);
+  /** "See the Row" was pressed: the screen shows the question's rows and clears this. */
+  const seeing = ref<OpenQuestion | null>(null);
   /** Helpers is to open with its Add a Helper sheet. */
   const helperStart = ref<{ memberId?: string; name?: string } | null>(null);
 
@@ -61,6 +63,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
     asking.value = null;
     parked.value = null;
     helperStart.value = null;
+    seeing.value = null;
   }
 
   async function load() {
@@ -148,7 +151,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
   useUnsavedWork().guardUnsaved(hasWords);
 
   return reactive({
-    answer, failed, drafts, open, messages, busy, kept, asking, parked, helperStart,
+    answer, failed, drafts, open, messages, busy, kept, asking, parked, helperStart, seeing,
     load, replace, byId, closeForm, refused,
     dismissKept: (key: number) => (kept.value = kept.value.filter((k) => k.key !== key)),
     /** Give Them Access First: the form waits while Helpers is used. */
@@ -156,6 +159,13 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
       asking.value = null;
       parked.value = from;
       helperStart.value = {};
+    },
+    /** The Ask sheet for these rows; what was typed about the same rows comes back. */
+    askAbout(rows: Array<{ id: string; text: string }>) {
+      const key = `rows:${rows.map((r) => r.id).sort().join(",")}`;
+      const had = drafts[key];
+      drafts[key] = { ...(typeof had === "object" ? had : { question: "", memberId: "", year: "", accountId: "", statementId: "" }), rows };
+      asking.value = key;
     },
     giveAccess(q: OpenQuestion) {
       helperStart.value = { memberId: q.askedFor.memberId ?? undefined, name: q.askedFor.name };

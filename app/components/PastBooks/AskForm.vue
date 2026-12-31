@@ -26,6 +26,8 @@ const props = defineProps<{
 /** One object for the life of the screen; writing to it is how it is used. */
 const { store } = props;
 
+const emit = defineEmits<{ asked: [rowIds: string[]] }>();
+
 const saving = useSaving();
 const { confirm } = useConfirm();
 const people = useAskable(() => props.orgId);
@@ -59,7 +61,12 @@ const statements = computed(() =>
 );
 const period = (from: string | null, to: string | null) => `${fdate(from)} to ${fdate(to)}`;
 
-const title = computed(() => (followsId.value ? "Ask a follow-up" : "Ask a question"));
+const fromRows = computed(() => draft.value?.rows);
+const title = computed(() => {
+  const n = fromRows.value?.length;
+  if (n) return `Ask about ${n} ${n === 1 ? "row" : "rows"}`;
+  return followsId.value ? "Ask a follow-up" : "Ask a question";
+});
 const ready = computed(() => !!draft.value?.memberId && !!draft.value.question.trim());
 
 function close() {
@@ -88,9 +95,12 @@ async function ask() {
   if (!k || !d || !ready.value) return;
   await saving.run(async () => {
     failed.value = "";
+    const rowIds = d.rows?.map((r) => r.id);
     const about = first.value
       ? carried(first.value)
-      : { year: d.year ? Number(d.year) : null, accountId: d.accountId || null, statementId: d.statementId || null };
+      : rowIds
+        ? { rowIds }
+        : { year: d.year ? Number(d.year) : null, accountId: d.accountId || null, statementId: d.statementId || null };
     try {
       const r = await $fetch<{ question: OpenQuestion | null }>("/api/org/past-books/questions", {
         method: "POST",
@@ -100,6 +110,7 @@ async function ask() {
       close();
       delete store.drafts[k];
       store.replace(r.question);
+      if (rowIds) emit("asked", rowIds);
       await store.load();
     } catch (e) {
       failed.value = errorOf(e);
@@ -141,6 +152,13 @@ const id = useId();
       </div>
 
       <p v-if="followsId" class="text-sm t-text-muted">About the same rows, year and account as the first question.</p>
+      <div v-else-if="fromRows" class="space-y-1" data-testid="ask-rows">
+        <p class="text-sm font-medium t-text">About</p>
+        <div class="text-sm t-text-muted tabular-nums space-y-0.5">
+          <p v-for="r in fromRows.slice(0, 3)" :key="r.id" class="break-words">{{ r.text }}</p>
+          <p v-if="fromRows.length > 3">and {{ fromRows.length - 3 }} more</p>
+        </div>
+      </div>
       <template v-else>
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-1">

@@ -15,6 +15,7 @@ import type { HomeCharges } from "#core/shared/bank/past-charges";
 import type { SaidAnswer } from "#core/shared/bank/past-say";
 import type { Comparison } from "#core/shared/bank/old-records";
 import type { FundFigures } from "#core/shared/bank/past-year-figures";
+import type { QuestionState } from "#core/shared/bank/open-questions";
 import { RATE_REFUSAL_TEXT, rateRefusal, type PastRate, type RateFrequency, type RateFundLine, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
 
 export interface RowLine {
@@ -65,6 +66,14 @@ export interface HelperView {
   expiresAt: string | null;
 }
 
+export interface RowQuestion {
+  id: string;
+  state: QuestionState;
+  /** Who it is for. */
+  forName: string;
+  forMe: boolean;
+}
+
 export interface PastRow {
   id: string;
   date: string;
@@ -76,6 +85,8 @@ export interface PastRow {
   lines: RowLine[];
   /** Notes on the row (PB.11), oldest first; absent before the schema is there. */
   notes?: RowNote[];
+  /** Questions about the row not yet closed (§14.5), written on by the screen from its question read. */
+  questions?: RowQuestion[];
   /** Computed by the read for a row with no lines; never stored. */
   suggestion?: PastSuggestion | null;
   /** Why no home is suggested: the sender is on several. */
@@ -162,7 +173,7 @@ export function stateOf(row: PastRow): RowState {
 
 const hasKind = (row: PastRow, kinds: readonly LineKind[]) => row.lines.some((l) => l.confirmed && kinds.includes(l.kind));
 
-export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "nohome" | "ignored" | "look" | "notes";
+export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "nohome" | "ignored" | "look" | "notes" | "question";
 
 export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow) => boolean }> = [
   { key: "all", label: "All", keep: () => true },
@@ -175,10 +186,11 @@ export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: Pas
   { key: "ignored", label: "Ignored", keep: (r) => hasKind(r, ["not_ours"]) },
   { key: "look", label: "Needs a look", keep: (r) => ["partly", "suggested"].includes(stateOf(r)) || r.lines.some((l) => l.kind === "unexplained") },
   { key: "notes", label: "Has a note", keep: (r) => !!r.notes?.length },
+  { key: "question", label: "Has an open question", keep: (r) => !!r.questions?.length },
 ];
 
 /** Views whose tab shows only while they hold a row, or are open. */
-export const VIEWS_WHEN_ANY: ReadonlySet<ViewKey> = new Set(["nohome", "notes"]);
+export const VIEWS_WHEN_ANY: ReadonlySet<ViewKey> = new Set(["nohome", "notes", "question"]);
 
 export interface RowFilters {
   account: string;
@@ -190,7 +202,7 @@ export interface RowFilters {
   payee: string;
   /** Words to find: every one must be on the row. */
   search: string;
-  /** Row ids, comma-separated: the rows the last answered question labelled. */
+  /** Row ids, comma-separated: the rows an answer labelled, or a question is about. */
   only: string;
 }
 

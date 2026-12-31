@@ -79,7 +79,7 @@ const freshRows = () => [
 ];
 
 let refuse: Array<{ status: number; reason: string; message: string; now?: any }> = [];
-const world = { granted: false, canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, rows: freshRows(), moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }>, lockedMonths: [] as string[] };
+const world = { granted: false, canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, canNote: false, rows: freshRows(), moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }>, lockedMonths: [] as string[] };
 let calls: Array<{ url: string; method: string; body?: any; query?: any }> = [];
 /** Thrown by the next write. */
 let failWrite: Array<{ reason: string; message: string; rows?: unknown[] }> = [];
@@ -94,12 +94,15 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   if (url === "/api/org/past-books/years/2026") {
     return {
       year: 2026, state: world.state, closedAt: world.state === "closed" ? "2027-02-02" : null, closedBy: world.state === "closed" ? "Pat Lee" : null,
-      startDate: "2027-01-01", fundsOn: true, lockedMonths: world.lockedMonths, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, canAddVendors: world.canAddVendors, rows: world.rows,
+      startDate: "2027-01-01", fundsOn: true, lockedMonths: world.lockedMonths, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, canAddVendors: world.canAddVendors, canNote: world.canNote, rows: world.rows,
       units: [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }],
       funds: [{ id: "f-op", name: "Operating" }, { id: "f-sa", name: "Special assessment" }],
       vendors: [{ id: "v1", name: "Green Lawns" }],
       accounts: [{ id: "chk", name: "Operating checking", mask: "6789", fund: "f-op" }, ...world.moreAccounts],
     };
+  }
+  if (url === "/api/org/past-books/years/2025") {
+    return { year: 2025, state: "working", closedAt: null, closedBy: null, startDate: "2027-01-01", fundsOn: true, lockedMonths: [], canLabel: true, canConfirmHelper: true, canUpload: true, canAddVendors: false, rows: [row("o1", "2025-06-01", -45, "OLD WIRE FEE")], units: [], funds: [], vendors: [], accounts: [{ id: "chk", name: "Operating checking", mask: "6789", fund: "f-op" }] };
   }
   if (url === "/api/org/past-books/years/2026/summary") return { year: 2026, rows: {}, grid: [], months: [], accounts: [] };
   if (url === "/api/org/past-books/accounts") return { canUpload: true, startDate: "2027-01-01", accounts: [{ id: "chk", name: "Operating checking", mask: "6789", linked: true, statements: false, imports: [] }] };
@@ -180,6 +183,7 @@ const { default: QuestionsWaiting } = await import("../../app/components/PastBoo
 const { default: QuestionKept } = await import("../../app/components/PastBooks/QuestionKept.vue");
 const { default: AskForm } = await import("../../app/components/PastBooks/AskForm.vue");
 const { default: Helpers } = await import("../../app/components/PastBooks/Helpers.vue");
+const { default: RowNotes } = await import("../../app/components/PastBooks/RowNotes.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppHeaderMore = defineComponent({ props: ["items"], setup: (p) => () => h("div", { "data-testid": "header-more" }, (p.items as { label: string; testid: string; onSelect: () => void }[]).map((i) => h("button", { "data-testid": i.testid, onClick: i.onSelect }, i.label))) });
@@ -237,7 +241,7 @@ async function open() {
     global: {
       components: {
         PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
-        PastBooksQuestionCard: QuestionCard, PastBooksQuestionList: QuestionList, PastBooksQuestionsWaiting: QuestionsWaiting, PastBooksQuestionKept: QuestionKept, PastBooksAskForm: AskForm, PastBooksHelpers: Helpers, AppTextarea, AppSwitch,
+        PastBooksQuestionCard: QuestionCard, PastBooksQuestionList: QuestionList, PastBooksQuestionsWaiting: QuestionsWaiting, PastBooksQuestionKept: QuestionKept, PastBooksAskForm: AskForm, PastBooksHelpers: Helpers, PastBooksRowNotes: RowNotes, AppTextarea, AppSwitch,
         PageContainer: pass(), AppPageHeader, AppHeaderMore, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -264,7 +268,7 @@ beforeEach(() => {
   Object.assign(asked, { ready: false, canAsk: true, questions: [], waiting: [], helper: false, fail: null, helpers: false });
   refuse = [];
   world.granted = false;
-  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", rows: freshRows(), moreAccounts: [], lockedMonths: [] });
+  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", canNote: false, rows: freshRows(), moreAccounts: [], lockedMonths: [] });
   calls = [];
   failWrite = [];
   phone.value = false;
@@ -1373,5 +1377,193 @@ describe("questions about past finances (§14.5)", () => {
     const w = await open();
     await list(w);
     expect(w.findAll('[data-testid="questions-group"] h3').map((x) => x.text())).toEqual(["Waiting for Sam Ortiz · 1", "Waiting for Sam Ortiz · 1"]);
+  });
+});
+
+describe("questions on rows (§14.5)", () => {
+  const press = async (w: VueWrapper, selector: string) => {
+    await w.get(selector).trigger("click");
+    await flushPromises();
+  };
+  const tick = async (w: VueWrapper, ...rowIds: string[]) => {
+    for (const id of rowIds) await w.get(`[data-row="${id}"] input[type="checkbox"]`).trigger("change");
+    await flushPromises();
+  };
+  const here = (rowId: string, year = 2026) => ({ status: "here", rowId, year, date: `${year}-03-04`, amount: -45, name: "Wire fee", text: "Wire fee", note: null });
+  const gone = { status: "removed", rowId: null, date: null, amount: null, name: null, text: "Mar 4, 2026 · Wire fee · −$45.00", note: "This row was removed with its statement." };
+  const mark = (w: VueWrapper, id: string) => w.find(`[data-row="${id}"] [data-testid="row-question-mark"]`);
+  const chip = (w: VueWrapper) => w.find('[data-chip="only"]');
+  const ready = (patch: Partial<typeof asked> = {}) => Object.assign(asked, { ready: true, ...patch });
+  const answered = { state: "answered", answer: "Yes", answeredBy: "Sam Ortiz" };
+  const sentAsk = () => writes().filter((c) => c.url === "/api/org/past-books/questions");
+  const send = async (w: VueWrapper) => {
+    await w.get('[data-testid="ask-who"]').setValue("m-pat");
+    await w.get('[data-testid="ask-words"]').setValue("What was this?");
+    await press(w, '[data-testid="ask-send"]');
+  };
+
+  it("keeps open and answered questions in the view, not closed ones", async () => {
+    ready({ questions: [question("a", { rows: [here("r1")] }), question("b", { rows: [here("r2")], ...answered }), question("c", { rows: [here("r3")], state: "closed", closedBy: "Pat Lee" })] });
+    const w = await open();
+    const tab = w.get('[data-tab="question"]');
+    expect(tab.text()).toBe("Has an open question 2");
+    await tab.trigger("click");
+    await flushPromises();
+    expect(ids(w)).toEqual(["r1", "r2"]);
+  });
+
+  it("has no view while no row has a question", async () => {
+    ready();
+    const w = await open();
+    expect(w.find('[data-tab="question"]').exists()).toBe(false);
+  });
+
+  it("marks the row: who it waits on, who answered, or how many, and nothing for closed", async () => {
+    ready({
+      questions: [
+        question("a", { rows: [here("r1")] }),
+        question("b", { rows: [here("r2")], ...answered }),
+        question("c", { rows: [here("r3")] }),
+        question("d", { rows: [here("r3")] }),
+        question("e", { rows: [here("r4")], state: "closed", closedBy: "Pat Lee" }),
+        mine("f", { rows: [here("r5")] }),
+      ],
+    });
+    const w = await open();
+    expect(mark(w, "r1").text()).toBe("Question for Sam Ortiz");
+    expect(mark(w, "r2").text()).toBe("Sam Ortiz answered");
+    expect(mark(w, "r3").text()).toBe("2 open questions");
+    expect(mark(w, "r4").exists()).toBe(false);
+    expect(mark(w, "r5").text()).toBe("Question for you");
+  });
+
+  it("shows a row's questions above its notes, closed ones too, newest first, without their rows", async () => {
+    ready({ questions: [question("a", { rows: [here("r1")], askedAt: "2026-03-01T12:00:00Z" }), question("b", { rows: [here("r1")], askedAt: "2026-03-02T12:00:00Z", state: "closed", closedBy: "Pat Lee" }), question("c", { rows: [here("r2")] })] });
+    world.canNote = true;
+    const w = await open();
+    await press(w, '[data-row="r1"] [data-testid="row-notes"]');
+    const panel = w.get('[data-testid="row-notes-panel"]');
+    expect(panel.findAll("[data-question-card]").map((c) => c.attributes("data-question-card"))).toEqual(["b", "a"]);
+    expect(panel.text()).toContain("Pat Lee asked Sam Ortiz");
+    expect(panel.text()).not.toContain("Wire fee");
+    expect(panel.find('[data-action="see"]').exists()).toBe(false);
+    expect(panel.text().indexOf("Questions")).toBeLessThan(panel.text().indexOf("Notes"));
+  });
+
+  it("asks about one row, sending its id and nothing else about it", async () => {
+    ready();
+    const w = await open();
+    const ask = w.get('[data-row="r2"] [data-testid="row-ask"]');
+    expect(ask.attributes("aria-label")).toBe("Ask about Mar 4, 2026, GREEN LAWNS");
+    await ask.trigger("click");
+    await flushPromises();
+    expect(w.get('[data-testid="ask-rows"]').text()).toContain("GREEN LAWNS");
+    expect(w.find('[data-testid="ask-year"]').exists()).toBe(false);
+    await send(w);
+    expect(sentAsk()[0]!.body).toEqual({ orgId: "org-1", question: "What was this?", askedMemberId: "m-pat", rowIds: ["r2"] });
+  });
+
+  it("asks about the ticked rows and then clears the ticks", async () => {
+    ready();
+    const w = await open();
+    await tick(w, "r1", "r2", "r3", "r4");
+    expect(w.get('[data-testid="ask-rows-open"]').text()).toBe("Ask About 4 Rows");
+    await press(w, '[data-testid="ask-rows-open"]');
+    expect(w.get('[data-testid="ask-rows"]').text()).toContain("and 1 more");
+    await send(w);
+    expect(sentAsk()[0]!.body.rowIds).toEqual(["r1", "r2", "r3", "r4"]);
+    expect(w.find('[data-testid="ask-rows-open"]').exists()).toBe(false);
+  });
+
+  it("asks about 100 rows or fewer", async () => {
+    ready();
+    world.rows = Array.from({ length: 101 }, (_, i) => row(`m${i}`, "2026-03-03", -1, "FEE"));
+    const w = await open();
+    await w.get('[data-testid="select-all"]').trigger("change");
+    expect((w.get('[data-testid="ask-rows-open"]').element as HTMLButtonElement).disabled).toBe(true);
+    expect(w.get('[data-testid="ask-too-many"]').text()).toBe("Ask about 100 rows or fewer.");
+  });
+
+  it("offers no Ask to someone who cannot ask, before the schema, or on a helper's screen", async () => {
+    for (const patch of [{ canAsk: false }, { ready: false }]) {
+      Object.assign(asked, { ready: true, canAsk: true, ...patch });
+      const w = await open();
+      expect(w.find('[data-testid="row-ask"]').exists()).toBe(false);
+      await tick(w, "r1");
+      expect(w.find('[data-testid="ask-rows-open"]').exists()).toBe(false);
+    }
+  });
+
+  it("in a closed year an asker ticks only to ask: no labelling, no dock", async () => {
+    ready();
+    world.state = "closed";
+    world.lockedMonths = ["2026-03"];
+    wide.value = true;
+    const w = await open();
+    await tick(w, "r1", "r3");
+    const bar = w.get('[data-testid="selection-bar"]');
+    expect(bar.text()).toContain("2 selected");
+    expect(bar.text()).toContain("Ask About 2 Rows");
+    for (const id of ["bulk-open", "split-by-fund", "select-every", "review-open"]) expect(w.find(`[data-testid="${id}"]`).exists()).toBe(false);
+    for (const id of ["past-dock", "bulk-editor", "line-editor", "amount-picks"]) expect(w.find(`[data-testid="${id}"]`).exists()).toBe(false);
+    await w.get('[data-testid="row-search"]').setValue("FPL");
+    expect(w.find('[data-testid="amount-picks"]').exists()).toBe(false);
+    wide.value = false;
+  });
+
+  it("in a closed year nobody else ticks, and no phone does", async () => {
+    world.state = "closed";
+    Object.assign(asked, { ready: true, canAsk: false });
+    let w = await open();
+    expect(w.find('[data-row="r1"] input[type="checkbox"]').exists()).toBe(false);
+    asked.canAsk = true;
+    phone.value = true;
+    w = await open();
+    expect(w.find('[data-row="r1"] input[type="checkbox"]').exists()).toBe(false);
+    expect(w.find('[data-row="r1"] [data-testid="row-ask"]').exists()).toBe(true);
+  });
+
+  it("an asker in an open year labels, ticks and uses the desk keys as before", async () => {
+    ready({ questions: [question("a", { rows: [here("r1")] })] });
+    const w = await open();
+    await tick(w, "r1", "r2");
+    expect(w.get('[data-testid="bulk-open"]').text()).toBe("Label 2 Rows");
+    expect(w.find('[data-testid="split-by-fund"]').exists()).toBe(true);
+    await w.get('[data-row="r1"]').trigger("keydown", { key: " " });
+    expect(w.get('[data-testid="bulk-open"]').text()).toBe("Label 1 Row");
+    await w.get('[data-row="r1"]').trigger("keydown", { key: "h" });
+    await flushPromises();
+    expect(w.find('[data-testid="line-editor"]').exists()).toBe(true);
+  });
+
+  it("See the Rows narrows the list, and the chip says which question until it is cleared", async () => {
+    ready({ questions: [question("a", { question: "Who was the $9,600.00 in May paid to, and was it approved?", rows: [here("r1"), here("r3"), gone] })] });
+    const w = await open();
+    await press(w, '[data-testid="questions-toggle"]');
+    const button = w.get('[data-action="see"]');
+    expect(button.text()).toBe("See the 2 Rows");
+    expect(w.get('[data-testid="question-about"]').text()).toContain("This row was removed with its statement.");
+    await button.trigger("click");
+    await flushPromises();
+    expect(ids(w)).toEqual(["r1", "r3"]);
+    expect(chip(w).text()).toBe("Question: Who was the $9,600.00 in May paid to, an…");
+    await chip(w).trigger("click");
+    await flushPromises();
+    expect(chip(w).exists()).toBe(false);
+    expect(ids(w)).toHaveLength(7);
+  });
+
+  it("rows in two years open the first and say how many are in the other, keeping the filter", async () => {
+    ready({ questions: [question("a", { rows: [here("r1"), here("o1", 2025)] })] });
+    const w = await open();
+    await press(w, '[data-testid="questions-toggle"]');
+    await press(w, '[data-action="see"]');
+    expect(ids(w)).toEqual(["o1"]);
+    expect(replaced.at(-1).query.year).toBe("2025");
+    expect(w.get('[data-testid="only-other-year"]').text()).toContain("1 more row is in 2026.");
+    await press(w, '[data-testid="only-other-year"] button');
+    expect(ids(w)).toEqual(["r1"]);
+    expect(chip(w).exists()).toBe(true);
+    expect(w.get('[data-testid="only-other-year"]').text()).toContain("1 more row is in 2025.");
   });
 });

@@ -17,7 +17,9 @@
   the board's switch is on; PB.11a). Anyone who reads may leave notes.
 
   Questions put to a named person (§14.5) are read beside the years list and
-  never hold it up: "Waiting for you", "Open questions" and the Ask sheet.
+  never hold it up: "Waiting for you", "Open questions" and the Ask sheet. An
+  asker asks from a row or from ticked rows, in a closed year too (there the
+  ticks do nothing else); "See the Row" shows a question's rows.
 
   Desk keys, on a focused row: ↑/↓ rows, Enter opens, `h` home, `c` category,
   Space selects, ⌘↩ saves and opens the next, Escape closes. The phone labels
@@ -40,6 +42,8 @@ import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import { monthSharedText, monthSpan, monthSpans } from "#core/shared/bank/past-sharing";
 import type { RateDraft } from "#core/shared/bank/past-questions";
 import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
+import { MAX_QUESTION_ROWS, questionRowText } from "#core/shared/bank/open-questions";
+import { openByRow, questionOnlyText, type OpenQuestion } from "./open-questions";
 import { useOpenQuestions } from "./use-open-questions";
 import {
   VIEWS, VIEWS_WHEN_ANY, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, toCents, visibleRows,
@@ -152,6 +156,72 @@ function accessGiven(memberId: string) {
   }
   void backToQuestion();
 }
+
+// ── Questions on rows (§14.5) ───────────────────────────────────────────────
+
+/** An asker may put a question about these rows: never earlier records. */
+const canAskRows = computed(() => !!questions.answer?.ready && questions.answer.canAsk && data.value?.source !== "reference_ledger");
+/** Onto the year's own rows, never copies: labelling changes them in place. */
+watchEffect(() => {
+  const byRow = openByRow(questions.answer?.questions ?? []);
+  for (const row of data.value?.rows ?? []) {
+    const list = byRow.get(row.id);
+    if (list) row.questions = list;
+    else if (row.questions) delete row.questions;
+  }
+});
+const askAbout = (list: readonly PastRow[]) => questions.askAbout(list.map((r) => ({ id: r.id, text: questionRowText(r) })));
+/** Asked about the ticked rows: the ticks are done with. */
+function asked(rowIds: string[]) {
+  if (rowIds.length === selected.value.length && rowIds.every((id) => selected.value.includes(id))) selected.value = [];
+}
+
+/** What the `only` chip says, from what set it. */
+const onlyText = ref("");
+/** A question's rows and their years, to say where the rest are. */
+const onlyRows = ref<Array<{ id: string; year: number }>>([]);
+const otherYears = computed(() => {
+  const count = new Map<number, number>();
+  for (const r of onlyRows.value) if (r.year !== chosen.value) count.set(r.year, (count.get(r.year) ?? 0) + 1);
+  return [...count].sort((a, b) => a[0] - b[0]).map(([year, n]) => ({ year, n }));
+});
+watch(() => filters.only, (only) => {
+  if (only) return;
+  onlyText.value = "";
+  onlyRows.value = [];
+});
+
+/** Another year of the question's rows: the filter stays. */
+async function showYear(year: number) {
+  if (year === chosen.value) return;
+  chosen.value = year;
+  void router.replace({ query: { ...route.query, year: String(year) } });
+  reset();
+  report.value = null;
+  try {
+    await loadYear(year);
+  } catch (e) {
+    toast.error(errorOf(e));
+  }
+}
+
+/** See the Row: the Rows list narrowed to the question's rows, from its first year. */
+async function seeQuestion(q: OpenQuestion) {
+  const here = q.rows.flatMap((r) => (r.status === "here" && r.rowId && r.year != null ? [{ id: r.rowId, year: r.year }] : []));
+  if (!here.length) return;
+  section.value = "rows";
+  await showYear(Math.min(...here.map((r) => r.year)));
+  view.value = "all";
+  onlyRows.value = here;
+  onlyText.value = questionOnlyText(q.question);
+  Object.assign(filters, emptyFilters(), { only: here.map((r) => r.id).join(",") });
+  void bringUp(rowsTop);
+}
+watch(() => questions.seeing, (q) => {
+  if (!q) return;
+  questions.seeing = null;
+  void seeQuestion(q);
+});
 
 // ── Summary, homes and compare ──────────────────────────────────────────────
 
@@ -303,7 +373,6 @@ const onceText = (list: readonly PastRow[]) => {
     : null;
 };
 const rowEditable = (r: PastRow) => editable.value && !rowLocked(r);
-const openRows = computed(() => rows.value.filter((r) => !rowLocked(r)));
 /** The shared months from the first with rows: the ones the board is told about. */
 const sharedSeen = computed(() => {
   const first = rows.value.map((r) => r.date.slice(0, 7)).sort()[0];
@@ -322,7 +391,10 @@ const toggleNotes = (id: string) => (notesId.value = notesId.value === id ? null
 function noteAdded(row: PastRow, note: RowNote) {
   row.notes = [...(row.notes ?? []), note];
 }
-const selectable = computed(() => editable.value && !phone.value);
+/** In a closed year an asker ticks too, only to ask. */
+const askOnly = computed(() => closed.value && canAskRows.value);
+const selectable = computed(() => (editable.value || askOnly.value) && !phone.value);
+const tickable = (r: PastRow) => askOnly.value || !rowLocked(r);
 /** The form sits beside the rows. */
 const side = computed(() => wide.value && !phone.value && (editable.value || suggestMode.value));
 
@@ -363,7 +435,7 @@ const chips = computed(() => {
     { key: "fund", label: filters.fund ? names.value.fund(filters.fund) : "" },
     { key: "month", label: filters.month ? monthLabel(filters.month) : "" },
     { key: "payee", label: filters.payee ? payeeName(filters.payee) : "" },
-    { key: "only", label: filters.only ? "Your last answer" : "" },
+    { key: "only", label: filters.only ? onlyText.value : "" },
   ].filter((c) => filters[c.key as keyof typeof filters]);
 });
 const payeeName = (id: string) => {
@@ -384,7 +456,7 @@ useIntersectionObserver(more, ([entry]) => {
 /** The row last ticked: shift-click ticks from it. */
 let anchor = "";
 const toggle = (id: string, shift = false) => {
-  if (!openRows.value.some((r) => r.id === id)) return;
+  if (!rows.value.some((r) => r.id === id && tickable(r))) return;
   const on = !selected.value.includes(id);
   const at = shownOpen.value.findIndex((r) => r.id === id);
   const from = shift ? shownOpen.value.findIndex((r) => r.id === anchor) : -1;
@@ -398,14 +470,14 @@ watch(selected, (now) => {
   openId.value = null;
   serverError.value = "";
 });
-const shownOpen = computed(() => shown.value.filter((r) => !rowLocked(r)));
+const shownOpen = computed(() => shown.value.filter(tickable));
 const selectedRows = computed(() => rows.value.filter((r) => selected.value.includes(r.id)));
 const allSelected = computed(() => !!shownOpen.value.length && shownOpen.value.every((r) => selected.value.includes(r.id)));
 const toggleAll = () => (selected.value = allSelected.value ? [] : shownOpen.value.map((r) => r.id));
 /** Past the page: every row that matches. */
-const selectEvery = () => (selected.value = visible.value.filter((r) => !rowLocked(r)).map((r) => r.id));
+const selectEvery = () => (selected.value = visible.value.filter(tickable).map((r) => r.id));
 /** Amounts to tick by, above a searched or one-payee list: dues apart from an assessment. */
-const amountPicks = computed(() => (selectable.value && (filters.search || filters.payee) ? repeatedAmounts(visible.value.filter((r) => !rowLocked(r))) : []));
+const amountPicks = computed(() => (editable.value && selectable.value && (filters.search || filters.payee) ? repeatedAmounts(visible.value.filter((r) => !rowLocked(r))) : []));
 const picked = (ids: string[]) => ids.every((id) => selected.value.includes(id));
 function pickAmount(ids: string[]) {
   selected.value = picked(ids) ? selected.value.filter((id) => !ids.includes(id)) : [...new Set([...selected.value, ...ids])];
@@ -859,6 +931,8 @@ function ratesSaved() {
 
 function seeAnswered(ids: string[]) {
   view.value = "all";
+  onlyRows.value = [];
+  onlyText.value = "Rows you just labelled";
   Object.assign(filters, emptyFilters(), { only: ids.join(",") });
   void bringUp(rowsTop);
 }
@@ -1166,11 +1240,13 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                     <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
                     Select all shown
                   </label>
-                  <AppButton v-if="selectable && (visible.length > shown.length || filters.search)" size="sm" :variant="filters.search && !selected.length ? 'outline' : 'ghost'" data-testid="select-every" @click="selectEvery">Select All {{ visible.length.toLocaleString("en-US") }}{{ filters.search ? (visible.length === 1 ? " Match" : " Matches") : "" }}</AppButton>
+                  <AppButton v-if="editable && selectable && (visible.length > shown.length || filters.search)" size="sm" :variant="filters.search && !selected.length ? 'outline' : 'ghost'" data-testid="select-every" @click="selectEvery">Select All {{ visible.length.toLocaleString("en-US") }}{{ filters.search ? (visible.length === 1 ? " Match" : " Matches") : "" }}</AppButton>
                   <template v-if="selected.length">
                     <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
-                    <AppButton v-if="!side && !bulkOpen" size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
-                    <AppButton size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="splitSelected">Split by Fund</AppButton>
+                    <AppButton v-if="editable && !side && !bulkOpen" size="sm" data-testid="bulk-open" @click="openBulk">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
+                    <AppButton v-if="canAskRows" size="sm" variant="outline" :disabled="selected.length > MAX_QUESTION_ROWS" data-testid="ask-rows-open" @click="askAbout(selectedRows)">Ask About {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
+                    <span v-if="canAskRows && selected.length > MAX_QUESTION_ROWS" class="t-text-muted" data-testid="ask-too-many">Ask about {{ MAX_QUESTION_ROWS }} rows or fewer.</span>
+                    <AppButton v-if="editable" size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="splitSelected">Split by Fund</AppButton>
                     <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
                   </template>
                   <AiSpendMark v-if="canReview" />
@@ -1191,6 +1267,11 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                   <AppButton v-for="a in amountPicks" :key="a.cents" size="sm" :variant="picked(a.ids) ? 'default' : 'outline'" :aria-pressed="picked(a.ids)" class="tabular-nums" :data-amount="a.cents" @click="pickAmount(a.ids)">{{ money(Math.abs(a.cents) / 100) }} × {{ a.ids.length }}</AppButton>
                 </div>
               </div>
+
+              <p v-for="y in otherYears" :key="y.year" class="text-sm t-text-muted" data-testid="only-other-year">
+                {{ y.n }} more {{ y.n === 1 ? "row is" : "rows are" }} in {{ y.year }}.
+                <AppButton variant="link" size="sm" class="h-auto p-0" @click="showYear(y.year)">Show {{ y.year }}</AppButton>
+              </p>
 
               <PastBooksReview
                 v-if="reviewShown"
@@ -1227,8 +1308,9 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                       :confirms-helper="confirmsHelper && !rowLocked(r)"
                       :suggestable="suggestable(r)"
                       :can-note="canNote"
+                      :can-ask="canAskRows"
                       :notes-open="notesId === r.id"
-                      :selectable="selectable && !rowLocked(r)"
+                      :selectable="selectable && tickable(r)"
                       :selected="selected.includes(r.id)"
                       :open="openId === r.id"
                       :saving="saving.is(`confirm:${r.id}`)"
@@ -1236,9 +1318,10 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                       @toggle="(shift: boolean) => toggle(r.id, shift)"
                       @confirm="confirmRow(r)"
                       @notes="toggleNotes(r.id)"
+                      @ask="askAbout([r])"
                     />
                     <li v-if="canNote && notesId === r.id" class="px-3 py-3 sm:px-4">
-                      <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" @added="(n) => noteAdded(r, n)" @close="notesId = null" />
+                      <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" :store="questions" :can-grant="years.canGrant" @added="(n) => noteAdded(r, n)" @close="notesId = null" />
                     </li>
                     <li v-if="!phone && !side && openId === r.id" class="px-3 py-3 sm:px-4">
                       <p v-if="onceText([r])" class="pb-2 text-sm text-warning" data-testid="label-once">{{ onceText([r]) }}</p>
@@ -1362,6 +1445,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
         :past-accounts="past?.accounts"
         :year-accounts="data?.accounts"
         :can-grant="years.canGrant"
+        @asked="asked"
       />
       <PastBooksReferenceSheet v-if="years?.canUpload" :open="referenceOpen" :org-id="selectedOrgId!" :phone="phone" @close="referenceOpen = false" @loaded="load(true)" />
       <PastBooksStatementWizard v-if="years?.canUpload && past" v-model:open="uploadOpen" :org-id="selectedOrgId!" :past="past" @done="load(true)" @account-added="load(true)" />

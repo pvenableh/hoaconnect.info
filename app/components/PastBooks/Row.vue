@@ -7,10 +7,13 @@
   books helper who may suggest gets Suggest on a row not yet labelled.
   PB.11a: a helper's suggestion has Confirm only for those who may confirm it;
   everyone else reads who can.
+  §14.5: an asker has Ask, and a row with a question not yet closed says so. On
+  a phone the buttons then go under the words.
 -->
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";
 import { HELPER_CONFIRM_TEXT, isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
+import { rowMark } from "./open-questions";
 import { lineSummary, stateOf, STATE_DOTS, type Names, type PastRow, suggestionLines } from "./past-years";
 
 const props = defineProps<{
@@ -28,13 +31,15 @@ const props = defineProps<{
   /** May leave notes on rows. */
   canNote?: boolean;
   notesOpen?: boolean;
+  /** May put a question about the row to someone. */
+  canAsk?: boolean;
   selectable?: boolean;
   selected?: boolean;
   open?: boolean;
   /** This row's Confirm is being written. */
   saving?: boolean;
 }>();
-const emit = defineEmits<{ open: []; toggle: [shift: boolean]; confirm: []; notes: [] }>();
+const emit = defineEmits<{ open: []; toggle: [shift: boolean]; confirm: []; notes: []; ask: [] }>();
 /** Shift held on the box: tick the run of rows from the last one. */
 const shift = ref(false);
 
@@ -62,6 +67,9 @@ const canConfirm = computed(() => state.value === "suggested" && (fromHelper.val
 /** Said to whoever sees a helper's suggestion and may not confirm it. */
 const waiting = computed(() => fromHelper.value && !props.confirmsHelper);
 const noteCount = computed(() => props.row.notes?.length ?? 0);
+const mark = computed(() => rowMark(props.row.questions));
+/** Three buttons do not fit beside a phone's row. */
+const below = computed(() => !!props.phone && !!props.canAsk);
 const opens = computed(() => props.editable || props.suggestable || props.locked);
 </script>
 
@@ -74,7 +82,7 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
     :aria-selected="selectable ? selected : undefined"
     :aria-label="`${fdate(row.date)}, ${row.name}, ${amount}, ${STATE_DOTS[state].label}`"
   >
-    <div class="flex items-start gap-3">
+    <div class="flex items-start gap-3" :class="below ? 'flex-wrap' : ''">
       <label v-if="selectable" class="-m-2 flex cursor-pointer self-stretch p-2 select-none" @click="shift = $event.shiftKey">
         <input
           type="checkbox"
@@ -84,7 +92,7 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
           @change="emit('toggle', shift)"
         >
       </label>
-      <div class="min-w-0 flex-1 space-y-0.5" :class="opens && !phone ? 'cursor-pointer' : ''" @click="opens && !phone && emit('open')">
+      <div class="min-w-0 flex-1 space-y-0.5" :class="[opens && !phone ? 'cursor-pointer' : '', below ? 'basis-full' : '']" @click="opens && !phone && emit('open')">
         <p class="flex flex-wrap items-baseline gap-x-3 text-sm t-text">
           <span class="tabular-nums t-text-muted">{{ fdate(row.date) }}</span>
           <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
@@ -98,9 +106,10 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
         <div class="flex flex-wrap items-center gap-x-3">
           <AppStatusDot :tone="STATE_DOTS[state].tone" :label="STATE_DOTS[state].label" />
           <span v-if="noteCount" class="text-xs t-text-muted" data-testid="row-note-count">{{ noteCount }} {{ noteCount === 1 ? "note" : "notes" }}</span>
+          <span v-if="mark" class="text-xs t-text-muted" data-testid="row-question-mark">{{ mark }}</span>
         </div>
       </div>
-      <div v-if="opens || canNote || canConfirm" class="flex shrink-0 flex-wrap justify-end gap-2">
+      <div v-if="opens || canNote || canConfirm || canAsk" class="flex shrink-0 flex-wrap justify-end gap-2" :class="below ? 'w-full' : ''">
         <AppButton v-if="canConfirm" type="button" size="sm" :saving="saving" data-testid="row-confirm" @click="emit('confirm')">Confirm</AppButton>
         <AppButton
           v-if="opens"
@@ -113,6 +122,18 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
           @click="emit('open')"
         >
           {{ actionLabel }}
+        </AppButton>
+        <AppButton
+          v-if="canAsk"
+          type="button"
+          size="sm"
+          variant="ghost"
+          :class="phone ? 'min-h-11' : ''"
+          :aria-label="`Ask about ${fdate(row.date)}, ${row.name}`"
+          data-testid="row-ask"
+          @click="emit('ask')"
+        >
+          Ask
         </AppButton>
         <AppButton
           v-if="canNote"

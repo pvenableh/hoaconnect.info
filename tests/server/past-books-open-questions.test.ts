@@ -249,6 +249,32 @@ describe("asking", () => {
   });
 });
 
+describe("the year of a row on a question (\"See the Row\")", () => {
+  it("is the fiscal year it is listed under, by the community's start month", async () => {
+    as(WHO.ann);
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.fiscal_year_start_month = 3;
+    // r1 is Mar 3, 2026: with a year starting in March it falls in the year ending 2027.
+    const { question: q } = await ask(DI.memberId, { rowIds: ["r1"] });
+    expect(q.rows[0]).toMatchObject({ status: "here", year: 2027 });
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.fiscal_year_start_month = 1;
+    expect((await list()).questions[0].rows[0]).toMatchObject({ year: 2026 });
+  });
+
+  it("is not said for a row that is not here, past or removed", async () => {
+    const { mine } = await twoQuestions();
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.books_start_date = "2026-03-04";
+    state.db.bank_transactions = state.db.bank_transactions!.map((r) => (r.id === "r2" ? { ...r, source: "plaid" } : r));
+    state.db.bank_transactions.find((r) => r.id === "r1")!.removed_at = "2026-12-31T00:00:00Z";
+    for (const who of [WHO.bob, WHO.ann]) {
+      as(who);
+      const rows = (await list()).questions.find((x: any) => x.id === mine.id).rows;
+      expect(rows.map((r: any) => r.status)).toEqual(["not_past", "removed"]);
+      for (const r of rows) expect(r).not.toHaveProperty("year");
+      expect(JSON.stringify(rows[0])).not.toContain("2026");
+    }
+  });
+});
+
 describe("what a helper reads", () => {
   it("only the questions put to them, with no count of the others", async () => {
     const { mine, other } = await twoQuestions();
