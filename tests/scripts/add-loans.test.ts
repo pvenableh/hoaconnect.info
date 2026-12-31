@@ -4,6 +4,7 @@
  * before any write, and no policy is made.
  */
 import { describe, it, expect } from "vitest";
+import { entryFor } from "#core/shared/export/collections";
 import { runLoanFields, NEW_CHOICES, SERVER_ONLY_COLLECTIONS, type LoansApi } from "../../scripts/lib/loans-fields";
 
 const EXISTING = ["hoa_organizations", "hoa_vendors", "finance_funds", "bank_accounts", "bank_transactions", "bank_row_lines", "ledger_lines", "payment_expenses"];
@@ -99,5 +100,13 @@ describe("add-loans", () => {
     const held = fake({ permissions: [{ id: 9, policy: "p-admin", collection: "hoa_loans", action: "read" }] });
     await expect(run(held.api, true)).rejects.toThrow(/hoa_loans is server-only but HOA Admin has read on it \(permission #9\)/);
     expect(held.writes()).toEqual([]);
+  });
+});
+
+describe("the export", () => {
+  it("names all four new collections, scoped to the community, in the full copy only", () => {
+    for (const collection of SERVER_ONLY_COLLECTIONS) {
+      expect(entryFor(collection)).toMatchObject({ scope: { kind: "direct", field: "organization" }, tiers: ["full"] });
+    }
   });
 });

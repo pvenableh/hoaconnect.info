@@ -88,6 +88,11 @@ export const NOT_PAST_QUESTION_FILE = {
   _or: [{ description: { _null: true } }, { description: { _neq: RECORD_FILE_MARKS.pastQuestion } }],
 };
 
+/** A loan's papers are the board's: the shareable export leaves them out. */
+export const NOT_LOAN_FILE = {
+  _or: [{ description: { _null: true } }, { description: { _neq: RECORD_FILE_MARKS.loan } }],
+};
+
 /** Why the file routes refuse to change or delete one. */
 export const RECORD_FILE_ELSEWHERE = "This file belongs to an expense, a lease, a presentation, a decision, an idea, a space map, a page, a project or a meeting. Change it there.";
 

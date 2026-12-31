@@ -171,6 +171,10 @@ export function renderReadme(manifest: ExportManifest): string {
       lines.push("            A file on a question about past finances starts with its id,");
       lines.push("            the one in data/past_questions.json.");
     }
+    if (manifest.tier === "full" && manifest.collections.some((c) => c.collection === "hoa_loan_files" && c.rows > 0)) {
+      lines.push("            A loan's document starts with its file id, the one in");
+      lines.push("            data/hoa_loan_files.json.");
+    }
   }
   lines.push("  manifest.json");
   lines.push("            A machine-readable index: row counts, what was included,");

@@ -449,7 +449,7 @@ export interface BankRowLine {
 	/** @description Signed, as the row. @required */
 	amount: number;
 	/** @description What the line is. */
-	kind?: 'owner_payment' | 'paid_ahead' | 'expense' | 'transfer' | 'bank_interest' | 'other_income' | 'bank_fee' | 'owner_refund' | 'not_ours' | 'unexplained' | null;
+	kind?: 'owner_payment' | 'paid_ahead' | 'expense' | 'transfer' | 'bank_interest' | 'other_income' | 'bank_fee' | 'owner_refund' | 'not_ours' | 'unexplained' | 'loan_draw' | 'loan_principal' | null;
 	/** @description The home. */
 	unit?: HoaUnit | string | null;
 	/** @description The person. */
@@ -457,7 +457,7 @@ export interface BankRowLine {
 	/** @description The fund. */
 	fund?: FinanceFund | string | null;
 	/** @description An income key or an expense category key. */
-	category?: 'dues' | 'assessment' | 'late_fee' | 'bank_interest' | 'other_income' | 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
+	category?: 'dues' | 'assessment' | 'late_fee' | 'bank_interest' | 'other_income' | 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | 'loan_interest' | null;
 	/** @description [{ month: "YYYY-MM", cents }] */
 	for_months?: Record<string, any> | null;
 	/** @description Who chose the months. */
@@ -482,6 +482,8 @@ export interface BankRowLine {
 	date_updated?: string | null;
 	/** @description The helper who suggested the line. */
 	suggested_by?: DirectusUser | string | null;
+	/** @description The loan this line belongs to: draw, principal, interest or fee. */
+	loan?: HoaLoan | string | null;
 }
 
 export interface BankStatementImport {
@@ -550,7 +552,7 @@ export interface BankTransaction {
 	pending?: boolean;
 	/** @description Plaid removed it: marked, never deleted; any match it had is dropped. */
 	removed_at?: string | null;
-	match_kind?: 'none' | 'deposit' | 'transfer' | 'expense' | 'ignored' | 'payout';
+	match_kind?: 'none' | 'deposit' | 'transfer' | 'expense' | 'ignored' | 'payout' | 'loan';
 	deposit?: PaymentDeposit | string | null;
 	transfer?: FundTransfer | string | null;
 	expense?: PaymentExpense | string | null;
@@ -2201,6 +2203,162 @@ export interface HoaLease {
 	user_updated?: DirectusUser | string | null;
 }
 
+export interface HoaLoanEntry {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The loan. @required */
+	loan: HoaLoan | string;
+	/** @description The day. @required */
+	date: string;
+	/** @description What happened. @required */
+	kind: 'draw' | 'payment' | 'early_paydown' | 'added' | 'statement';
+	/** @description Principal. */
+	principal?: number | null;
+	/** @description Interest. */
+	interest?: number | null;
+	/** @description Fee. */
+	fee?: number | null;
+	/** @description What the lender says is owed. Statement only. */
+	lender_owed?: number | null;
+	/** @description Interest paid this year, as printed. Statement only. */
+	lender_interest_ytd?: number | null;
+	/** @description The feed row it is, after the books start. */
+	bank_row?: BankTransaction | string | null;
+	/** @description Where the money moved. */
+	bank_account?: BankAccount | string | null;
+	/** @description The interest spending this entry made. */
+	interest_expense?: PaymentExpense | string | null;
+	/** @description The fee spending this entry made. */
+	fee_expense?: PaymentExpense | string | null;
+	/** @description A bill the lender paid straight to a contractor. */
+	direct_expense?: PaymentExpense | string | null;
+	/** @description A note. */
+	note?: string | null;
+	/** @description When it was undone. */
+	voided_at?: string | null;
+	/** @description Who undid it. */
+	voided_by?: DirectusUser | string | null;
+	/** @description Why it was undone. */
+	void_reason?: string | null;
+	/** @description A double press makes one entry. */
+	client_key?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface HoaLoanFile {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The loan. @required */
+	loan: HoaLoan | string;
+	/** @description The lender statement entry it backs, if any. */
+	entry?: HoaLoanEntry | string | null;
+	/** @description The private file. @required */
+	file: DirectusFile | string;
+	/** @description What it is. @required */
+	kind: 'agreement' | 'change' | 'statement' | 'schedule' | 'board_vote' | 'other';
+	/** @description Its name. */
+	title?: string | null;
+	/** @description The date on it. */
+	dated?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface HoaLoan {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The loan's name. @required */
+	title: string;
+	/** @description What it paid for. Owners read this. */
+	purpose?: string | null;
+	/** @description The lender. */
+	lender?: HoaVendor | string | null;
+	/** @description Last four of the loan number. Never the whole number. */
+	loan_mask?: string | null;
+	/** @description Whose loan it is. Empty reads as Operating. */
+	fund?: FinanceFund | string | null;
+	/** @description The most that can be drawn. */
+	credit_limit?: number | null;
+	/** @description Last day to draw. */
+	draw_until?: string | null;
+	/** @description Day of closing. @required */
+	start_date: string;
+	/** @description What the lender said was owed, for a loan older than the records. */
+	opening_owed?: number | null;
+	/** @description The day of that figure. */
+	opening_owed_on?: string | null;
+	/** @description The account payments leave from. */
+	pay_from?: BankAccount | string | null;
+	/** @description Automatic payment is promised. */
+	autopay_required?: boolean;
+	/** @description The least to keep at the lender. */
+	deposit_required?: number | null;
+	/** @description Ids of the accounts that count toward it. */
+	deposit_accounts?: Record<string, any> | null;
+	/** @description How the lender measures it. */
+	deposit_note?: string | null;
+	/** @description What happens when a promise is broken, in the lender's words. */
+	rate_if_broken?: string | null;
+	/** @description The rules on paying early. */
+	early_note?: string | null;
+	/** @description Assessments are promised to the bank. */
+	assessments_pledged?: boolean;
+	/** @description Owners can see this loan. */
+	owner_visible?: boolean;
+	/** @description Never deleted once it has entries. */
+	status?: 'active' | 'paid_off' | 'removed';
+	/** @description A double press makes one loan. */
+	client_key?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface HoaLoanTerm {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The loan. @required */
+	loan: HoaLoan | string;
+	/** @description The day these terms begin. @required */
+	from_date: string;
+	/** @description Yearly percent. @required */
+	rate: number;
+	/** @description What is paid; none when nothing is due yet. @required */
+	pays: 'interest_only' | 'equal' | 'none';
+	/** @description The equal payment, as the lender set it. */
+	payment?: number | null;
+	/** @description First payment under these terms. Its day of the month repeats. */
+	first_due?: string | null;
+	/** @description Last payment under these terms. */
+	last_due?: string | null;
+	/** @description A large last payment, when there is one. */
+	final_payment?: number | null;
+	/** @description How the lender works out interest. */
+	day_count?: 'month' | 'actual_360' | 'actual_365';
+	/** @description The lender's own list: [{ due, interest, principal }] in cents. */
+	schedule?: Record<string, any> | null;
+	/** @description Why there is a new row. @required */
+	reason: 'start' | 'rate_change' | 'new_stage' | 'early_paydown' | 'other';
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface HoaMailingListMember {
 	/** @primaryKey */
 	id: string;
@@ -3652,7 +3810,7 @@ export interface HoaVendor {
 	/** @description When the current contract or insurance cover runs out (leave blank if none) */
 	contract_end?: string | null;
 	/** @description Usual expense category */
-	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
+	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | 'loan_interest' | null;
 }
 
 export interface JurisdictionRule {
@@ -3834,6 +3992,8 @@ export interface LedgerLine {
 	member?: HoaMember | string | null;
 	/** @description From the charge. */
 	unit?: HoaUnit | string | null;
+	/** @description The loan a 2300 line is for. */
+	loan?: HoaLoan | string | null;
 }
 
 export interface LedgerPeriod {
@@ -4547,7 +4707,7 @@ export interface PaymentExpense {
 	/** @primaryKey */
 	id: string;
 	status?: 'draft' | 'submitted' | 'approved' | 'rejected' | 'paid' | 'void' | null;
-	category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | null;
+	category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | 'loan_interest' | null;
 	/** @required */
 	title: string;
 	/** @description Who was paid */
@@ -6138,6 +6298,10 @@ export interface Schema {
 	hoa_invitations: HoaInvitation[];
 	hoa_join_requests: HoaJoinRequest[];
 	hoa_leases: HoaLease[];
+	hoa_loan_entries: HoaLoanEntry[];
+	hoa_loan_files: HoaLoanFile[];
+	hoa_loans: HoaLoan[];
+	hoa_loan_terms: HoaLoanTerm[];
 	hoa_mailing_list_members: HoaMailingListMember[];
 	hoa_mailing_lists: HoaMailingList[];
 	hoa_meeting_attendees: HoaMeetingAttendee[];
@@ -6369,6 +6533,10 @@ export enum CollectionNames {
 	hoa_invitations = 'hoa_invitations',
 	hoa_join_requests = 'hoa_join_requests',
 	hoa_leases = 'hoa_leases',
+	hoa_loan_entries = 'hoa_loan_entries',
+	hoa_loan_files = 'hoa_loan_files',
+	hoa_loans = 'hoa_loans',
+	hoa_loan_terms = 'hoa_loan_terms',
 	hoa_mailing_list_members = 'hoa_mailing_list_members',
 	hoa_mailing_lists = 'hoa_mailing_lists',
 	hoa_meeting_attendees = 'hoa_meeting_attendees',

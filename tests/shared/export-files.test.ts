@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { exportFileBase, exportFileFilter, exportFilesLeftOut } from "#core/shared/export/files";
 import { buildManifest, renderReadme } from "#core/shared/export/manifest";
-import { NOT_PAST_QUESTION_FILE, RECORD_FILE_MARKS } from "#core/shared/records/files";
+import { NOT_LOAN_FILE, NOT_PAST_QUESTION_FILE, RECORD_FILE_MARKS } from "#core/shared/records/files";
 
 const archive = (tier: "full" | "shareable", questions: number) => {
   const omitted = exportFilesLeftOut(tier);
@@ -23,14 +23,16 @@ describe("files on questions about past finances, in an export", () => {
   });
 
   it("stay out of the shareable copy, which says so", () => {
-    expect(exportFileFilter("shareable", ["a"])).toEqual({ _and: [{ folder: { _in: ["a"] } }, NOT_PAST_QUESTION_FILE] });
+    expect(exportFileFilter("shareable", ["a"])).toEqual({ _and: [{ folder: { _in: ["a"] } }, NOT_PAST_QUESTION_FILE, NOT_LOAN_FILE] });
     const m = archive("shareable", 0);
-    expect(m.files?.omitted).toEqual(["Files on questions about past finances"]);
+    expect(m.files?.omitted).toEqual(["Files on questions about past finances", "Loan documents"]);
     expect(renderReadme(m)).toContain("Left out: Files on questions about past finances.");
+    expect(renderReadme(m)).toContain("Left out: Loan documents.");
   });
 
   it("start with the id their question names them by; other files keep their names", () => {
     expect(exportFileBase({ id: "f-1", description: RECORD_FILE_MARKS.pastQuestion }, "check.pdf")).toBe("f-1-check.pdf");
+    expect(exportFileBase({ id: "f-4", description: RECORD_FILE_MARKS.loan }, "note.pdf")).toBe("f-4-note.pdf");
     expect(exportFileBase({ id: "f-2", description: "record-opening" }, "bank.pdf")).toBe("bank.pdf");
     expect(exportFileBase({ id: "f-3" }, "rules.pdf")).toBe("rules.pdf");
   });

@@ -473,6 +473,12 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // Questions about past finances put to a named person, and the rows they are about.
   direct("past_questions", "Questions about past finances", FULL_ONLY),
   direct("past_question_rows", "Bank rows a question is about", FULL_ONLY),
+  // Bank loans: the record, its terms over time, what happened and its papers.
+  // The board's own; owners see only the card the app draws for them.
+  direct("hoa_loans", "Bank loans", FULL_ONLY),
+  direct("hoa_loan_terms", "Loan terms", FULL_ONLY),
+  direct("hoa_loan_entries", "Loan draws, payments and lender statements", FULL_ONLY),
+  direct("hoa_loan_files", "Loan documents", FULL_ONLY),
   // Switching onto HOA Connect (docs/spec-payments-onboarding.md §9): what was
   // imported, with the old values of anything changed, and the launch letter
   // kits. The board's own record of its setup.
