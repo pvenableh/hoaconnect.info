@@ -95,6 +95,7 @@ async function remove() {
         <AppButton variant="outline" data-testid="loan-add-added" @click="record('added')">Added by the Lender</AppButton>
         <AppButton variant="outline" @click="record('statement')">Add a Lender Statement</AppButton>
         <AppButton variant="outline" @click="record('terms')">Change the Terms</AppButton>
+        <AppButton variant="outline" data-testid="loan-upload-list" @click="record('schedule')">Upload the List of Payments</AppButton>
         <AppButton variant="outline" @click="editing = true">Change the Loan</AppButton>
       </div>
 
@@ -109,6 +110,9 @@ async function remove() {
           </li>
         </ul>
       </section>
+
+      <p v-if="loan.assessmentsToCome && loan.owed != null" class="text-sm t-text" data-testid="loan-assessments">Assessments still to come in: {{ cents(loan.assessmentsToCome) }}. Owed to the bank: {{ cents(loan.owed) }}.</p>
+      <p v-if="loan.list" class="type-meta" data-testid="loan-list">The lender's list of payments: {{ loan.list.count }} payments, through {{ day(loan.list.through) }}.</p>
 
       <section v-if="data.canManage && loan.waiting.length" class="ios-card space-y-2 p-4" data-testid="loan-waiting">
         <p v-if="oldCount" class="text-sm">{{ oldCount === 1 ? "1 payment is" : `${oldCount} payments are` }} labelled as other spending.</p>

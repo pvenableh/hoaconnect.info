@@ -42,6 +42,11 @@ export const RELEASE_NOTES: ReleaseNote[] = [
     title: "Ask the person who remembers",
     highlights: [
       {
+        icon: "i-lucide-landmark",
+        title: "Bank loans",
+        body: "Record a loan once, say which bank lines belong to it, and see what is owed, what it costs and when it ends. Principal is not counted as spending.",
+      },
+      {
         icon: "i-lucide-message-circle-question",
         title: "Questions about old finances",
         body: "In Past Years, an admin, the President, the Treasurer or the Secretary can put a question to a named person, such as a former treasurer. Open Questions shows who each one waits for.",

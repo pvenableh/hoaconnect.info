@@ -46,6 +46,12 @@ const { rules } = useFundRules(() => props.orgId);
 const noticeBody = computed(() => ({ sent_on: notice.value.sentOn, how: notice.value.how.trim(), meeting_on: notice.value.meetingOn || null }));
 const noticeProblem = computed(() => noticeRefusal(rules.value.law, noticeBody.value, new Date().toISOString().slice(0, 10)));
 const error = ref("");
+// docs/plan-loan-tracking.md §7: a reminder, never a block. Failing to read it says nothing.
+const pledged = ref<Array<{ fund: string; lender: string }>>([]);
+onMounted(async () => {
+  pledged.value = await $fetch<{ pledged: Array<{ fund: string; lender: string }> }>("/api/org/loans/notes", { query: { orgId: props.orgId } }).then((r) => r.pledged ?? []).catch(() => []);
+});
+const pledgedTo = computed(() => pledged.value.find((p) => p.fund === existingFund.value)?.lender ?? null);
 // One key per wizard session: a double click or a retry never bills twice.
 const key = ref(crypto.randomUUID());
 
@@ -157,6 +163,7 @@ const addDate = () => dates.value.push({ dueDate: "", share: 1 });
         <FundSelect v-model="existingFund" :org-id="orgId" />
       </label>
       <p class="text-xs text-muted-foreground">Leave on Operating to open a new fund; or pick an existing special assessment fund.</p>
+      <p v-if="pledgedTo" class="text-sm" role="note" data-testid="assessment-pledged">Assessments are promised to {{ pledgedTo }}. Check the loan agreement before you change them.</p>
       <label v-if="!existingFund" class="block text-sm">New fund name
         <input v-model="fundName" maxlength="80" class="mt-1 w-full px-3 py-2 border rounded-md bg-background" />
       </label>

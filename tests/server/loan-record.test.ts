@@ -191,3 +191,26 @@ describe("Record for a Loan", () => {
     expect(live()).toEqual([]);
   });
 });
+
+describe("the lender's list", () => {
+  const CSV = "Date,Interest,Principal\n2027-02-01,2979.17,3265.97\n";
+
+  it("is stored on the loan's terms, replaced by a new one, and leaves labelled payments alone", async () => {
+    const s = await seeded();
+    await s.l.addTerms(event, s.loan, { orgId: ORG, rate: 6.5, pays: "equal", payment: 6245.14, from_date: "2027-01-01", first_due: "2027-02-01" });
+    store.bank_row_lines = [{ id: id(90), organization: ORG, loan: s.loan, amount: "-1.00" }];
+    const lines = JSON.stringify(store.bank_row_lines);
+    await s.l.addSchedule(event, s.loan, { orgId: ORG, csv: CSV });
+    await s.l.addSchedule(event, s.loan, { orgId: ORG, csv: CSV.replace("2979.17", "2900.00") });
+    expect(store.hoa_loan_terms![0]!.schedule).toEqual([{ due: "2027-02-01", interest: 290000, principal: 326597 }]);
+    expect(JSON.stringify(store.bank_row_lines)).toBe(lines);
+  });
+
+  it("is refused with the row, with no terms, and from a director", async () => {
+    const s = await seeded();
+    expect(await status(s.l.addSchedule(event, s.loan, { orgId: ORG, csv: CSV }))).toBe(409);
+    await expect(s.l.addSchedule(event, s.loan, { orgId: ORG, csv: "Date,Interest,Principal\nx,1,1" })).rejects.toThrow("Row 2");
+    as("director");
+    expect(await status(s.l.addSchedule(event, s.loan, { orgId: ORG, csv: CSV }))).toBe(403);
+  });
+});

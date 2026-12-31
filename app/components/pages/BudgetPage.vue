@@ -12,6 +12,8 @@ import type { FeePayer } from "#core/shared/billing/fee-settings";
 import { formatDay } from "#core/shared/ledger/entries";
 import { failureReason } from "#core/shared/failure-reason";
 import BudgetTable from "~/components/Finance/BudgetTable.vue";
+import { fiscalYearRange } from "#core/shared/finance/reports";
+import { cents as usd } from "~/components/Finances/Loan/words";
 import BudgetAdoptSheet from "~/components/Finance/BudgetAdoptSheet.vue";
 
 interface Budget {
@@ -58,6 +60,16 @@ const { data, status, error, refresh } = await useAsyncData(
   { server: false, watch: [selectedOrgId, pickedYear] }
 );
 const pending = computed(() => status.value === "idle" || status.value === "pending");
+// docs/plan-loan-tracking.md D9: principal is not spending, but the money still has to be found.
+const { data: loanNote } = await useAsyncData(
+  () => `budget-loans-${selectedOrgId.value}-${data.value?.year ?? "none"}`,
+  () => {
+    if (!selectedOrgId.value || !data.value) return Promise.resolve(null);
+    const { start, end } = fiscalYearRange(data.value.year, data.value.startMonth);
+    return $fetch<{ principal: number | null }>("/api/org/loans/notes", { query: { orgId: selectedOrgId.value, from: start, to: end } }).catch(() => null);
+  },
+  { server: false, watch: [selectedOrgId, data] }
+);
 watch(selectedOrgId, () => {
   pickedYear.value = null;
   pickedFund.value = null;
@@ -262,6 +274,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <Icon name="lucide:pencil" class="w-4 h-4 mr-1.5" /> Edit
             </AppButton>
           </div>
+          <p v-if="loanNote?.principal" class="text-sm t-text-muted" data-testid="budget-loan-principal">Loan principal of {{ usd(loanNote.principal) }} this year is not in this budget.</p>
           <BudgetTable :lines="budget.lines" :start-month="data.startMonth" :editing="editing" :saving="saving.is()" :fee-note="feeNote" @save="save" @use="useEstimate" @cancel="editing = false" />
         </div>
 

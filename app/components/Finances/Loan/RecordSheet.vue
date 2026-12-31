@@ -4,13 +4,13 @@ import { failureReason } from "#core/shared/failure-reason";
 import type { LoanView } from "#core/server/utils/loans";
 import { cents, FILE_WORDS, selectClass } from "./words";
 
-export type RecordWhat = "payment" | "draw" | "added" | "statement" | "terms" | "earlier" | "file";
+export type RecordWhat = "payment" | "draw" | "added" | "statement" | "terms" | "earlier" | "file" | "schedule";
 
 const open = defineModel<boolean>("open", { required: true });
 const props = defineProps<{ orgId: string; loan: LoanView; what: RecordWhat; today: string; booksStart?: string | null; accounts?: Array<{ id: string; name: string }> }>();
 const emit = defineEmits<{ saved: [] }>();
 
-const TITLES: Record<RecordWhat, string> = { payment: "Record a Payment", draw: "Record a Draw", added: "Added by the Lender", earlier: "Add an Earlier Rate", statement: "Add a Lender Statement", terms: "Change the Terms", file: "Add a Document" };
+const TITLES: Record<RecordWhat, string> = { payment: "Record a Payment", draw: "Record a Draw", added: "Added by the Lender", earlier: "Add an Earlier Rate", statement: "Add a Lender Statement", terms: "Change the Terms", file: "Add a Document", schedule: "Upload the Lender's List of Payments" };
 const saving = useSaving();
 const error = ref("");
 const ask = ref("");
@@ -39,7 +39,7 @@ watch(() => form.early, (early) => {
 
 const principal = computed(() => Math.round(Number(form.amount || 0) * 100) - Math.round(Number(form.interest || 0) * 100) - Math.round(Number(form.fee || 0) * 100));
 const ready = computed(() => {
-  if (props.what === "file") return !!file.value;
+  if (props.what === "file" || props.what === "schedule") return !!file.value;
   if (!form.date) return false;
   if (isTerms.value) return form.rate !== "";
   if (props.what === "added") return Number(form.interest) + Number(form.fee) > 0;
@@ -65,10 +65,12 @@ function body() {
 async function save(confirmed = false) {
   if (!ready.value) return;
   error.value = "";
-  const url = `/api/org/loans/${props.loan.id}/${isTerms.value ? "terms" : props.what === "file" ? "files" : "entries"}`;
+  const url = `/api/org/loans/${props.loan.id}/${isTerms.value ? "terms" : props.what === "file" ? "files" : props.what === "schedule" ? "schedule" : "entries"}`;
   await saving.run("record", async () => {
   try {
-    if (props.what === "file") {
+    if (props.what === "schedule") {
+      await $fetch(url, { method: "POST", body: { orgId: props.orgId, csv: await file.value!.text() } });
+    } else if (props.what === "file") {
       const data = new FormData();
       for (const [k, v] of Object.entries({ orgId: props.orgId, kind: form.kind, title: form.title, dated: form.date })) data.append(k, v);
       data.append("file", file.value!);
@@ -97,6 +99,11 @@ async function save(confirmed = false) {
         </label>
         <label class="block text-sm space-y-1.5">Name (optional)<Input v-model="form.title" maxlength="200" /></label>
         <label class="block text-sm space-y-1.5">Date on it<DateInput v-model="form.date" /></label>
+      </template>
+
+      <template v-else-if="what === 'schedule'">
+        <p class="type-meta">A CSV file with the headings Date, Interest and Principal. Payment and Balance columns are checked too. A new list replaces the old one; payments you have already labelled stay as they are.</p>
+        <input type="file" accept=".csv,text/csv" data-testid="loan-schedule-file" @change="file = ($event.target as HTMLInputElement).files?.[0] ?? null" />
       </template>
 
       <template v-else>

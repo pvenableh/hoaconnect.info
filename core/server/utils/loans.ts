@@ -24,6 +24,10 @@ import { withKeyedLock } from "#core/server/utils/keyed-lock";
 import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
 import { booksStartFrom, booksStartSpecs, FEED_ONLY } from "#core/shared/bank/past-rows";
 import { addDays } from "#core/shared/loans/days";
+import { readSchedule } from "#core/shared/loans/schedule-csv";
+import { principalInYear } from "#core/shared/loans/year-principal";
+import { balancesByMember } from "#core/shared/money/member-balance";
+import { OPEN_CHARGE_STATUSES } from "#core/server/utils/receivables";
 import { planLoanRows } from "#core/shared/loans/split-rows";
 import { loanFigures, termsFrom, toCents, type ViewLine } from "#core/shared/loans/view";
 import { loanWarnings, type WarningAccount } from "#core/shared/loans/warnings";
@@ -255,6 +259,7 @@ async function loanRow(orgId: string, id: unknown) {
 async function loansWith(actor: LoanActor, loans: any[]) {
   if (!loans.length) return [];
   const ids = loans.map((l) => l.id);
+  const fundIds = loans.flatMap((l) => (l.fund ? [idOf(l.fund)!] : []));
   const of = (collection: string, fields: string[], sort: string[]) => ({ collection, fields, sort, filter: inOrg(actor.orgId, { loan: { _in: ids } }), limit: -1 });
   const rows = await read({
     terms: of(TERMS, ["id", "loan", "from_date", "rate", "pays", "payment", "first_due", "last_due", "final_payment", "day_count", "schedule", "reason"], ["from_date"]),
@@ -264,6 +269,10 @@ async function loansWith(actor: LoanActor, loans: any[]) {
     // Every line and row: a payment not yet split names no loan.
     lines: { collection: "bank_row_lines", fields: ["id", "loan", "row", "amount", "kind", "category", "vendor", "note", "confirmed_by", "suggested_reason"], sort: ["id"], filter: inOrg(actor.orgId), limit: -1 },
     rows: { collection: "bank_transactions", fields: ["id", "account", "date", "amount", "name", "merchant", "source", "vendor", "pending", "removed_at", "payee_key"], filter: inOrg(actor.orgId), limit: -1 },
+    // §9: assessments still to come in for each loan's fund.
+    ...(fundIds.length
+      ? { charges: { collection: "payment_requests", fields: ["member", "status", "amount", "amount_paid", "amount_remaining", "fund"], filter: inOrg(actor.orgId, { fund: { _in: fundIds }, request_type: { _eq: "assessment" }, status: { _in: [...OPEN_CHARGE_STATUSES] }, member: { _nnull: true } }), limit: -1 } }
+      : {}),
   });
   const dateOf = new Map((rows.rows ?? []).map((r) => [String(r.id), String(r.date).slice(0, 10)]));
   const bankRows = loanRowsOf(rows.rows ?? [], rows.lines ?? [], actor.booksStart);
@@ -345,11 +354,22 @@ async function loansWith(actor: LoanActor, loans: any[]) {
       /** Payments to this lender still to be split, oldest first. */
       waiting,
       ...figures,
+      /** Cents of assessments billed to the loan's fund and not yet paid; null with none. */
+      assessmentsToCome: loan.fund
+        ? Math.round([...balancesByMember((rows.charges ?? []).filter((c) => idOf(c.fund) === idOf(loan.fund)) as any[]).values()].reduce((s, v) => s + v, 0) * 100) || null
+        : null,
+      /** The lender's list of payments on the current terms, if one was uploaded. */
+      list: listOf(terms),
       /** Worst first; the board's alone, as this whole answer is. */
       warnings,
     };
   });
 }
+
+const listOf = (terms: any[]) => {
+  const lines = [...terms].reverse().find((t) => Array.isArray(t.schedule) && t.schedule.length)?.schedule as Array<{ due: string }> | undefined;
+  return lines ? { count: lines.length, through: lines[lines.length - 1]!.due } : null;
+};
 
 export type LoanView = Awaited<ReturnType<typeof loansWith>>[number];
 
@@ -395,6 +415,50 @@ async function stopIfEnteredByHand(orgId: string) {
   if (!found.length) return;
   const said = found.map((f) => `${(f.cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} in ${f.fund}`).join(" and ");
   refuse(409, `The books already show bank loan money entered by hand: ${said}. Reverse that entry first, then add the loan here, so it is not counted twice.`, { code: "loan_entered_by_hand", found });
+}
+
+/** GET /api/org/loans/notes: what the budget page and the assessment wizard say about loans. */
+export async function loanNotes(event: H3Event, orgId: unknown, from: unknown, to: unknown) {
+  const actor = await loanActor(event, orgId);
+  const rows = await read({ loans: { collection: LOANS, fields: LOAN_FIELDS, filter: inOrg(actor.orgId, { status: { _eq: "active" } }), limit: -1 } });
+  const loans: any[] = rows.loans ?? [];
+  const pledged = loans.filter((l) => l.assessments_pledged && l.fund).map((l) => ({ fund: idOf(l.fund)!, lender: (l.lender?.name ?? "your lender") as string }));
+  const start = dayOf(from, "Start");
+  const end = dayOf(to, "End");
+  if (!start || !end || !loans.length) return { pledged, principal: null as number | null };
+  const terms = await read({
+    terms: { collection: TERMS, fields: ["loan", "from_date", "rate", "pays", "payment", "first_due", "last_due", "final_payment", "day_count", "schedule"], filter: inOrg(actor.orgId, { loan: { _in: loans.map((l) => l.id) } }), sort: ["from_date"], limit: -1 },
+  });
+  let principal = 0;
+  for (const view of await loansWith(actor, loans)) {
+    principal +=
+      principalInYear({
+        from: start,
+        to: end,
+        today: actor.today,
+        terms: (terms.terms ?? []).filter((t) => idOf(t.loan) === view.id).map(termsFrom),
+        owed: view.owed,
+        paid: view.happened.filter((h) => h.kind === "payment"),
+      }) ?? 0;
+  }
+  return { pledged, principal: principal || null };
+}
+
+/** The lender's list of payments (§4.3): replaces the one before; labelled payments stay as confirmed. */
+export async function addSchedule(event: H3Event, id: unknown, body: Record<string, any>) {
+  const actor = await loanActor(event, body.orgId, true);
+  const loan = await loanRow(actor.orgId, id);
+  const text = String(body.csv ?? "");
+  if (text.length > 200_000) refuse(400, "That file is too large for a list of payments.");
+  const parsed = readSchedule(text);
+  if ("error" in parsed) return refuse(400, parsed.error);
+  return withKeyedLock(`loan:${actor.orgId}`, async () => {
+    const rows = await read({ terms: { collection: TERMS, fields: ["id"], filter: inOrg(actor.orgId, { loan: { _eq: loan.id } }), limit: -1 } });
+    if (!rows.terms?.length) refuse(409, "Add the rate and payments first, then the list.");
+    // Every stage so far: a due date is looked up under the terms in force then.
+    for (const t of rows.terms!) await request(patch(TERMS, t.id, { schedule: parsed.lines }));
+    return { count: parsed.lines.length };
+  });
 }
 
 // ── Writing ──────────────────────────────────────────────────────────────────
