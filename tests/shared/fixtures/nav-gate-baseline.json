@@ -1657,6 +1657,26 @@
     "president"
    ]
   },
+  "/finances/loans": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
+  "/finances/loans/x": {
+   "module": null,
+   "admits": [
+    "admin",
+    "owner",
+    "director",
+    "treasurer",
+    "president"
+   ]
+  },
   "/finances/statements": {
    "module": null,
    "admits": [
