@@ -157,6 +157,30 @@ describe("who reads which tiers", () => {
     expect(await answerFor({ role: "role-pm" })).toHaveProperty("answer");
   });
 
+  it("a helper's note, and the bank row a noted or suggested line names, stay with whoever opens Past Years", async () => {
+    const row = "Mar 3, 2026 ZELLE FROM J SMITH (+$1,280.00)";
+    const line = (id: string, work: string, does: string, payload: Record<string, unknown>) =>
+      ({ ...entry(id, `past_helper_${work}`, "board", 7), actor_name: "Sam Ray", summary: `Sam Ray (past books helper) ${does}.`, payload }) as Entry;
+    ledger = [
+      line("n1", "noted", `noted ${row}`, { grant_id: "g1", row_ids: ["t1"], note: "Paid for Unit 4" }),
+      line("s1", "suggested", `suggested labels for ${row}`, { grant_id: "g1", row_ids: ["t1"] }),
+      line("s2", "suggested", "suggested labels for 3 past bank rows", { grant_id: "g1", row_ids: ["t1", "t2", "t3"] }),
+    ];
+    const seat = { board_member_terms: [{ title: "director", status: "published", term_start: null, term_end: null }] };
+    for (const over of [seat, { role: "role-admin" }, { role: "role-pm", manager_permissions: { bookkeeper: true } }]) {
+      members = [membership(over)];
+      expect((await read({ orgId: ORG })).entries).toEqual(ledger);
+    }
+    members = [membership({ role: "role-pm" })];
+    const seen = await read({ orgId: ORG });
+    expect(seen.entries.map((e: any) => e.summary)).toEqual([
+      "Sam Ray (past books helper) noted a past bank row.",
+      "Sam Ray (past books helper) suggested labels for a past bank row.",
+      "Sam Ray (past books helper) suggested labels for 3 past bank rows.",
+    ]);
+    expect(JSON.stringify(seen)).not.toMatch(/smith|1,280|unit 4/i);
+  });
+
   it("an owner reads the vendor paid, not the bank's wording nor another owner who was paid; the board reads it all", async () => {
     const paid = (id: string, vendor: string) => ({
       ...entry(id, "expense_recorded", "owners", 7),

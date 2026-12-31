@@ -27,6 +27,7 @@ const TYPED = ["vendor", "title", "reason", "paid_reference"] as const;
 interface Entry {
   readonly event_type: string;
   readonly summary: string;
+  readonly actor_name?: string | null;
   readonly payload?: unknown;
 }
 
@@ -55,15 +56,21 @@ function ownerEntry<T extends Entry>(entry: T, people: RegExp | null): T {
 }
 
 /**
- * A past books helper's answer, left out for someone who sees the board's tier
- * but cannot open Past Years: a property manager without the bookkeeper grant
- * (docs/plan-finance-open-questions.md §6). That it was answered stays.
+ * A past books helper's work, for someone who sees the board's tier but cannot
+ * open Past Years: a property manager without the bookkeeper grant
+ * (docs/spec-past-books.md §11.1). That it was done stays, with who and when;
+ * the answer, the note and the bank row the summary names (payer and amount)
+ * go. The summary is written afresh, never cut, so no stored wording gets by.
  */
-export const withoutPastAnswers = <T extends Entry>(entries: readonly T[]): T[] =>
+export const withoutPastWork = <T extends Entry>(entries: readonly T[]): T[] =>
   entries.map((e) => {
-    if (e.event_type !== "past_helper_answered") return e;
-    const { answer: _withheld, ...payload } = (e.payload ?? {}) as Record<string, unknown>;
-    return { ...e, payload };
+    const { answer: _answer, note: _note, ...payload } = (e.payload ?? {}) as Record<string, unknown>;
+    const who = `${e.actor_name || "Someone"} (past books helper)`;
+    if (e.event_type === "past_helper_answered") return { ...e, payload };
+    if (e.event_type === "past_helper_noted") return { ...e, summary: `${who} noted a past bank row.`, payload };
+    if (e.event_type !== "past_helper_suggested") return e;
+    const n = Array.isArray(payload.row_ids) ? payload.row_ids.length : 0;
+    return { ...e, summary: `${who} suggested labels for ${n === 1 ? "a past bank row" : n ? `${n} past bank rows` : "past bank rows"}.`, payload };
   });
 
 /** Entries as this viewer reads them: unchanged for anyone who sees the board's tier. `members` is everyone in the community. */
