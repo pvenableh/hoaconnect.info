@@ -8,7 +8,7 @@ Other" (`spec-bank-history-import.md` F18). Every name and figure here is made u
 **Run by a Sonnet conductor that hands each package to a nested session** (§12). Never Fable. Start with the
 first sentence in [prompts/loan-tracking-conductor.md](prompts/loan-tracking-conductor.md).
 
-**Status:** run 1 done and gate A passed on 2026-12-31. The schema is applied. Run 2 not started.
+**Status:** run 1 done and gate A passed on 2026-12-31. The schema is applied. Run 2 under way.
 
 **Aim:** a board records a bank loan once, says which bank rows belong to it, and can always see what
 is owed, what it costs and when it ends. Principal is never counted as spending. Interest and fees are.
@@ -494,8 +494,8 @@ named sections. The two big specs are about 40,000 tokens together, so nobody re
 | **LN.0** | Opus | The design at 375 and 1280, on §1's recommendations: the card, the loan's page, the four steps, the split preview. One mockup, `docs/mockup-loan-tracking.html`, and its words | §2, §4.3, §6, §7 | None. Peter approves it at gate A | Done `ceea397d`, `259a2a74`. Approved |
 | **LN.1** | Sonnet | The schema script (§3), dry run, export entries, the private file mark. After Peter's apply: the layout snapshot and types | §3; `scripts/lib/past-questions-fields.ts` as the pattern | Against a fake client: a dry run only reads; a second run changes nothing; a field of another type stops it; a policy on a new collection stops it. The export completeness test names all four | Done `729ba388`, `d68c2483`. Applied |
 | **LN.2** | Sonnet | `core/shared/loans/` (pure): what is owed, interest by each way of counting, the split, next payment, paid off by, the lender check with its reasons | §2, §5.1 to §5.3 | §2's table to the cent, every row. The parts always add to the payment. The last payment ends at exactly 0. Actual/360 over a leap February. Missing facts give "not known", never 0. An opening balance ignores earlier rows | Done `c55d3543` |
-| **LN.3** | Sonnet | The Loan interest category, the two line kinds, and every reader of lines and categories. No screen beyond the line editor | §4.1, §4.2, §5.4; `spec-past-books.md` §4, §7.4, §7.5 | A draw changes neither money in nor money out; a payment adds only its interest. The same in both datings, the year summary, the CSV and owners' totals. Fund figures equal the bank after a draw, also when paid from another fund's account. Wrong sign or no loan is refused. All twelve old categories keep their ledger codes. A year with no loan gives an identical answer | |
-| **LN.4** | Sonnet | Routes and screens for the loan: add, change the terms, entries, lender statements, files. Money entries dated on or after the books start are refused until LN.7 | §3, §5.2, §6.2, §6.3, the mockup | Each role against each action. Another community's loan, account, fund or file is 404. A double press makes one loan. A loan with entries cannot be deleted. The file does not open for an owner | |
+| **LN.3** | Sonnet | The Loan interest category, the two line kinds, and every reader of lines and categories. No screen beyond the line editor | §4.1, §4.2, §5.4; `spec-past-books.md` §4, §7.4, §7.5 | A draw changes neither money in nor money out; a payment adds only its interest. The same in both datings, the year summary, the CSV and owners' totals. Fund figures equal the bank after a draw, also when paid from another fund's account. Wrong sign or no loan is refused. All twelve old categories keep their ledger codes. A year with no loan gives an identical answer | Done `21ca0eba` |
+| **LN.4** | Sonnet | Routes and screens for the loan: add, change the terms, entries, lender statements, files. Money entries dated on or after the books start are refused until LN.7 | §3, §5.2, §6.2, §6.3, the mockup | Each role against each action. Another community's loan, account, fund or file is 404. A double press makes one loan. A loan with entries cannot be deleted. The file does not open for an owner | Done `cbc511be`, merged `786f43ca`. Screens not yet seen |
 | **LN.5** | Sonnet | "It's a loan" in both the card and "say it in a sentence", the split preview, and relabelling old payments | §4.3, §4.4, the mockup; `spec-past-books.md` §14.4; `spec-finance-year-parts.md` §4.2 | Schedule before worked out before nothing. An unlabelled earlier payment stops later splits. An odd amount is not split. Confirm All skips loan rows. Shared months and closed years are untouched and named. The Assistant is sent no loan figures | |
 | **LN.6** | Sonnet | The Finances card and the not-counted line, board and owner | §6, the mockup; `spec-finance-year-parts.md` §2.7 | The owner answer has no promise, warning, file, account or id. Absent when the switch, the fund or Finances is hidden. Interest stops at shared months. No loan: the page is unchanged. The board card reads the same as the loan's page | |
 | **LN.7** | Sonnet | Record for a Loan on feed rows and by hand, with undo. Lifts LN.4's refusal | §4.5 | One entry, its expenses and the match are written together or not at all. A replay makes nothing. Undo leaves no expense. A row before the start is refused. A row already matched is refused | |
@@ -607,3 +607,26 @@ from another session's task, and it starts sessions only on Peter's own words in
 Peter then said start, on Opus, and both were refused again: over Remote Control, a conductor that another
 session started cannot start sessions. Nothing was built. Next: S3 and S4 together, from a conductor Peter
 opens himself on Opus, or from this one in the desktop app.
+
+**Run 2, later on 2026-12-31:** Peter asked the run 1 conductor to carry on, and it conducts run 2 itself
+on Sonnet. The other run 2 conductor was told to stand down.
+
+| Session | Commits | Result |
+|---|---|---|
+| S3 | `21ca0eba` | LN.3 done. Typecheck and eslint pass. A broad run passed 9,446 of 9,448; both failures fixed and rerun. Full suite not run. Haiku's reader list matched the grep count (19 files) |
+| S4 | `cbc511be`, merged `786f43ca` | LN.4 done. Typecheck and 446 tests pass. After the merge, 102 loan tests pass on `main` |
+
+**Taken by the run (S3):** ledger account `5120` is added already, under "other" in the cash report.
+Interest or a fee that names a loan defaults to that loan's fund. The year summary lists loan money apart
+from its totals; each account's monthly In and Out stay as the bank shows them; the CSV lists every line.
+S3 also made a vendor merge move a loan's lender, which S2's new link had broken.
+
+**Taken by the run (S4):** entries create no spending rows yet. Documents are up to 4 MB and removing one
+keeps the stored file. A loan can be deleted only with no history or documents. There is a Change the Loan
+button, and documents are added on the loan's page rather than in step 4.
+
+**Left, given to S7:** nobody has looked at the loan screens or the line editor's loan picker at 375 or
+1280, and the picker has no component test. "Add an Earlier Rate" (in the mockup) and a button for "Added
+by the lender" are missing. The lender check does not yet count unlabelled payments or missing interest
+(S5 and S7).
+
