@@ -117,6 +117,38 @@ export const COMMON_GUIDES: readonly Guide[] = [
     ],
   },
   {
+    id: "past-question-ask",
+    title: "Ask about old finances",
+    summary: "Put a question to someone who may remember, such as a former treasurer.",
+    screens: ["past-years"],
+    audience: ["admin", "treasurer", "board"],
+    setups: "all",
+    steps: [
+      { text: "An admin, the President, the Treasurer or the Secretary can ask. The board and the bookkeeper can read every question." },
+      { text: "Open Questions has Ask a Question. Choose the person and write it. You can add one photo or PDF they will be able to open." },
+      { text: "To ask about bank rows, press Ask on a row. On a computer you can tick several and ask about them together." },
+      { text: "Not in the list? Give Them Access First makes them a helper for a time. A helper sees every past year's bank rows." },
+      { text: "They get a notice in the bell. If they tell you by phone or in person, press Write Down an Answer." },
+      { text: "The bell tells you when they answer, and Finances says how many wait for you. Read the answer, then press Close Question." },
+    ],
+  },
+  {
+    id: "past-question-answer",
+    title: "Answer a question put to you",
+    summary: "Say what you remember. It changes no figure, and owners never see it.",
+    screens: ["past-years"],
+    // A past books helper is often only an owner here; nobody else who is one opens this page.
+    audience: ["admin", "treasurer", "board", "manager", "bookkeeper", "owner"],
+    setups: "all",
+    steps: [
+      { text: "It shows under Waiting for you, at the top of Past Years. The notice in the bell opens it." },
+      { text: "Press Answer and write what you remember, even if you are not sure." },
+      { text: "You can add one photo or PDF, up to 4 MB, such as a check or a bank confirmation." },
+      { text: "The board, admins and the bookkeeper can read it. You can change it until the question is closed." },
+      { text: "Helpers find the ones they answered, and closed ones, under Your Earlier Questions." },
+    ],
+  },
+  {
     id: "bank-history-quickbooks",
     title: "Bank history into QuickBooks",
     summary: "Download a CSV from Past Years and upload it as that bank account's file.",

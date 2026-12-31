@@ -36,6 +36,39 @@ export interface ReleaseNote {
  */
 export const RELEASE_NOTES: ReleaseNote[] = [
   {
+    // Written ahead of the bump: it shows once `pnpm release:minor` makes this build 2.6.
+    version: "2.6",
+    date: "2026-12-31",
+    title: "Ask the person who remembers",
+    highlights: [
+      {
+        icon: "i-lucide-message-circle-question",
+        title: "Questions about old finances",
+        body: "In Past Years, an admin, the President, the Treasurer or the Secretary can put a question to a named person, such as a former treasurer. Open Questions shows who each one waits for.",
+      },
+      {
+        icon: "i-lucide-pencil",
+        title: "Answer in your own words",
+        body: "A question put to you waits at the top of Past Years. Write what you remember, and change it until the question is closed. If someone answers by phone, the person who asked can write it down.",
+      },
+      {
+        icon: "i-lucide-list-checks",
+        title: "Ask about the payment itself",
+        body: "Press Ask on a bank row, or tick several on a computer and ask about them together. The question and its answer stay with those rows.",
+      },
+      {
+        icon: "i-lucide-paperclip",
+        title: "Add the check or the letter",
+        body: "Attach one photo or PDF to a question, and one to its answer. Only the people who can read the question can open them.",
+      },
+      {
+        icon: "i-lucide-bell",
+        title: "You hear when it is your turn",
+        body: "The bell tells you when you are asked and when your question is answered, without saying what it is about. Finances shows the board how many questions wait for them.",
+      },
+    ],
+  },
+  {
     version: "2.5",
     date: "2026-12-17",
     title: "The bank learns how you record each payee",
