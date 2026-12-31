@@ -6,7 +6,7 @@
  *
  * Pure: no Directus, no Nuxt, no clock.
  */
-import { EXPENSE_CATEGORY_KEYS, type ExpenseCategory } from "../finance/categories";
+import type { ExpenseCategory } from "../finance/categories";
 
 export type AccountType =
   | "asset"
@@ -78,6 +78,7 @@ export const ACCOUNT_CODES = [
   "5090",
   "5100",
   "5110",
+  "5120",
 ] as const;
 
 export type AccountCode = (typeof ACCOUNT_CODES)[number];
@@ -92,7 +93,7 @@ const a = (
   tax1120H: string | null = null,
 ): LedgerAccount => ({ code, name, type, per, adjustingOnly, cashClass, tax1120H });
 
-/** The 42 accounts, in the spec's order. */
+/** The accounts, in the spec's order; `5120` came with loans (docs/plan-loan-tracking.md §5.5). */
 export const CHART: readonly LedgerAccount[] = [
   a("1000", "Cash", "asset", ["bank_account"], false, "cash"),
   a("1050", "Payments not yet deposited", "asset", [], false, "cash"),
@@ -136,6 +137,7 @@ export const CHART: readonly LedgerAccount[] = [
   a("5090", "Reserve projects", "expense", [], false, "reserves (capital and deferred maintenance)"),
   a("5100", "Amenities", "expense", [], false, "recreation"),
   a("5110", "Other", "expense", [], false, "other"),
+  a("5120", "Loan interest", "expense", [], false, "other"),
 ];
 
 const BY_CODE = new Map<string, LedgerAccount>(CHART.map((acc) => [acc.code, acc]));
@@ -163,14 +165,24 @@ export function closesAtYearEnd(code: AccountCode): boolean {
 }
 
 /**
- * The twelve expense category keys → 5000-series accounts, one to one, in
- * `core/shared/finance/categories.ts`'s order (spec §3).
+ * Each expense category key → its 5000-series account, paired by name (spec
+ * §3): a new category never moves another's code.
  */
-const EXPENSE_CODES = ["5000", "5010", "5020", "5030", "5040", "5050", "5060", "5070", "5080", "5090", "5100", "5110"] as const;
-
-export const EXPENSE_ACCOUNT_BY_CATEGORY: Readonly<Record<ExpenseCategory, AccountCode>> = Object.fromEntries(
-  EXPENSE_CATEGORY_KEYS.map((key, i) => [key, EXPENSE_CODES[i]]),
-) as Record<ExpenseCategory, AccountCode>;
+export const EXPENSE_ACCOUNT_BY_CATEGORY: Readonly<Record<ExpenseCategory, AccountCode>> = {
+  insurance: "5000",
+  landscaping: "5010",
+  utilities: "5020",
+  maintenance: "5030",
+  management: "5040",
+  professional: "5050",
+  admin: "5060",
+  taxes_licenses: "5070",
+  bank_fees: "5080",
+  reserve_projects: "5090",
+  amenities: "5100",
+  other: "5110",
+  loan_interest: "5120",
+};
 
 /**
  * The expense account of a category key. A missing or unknown key reads as

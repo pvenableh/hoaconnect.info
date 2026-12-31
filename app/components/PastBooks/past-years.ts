@@ -31,6 +31,8 @@ export interface RowLine {
   vendor: string | null;
   otherRow: string | null;
   note: string | null;
+  /** The loan the line belongs to. */
+  loan?: string | null;
   suggestedFrom: string | null;
   /** Why it was suggested (the assistant's reason, the rule's). */
   suggestedReason?: string | null;
@@ -158,6 +160,8 @@ export interface YearAnswer {
   charges?: Record<string, HomeCharges>;
   rows: PastRow[];
   units: Array<{ id: string; label: string }>;
+  /** The loans a line may name, with each one's fund; absent with none, and for helpers. */
+  loans?: Array<Named & { fund: string | null }>;
   funds: Array<Named & { kind?: string | null }>;
   vendors: Named[];
   accounts: Array<{ id: string; name: string | null; mask: string | null; fund: string | null }>;
@@ -270,17 +274,20 @@ export const KIND_LABELS: Readonly<Record<LineKind, string>> = {
   owner_refund: "Refund to owner",
   not_ours: "Not ours",
   unexplained: "Not explained yet",
+  loan_draw: "Loan money received",
+  loan_principal: "Loan principal",
 };
 
 const IN: LineKind[] = ["owner_payment", "paid_ahead", "bank_interest", "other_income", "transfer", "not_ours", "unexplained"];
 const OUT: LineKind[] = ["expense", "bank_fee", "owner_refund", "transfer", "not_ours", "unexplained"];
 
 /** The kinds a row of this sign can take; rows of both signs share only the either-way ones. */
-export function kindsFor(signs: readonly number[], uploaded = false): LineKind[] {
+export function kindsFor(signs: readonly number[], uploaded = false, loans = false): LineKind[] {
   // On an uploaded row an expense may be money in: a refund or a returned payment.
   const inward: LineKind[] = uploaded ? [...IN, "expense"] : IN;
-  if (signs.every((s) => s > 0)) return inward;
-  if (signs.every((s) => s < 0)) return OUT;
+  // Offered only where there is a loan to name.
+  if (signs.every((s) => s > 0)) return loans ? [...inward, "loan_draw"] : inward;
+  if (signs.every((s) => s < 0)) return loans ? [...OUT, "loan_principal"] : OUT;
   return inward.filter((k) => OUT.includes(k));
 }
 
@@ -296,14 +303,15 @@ export interface Names {
   unit: (id: string) => string;
   fund: (id: string) => string;
   vendor: (id: string) => string;
+  loan?: (id: string) => string;
 }
 
-export function namesOf(a: Pick<YearAnswer, "units" | "funds" | "vendors">): Names {
+export function namesOf(a: Pick<YearAnswer, "units" | "funds" | "vendors" | "loans">): Names {
   const find = (list: ReadonlyArray<{ id: string; name?: string; label?: string }>, id: string, fallback: string) => {
     const hit = list.find((x) => x.id === id);
     return hit?.label ?? hit?.name ?? fallback;
   };
-  return { unit: (id) => find(a.units, id, "Unit"), fund: (id) => find(a.funds, id, "Fund"), vendor: (id) => find(a.vendors, id, "Vendor") };
+  return { unit: (id) => find(a.units, id, "Unit"), fund: (id) => find(a.funds, id, "Fund"), vendor: (id) => find(a.vendors, id, "Vendor"), loan: (id) => find(a.loans ?? [], id, "Loan") };
 }
 
 /** How a saved assessment with no home reads. */
@@ -320,6 +328,7 @@ export function lineSummary(l: RowLine, names: Names): string {
     l.unit ? names.unit(l.unit) : lacksHome(l) ? NO_HOME : "",
     l.vendor ? names.vendor(l.vendor) : "",
     l.kind === "expense" && l.category ? categoryLabel(l.category) : l.kind === "owner_payment" && l.category ? categoryLabel(l.category) : KIND_LABELS[l.kind],
+    l.loan && names.loan ? names.loan(l.loan) : "",
     months,
     l.fund ? names.fund(l.fund) : "",
   ]
@@ -346,6 +355,7 @@ export interface DraftLine {
   vendor: string;
   otherRow: string | null;
   note: string;
+  loan: string;
   /** A magnitude as typed; a leading minus flips it (and is refused as the wrong sign). */
   amount: string;
   months: Array<{ month: string; amount: string }>;
@@ -356,7 +366,7 @@ export interface DraftLine {
 let nextKey = 1;
 
 export function blankLine(kind: LineKind, patch: Partial<DraftLine> = {}): DraftLine {
-  return { key: nextKey++, kind, unit: "", member: null, fund: "", category: "", vendor: "", otherRow: null, note: "", amount: "", months: [], suggestedFrom: null, ...patch };
+  return { key: nextKey++, kind, unit: "", member: null, fund: "", category: "", vendor: "", otherRow: null, note: "", loan: "", amount: "", months: [], suggestedFrom: null, ...patch };
 }
 
 /** A magnitude for a box: "1,280.00" reads back as typed. */
@@ -376,6 +386,7 @@ export function draftsFor(row: PastRow, year: Pick<YearAnswer, "accounts" | "fun
         vendor: l.vendor ?? "",
         otherRow: l.otherRow,
         note: l.note ?? "",
+        loan: l.loan ?? "",
         amount: amountText(toCents(l.amount) * sign),
         months: (l.forMonths ?? []).map((m) => ({ month: m.month, amount: amountText(toCents(m.amount) * sign) })),
         suggestedFrom: l.confirmed ? null : l.suggestedFrom,
@@ -403,7 +414,7 @@ export function signedCents(text: string, rowSign: number): number {
 }
 
 /** A draft as the pure rules read it, with what its kind fixes filled in (as the route does). */
-export function toLineDraft(d: DraftLine, rowSign: number, accountFundId: string | null, amountCents?: number, fundsOn?: boolean): LineDraft {
+export function toLineDraft(d: DraftLine, rowSign: number, accountFundId: string | null, amountCents?: number, fundsOn?: boolean, loanFunds?: ReadonlyMap<string, string | null>): LineDraft {
   const months = d.months.length ? d.months.map((m) => ({ month: m.month, cents: signedCents(m.amount, rowSign) })) : null;
   return normaliseLine(
     {
@@ -418,16 +429,17 @@ export function toLineDraft(d: DraftLine, rowSign: number, accountFundId: string
       vendorId: d.vendor || null,
       otherRowId: d.otherRow,
       note: d.note,
+      loanId: d.loan || null,
       suggestedFrom: d.suggestedFrom as LineDraft["suggestedFrom"],
       suggestedReason: d.suggestedFrom ? (d.suggestedReason ?? null) : null,
     },
-    { accountFundId, fundsOn },
+    { accountFundId, fundsOn, loanFunds },
   );
 }
 
 /** A line as the routes take it: dollars, `forMonths` as `[{ month, amount }]`. */
 export function wireLine(l: LineDraft) {
-  const { amountCents, unitId, memberId, fundId, vendorId, otherRowId, forMonths, ...rest } = l;
+  const { amountCents, unitId, memberId, fundId, vendorId, otherRowId, forMonths, loanId, ...rest } = l;
   return {
     ...rest,
     amount: amountCents / 100,
@@ -436,6 +448,7 @@ export function wireLine(l: LineDraft) {
     fund: fundId ?? null,
     vendor: vendorId ?? null,
     otherRow: otherRowId ?? null,
+    loan: loanId ?? null,
     forMonths: forMonths?.map((m) => ({ month: m.month, amount: m.cents / 100 })) ?? null,
   };
 }
@@ -446,6 +459,7 @@ export interface EditorContext {
   yearClosed: boolean;
   units: ReadonlySet<string>;
   funds: ReadonlySet<string>;
+  loans: ReadonlySet<string>;
 }
 
 export const contextOf = (a: YearAnswer): EditorContext => ({
@@ -454,6 +468,7 @@ export const contextOf = (a: YearAnswer): EditorContext => ({
   yearClosed: a.state === "closed",
   units: new Set(a.units.map((u) => u.id)),
   funds: new Set(a.funds.map((f) => f.id)),
+  loans: new Set((a.loans ?? []).map((l) => l.id)),
 });
 
 /** Why the routes would refuse these lines on this row, in their words; null when they would not. */

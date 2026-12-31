@@ -113,6 +113,7 @@ export async function moveVendorRelations(
     ["bank_row_lines", "vendor", "bank_rows"],
     ["hoa_channels", "vendor", "other"],
     ["hoa_responsibility_assignees", "vendor", "other"],
+    ["hoa_loans", "lender", "other"],
   ] as const) {
     const ids = await idsPointingAt(collection, field, drop.id, orgId);
     await updateInChunks(collection, ids, { [field]: keep.id });

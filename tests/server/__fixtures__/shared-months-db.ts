@@ -74,6 +74,7 @@ export function sharedMonthsDb(): Db {
     ],
     bank_transactions: [],
     bank_row_lines: [],
+    hoa_loans: [],
     bank_statement_imports: [statement("2026-12", "31"), statement("2027-01", "31"), statement("2027-02", "28"), statement("2027-03", "31")],
     past_years: [
       { id: "py26", ...org, year: 2026, scope_key: `${ORG}:2026`, source: "statements", state: "working", shared_at: null, unshared_at: null, shared_through: null },

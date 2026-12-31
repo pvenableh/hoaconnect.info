@@ -9,7 +9,7 @@ import {
 import { EXPENSE_CATEGORY_VALUES, createExpenseBody } from "#core/shared/expenses/expense-writes";
 
 describe("the expense categories", () => {
-  it("are the spec's twelve, in its table order", () => {
+  it("are the spec's twelve, in its table order, with loan interest beside bank fees", () => {
     expect(EXPENSE_CATEGORIES.map((c) => [c.key, c.label])).toEqual([
       ["insurance", "Insurance"],
       ["landscaping", "Landscaping and grounds"],
@@ -20,6 +20,7 @@ describe("the expense categories", () => {
       ["admin", "Administration"],
       ["taxes_licenses", "Taxes and licenses"],
       ["bank_fees", "Bank and processing fees"],
+      ["loan_interest", "Loan interest"],
       ["reserve_projects", "Reserve projects"],
       ["amenities", "Amenities"],
       ["other", "Other"],

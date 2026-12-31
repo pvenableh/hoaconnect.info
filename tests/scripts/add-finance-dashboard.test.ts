@@ -59,7 +59,7 @@ describe("add-finance-dashboard", () => {
     expect(first.changes.length).toBeGreaterThan(0);
     expect(second.changes).toEqual([]);
     const category = db.fields.find((f) => f.collection === "payment_expenses" && f.field === "category");
-    expect(category.meta.options.choices).toHaveLength(12);
+    expect(category.meta.options.choices).toHaveLength(13);
     expect(db.permissions).toEqual([]);
   });
 

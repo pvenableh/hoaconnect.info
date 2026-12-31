@@ -443,3 +443,37 @@ describe("a refund is an expense that is money in, on an uploaded row (F18)", ()
     expect(rows.find((r: any) => r.id === "up22").suggestion).toMatchObject({ kind: "expense", category: "maintenance", suggestedReason: "A returned payment" });
   });
 });
+
+describe("loan lines (docs/plan-loan-tracking.md §4.1)", () => {
+  beforeEach(() => {
+    state.db.hoa_loans = [
+      { id: "loan", organization: ORG, title: "Roof loan", fund: "f-sa", status: "active", start_date: "2025-01-01" },
+      { id: "gone", organization: ORG, title: "Removed", fund: null, status: "removed", start_date: "2025-01-01" },
+      { id: "theirs", organization: "other-org", title: "Theirs", fund: null, status: "active", start_date: "2025-01-01" },
+    ];
+  });
+
+  it("a payment splits into interest and principal, both in the loan's fund", async () => {
+    const res = await setLines("up3", [
+      { amount: -20, kind: "expense", category: "loan_interest", loan: "loan" },
+      { amount: -100, kind: "loan_principal", loan: "loan", fund: "f-op" },
+    ]);
+    expect(res.row.lines.map((l: any) => [l.kind, l.loan, l.category])).toEqual([["expense", "loan", "loan_interest"], ["loan_principal", "loan", null]]);
+    expect(lines().map((l) => l.loan)).toEqual(["loan", "loan"]);
+  });
+
+  it("a draw needs money in and a loan of this community that is not removed", async () => {
+    expect((await setLines("up1", [{ amount: 500, kind: "loan_draw", loan: "loan" }])).row.state).toBe("labelled");
+    for (const loan of [undefined, "gone", "theirs"]) {
+      expect(await refused(setLines("up2", [{ amount: 1000, kind: "loan_draw", loan }]))).toMatchObject({ data: { rows: [{ reason: "needs_loan" }] } });
+    }
+    expect(await refused(setLines("up3", [{ amount: -120, kind: "loan_draw", loan: "loan" }]))).toMatchObject({ data: { rows: [{ reason: "sign" }] } });
+  });
+
+  it("the year lists the loans a line may name, and none where there are none", async () => {
+    const year = () => h.yearRows!(ev({ params: { year: "2025" }, query: { orgId: ORG } }));
+    expect((await year()).loans).toEqual([{ id: "loan", name: "Roof loan", fund: "f-sa" }]);
+    state.db.hoa_loans = [];
+    expect(await year()).not.toHaveProperty("loans");
+  });
+});

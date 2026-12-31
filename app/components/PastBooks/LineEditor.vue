@@ -12,7 +12,8 @@
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";
 import { payeeOfRow } from "#core/shared/bank/payee-key";
-import { HOME_KINDS, type LineDraft, type LineKind } from "#core/shared/bank/row-lines";
+import { HOME_KINDS, LOAN_KINDS, type LineDraft, type LineKind } from "#core/shared/bank/row-lines";
+import { LOAN_EXPENSE_CATEGORIES } from "#core/shared/finance/categories";
 import {
   EXPENSE_CATEGORIES, OWNER_CATEGORIES, KIND_LABELS, amountText, blankLine, contextOf, draftsFor, kindsFor, leftCents, lineSummary, monthChoices, monthLabel,
   namesOf, refusalText, signedCents, spreadOver, toCents, toLineDraft, wireLine, type DraftLine, type PastRow, type YearAnswer,
@@ -54,7 +55,7 @@ const emit = defineEmits<{
 const row = computed(() => props.rows[0]!);
 const names = computed(() => namesOf(props.year));
 const signs = computed(() => props.rows.map((r) => Math.sign(r.amount)));
-const kinds = computed(() => kindsFor(signs.value, props.rows.every((r) => r.uploaded)));
+const kinds = computed(() => kindsFor(signs.value, props.rows.every((r) => r.uploaded), !!props.year.loans?.length));
 const moneyIn = computed(() => signs.value.every((s) => s > 0));
 const kindLabel = (k: LineKind) => (k === "expense" && moneyIn.value ? "Refund or returned payment" : KIND_LABELS[k]);
 const unitOptions = computed(() => props.year.units.map((u) => ({ value: u.id, label: u.label })));
@@ -86,12 +87,34 @@ function picked(l: DraftLine, v: { id: string; label: string; default_category: 
 const refusal = ref("");
 const id = useId();
 
+// ── The loan (docs/plan-loan-tracking.md §4.1) ──
+const loans = computed(() => props.year.loans ?? []);
+const onlyLoan = computed(() => (loans.value.length === 1 ? loans.value[0]!.id : ""));
+/** A draw or principal needs a loan; interest or a loan's fee may name one. */
+const takesLoan = (l: DraftLine) =>
+  !!loans.value.length && (LOAN_KINDS.has(l.kind) || (l.kind === "expense" && (LOAN_EXPENSE_CATEGORIES as readonly string[]).includes(l.category)));
+/** With one loan it is chosen already (§4.3); interest and a fee follow the loan's fund. */
+function setLoan(l: DraftLine, loan: string) {
+  l.loan = loan;
+  const fund = loans.value.find((x) => x.id === loan)?.fund;
+  if (l.kind === "expense" && fund && props.year.fundsOn) l.fund = fund;
+}
+function setKind(l: DraftLine) {
+  // A category belongs to its kind.
+  l.category = "";
+  if (LOAN_KINDS.has(l.kind)) setLoan(l, l.loan || onlyLoan.value);
+}
+function setCategory(l: DraftLine) {
+  if (l.category === "loan_interest" && !l.loan && onlyLoan.value) setLoan(l, onlyLoan.value);
+}
+const loanFunds = computed(() => new Map(loans.value.map((l) => [l.id, l.fund])));
+
 const left = computed(() => (props.bulk ? 0 : leftCents(row.value, lines.value)));
 const leftText = computed(() => `${left.value < 0 ? "−" : ""}${money(Math.abs(left.value) / 100)} left`);
 
 const accountFund = (r: PastRow) => props.year.accounts.find((a) => a.id === r.account)?.fund ?? null;
 const lineDrafts = (r: PastRow): LineDraft[] =>
-  lines.value.map((d) => toLineDraft(d, Math.sign(r.amount) || 1, accountFund(r), props.bulk ? toCents(r.amount) : undefined, props.year.fundsOn));
+  lines.value.map((d) => toLineDraft(d, Math.sign(r.amount) || 1, accountFund(r), props.bulk ? toCents(r.amount) : undefined, props.year.fundsOn, loanFunds.value));
 
 function submit(next: boolean) {
   if (props.readOnly || props.saving) return;
@@ -103,7 +126,7 @@ function submit(next: boolean) {
   }
   refusal.value = "";
   // In bulk the account's fund is not filled in here: the route gives each row its own.
-  const made = (props.bulk ? lines.value.map((d) => toLineDraft(d, Math.sign(row.value.amount) || 1, null, toCents(row.value.amount), props.year.fundsOn)) : lineDrafts(row.value)).map(wireLine);
+  const made = (props.bulk ? lines.value.map((d) => toLineDraft(d, Math.sign(row.value.amount) || 1, null, toCents(row.value.amount), props.year.fundsOn, loanFunds.value)) : lineDrafts(row.value)).map(wireLine);
   // A bulk label is one line with no amount: the route gives each row the whole of its own.
   emit("save", made, { next });
 }
@@ -161,7 +184,7 @@ function setAmount(l: DraftLine, value: string) {
 }
 
 const choices = (l: DraftLine) => monthChoices(l.kind, props.year.startDate, props.year.year).filter((m) => !l.months.some((x) => x.month === m));
-const takesFund = (k: LineKind) => !["transfer", "not_ours", "unexplained"].includes(k);
+const takesFund = (k: LineKind) => !["transfer", "not_ours", "unexplained"].includes(k) && !LOAN_KINDS.has(k);
 const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 
 const root = ref<HTMLElement | null>(null);
@@ -200,8 +223,7 @@ defineExpose({ focusField, submit, form: root });
           <div class="grid gap-3" :class="narrow ? '' : 'sm:grid-cols-2 lg:grid-cols-4'">
             <div class="space-y-1">
               <Label :for="`${id}-kind-${l.key}`">What it is</Label>
-              <!-- A category belongs to its kind. -->
-              <select :id="`${id}-kind-${l.key}`" v-model="l.kind" :class="selectClass" data-field="kind" @change="l.category = ''">
+              <select :id="`${id}-kind-${l.key}`" v-model="l.kind" :class="selectClass" data-field="kind" @change="setKind(l)">
                 <option v-for="k in kinds" :key="k" :value="k">{{ kindLabel(k) }}</option>
               </select>
             </div>
@@ -212,7 +234,7 @@ defineExpose({ focusField, submit, form: root });
             </div>
             <div v-if="l.kind === 'expense'" class="space-y-1">
               <Label :for="`${id}-cat-${l.key}`">Category</Label>
-              <select :id="`${id}-cat-${l.key}`" v-model="l.category" :class="selectClass" data-field="category">
+              <select :id="`${id}-cat-${l.key}`" v-model="l.category" :class="selectClass" data-field="category" @change="setCategory(l)">
                 <option value="">Choose a category</option>
                 <option v-for="c in EXPENSE_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
               </select>
@@ -222,6 +244,13 @@ defineExpose({ focusField, submit, form: root });
               <select :id="`${id}-cat-${l.key}`" v-model="l.category" :class="selectClass" data-field="category">
                 <option value="">Not said</option>
                 <option v-for="c in OWNER_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
+              </select>
+            </div>
+            <div v-if="takesLoan(l)" class="space-y-1">
+              <Label :for="`${id}-loan-${l.key}`">{{ l.kind === "expense" ? "Loan (optional)" : "Loan" }}</Label>
+              <select :id="`${id}-loan-${l.key}`" :value="l.loan" :class="selectClass" data-field="loan" @change="setLoan(l, ($event.target as HTMLSelectElement).value)">
+                <option value="">{{ l.kind === "expense" ? "None" : "Choose the loan" }}</option>
+                <option v-for="x in loans" :key="x.id" :value="x.id">{{ x.name }}</option>
               </select>
             </div>
             <div v-if="year.fundsOn && takesFund(l.kind)" class="space-y-1">

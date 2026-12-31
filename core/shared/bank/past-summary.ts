@@ -12,6 +12,7 @@
  */
 import { fiscalYearOf, fiscalYearRange } from "../finance/reports";
 import { EXPENSE_CATEGORIES, PAST_INCOME } from "../finance/categories";
+import { LOAN_KINDS } from "./row-lines";
 
 // ── Inputs ──────────────────────────────────────────────────────────────────
 
@@ -129,6 +130,8 @@ export interface YearSummary {
   out: CategoryLine[];
   totalIn: Figure;
   totalOut: Figure;
+  /** Loan money received and principal repaid, in neither total; absent with none. */
+  loans?: CategoryLine[];
   /** Money in and out no confirmed line covers, by account. */
   notLabelled: Array<{ accountId: string | null; label: string } & Figure>;
   grid: GridHome[];
@@ -232,6 +235,8 @@ const FIXED_LABELS: Record<string, string> = {
   transfer: "Transfers",
   owner_refund: "Refunds to owners",
   not_ours: "Not ours",
+  loan_draw: "Loan money received",
+  loan_principal: "Loan principal repaid",
 };
 
 /** Which line of the summary a confirmed line adds to. */
@@ -301,11 +306,13 @@ export function yearSummary(input: SummaryInput): YearSummary {
   const totalIn = figure();
   const totalOut = figure();
   const notLabelled = new Map<string, YearSummary["notLabelled"][number]>();
+  const loanMap = new Map<string, CategoryLine>();
   for (const r of inYear) {
-    addTo(r.cents >= 0 ? totalIn : totalOut, r.id, r.cents);
+    const borrowed = r.lines.reduce((s, l) => s + (l.confirmed && LOAN_KINDS.has(l.kind) ? l.cents : 0), 0);
+    addTo(r.cents >= 0 ? totalIn : totalOut, r.id, r.cents - borrowed);
     for (const l of r.lines) {
       if (!l.confirmed || l.kind === "unexplained") continue;
-      const map = l.cents >= 0 ? inMap : outMap;
+      const map = LOAN_KINDS.has(l.kind) ? loanMap : l.cents >= 0 ? inMap : outMap;
       const { key, label } = categoryOf(l);
       const id = `${l.fundId ?? ""}:${key}`;
       if (!map.has(id)) map.set(id, { key, label, fundId: l.fundId, fund: l.fundId ? (fundName.get(l.fundId) ?? "Fund") : null, ...figure() });
@@ -330,6 +337,7 @@ export function yearSummary(input: SummaryInput): YearSummary {
     out: [...outMap.values()].sort(byFund),
     totalIn,
     totalOut,
+    ...(loanMap.size ? { loans: [...loanMap.values()].sort(byFund) } : {}),
     notLabelled: [...notLabelled.values()],
     grid: homeGrid(input, months),
   };

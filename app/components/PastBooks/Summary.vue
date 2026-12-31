@@ -70,6 +70,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
     <p class="text-sm t-text" data-testid="summary-facts">
       Opened at <strong class="tabular-nums">{{ balance(report.openingCents) }}</strong>, took in <PastBooksAmount :figure="report.totalIn" title="Money in" @open="open" />, paid out
       <PastBooksAmount :figure="report.totalOut" title="Money out" unsigned @open="open" />, closed at <strong class="tabular-nums" data-testid="year-closing">{{ balance(report.closingCents) }}</strong>.
+      <template v-if="report.loans">Loan money received and principal repaid are listed apart, not in money in or out.</template>
     </p>
 
     <section v-for="a in report.accounts" :key="a.accountId" class="ios-card p-4 space-y-2" data-testid="summary-account">
@@ -127,6 +128,16 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
       </ul>
     </section>
 
+    <section v-if="report.loans" class="ios-card p-4 space-y-2" data-testid="summary-loans">
+      <h2 class="type-card t-text">Loans</h2>
+      <ul class="divide-y">
+        <li v-for="l in report.loans" :key="`${l.fundId}:${l.key}`" class="flex items-center justify-between gap-3 py-1 text-sm" data-testid="loan-line">
+          <span class="t-text">{{ l.label }}<span v-if="l.fund" class="t-text-muted"> · {{ l.fund }}</span></span>
+          <PastBooksAmount :figure="l" :title="l.fund ? `${l.label}, ${l.fund}` : l.label" @open="open" />
+        </li>
+      </ul>
+    </section>
+
     <section v-if="figures.funds.length" class="ios-card p-4 space-y-3" data-testid="fund-figures">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 class="type-card t-text">What each fund should hold</h2>
@@ -162,6 +173,10 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
           <dd class="text-right"><PastBooksAmount :figure="f.spent" :title="`${f.name}, spent`" @open="open" /></dd>
           <dt class="t-text-muted">Moved</dt>
           <dd class="text-right"><PastBooksAmount :figure="f.moved" :title="`${f.name}, moved`" @open="open" /></dd>
+          <template v-if="f.loan">
+            <dt class="t-text-muted">Loan money, less principal repaid</dt>
+            <dd class="text-right"><PastBooksAmount :figure="f.loan" :title="`${f.name}, loan money less principal repaid`" @open="open" /></dd>
+          </template>
         </dl>
       </div>
       <p v-if="figures.notSplit.rows.length" class="text-sm text-warning" data-testid="not-split">

@@ -238,9 +238,9 @@ function pastReportOf({ read, viewer, start, data }: PastBase, year: number): Pa
   const named = new Set<string>();
   const note = (f: { rows: Array<{ id: string }> }) => f.rows.forEach((r) => named.add(r.id));
   for (const a of summary.accounts) [a.in, a.out, ...a.months.flatMap((m) => [m.in, m.out])].forEach(note);
-  [summary.totalIn, summary.totalOut, ...summary.in, ...summary.out, ...summary.notLabelled].forEach(note);
+  [summary.totalIn, summary.totalOut, ...summary.in, ...summary.out, ...(summary.loans ?? []), ...summary.notLabelled].forEach(note);
   for (const h of summary.grid) [...h.months, h.noMonth, h.total, h.paidAhead].forEach(note);
-  for (const f of figures.funds) [f.collected, f.otherIncome, f.spent, f.moved].forEach(note);
+  for (const f of figures.funds) [f.collected, f.otherIncome, f.spent, f.moved, ...(f.loan ? [f.loan] : [])].forEach(note);
   note(figures.notSplit);
   if (compare) {
     [compare.labelled, compare.notLabelled, ...compare.homes.map((h) => h.bank)].forEach(note);

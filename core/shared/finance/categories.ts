@@ -21,6 +21,7 @@ export const EXPENSE_CATEGORY_KEYS = [
   "admin",
   "taxes_licenses",
   "bank_fees",
+  "loan_interest",
   "reserve_projects",
   "amenities",
   "other",
@@ -38,6 +39,7 @@ const LABELS: Record<ExpenseCategory, string> = {
   admin: "Administration",
   taxes_licenses: "Taxes and licenses",
   bank_fees: "Bank and processing fees",
+  loan_interest: "Loan interest",
   reserve_projects: "Reserve projects",
   amenities: "Amenities",
   other: "Other",
@@ -47,6 +49,9 @@ export const EXPENSE_CATEGORIES: ReadonlyArray<{ key: ExpenseCategory; label: st
   key,
   label: LABELS[key],
 }));
+
+/** The categories an expense line that names a loan may carry (docs/plan-loan-tracking.md §4.1). */
+export const LOAN_EXPENSE_CATEGORIES: readonly ExpenseCategory[] = ["loan_interest", "bank_fees"];
 
 /** A row with no category, or one this list does not know, reads as "Other". */
 export function expenseCategoryLabel(key: string | null | undefined): string {

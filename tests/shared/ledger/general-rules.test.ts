@@ -31,16 +31,16 @@ import {
 import { c, ctx, expectBalanced, OPB } from "./helpers";
 
 describe("chart of accounts", () => {
-  it("has the 42 accounts of §3, each once", () => {
-    expect(CHART).toHaveLength(42);
-    expect(new Set(CHART.map((a) => a.code)).size).toBe(42);
+  it("has the 42 accounts of §3 and loan interest, each once", () => {
+    expect(CHART).toHaveLength(43);
+    expect(new Set(CHART.map((a) => a.code)).size).toBe(43);
     expect(CHART.map((a) => a.code)).toEqual([...ACCOUNT_CODES]);
   });
 
-  it("maps the twelve category keys one to one to 5000–5110, in the file's order", () => {
-    expect(EXPENSE_CATEGORY_KEYS).toHaveLength(12);
+  it("maps each category key one to one to its account, the twelve old codes unchanged", () => {
+    expect(EXPENSE_CATEGORY_KEYS).toHaveLength(13);
     const codes = EXPENSE_CATEGORY_KEYS.map((k) => EXPENSE_ACCOUNT_BY_CATEGORY[k]);
-    expect(codes).toEqual(["5000", "5010", "5020", "5030", "5040", "5050", "5060", "5070", "5080", "5090", "5100", "5110"]);
+    expect(codes).toEqual(["5000", "5010", "5020", "5030", "5040", "5050", "5060", "5070", "5080", "5120", "5090", "5100", "5110"]);
     for (const k of EXPENSE_CATEGORY_KEYS) expect(accountOf(EXPENSE_ACCOUNT_BY_CATEGORY[k]).type).toBe("expense");
     expect(expenseAccountFor("insurance")).toBe("5000");
     expect(expenseAccountFor(null)).toBe("5110");

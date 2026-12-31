@@ -11,7 +11,11 @@
  *   + other income        interest and other income
  *   − spent from it       expenses, bank fees, refunds to owners
  *   ± moved               transfers in and out of its accounts
+ *   + loan money          money borrowed for it, less principal repaid
  *   = should hold at the end of the year
+ *
+ * A loan line is in the loan's fund (none: Operating) and is neither income
+ * nor spending: it is left out of the year's ledger entries.
  *
  * A line with no fund counts for its account's fund, else Operating; an owner
  * payment with no fund is "not split" and counts for no fund. Paid ahead,
@@ -20,6 +24,7 @@
 import { fiscalYearOf } from "../finance/reports";
 import { pastIncomeGroupOf } from "../finance/categories";
 import type { LedgerEntry } from "../reporting/ledger";
+import { LOAN_KINDS } from "./row-lines";
 import { addTo, figure, unlabelledCents, type Figure, type PastBankRow } from "./past-summary";
 
 export interface FiguresFund {
@@ -58,6 +63,8 @@ export interface FundFigure {
   otherIncome: Figure;
   spent: Figure;
   moved: Figure;
+  /** Loan money, less principal repaid; absent for a fund with none. */
+  loan?: Figure;
   shouldHoldCents: number;
   /** The fund's own accounts. */
   accountIds: string[];
@@ -84,7 +91,7 @@ export const operatingOf = (funds: readonly FiguresFund[]): string | null => (fu
 
 /** One year's movement per fund (no opening), and the owner payments not split. */
 function movement(rows: readonly PastBankRow[], year: number, startMonth: number, accountFund: (id: string | null) => string | null) {
-  const per = new Map<string, { collected: Figure; otherIncome: Figure; spent: Figure; moved: Figure }>();
+  const per = new Map<string, { collected: Figure; otherIncome: Figure; spent: Figure; moved: Figure; loan?: Figure }>();
   const notSplit = figure();
   const of = (fundId: string) => {
     if (!per.has(fundId)) per.set(fundId, { collected: figure(), otherIncome: figure(), spent: figure(), moved: figure() });
@@ -103,6 +110,11 @@ function movement(rows: readonly PastBankRow[], year: number, startMonth: number
         continue;
       }
       if (!inYear) continue;
+      if (LOAN_KINDS.has(l.kind)) {
+        const lent = l.fundId ?? accountFund(null);
+        if (lent) addTo((of(lent).loan ??= figure()), r.id, l.cents);
+        continue;
+      }
       const fundId = l.fundId ?? accountFund(r.accountId);
       if (!fundId) continue;
       if (l.kind === "bank_interest" || l.kind === "other_income") addTo(of(fundId).otherIncome, r.id, l.cents);
@@ -130,7 +142,7 @@ export function fundFigures(input: FundFiguresInput): FundFigures {
   };
   const closeOf = (fundId: string, year: number, opening: number) => {
     const m = moved(year).per.get(fundId);
-    return opening + (m ? m.collected.cents + m.otherIncome.cents + m.spent.cents + m.moved.cents : 0);
+    return opening + (m ? m.collected.cents + m.otherIncome.cents + m.spent.cents + m.moved.cents + (m.loan?.cents ?? 0) : 0);
   };
   const openingOf = (fundId: string, year: number, depth = 0): { cents: number; from: OpeningFrom } => {
     const t = typed.get(year);
@@ -197,7 +209,7 @@ export function pastYearFigures(input: { year: number; startMonth: number; rows:
   for (const r of input.rows) {
     const inYear = fiscalYearOf(r.date, input.startMonth) === input.year;
     for (const l of r.lines) {
-      if (!l.confirmed || ["paid_ahead", "transfer", "not_ours", "unexplained"].includes(l.kind)) continue;
+      if (!l.confirmed || ["paid_ahead", "transfer", "not_ours", "unexplained"].includes(l.kind) || LOAN_KINDS.has(l.kind)) continue;
       if (l.kind === "owner_payment") {
         const group = pastIncomeGroupOf(l.category ?? "dues");
         if (l.forMonths?.length) {
@@ -230,7 +242,7 @@ function figuresByBankDate(input: { year: number; startMonth: number; rows: read
   for (const r of input.rows) {
     if (fiscalYearOf(r.date, input.startMonth) !== input.year) continue;
     for (const l of r.lines) {
-      if (!l.cents || !l.confirmed || ["transfer", "not_ours", "unexplained"].includes(l.kind)) continue;
+      if (!l.cents || !l.confirmed || ["transfer", "not_ours", "unexplained"].includes(l.kind) || LOAN_KINDS.has(l.kind)) continue;
       const category =
         l.kind === "paid_ahead" ? "paid_ahead"
         : l.kind === "owner_payment" ? pastIncomeGroupOf(l.category ?? "dues")

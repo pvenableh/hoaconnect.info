@@ -17,7 +17,7 @@
  * Money is cents inside, dollars in the payload.
  */
 import { stripIdentifiers } from "./statement-pdf";
-import { LINE_KINDS, type LineKind } from "./row-lines";
+import { LINE_KINDS, LOAN_KINDS, type LineKind } from "./row-lines";
 import { EXPENSE_CATEGORY_KEYS } from "../finance/categories";
 
 // ── Stripping ───────────────────────────────────────────────────────────────
@@ -143,8 +143,11 @@ export function reviewPayload(input: {
 
 export const REVIEW_TOOL_NAME = "suggest_labels";
 
-/** What the assistant may suggest a row is; "unexplained" is the split's leftover, never a suggestion. */
-export const REVIEW_KINDS = LINE_KINDS.filter((k) => k !== "unexplained");
+/**
+ * What the assistant may suggest a row is; "unexplained" is the split's leftover, never a suggestion, and a
+ * loan line needs a loan, which the assistant is not told of.
+ */
+export const REVIEW_KINDS = LINE_KINDS.filter((k) => k !== "unexplained" && !LOAN_KINDS.has(k));
 
 export const REVIEW_TOOL = {
   name: REVIEW_TOOL_NAME,

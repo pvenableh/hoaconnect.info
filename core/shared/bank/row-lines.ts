@@ -8,13 +8,16 @@
  *     the difference. A split's lines carry the row's sign; a kind that has a
  *     direction (money in or out) refuses a line of the other sign. On an
  *     uploaded row an expense may be money in: a refund or a returned payment.
+ *   - `loan_draw` (loan money in) and `loan_principal` (repaid) name a loan,
+ *     carry no category, home or vendor, and are in the loan's fund
+ *     (docs/plan-loan-tracking.md §4.1). They are neither income nor spending.
  *   - Only rows before the books' start, or uploaded rows, take lines
  *     (rule 1). A closed year takes none.
  *   - A line with `suggestedFrom` and no confirmation is a suggestion: every
  *     total reads it as unlabelled. A row is labelled when its confirmed lines
  *     add to it and none is `unexplained`.
  */
-import { EXPENSE_CATEGORY_KEYS, OWNER_PAYMENT_KEYS, expenseCategoryLabel } from "../finance/categories";
+import { EXPENSE_CATEGORY_KEYS, LOAN_EXPENSE_CATEGORIES, OWNER_PAYMENT_KEYS, expenseCategoryLabel } from "../finance/categories";
 import { chargeReason, matchCharge, type Charge, type HomeCharges } from "./past-charges";
 import type { HomeAnswer } from "./past-homes";
 import type { LearnKind, MemoryFact } from "./payee-memory";
@@ -31,9 +34,14 @@ export const LINE_KINDS = [
   "owner_refund",
   "not_ours",
   "unexplained",
+  "loan_draw",
+  "loan_principal",
 ] as const;
 
 export type LineKind = (typeof LINE_KINDS)[number];
+
+/** Money borrowed and repaid: it changes what is owed, never income or spending. */
+export const LOAN_KINDS: ReadonlySet<string> = new Set<LineKind>(["loan_draw", "loan_principal"]);
 
 /**
  * `helper`: a past books helper's suggestion (PB.11), the helper named in `suggested_by`.
@@ -55,6 +63,8 @@ export interface LineDraft {
   /** A transfer's other half, when found. */
   otherRowId?: string | null;
   note?: string | null;
+  /** The loan a draw, principal, interest or fee line belongs to. */
+  loanId?: string | null;
   suggestedFrom?: SuggestedFrom | null;
   suggestedReason?: string | null;
 }
@@ -71,6 +81,8 @@ const DIRECTION: Record<LineKind, 1 | -1 | 0> = {
   transfer: 0,
   not_ours: 0,
   unexplained: 0,
+  loan_draw: 1,
+  loan_principal: -1,
 };
 
 /** A vendor's refund or a returned payment: an expense that is money in, on an uploaded row only. */
@@ -98,7 +110,7 @@ const NO_FUND_KINDS: ReadonlySet<LineKind> = new Set(["not_ours", "unexplained",
 /** Kinds with one fixed category. */
 const FIXED_CATEGORY: Partial<Record<LineKind, string>> = { bank_interest: "bank_interest", other_income: "other_income", bank_fee: "bank_fees" };
 /** Kinds with no category. */
-const NO_CATEGORY_KINDS: ReadonlySet<LineKind> = new Set(["paid_ahead", "transfer", "owner_refund", "not_ours", "unexplained"]);
+const NO_CATEGORY_KINDS: ReadonlySet<LineKind> = new Set(["paid_ahead", "transfer", "owner_refund", "not_ours", "unexplained", "loan_draw", "loan_principal"]);
 /** Kinds that need a note. */
 const NOTE_KINDS: ReadonlySet<LineKind> = new Set(["other_income", "not_ours"]);
 
@@ -114,6 +126,8 @@ export type LineRefusalReason =
   | "needs_note"
   | "needs_months"
   | "bad_line"
+  | "needs_loan"
+  | "loan_category"
   | "months_after_start"
   | "paid_ahead_before_start"
   | "year_closed"
@@ -129,6 +143,8 @@ export const REFUSAL_TEXT: Readonly<Record<LineRefusalReason, string>> = {
   needs_note: "Add a note.",
   needs_months: "Choose the months it pays ahead.",
   bad_line: "A line could not be read.",
+  needs_loan: "Choose the loan.",
+  loan_category: "A loan goes only on Loan interest or Bank and processing fees.",
   months_after_start: "Months on or after your start are paid ahead, not owner payments.",
   paid_ahead_before_start: "Paid ahead is for months on or after your start.",
   year_closed: "That year is closed. An admin can reopen it.",
@@ -151,6 +167,8 @@ export interface LineContext {
   /** Members of the community (a line may name the person). */
   members?: ReadonlySet<string>;
   vendors?: ReadonlySet<string>;
+  /** The community's loans; none given refuses every line that names one. */
+  loans?: ReadonlySet<string>;
 }
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -185,12 +203,18 @@ export const lacksHome = (l: { kind: string | null; category?: string | null; un
  * expense or other income); nothing a kind does not
  * carry (a transfer has no fund or category, only home kinds keep a home).
  */
-export function normaliseLine(line: LineDraft, ctx: { accountFundId?: string | null; fundsOn?: boolean }): LineDraft {
+export function normaliseLine(
+  line: LineDraft,
+  ctx: { accountFundId?: string | null; fundsOn?: boolean; loanFunds?: ReadonlyMap<string, string | null> },
+): LineDraft {
   const k = line.kind;
   const out: LineDraft = { ...line };
   if (FIXED_CATEGORY[k]) out.category = FIXED_CATEGORY[k];
   else if (NO_CATEGORY_KINDS.has(k)) out.category = null;
   if (NO_FUND_KINDS.has(k)) out.fundId = null;
+  // A loan's money is its fund's, whichever account it moved through; its interest and fees default there too.
+  else if (LOAN_KINDS.has(k)) out.fundId = ctx.loanFunds?.get(out.loanId ?? "") ?? null;
+  else if (k === "expense" && out.loanId && !out.fundId && ctx.loanFunds?.get(out.loanId)) out.fundId = ctx.loanFunds.get(out.loanId)!;
   else if ((ACCOUNT_FUND_KINDS.has(k) || (ctx.fundsOn && ACCOUNT_FUND_WHEN_ON.has(k))) && !out.fundId) out.fundId = ctx.accountFundId ?? null;
   if (!HOME_KINDS.has(k)) {
     out.unitId = null;
@@ -200,6 +224,7 @@ export function normaliseLine(line: LineDraft, ctx: { accountFundId?: string | n
   }
   if (k !== "expense") out.vendorId = null;
   if (k !== "transfer") out.otherRowId = null;
+  if (k !== "expense" && !LOAN_KINDS.has(k)) out.loanId = null;
   if (out.note != null) out.note = String(out.note).trim() || null;
   return out;
 }
@@ -229,6 +254,9 @@ export function lineRefusal(row: { amountCents: number; date: string; source: st
 
     if (l.kind === "expense" && !(EXPENSE_CATEGORY_KEYS as readonly string[]).includes(l.category ?? "")) return at("needs_category");
     if (l.kind === "owner_payment" && l.category != null && !(OWNER_PAYMENT_KEYS as readonly string[]).includes(l.category)) return at("needs_category");
+
+    if ((LOAN_KINDS.has(l.kind) || l.loanId) && !(l.loanId && ctx.loans?.has(l.loanId))) return at("needs_loan");
+    if (l.kind === "expense" && l.loanId && !(LOAN_EXPENSE_CATEGORIES as readonly string[]).includes(l.category ?? "")) return at("loan_category");
 
     if (l.fundId && !ctx.funds.has(l.fundId)) return at("needs_fund");
     if (ctx.fundsOn && (l.kind === "expense" || l.kind === "other_income") && !l.fundId) return at("needs_fund");

@@ -42,7 +42,7 @@ import { PAST_INCOME, expenseCategoryLabel } from "#core/shared/finance/categori
 import { orgName } from "#core/server/utils/org-name";
 import { unitWords } from "#core/server/utils/my-account";
 import {
-  accountFundOf, homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, ownerPaymentDefaults, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
+  accountFundOf, homesOf, isPastRow, LINE_KINDS, LOAN_KINDS, lineRefusal, normaliseLine, ownerPaymentDefaults, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
   type LineDraft, type LineKind, type LineRefusalReason, type SuggestedLine, type SuggestFacts,
 } from "#core/shared/bank/row-lines";
 
@@ -54,11 +54,18 @@ export const MAX_BULK_ROWS = 500;
 // ── Reads ───────────────────────────────────────────────────────────────────
 
 export const LINE_FIELDS = [
-  "id", "row", "past_year", "position", "amount", "kind", "unit", "member", "fund", "category", "for_months", "months_by", "vendor", "other_row", "note",
+  "id", "row", "past_year", "position", "amount", "kind", "unit", "member", "fund", "category", "for_months", "months_by", "vendor", "other_row", "note", "loan",
   "suggested_from", "suggested_reason", "confirmed_by", "confirmed_at",
 ] as const;
 
 export const ROW_FIELDS = ["id", "date", "amount", "name", "merchant", "source", "account", "unit", "vendor", "pending", "removed_at", "payee_key", "learned"] as const;
+
+/** The loans a line may name (docs/plan-loan-tracking.md §4.1): every one not removed. */
+export const loanSpec = (orgId: string) => ({ collection: "hoa_loans", fields: ["id", "title", "fund"], filter: { organization: { _eq: orgId }, status: { _neq: "removed" } }, sort: ["start_date"], limit: -1 });
+
+/** Each loan's fund; with funds on, a loan with none is Operating's. */
+export const loanFundsOf = (loans: readonly Record<string, any>[], funds: readonly { id: string; kind: string | null }[], fundsOn: boolean) =>
+  new Map(loans.map((l) => [String(l.id), fundsOn ? accountFundOf({ fund: bankRefId(l.fund) }, funds) : bankRefId(l.fund)]));
 
 function labelSpecs(orgId: string, rowIds: readonly string[]): Record<string, any> {
   const org = { organization: { _eq: orgId } };
@@ -70,6 +77,7 @@ function labelSpecs(orgId: string, rowIds: readonly string[]): Record<string, an
     funds: { collection: "finance_funds", fields: ["id", "kind"], filter: org, limit: -1 },
     vendors: { collection: "hoa_vendors", fields: ["id"], filter: org, limit: -1 },
     accounts: { collection: "bank_accounts", fields: ["id", "fund"], filter: org, limit: -1 },
+    loans: loanSpec(orgId),
   };
 }
 
@@ -98,6 +106,7 @@ export function lineFrom(raw: any): LineDraft {
     vendorId: str(raw.vendor),
     otherRowId: str(raw.otherRow),
     note: typeof raw.note === "string" ? raw.note : null,
+    loanId: str(raw.loan),
     suggestedFrom: from && (SUGGESTED_FROM as readonly string[]).includes(from) ? (from as LineDraft["suggestedFrom"]) : null,
     suggestedReason: str(raw.suggestedReason),
   };
@@ -129,6 +138,7 @@ export function lineOut(l: Record<string, any>) {
     vendor: bankRefId(l.vendor),
     otherRow: bankRefId(l.other_row),
     note: l.note ?? null,
+    loan: bankRefId(l.loan),
     suggestedFrom: l.suggested_from ?? null,
     suggestedReason: (l.suggested_reason ?? null) as string | null,
     confirmed: !!bankRefId(l.confirmed_by),
@@ -209,6 +219,7 @@ export const draftOut = (l: SuggestedLine) => ({
   vendor: l.vendorId ?? null,
   otherRow: l.otherRowId ?? null,
   note: null,
+  loan: null,
   suggestedFrom: l.suggestedFrom ?? null,
   suggestedReason: l.suggestedReason ?? null,
   confirmed: false,
@@ -276,15 +287,16 @@ const storedDraft = (l: Record<string, any>): LineDraft => ({
   vendorId: bankRefId(l.vendor),
   otherRowId: bankRefId(l.other_row),
   note: l.note ?? null,
+  loanId: bankRefId(l.loan),
   suggestedFrom: "helper",
   suggestedReason: l.suggested_reason ?? null,
 });
 
 /** What the lines say the money is. Months and notes aside: changing only those is still the helper's answer. */
 const labelKey = (lines: readonly LineDraft[]) =>
-  lines.map((l) => [l.kind, l.amountCents, l.unitId, l.fundId, l.category, l.vendorId, l.otherRowId].map((v) => v ?? "").join("|")).sort().join(";");
+  lines.map((l) => [l.kind, l.amountCents, l.unitId, l.fundId, l.category, l.vendorId, l.otherRowId, l.loanId].map((v) => v ?? "").join("|")).sort().join(";");
 
-type RowReason = LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled" | "helper_confirm" | "no_suggestion" | "suggestion_changed" | "month_shared" | "shared_unexplained";
+type RowReason = LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled" | "helper_confirm" | "no_suggestion" | "suggestion_changed" | "month_shared" | "shared_unexplained" | "helper_loan";
 const ROW_TEXT: Record<Exclude<RowReason, "month_shared">, string> = {
   ...REFUSAL_TEXT,
   already_labelled: "That row is already labelled. Leave a note instead.",
@@ -292,13 +304,14 @@ const ROW_TEXT: Record<Exclude<RowReason, "month_shared">, string> = {
   row_removed: "The bank removed that row.",
   other_source: "That year is in Past Years from a reference ledger.",
   helper_confirm: HELPER_CONFIRM_TEXT,
+  helper_loan: "Loan lines are for the board to label.",
   no_suggestion: "That row has no helper's suggestion waiting.",
   suggestion_changed: "The suggestion changed. Read it again before confirming.",
   shared_unexplained: "Owners already see this month, so this row can be labelled only once. Say what the money is.",
 };
 
 const STATUS: Partial<Record<RowReason, 403 | 404 | 409>> = {
-  year_closed: 409, after_start: 409, not_found: 404, row_removed: 409, other_source: 409, already_labelled: 409, helper_confirm: 403,
+  year_closed: 409, after_start: 409, not_found: 404, row_removed: 409, other_source: 409, already_labelled: 409, helper_confirm: 403, helper_loan: 403,
   no_suggestion: 409, suggestion_changed: 409, month_shared: 409,
 };
 
@@ -361,6 +374,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
   const rowsById = new Map((read.rows ?? []).map((r) => [String(r.id), r]));
   const funds = (read.funds ?? []).map((f) => ({ id: String(f.id), kind: (f.kind ?? null) as string | null }));
   const accountFund = new Map((read.accounts ?? []).map((a) => [String(a.id), ctx.fundsOn ? accountFundOf({ fund: bankRefId(a.fund) }, funds) : bankRefId(a.fund)]));
+  const loanFunds = loanFundsOf(read.loans ?? [], funds, ctx.fundsOn);
   const yearsByNumber = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
   const locked = lockedMonthsIn(read);
 
@@ -403,7 +417,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       }
     }
     const given = item.confirm ? held.map(storedDraft) : item.whole ? [{ ...item.whole, amountCents: cents(row.amount) }] : item.lines!;
-    const fill = { accountFundId: accountFund.get(bankRefId(row.account) ?? "") ?? null, fundsOn: ctx.fundsOn };
+    const fill = { accountFundId: accountFund.get(bankRefId(row.account) ?? "") ?? null, fundsOn: ctx.fundsOn, loanFunds };
     let lines = given.map((l) => normaliseLine(l, fill));
     if (!suggest && !viewer.access.canConfirmHelper) {
       if (held.length && labelKey(lines) === labelKey(held.map((l) => normaliseLine(storedDraft(l), fill)))) {
@@ -411,6 +425,11 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
         continue;
       }
       lines = lines.map((l) => (l.suggestedFrom === "helper" ? { ...l, suggestedFrom: null, suggestedReason: null } : l));
+    }
+    // Helpers cannot see loans, so they suggest no line that is one or names one.
+    if (suggest && lines.some((l) => LOAN_KINDS.has(l.kind) || l.loanId)) {
+      problems.push({ rowId: item.rowId, reason: "helper_loan" });
+      continue;
     }
     const refusal = lineRefusal({ amountCents: cents(row.amount), date: String(row.date).slice(0, 10), source: row.source ?? "plaid" }, lines, {
       ...ctx,
@@ -490,6 +509,7 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       vendor: l.vendorId ?? null,
       other_row: l.otherRowId ?? null,
       note: l.note ?? null,
+      loan: l.loanId ?? null,
       suggested_from: suggest ? "helper" : (l.suggestedFrom ?? null),
       suggested_reason: l.suggestedReason ?? null,
       ...(byField ? { suggested_by: suggest ? viewer.userId : l.suggestedFrom === "helper" ? helperOf(String(row.id)) : null } : {}),
@@ -531,6 +551,7 @@ function becameWords(lines: readonly LineDraft[], units: ReadonlyMap<string, str
   const KIND: Partial<Record<LineKind, string>> = {
     paid_ahead: "Paid ahead", transfer: "Transfer", bank_interest: "Interest earned", other_income: "Other income",
     bank_fee: "Bank fee", owner_refund: "Refund to an owner", not_ours: "Not ours",
+    loan_draw: "Loan money received", loan_principal: "Loan principal",
   };
   const words = lines.map((l) => {
     const what =
@@ -573,6 +594,7 @@ function contextOf(read: Record<string, any[]>) {
     funds: new Set((read.funds ?? []).map((f) => String(f.id))),
     vendors: new Set((read.vendors ?? []).map((v) => String(v.id))),
     members: new Set((read.members ?? []).map((m) => String(m.id))),
+    loans: new Set((read.loans ?? []).map((l) => String(l.id))),
   };
 }
 

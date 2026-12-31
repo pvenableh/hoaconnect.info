@@ -22,7 +22,7 @@ import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { ORG_GATE_KEY, gateOn } from "#core/server/utils/addons";
 import { helpersReady, pastBooksGate, refusePast, suggestedByFields } from "#core/server/utils/past-books";
 import { memberNameByUser, rowNoteOut, ROW_NOTE_FIELDS } from "#core/server/utils/past-helpers";
-import { LINE_FIELDS, lineOut, rowYearOf, suggestionsFor } from "#core/server/utils/past-lines";
+import { LINE_FIELDS, loanFundsOf, loanSpec, lineOut, rowYearOf, suggestionsFor } from "#core/server/utils/past-lines";
 import { lockedMonthsIn, yearSpecs } from "#core/server/utils/past-year-rules";
 import { labelledAfterSharing } from "#core/shared/bank/past-sharing";
 import { RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/past-rate-routes";
@@ -51,6 +51,7 @@ export default defineEventHandler(async (event) => {
   });
   const start = booksStartFrom(read);
   const past = start ? { _or: [{ source: { _eq: "upload" } }, { date: { _lt: start } }] } : { source: { _eq: "upload" } };
+  const seesLoans = !viewer.helper || viewer.access.canRead;
   const specs: Record<string, any> = {
       rows: {
         collection: "bank_transactions",
@@ -68,6 +69,8 @@ export default defineEventHandler(async (event) => {
       funds: { collection: "finance_funds", fields: ["id", "name", "kind"], filter: org, limit: -1 },
       vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund"], filter: org, limit: -1 },
+      // Past books helpers cannot see loans.
+      ...(seesLoans ? { loans: loanSpec(orgId) } : {}),
       // What a person typed a home owed in a month: the bills a payment's amount is read against.
       overrides: { collection: "past_years", fields: ["id", "overrides"], filter: org, limit: -1 },
       // Who is on each home, and the names saved on them: whose home a sender is (past-homes.ts).
@@ -213,7 +216,7 @@ export default defineEventHandler(async (event) => {
         bankNote: r.source === "upload" ? ((r.note ?? null) as string | null) : null,
         lines: (linesOf.get(String(r.id)) ?? []).map((l) => {
           const by = bankRefId(l.suggested_by);
-          return { ...lineOut(l), suggestedBy: by ? (nameOf(by) ?? "A helper") : null };
+          return { ...lineOut(l), ...(seesLoans ? {} : { loan: null }), suggestedBy: by ? (nameOf(by) ?? "A helper") : null };
         }),
         notes: (notesOf.get(String(r.id)) ?? []).map((n) => rowNoteOut(n, nameOf)),
         payeeKey: keyOf(r),
@@ -223,6 +226,9 @@ export default defineEventHandler(async (event) => {
         homeChoice: suggestions?.get(String(r.id))?.unit ? null : ((s) => (s && "choose" in s ? s.reason : null))(senders.get(String(r.id))),
       })),
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
+    ...(data.loans?.length
+      ? { loans: ((byId) => data.loans!.map((l) => ({ id: String(l.id), name: String(l.title ?? "Loan"), fund: byId.get(String(l.id)) ?? null })))(loanFundsOf(data.loans, funds, fundsOn)) }
+      : {}),
     funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund"), kind: (f.kind ?? null) as string | null })),
     vendors: (data.vendors ?? []).map((v) => ({ id: String(v.id), name: partyVendorLabel(v) })),
     accounts: (data.accounts ?? []).map((a) => ({ id: String(a.id), name: (a.name ?? null) as string | null, mask: (a.mask ?? null) as string | null, fund: fundOfAccount.get(String(a.id)) ?? null })),

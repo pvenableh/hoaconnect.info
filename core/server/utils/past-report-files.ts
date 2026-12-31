@@ -59,6 +59,8 @@ export function summaryDoc(r: PastReport): MoneyPdfDoc {
     );
   }
   notes.push(...fundNotes(r));
+  // Loan money, less principal repaid: a column only where a fund has any.
+  const borrowed = r.fundFigures.funds.some((f) => f.loan);
   const compare = r.compare;
   const differing = compare?.homes.filter((h) => h.reason !== "agrees") ?? [];
   if (compare) {
@@ -88,6 +90,9 @@ export function summaryDoc(r: PastReport): MoneyPdfDoc {
       },
       category("Money in", r.in, sum(r.in)),
       category("Money out", r.out, sum(r.out)),
+      ...(r.loans
+        ? [{ title: "Loans (not money in or out)", head: ["Fund", "What", "Amount"], body: r.loans.map((l) => [l.fund ?? "No fund", l.label, usd(l.cents)]), numeric: [2], emptyText: "" }]
+        : []),
       {
         title: "Not yet labelled",
         head: ["Account", "Amount"],
@@ -100,7 +105,7 @@ export function summaryDoc(r: PastReport): MoneyPdfDoc {
         ? [
             {
               title: "What each fund should hold",
-              head: ["Fund", "First day", "Collected", "Other income", "Spent", "Moved", "Should hold"],
+              head: ["Fund", "First day", "Collected", "Other income", "Spent", "Moved", ...(borrowed ? ["Loans"] : []), "Should hold"],
               body: r.fundFigures.funds.map((f) => [
                 `${f.name}${f.openingFrom === "typed" ? " (first day typed, not from statements)" : ""}`,
                 usd(f.openingCents),
@@ -108,9 +113,10 @@ export function summaryDoc(r: PastReport): MoneyPdfDoc {
                 usd(f.otherIncome.cents),
                 usd(f.spent.cents),
                 usd(f.moved.cents),
+                ...(borrowed ? [usd(f.loan?.cents ?? 0)] : []),
                 usd(f.shouldHoldCents),
               ]),
-              numeric: [1, 2, 3, 4, 5, 6],
+              numeric: borrowed ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6],
               emptyText: "No funds.",
             },
           ]
