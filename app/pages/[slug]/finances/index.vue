@@ -151,6 +151,7 @@ const more = computed(() => [
   ...(statementsOn.value ? [{ label: "Year End", icon: "lucide:calendar-check", testid: "finances-year-end", onSelect: () => navigateTo(buildOrgPath("/finances/year-end")) }] : []),
   ...(oversightOn.value ? [{ label: "Who Can See the Books", icon: "lucide:key-round", testid: "finances-books-access", onSelect: () => navigateTo(buildOrgPath("/finances/books-access")) }] : []),
   ...(data.value?.canTypeMonths ? [{ label: "Type Monthly Totals", icon: "lucide:calendar-plus", testid: "finances-type-months", onSelect: () => (typing.value = true) }] : []),
+  ...(data.value?.viewer === "board" ? [{ label: "Bank Loans", icon: "lucide:landmark", testid: "finances-loans", onSelect: () => navigateTo(buildOrgPath("/finances/loans")) }] : []),
   { label: "Download CSV", icon: "lucide:download", testid: "finances-csv", onSelect: download },
   { label: "Print", icon: "lucide:printer", testid: "finances-print", onSelect: () => window.print() },
 ]);
