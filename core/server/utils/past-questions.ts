@@ -16,7 +16,7 @@
  * answer 409 `not_ready`, the lists answer `ready: false`.
  */
 import type { H3Event } from "h3";
-import { deleteItem, updateItems } from "@directus/sdk";
+import { deleteFiles, deleteItem, readFiles, updateItems } from "@directus/sdk";
 import {
   answerAs, askGroupOf, askGroups, mayAnswer, mayRead, MAX_ANSWER, MAX_CLOSED_NOTE, MAX_QUESTION, MAX_QUESTION_ROWS, questionRowText, questionVersion, rowTextDay,
   STATE_REFUSAL_TEXT, stateOf, stateRefusal, waitsForMe, waitsOn, type AskCandidate, type QuestionAction,
@@ -24,6 +24,7 @@ import {
 import { activeHelperGrant } from "#core/shared/bank/past-helpers";
 import { isPastRow } from "#core/shared/bank/row-lines";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
+import { RECORD_FILE_MARKS } from "#core/shared/records/files";
 import { buildPastHelperWorkEntry } from "#core/shared/ledger/entries";
 import { ORG_GATE_KEY } from "#core/server/utils/addons";
 import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
@@ -179,6 +180,15 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
     });
   };
 
+  /** The answer's file by name, and who added it: `theirs` is whoever wrote the answer as it now reads. */
+  const answerFileOf = (q: Record<string, any>) => {
+    const id = bankRefId(q.answer_file);
+    if (!id) return null;
+    const file = ((read.answerFiles ?? []) as any[]).find((f) => String(f.id) === id);
+    const by = bankRefId(file?.uploaded_by);
+    return { name: String(file?.filename_download || "The file"), addedBy: nameOf(by), theirs: !!by && by === bankRefId(q.answered_by) };
+  };
+
   const view = (q: Record<string, any>) => {
     const state = stateOf(q.state);
     const askedMember = bankRefId(q.asked_member);
@@ -223,6 +233,7 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
       // Whether there is one, never its id: it opens only through the question's file route.
       hasFile: !!bankRefId(q.file),
       hasAnswerFile: !!bankRefId(q.answer_file),
+      answerFile: answerFileOf(q),
       // Named only when the caller may read that one too.
       follows: follows && visibleIds.has(follows) ? follows : null,
       waitsOn: waitsOn(state),
@@ -244,6 +255,34 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
       .filter((q) => waitsForMe({ state: stateOf(q.state), isAsked: isAsked(q), askedByMe: bankRefId(q.asked_by) === viewer.userId, canAsk }))
       .map((q) => String(q.id)),
   };
+}
+
+// ── The answer's file ───────────────────────────────────────────────────────
+
+/** The name and uploader of each answer's file, read only when a question has one. */
+async function withAnswerFiles(read: Record<string, any[]>): Promise<Record<string, any[]>> {
+  const ids = ((read.questions ?? []) as any[]).map((q) => bankRefId(q.answer_file)).filter(Boolean);
+  if (ids.length) {
+    read.answerFiles = (await getTypedDirectus().request(
+      readFiles({ filter: { id: { _in: ids }, description: { _eq: RECORD_FILE_MARKS.pastQuestion } }, fields: ["id", "filename_download", "uploaded_by"], limit: -1 } as never),
+    )) as any[];
+  }
+  return read;
+}
+
+/** Delete a question's file that nothing names any more, and give its bytes back. A failure is logged: the file opens to no one. */
+export async function dropQuestionFile(orgId: string, id: string): Promise<void> {
+  try {
+    const rows = (await getTypedDirectus().request(
+      readFiles({ filter: { id: { _eq: id }, description: { _eq: RECORD_FILE_MARKS.pastQuestion } }, fields: ["id", "filesize"], limit: 1 } as never),
+    )) as Array<{ id: string; filesize?: unknown }>;
+    const file = rows[0];
+    if (!file) return;
+    await getTypedDirectus().request((deleteFiles as any)([file.id]));
+    await addOrgStorageUsage(orgId, -(Number(file.filesize) || 0));
+  } catch (e: any) {
+    console.error("[past-questions] file not deleted:", e?.message ?? e);
+  }
 }
 
 // ── Notices ─────────────────────────────────────────────────────────────────
@@ -288,7 +327,7 @@ export async function listQuestions(event: H3Event, orgId: string, opts: { close
     specs: ready ? questionSpecs(orgId) : {},
   });
   if (!ready) return { ready, canAsk: false, questions: [], waiting: [] };
-  const { visible, view, waiting } = questionViews(orgId, viewer, read);
+  const { visible, view, waiting } = questionViews(orgId, viewer, await withAnswerFiles(read));
   return {
     ready,
     canAsk: viewer.access.canAsk,
@@ -456,7 +495,7 @@ export async function askQuestion(event: H3Event, orgId: string, body: AskBody) 
 /** One question read again after a write, with what the gate read. */
 async function oneQuestion(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>, id: string) {
   const fresh = (await guardBank(() => readItemsBatch(questionSpecs(orgId, id)))) as Record<string, any[]>;
-  const { visible, view } = questionViews(orgId, viewer, { ...read, ...fresh });
+  const { visible, view } = questionViews(orgId, viewer, await withAnswerFiles({ ...read, ...fresh }));
   const q = visible.find((x) => String(x.id) === id);
   return q ? view(q) : null;
 }
@@ -465,7 +504,7 @@ async function oneQuestion(orgId: string, viewer: PastBooksViewer, read: Record<
 export async function questionFor(event: H3Event, orgId: string, id: string, need: "canAsk" | "canNote", doing: string) {
   if (!questionsReady()) notReady();
   const { viewer, read } = await pastBooksGate(event, orgId, need, doing, { write: true, specs: questionSpecs(orgId, id) });
-  const views = questionViews(orgId, viewer, read);
+  const views = questionViews(orgId, viewer, await withAnswerFiles(read));
   const q = views.visible.find((x) => String(x.id) === id);
   if (!q) refusePast(404, "not_found", "That question was not found.");
   return { viewer, read, q: q as Record<string, any>, shown: views.view(q!) };
@@ -561,7 +600,7 @@ export function answeringAs(
   return how as "self" | "written";
 }
 
-export async function answerQuestion(event: H3Event, orgId: string, id: string, body: { answer?: unknown; seen?: unknown }) {
+export async function answerQuestion(event: H3Event, orgId: string, id: string, body: { answer?: unknown; seen?: unknown; removeFile?: unknown }) {
   if (!questionsReady()) notReady();
   const answer = textOf(body.answer);
   if (!answer) refusePast(400, "answer_required", "Write the answer.");
@@ -573,7 +612,10 @@ export async function answerQuestion(event: H3Event, orgId: string, id: string, 
   // Under the grant only when that is why they are here.
   const asHelper = how === "self" && viewer.helper && !viewer.access.canRead ? viewer.helper : null;
   const now = new Date().toISOString();
+  // A file stays under the answer, whoever added it, until whoever saves chooses to remove it.
+  const removed = body.removeFile === true ? bankRefId(q.answer_file) : null;
   const done = await writeIfStill(orgId, viewer, read, q, {
+    ...(removed ? { answer_file: null } : {}),
     state: "answered",
     // Named again, so an answer never ends up under someone the question was passed to at the same moment.
     asked_member: bankRefId(q.asked_member),
@@ -582,7 +624,9 @@ export async function answerQuestion(event: H3Event, orgId: string, id: string, 
     answered_by: viewer.userId,
     answered_at: now,
     helper: asHelper?.id ?? null,
-  });
+  }, removed ? [{ answer_file: { _eq: removed } }] : []);
+  // Only once the answer is saved: a refused save leaves the file as it was.
+  if (removed) await dropQuestionFile(orgId, removed);
   // The first answer only: a changed one tells no one.
   if (shown.state === "open") {
     await tell(orgId, viewer.userId, bankRefId(q.asked_by), `${shown.askedFor.name} answered your question about past finances`, id);

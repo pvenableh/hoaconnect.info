@@ -363,8 +363,8 @@ the Finances line for an owner. A helper's question that was closed without an a
 have, so its link shows the "can't be shown" line (check in OQ.8).
 
 **Built in OQ.7** (screens in `spec-past-books.md` §14.5): a question's file is left out of the export's
-files in both copies, and out of every file list. Open for Peter: a written-down answer's file stays
-under the person's own answer when they change it without attaching one.
+files in both copies, and out of every file list. **Peter, 2026-12-31:** a written-down answer's file stays
+under the person's own answer unless they remove it or attach their own; the card says who added it.
 
 **Walked after OQ.7** in `payments-test` as an asker, at 375 and 1280, light and dark: a PDF and a photo
 on a question and on a written-down answer, opened and replaced; the wrong kind, over 4 MB, and a file

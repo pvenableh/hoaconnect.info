@@ -38,6 +38,8 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
   const messages = reactive<Record<string, string>>({});
   /** A chosen file, by the key of the words it goes with ("{question id}:{form}"). */
   const files = reactive<Record<string, File>>({});
+  /** The answer's file marked to go when its form is saved, by the same key. */
+  const removals = reactive<Record<string, true>>({});
   /** Cards whose words are saved and whose file is not. */
   const fileFailed = reactive<Record<string, true>>({});
   /** Cards with a save running: a reread leaves them alone. */
@@ -65,7 +67,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
     reading++;
     answer.value = null;
     failed.value = false;
-    for (const map of [drafts, open, messages, files, fileFailed] as Array<Record<string, unknown>>) for (const key of Object.keys(map)) delete map[key];
+    for (const map of [drafts, open, messages, files, removals, fileFailed] as Array<Record<string, unknown>>) for (const key of Object.keys(map)) delete map[key];
     busy.clear();
     kept.value = [];
     asking.value = null;
@@ -132,6 +134,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
     if (form) {
       delete drafts[draftKey(id, form)];
       delete files[draftKey(id, form)];
+      delete removals[draftKey(id, form)];
     }
     delete fileFailed[id];
     delete open[id];
@@ -175,6 +178,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
 
   const hasWords = computed(() =>
     Object.keys(files).length > 0 ||
+    Object.keys(removals).length > 0 ||
     Object.entries(drafts).some(([key, value]) =>
       typeof value === "string" ? !key.endsWith(":pass") && !!value.trim() : value.saved ? !!value.file : !!value.question.trim(),
     ),
@@ -182,7 +186,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
   useUnsavedWork().guardUnsaved(hasWords);
 
   return reactive({
-    answer, failed, drafts, files, fileFailed, open, messages, busy, kept, asking, parked, helperStart, seeing, linked,
+    answer, failed, drafts, files, removals, fileFailed, open, messages, busy, kept, asking, parked, helperStart, seeing, linked,
     load, replace, byId, closeForm, refused,
     dismissKept: (key: number) => (kept.value = kept.value.filter((k) => k.key !== key)),
     /** Give Them Access First: the form waits while Helpers is used. */

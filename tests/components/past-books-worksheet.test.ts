@@ -1485,6 +1485,65 @@ describe("files on a question and its answer (§14.5, OQ.7)", () => {
     expect(w.find('[data-testid="ask-file-again"]').exists()).toBe(false);
   });
 
+  const written = (over: Record<string, unknown> = {}) =>
+    mine("a", {
+      state: "answered", answer: "They said the roof", answeredBy: "Sam Ortiz", writtenDown: true, hasAnswerFile: true,
+      answerFile: { name: "check.jpg", addedBy: "Sam Ortiz", theirs: true }, can: { answer: true, writeDown: false, pass: false, close: false }, ...over,
+    });
+
+  it("keeps a written-down answer's file unless Remove is chosen, which only saving carries out", async () => {
+    Object.assign(asked, { ready: true, waiting: ["a"], questions: [written()] });
+    serve(answered);
+    const w = await open();
+    expect(w.find('[data-testid="answer-file-by"]').exists()).toBe(false);
+    await press(w, '[data-action="change"]');
+    const form = () => w.get('[data-testid="question-form"]');
+    expect(form().text()).toContain("check.jpg");
+    expect(form().text()).toContain("Added by Sam Ortiz with the written-down answer");
+    await press(w, '[data-testid="answer-file-remove"]');
+    expect(form().text()).toContain("check.jpg will be removed when you save.");
+    await press(w, '[data-testid="answer-file-keep"]');
+    await w.get('[data-testid="question-form"] textarea').setValue("Two did");
+    await submit(w);
+    expect(posts[0]!.body).not.toHaveProperty("removeFile");
+  });
+
+  it("sends the removal with the answer, and not when a new file takes its place", async () => {
+    Object.assign(asked, { ready: true, waiting: ["a"], questions: [written()] });
+    serve(() => written());
+    const w = await open();
+    await press(w, '[data-action="change"]');
+    await press(w, '[data-testid="answer-file-remove"]');
+    await submit(w);
+    expect(posts.at(-1)!.body).toMatchObject({ removeFile: true, answer: "They said the roof" });
+  });
+
+  it("does not ask for a removal when a new file takes its place", async () => {
+    Object.assign(asked, { ready: true, waiting: ["a"], questions: [written()] });
+    serve(() => written());
+    const w = await open();
+    await press(w, '[data-action="change"]');
+    await press(w, '[data-testid="answer-file-remove"]');
+    await choose(w, "question-form", pdf());
+    expect(w.get('[data-testid="question-form"]').text()).toContain("It replaces the file attached now.");
+    expect(w.find('[data-testid="answer-file-remove"]').exists()).toBe(false);
+    posts = [];
+    await submit(w);
+    expect(posts[0]!.body).not.toHaveProperty("removeFile");
+  });
+
+  it("says on the card who added a file the person asked did not", async () => {
+    Object.assign(asked, {
+      ready: true, waiting: ["a", "b"],
+      questions: [
+        written({ writtenDown: false, answeredBy: "Dana Cole", answerFile: { name: "check.jpg", addedBy: "Sam Ortiz", theirs: false } }),
+        { ...written({ writtenDown: false, answerFile: { name: "old.pdf", addedBy: null, theirs: false } }), id: "b" },
+      ],
+    });
+    const w = await open();
+    expect(w.findAll('[data-testid="answer-file-by"]').map((n) => n.text())).toEqual(["Added by Sam Ortiz", "Added with the written-down answer"]);
+  });
+
   it("links each file under what it belongs to, through the question's route", async () => {
     Object.assign(asked, { ready: true, waiting: ["a"], questions: [mine("a", { state: "answered", answer: "Yes", answeredBy: "Sam Ortiz", hasFile: true, hasAnswerFile: true })] });
     const w = await open();

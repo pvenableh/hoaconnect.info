@@ -768,6 +768,71 @@ describe("a file on an answer", () => {
   });
 });
 
+/** Ann writes Bob's answer down and adds a file to it. */
+async function writtenWithFile() {
+  const q = await askedBob();
+  as(WHO.ann);
+  const written = (await answer(q, "They said it was the roof")).question;
+  return (await attach(written, "answer")).question;
+}
+const answerFileId = (id: string) => stored(id).answer_file;
+
+describe("the file of a written-down answer the person replaces (Peter, 2026-12-31)", () => {
+  it("is kept by default, and says who added it", async () => {
+    const done = await writtenWithFile();
+    expect(done.answerFile).toEqual({ name: "scan.pdf", addedBy: done.answeredBy, theirs: true });
+    const before = answerFileId(done.id);
+    as(WHO.bob);
+    const mineNow = (await answer(done, "It was the plumber")).question;
+    expect(mineNow).toMatchObject({ writtenDown: false, hasAnswerFile: true });
+    expect(mineNow.answerFile).toEqual({ name: "scan.pdf", addedBy: done.answeredBy, theirs: false });
+    expect(answerFileId(done.id)).toBe(before);
+    expect(await open(mineNow, "answer")).toEqual({ streamed: before });
+  });
+
+  it("is removed when they choose it, once the answer is saved", async () => {
+    const done = await writtenWithFile();
+    const bytes = used.bytes;
+    as(WHO.bob);
+    const mineNow = (await answer(done, "It was the plumber", { removeFile: true })).question;
+    expect(mineNow).toMatchObject({ hasAnswerFile: false, answerFile: null, answer: "It was the plumber" });
+    expect(files()).toHaveLength(1);
+    expect(used.bytes).toBe(bytes - PDF.length);
+  });
+
+  it("is replaced by their own file, which counts as theirs", async () => {
+    const done = await writtenWithFile();
+    const before = answerFileId(done.id);
+    as(WHO.bob);
+    const mineNow = (await answer(done, "It was the plumber")).question;
+    const next = (await attach(mineNow, "answer", PNG)).question;
+    expect(next.answerFile).toMatchObject({ theirs: true });
+    expect(answerFileId(done.id)).not.toBe(before);
+    expect(files().map((f) => f.id)).not.toContain(before);
+  });
+
+  it("stays as it was when the save is refused", async () => {
+    const done = await writtenWithFile();
+    const before = answerFileId(done.id);
+    as(WHO.bob);
+    expect((await refused(answer(done, "It was the plumber", { removeFile: true, seen: "old" }))).reason).toBe("changed");
+    expect((await refused(answer(done, "", { removeFile: true }))).status).toBe(400);
+    as(WHO.di);
+    expect((await refused(answer(done, "Mine", { removeFile: true }))).status).toBe(403);
+    expect(answerFileId(done.id)).toBe(before);
+    expect(files()).toHaveLength(2);
+  });
+
+  it("is kept or removed the same way when whoever may changes their own or a written-down answer", async () => {
+    const done = await writtenWithFile();
+    as(WHO.ann);
+    const changedOne = (await answer(done, "They said the gutter")).question;
+    expect(changedOne.hasAnswerFile).toBe(true);
+    expect((await answer(changedOne, "They said the gutter", { removeFile: true })).question.hasAnswerFile).toBe(false);
+    expect(files()).toHaveLength(1);
+  });
+});
+
 describe("who opens a question's files", () => {
   it("is whoever reads the question: a helper only their own, and nothing once access ends", async () => {
     const q = await askedBob();

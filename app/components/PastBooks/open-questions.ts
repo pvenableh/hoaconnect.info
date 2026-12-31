@@ -38,6 +38,8 @@ export interface OpenQuestion {
   /** A file on the question, and one on the answer: opened by `fileHref`. */
   hasFile?: boolean;
   hasAnswerFile?: boolean;
+  /** `theirs`: added by whoever wrote the answer as it now reads. */
+  answerFile?: { name: string; addedBy: string | null; theirs: boolean } | null;
   closedBy: string | null;
   closedAt: string | null;
   closedNote: string | null;
@@ -97,6 +99,14 @@ export async function sendQuestionFile(orgId: string, questionId: string, which:
   form.append("file", file, file.name);
   const r = await $fetch<{ question: OpenQuestion | null }>(`/api/org/past-books/questions/${encodeURIComponent(questionId)}/file`, { method: "POST", body: form });
   return r.question;
+}
+
+/** Who added the answer's file, when that needs saying. `takingOver`: the person asked is replacing a written-down answer. */
+export function addedByLine(q: OpenQuestion, takingOver = false): string {
+  const file = q.answerFile;
+  if (!file || (file.theirs && !takingOver)) return "";
+  if (!file.addedBy) return "Added with the written-down answer";
+  return takingOver ? `Added by ${file.addedBy} with the written-down answer` : `Added by ${file.addedBy}`;
 }
 
 /** "Dec 31", with the year when it is not this one. */

@@ -1224,10 +1224,16 @@ control at once and nothing is sent; the server checks the bytes again.
   stays open with "Your answer is saved. The file was not attached." and the same two buttons; the card
   stays in Waiting for you until one is pressed.
 - A new file takes the old one's place and the old one is deleted. A changed answer with no new file keeps
-  its file. There is no removing a file without putting another there, and a question's file is chosen only
-  when asking. A follow-up carries none.
+  its file. A question's file is chosen only when asking and cannot be removed. A follow-up carries none.
+- **The answer's file stays unless removed** (Peter, 2026-12-31). Whoever may change an answer that has a
+  file sees it by name in the form, with **Remove** and **Undo**. Remove only marks it: the file is deleted
+  after the answer is saved, and a refused save leaves it. So when the person asked replaces a written-down
+  answer, the written-down file stays under theirs unless they remove it or attach their own. Their form says
+  "Added by {asker} with the written-down answer"; on the card, a file the answer's writer did not add keeps
+  "Added by {name}" (from the file's `uploaded_by`; "Added with the written-down answer" if that names no
+  one).
 
-**Routes.** `POST questions/[id]/file` (multipart `orgId`, `which` = `question` or `answer`, `seen`, `file`)
+**Routes.** `POST questions/[id]/answer` takes `removeFile: true`. `POST questions/[id]/file` (multipart `orgId`, `which` = `question` or `answer`, `seen`, `file`)
 and `GET questions/[id]/file?orgId&which` (`core/server/utils/past-question-files.ts`). On a question:
 askers, while open. On an answer: `answerAs`'s rules, and the person asked only once the words are theirs.
 Opening: whoever `mayRead`s the question; a helper's own only, nothing after access ends or a pass.
@@ -1240,7 +1246,9 @@ copies) leave it out. Storage counts it.
 
 OQ.7: wrong kind and over 4 MB refused; storage counted and given back; a replaced file deleted; a helper
 opens only their own question's files; nothing opens after access ends, a pass or for another community;
-a closed question and an old `seen` refused; the words stand when the file fails; the asset proxy and
+a closed question and an old `seen` refused; the words stand when the file fails; a written-down answer's
+file is kept by default, removed when chosen, replaced by a new one and unchanged after a refused save, and
+says who added it; the asset proxy and
 email refuse the file.
 OQ.4: loading, not ready and failed draw no section and never hide the years; card absent when nothing
 waits; the list grouped by person; ended access shows both ways on; a helper sees no button and no

@@ -11,13 +11,12 @@
  *     every file list refuse the mark, and the file's id is never sent out.
  */
 import type { H3Event } from "h3";
-import { deleteFiles, readFile, readFiles } from "@directus/sdk";
-import { RECORD_FILE_MARKS } from "#core/shared/records/files";
+import { readFile } from "@directus/sdk";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 import { bankRefId, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { refusePast } from "#core/server/utils/past-books";
-import { answeringAs, checkStill, questionFor, questionToRead, writeIfStill } from "#core/server/utils/past-questions";
+import { answeringAs, checkStill, dropQuestionFile, questionFor, questionToRead, writeIfStill } from "#core/server/utils/past-questions";
 import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
 
 export type QuestionFileWhich = "question" | "answer";
@@ -30,21 +29,6 @@ const whichOf = (raw: unknown): QuestionFileWhich => {
   if (raw !== "question" && raw !== "answer") refusePast(400, "bad_which", "Say whether the file is for the question or the answer.");
   return raw as QuestionFileWhich;
 };
-
-/** Delete a file this route stored and nothing names any more, and give its bytes back. A failure is logged: the file opens to no one. */
-async function dropQuestionFile(orgId: string, id: string): Promise<void> {
-  try {
-    const rows = (await getTypedDirectus().request(
-      readFiles({ filter: { id: { _eq: id }, description: { _eq: RECORD_FILE_MARKS.pastQuestion } }, fields: ["id", "filesize"], limit: 1 } as never),
-    )) as Array<{ id: string; filesize?: unknown }>;
-    const file = rows[0];
-    if (!file) return;
-    await getTypedDirectus().request((deleteFiles as any)([file.id]));
-    await addOrgStorageUsage(orgId, -(Number(file.filesize) || 0));
-  } catch (e: any) {
-    console.error("[past-questions] file not deleted:", e?.message ?? e);
-  }
-}
 
 /** Whether the question names this file, read again after a write that failed part way. */
 async function isNamed(orgId: string, questionId: string, field: string, fileId: string): Promise<boolean> {
