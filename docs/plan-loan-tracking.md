@@ -630,3 +630,7 @@ button, and documents are added on the loan's page rather than in step 4.
 by the lender" are missing. The lender check does not yet count unlabelled payments or missing interest
 (S5 and S7).
 
+
+**Waiting, 2026-12-31:** the app refused to start S5 and S6 on a turn that only session reports had
+started (Remote Control). Nothing of LN.5 or LN.8 is built. Next: S5 and S6 together, when Peter sends a
+message to the conductor's session. S6 gets a one-word first turn, is set to Opus, then gets its brief.
