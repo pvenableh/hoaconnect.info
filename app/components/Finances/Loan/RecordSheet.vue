@@ -7,7 +7,7 @@ import { cents, FILE_WORDS, selectClass } from "./words";
 export type RecordWhat = "payment" | "draw" | "added" | "statement" | "terms" | "earlier" | "file";
 
 const open = defineModel<boolean>("open", { required: true });
-const props = defineProps<{ orgId: string; loan: LoanView; what: RecordWhat; today: string }>();
+const props = defineProps<{ orgId: string; loan: LoanView; what: RecordWhat; today: string; booksStart?: string | null; accounts?: Array<{ id: string; name: string }> }>();
 const emit = defineEmits<{ saved: [] }>();
 
 const TITLES: Record<RecordWhat, string> = { payment: "Record a Payment", draw: "Record a Draw", added: "Added by the Lender", earlier: "Add an Earlier Rate", statement: "Add a Lender Statement", terms: "Change the Terms", file: "Add a Document" };
@@ -17,13 +17,15 @@ const ask = ref("");
 const clientKey = ref("");
 const file = ref<File | null>(null);
 const isTerms = computed(() => props.what === "terms" || props.what === "earlier");
-const form = reactive({ date: "", amount: "", interest: "", fee: "", early: false, lender_owed: "", lender_interest_ytd: "", note: "", rate: "", pays: "equal", payment: "", first_due: "", last_due: "", final_payment: "", reason: "rate_change", kind: "agreement", title: "" });
+const form = reactive({ date: "", amount: "", interest: "", fee: "", early: false, lender_owed: "", lender_interest_ytd: "", note: "", rate: "", pays: "equal", payment: "", first_due: "", last_due: "", final_payment: "", reason: "rate_change", kind: "agreement", title: "", bank_account: "" });
+/** From the books start, money that moved names its bank account (§4.5). */
+const needsAccount = computed(() => (props.what === "payment" || props.what === "draw") && !!props.booksStart && form.date >= props.booksStart);
 
 watch(open, (now) => {
   if (!now) return;
   const next = props.what === "payment" ? props.loan.next : null;
   const dollars = (c: number | null | undefined) => (c == null ? "" : String(c / 100));
-  Object.assign(form, { date: props.what === "earlier" ? props.loan.startDate : props.today, amount: dollars(next?.total), interest: dollars(next?.interest), fee: "", early: false, lender_owed: "", lender_interest_ytd: "", note: "", rate: "", pays: "equal", payment: "", first_due: "", last_due: "", final_payment: "", reason: props.what === "earlier" || !props.loan.terms.length ? "start" : "rate_change", kind: "agreement", title: "" });
+  Object.assign(form, { date: props.what === "earlier" ? props.loan.startDate : props.today, amount: dollars(next?.total), interest: dollars(next?.interest), fee: "", early: false, lender_owed: "", lender_interest_ytd: "", note: "", rate: "", pays: "equal", payment: "", first_due: "", last_due: "", final_payment: "", reason: props.what === "earlier" || !props.loan.terms.length ? "start" : "rate_change", kind: "agreement", title: "", bank_account: props.loan.payFrom ?? "" });
   file.value = null;
   error.value = "";
   ask.value = "";
@@ -42,6 +44,7 @@ const ready = computed(() => {
   if (isTerms.value) return form.rate !== "";
   if (props.what === "added") return Number(form.interest) + Number(form.fee) > 0;
   if (props.what === "statement") return form.lender_owed !== "";
+  if (needsAccount.value && !form.bank_account) return false;
   return Number(form.amount) > 0 && (props.what !== "payment" || principal.value >= 0);
 });
 
@@ -54,8 +57,9 @@ function body() {
   }
   if (props.what === "statement") return { ...base, kind: "statement", date, note, lender_owed: form.lender_owed, lender_interest_ytd: form.lender_interest_ytd };
   if (props.what === "added") return { ...base, kind: "added", date, note, interest: form.interest, fee: form.fee };
-  if (props.what === "draw") return { ...base, kind: "draw", date, note, principal: form.amount };
-  return { ...base, kind: form.early ? "early_paydown" : "payment", date, note, principal: principal.value / 100, interest: form.interest, fee: form.fee };
+  const bank_account = needsAccount.value ? form.bank_account : undefined;
+  if (props.what === "draw") return { ...base, kind: "draw", date, note, principal: form.amount, bank_account };
+  return { ...base, bank_account, kind: form.early ? "early_paydown" : "payment", date, note, principal: principal.value / 100, interest: form.interest, fee: form.fee };
 }
 
 async function save(confirmed = false) {
@@ -109,6 +113,13 @@ async function save(confirmed = false) {
           <label class="block text-sm space-y-1.5">Fee<Input v-model="form.fee" type="number" step="0.01" min="0" /></label>
           <p v-if="form.amount" class="type-meta">Principal (what you borrowed) is the rest: {{ cents(principal) }}</p>
         </template>
+
+        <label v-if="needsAccount" class="block text-sm space-y-1.5">{{ what === "draw" ? "Into which bank account" : "Paid from which bank account" }}
+          <select v-model="form.bank_account" :class="selectClass" data-testid="loan-bank-account">
+            <option value="" disabled>Choose the account</option>
+            <option v-for="a in accounts" :key="a.id" :value="a.id">{{ a.name }}</option>
+          </select>
+        </label>
 
         <template v-if="what === 'added'">
           <p class="type-meta">A charge the lender put on what is owed, with no money leaving your bank.</p>

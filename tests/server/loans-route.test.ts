@@ -166,12 +166,13 @@ describe("loan routes", () => {
     expect(await status(l.removeLoan(event, ORG, loan))).toBe(200);
   });
 
-  it("refuses money on or after the books start, but takes a lender statement", async () => {
+  it("asks which account from the books start on, and refuses a new loan's draw there", async () => {
     const s = await seeded();
     store.hoa_organizations![0]!.books_start_date = "2027-01-01";
-    for (const kind of ["draw", "payment", "early_paydown", "added"]) {
-      expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind, date: "2027-01-01", principal: 10 }))).toBe(409);
+    for (const kind of ["draw", "payment", "early_paydown"]) {
+      expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind, date: "2027-01-01", principal: 10 }))).toBe(400);
     }
+    expect(await status(s.l.addLoan(event, { ...NEW, clientKey: "late", draws: [{ date: "2027-01-01", principal: 10 }] }))).toBe(409);
     expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind: "payment", date: "2026-12-31", principal: 10 }))).toBe(200);
     expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind: "statement", date: "2027-07-01", lender_owed: 399990 }))).toBe(200);
     const [loan] = (await s.l.listLoans(event, ORG)).loans;

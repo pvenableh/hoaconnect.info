@@ -87,7 +87,7 @@ export interface BankRow {
   category_hint?: string | null;
   pending?: boolean;
   removed_at?: string | null;
-  match_kind?: "none" | "deposit" | "transfer" | "expense" | "ignored" | "payout";
+  match_kind?: "none" | "deposit" | "transfer" | "expense" | "ignored" | "payout" | "loan";
   payout?: string | null;
   /** Dated before the books' start: Past Years', with no Record actions. */
   beforeStart?: boolean;

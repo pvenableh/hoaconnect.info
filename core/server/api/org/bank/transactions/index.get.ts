@@ -3,7 +3,7 @@
  * — the bank feed, newest first (docs/spec-bank-accounts.md §3, §4).
  *
  * Paged (`limit` 1 to 200, default 50; `hasMore` rather than a count). Filters
- * by account, `match_kind` (none, deposit, transfer, expense, ignored, payout), a date
+ * by account, `match_kind` (none, deposit, transfer, expense, ignored, payout, loan), a date
  * range (YYYY-MM-DD) and `pending` (true or false). Rows of hidden accounts
  * are left out of the feed.
  *
@@ -39,7 +39,7 @@ import {
   ACCOUNT_FIELDS, FEED_ONLY, TRANSACTION_FIELDS, bankGate, bankOrgId, booksStartFrom, booksStartSpecs, guardBank, isBeforeStart, isStatementsAccount, readBankRows, refuseBank, bankRefId, transactionOut,
 } from "#core/server/utils/bank";
 
-const MATCH_KINDS = ["none", "deposit", "transfer", "expense", "ignored", "payout"] as const;
+const MATCH_KINDS = ["none", "deposit", "transfer", "expense", "ignored", "payout", "loan"] as const;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export default defineEventHandler(async (event) => {
@@ -54,6 +54,8 @@ export default defineEventHandler(async (event) => {
       ...booksStartSpecs(orgId),
       // The payee memory rides in this batch: one more spec, no more requests (spec §6.3).
       memory: memorySpec(orgId),
+      // Whether a row can be recorded for a loan at all.
+      loans: { collection: "hoa_loans", fields: ["id"], filter: { organization: { _eq: orgId }, status: { _neq: "removed" } }, limit: 1 },
     } as any),
   )) as Record<string, any[]>;
   const start = booksStartFrom(first);
@@ -153,6 +155,7 @@ export default defineEventHandler(async (event) => {
     transactions: out.map((t: any) => (grouped.has(t.id) ? { ...t, groupKey: grouped.get(t.id) } : t)),
     groups,
     names: !!withNames,
+    hasLoans: !!first.loans?.length,
     page,
     limit,
     hasMore: rows.length > limit,

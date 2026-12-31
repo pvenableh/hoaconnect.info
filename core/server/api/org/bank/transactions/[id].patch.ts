@@ -20,6 +20,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { learnFromRows, type LearnRow } from "#core/server/utils/bank-learner";
 import type { Answer } from "#core/shared/bank/payee-memory";
 import { TRANSACTION_FIELDS, bankGate, bankOrgId, guardBank, bankRefId, isUploadedRow, readBankRows, refuseBank, refuseBeforeStart, transactionOut } from "#core/server/utils/bank";
+import { loanExpenseIds, loanExpenseSpec } from "#core/server/utils/loan-spending";
 import { postLedgerSafely } from "#core/server/utils/ledger-post";
 
 export default defineEventHandler(async (event) => {
@@ -43,7 +44,7 @@ export default defineEventHandler(async (event) => {
   }
 
   if (raw?.expense !== undefined) {
-    if (kind === "deposit" || kind === "transfer" || kind === "payout") refuseBank(409, "already_matched");
+    if (kind === "deposit" || kind === "transfer" || kind === "payout" || kind === "loan") refuseBank(409, "already_matched");
     if (raw.expense === null) {
       if (kind === "expense") Object.assign(patch, clearMatch);
     } else {
@@ -59,7 +60,7 @@ export default defineEventHandler(async (event) => {
         fields: ["id"],
         limit: 1,
       });
-      if (taken.length) refuseBank(409, "expense_taken");
+      if (taken.length || loanExpenseIds(await readBankRows("hoa_loan_entries", loanExpenseSpec(orgId))).includes(String(expense.id))) refuseBank(409, "expense_taken");
       linked = expense;
       Object.assign(patch, { match_kind: "expense", expense: expense.id, matched_by: viewer.userId, matched_at: new Date().toISOString() });
     }

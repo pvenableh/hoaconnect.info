@@ -20,6 +20,7 @@ import { isRecordNotUnique } from "#core/shared/funds/dedupe";
 import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel } from "#core/shared/finance/categories";
 import { buildExpenseRecordedEntry } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
+import { loanExpenseIds, loanExpenseSpec } from "#core/server/utils/loan-spending";
 import { expenseCandidates } from "#core/shared/bank/expense-match";
 import { FEED_ONLY, TRANSACTION_FIELDS, bankNum, bankRefId, booksStartFrom, booksStartSpecs, guardBank, refuseBank, requireAfterStart } from "#core/server/utils/bank";
 import { refuseRow } from "#core/server/utils/bank-row-deposit";
@@ -63,19 +64,20 @@ export function rowExpenseSpecs(orgId: string, rowId: string, expenseIds: readon
     own: { collection: "payment_expenses", fields: ["id", "status", "amount"], filter: { ...org, id: { _in: expenseIds } }, limit: -1 },
     paid: { collection: "payment_expenses", fields: ["id", "title", "vendor", "amount", "status", "paid_date", "expense_date"], filter: { ...org, status: { _in: ["paid", "approved", "submitted"] } }, limit: -1 },
     linked: { collection: "bank_transactions", fields: ["id", "expense"], filter: { ...org, match_kind: { _eq: "expense" } }, limit: -1 },
+    loanPaid: loanExpenseSpec(orgId),
   };
 }
 
 /** Expenses linked to a feed row other than `rowId`. */
 export const linkedElsewhere = (read: Record<string, any[]>, rowId: string): Set<string> =>
-  new Set((read.linked ?? []).filter((r) => String(r.id) !== rowId).map((r) => bankRefId(r.expense)).filter((id): id is string => !!id));
+  new Set([...(read.linked ?? []).filter((r) => String(r.id) !== rowId).map((r) => bankRefId(r.expense)).filter((id): id is string => !!id), ...loanExpenseIds(read.loanPaid)]);
 
 /**
  * Expenses of the same amount that no other row has taken (the row's own, after an Unlink, included): paid ones within ten days of the row, and approved or submitted ones (not yet paid, so
  * counted twice if a second is made) from 5 days before to 45 days after their expense date. Each carries its status.
  */
 export function matchingExpenses(read: Record<string, any[]>, row: Record<string, any>) {
-  const taken = new Set((read.linked ?? []).map((r) => bankRefId(r.expense)).filter(Boolean));
+  const taken = new Set([...(read.linked ?? []).map((r) => bankRefId(r.expense)), ...loanExpenseIds(read.loanPaid)].filter(Boolean));
   const free = (read.paid ?? []).filter((e) => !taken.has(String(e.id)));
   const byId = new Map(free.map((e) => [String(e.id), e]));
   return expenseCandidates({ ...row, match_kind: "none" } as any, free, 10, true).map((c) => {

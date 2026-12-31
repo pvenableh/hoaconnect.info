@@ -28,6 +28,7 @@
  * never are (spec-past-books §3).
  * One Directus request after the gate. Money in dollars.
  */
+import { loanExpenseIds, loanExpenseSpec } from "#core/server/utils/loan-spending";
 import { likelyPairKind, openTransferForPair } from "#core/shared/funds/sweep";
 import { readSweepState } from "#core/server/utils/fund-sweep";
 import { proposeTransferPairs } from "#core/shared/bank/pairing";
@@ -74,6 +75,7 @@ export default defineEventHandler(async (event) => {
             limit: -1,
           },
           linked: { collection: "bank_transactions", fields: ["id", "expense"], filter: { ...org, match_kind: { _eq: "expense" } }, limit: -1 },
+          loanPaid: loanExpenseSpec(orgId),
         }
       : {}),
     ...(depositsOn
@@ -177,7 +179,7 @@ export default defineEventHandler(async (event) => {
   });
 
   // ── Expense candidates ──
-  const linked = new Set((read.linked ?? []).map((r) => bankRefId(r.expense)).filter(Boolean));
+  const linked = new Set([...(read.linked ?? []).map((r) => bankRefId(r.expense)), ...loanExpenseIds(read.loanPaid)].filter(Boolean));
   const free = (read.expenses ?? []).filter((e) => !linked.has(String(e.id)));
   const expenseById = new Map(free.map((e) => [String(e.id), e]));
   const expenses = open

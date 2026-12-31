@@ -22,6 +22,7 @@ import { cents } from "#core/shared/money/charge-corrections";
 import { vendorLabel } from "#core/shared/finance/vendors";
 import { FEED_ONLY, TRANSACTION_FIELDS, bankGate, bankOrgId, bankRefId, booksStartFrom, booksStartSpecs, guardBank, isBeforeStart } from "#core/server/utils/bank";
 import { refuseRow } from "#core/server/utils/bank-row-deposit";
+import { loanExpenseSpec } from "#core/server/utils/loan-spending";
 import { bookRowExpenses, expenseIdsFor, linkedElsewhere, matchingExpenses, pickExpenseId } from "#core/server/utils/bank-row-expense";
 import { learnFromRows } from "#core/server/utils/bank-learner";
 
@@ -65,6 +66,7 @@ export default defineEventHandler(async (event) => {
       own: { collection: "payment_expenses", fields: ["id", "status", "amount"], filter: { ...org, id: { _in: [...ids.values()].flat() } }, limit: -1 },
       paid: { collection: "payment_expenses", fields: ["id", "title", "vendor", "amount", "status", "paid_date", "expense_date"], filter: { ...org, status: { _in: ["paid", "approved", "submitted"] } }, limit: -1 },
       linked: { collection: "bank_transactions", fields: ["id", "expense"], filter: { ...org, match_kind: { _eq: "expense" } }, limit: -1 },
+      loanPaid: loanExpenseSpec(orgId),
     } as any),
   )) as Record<string, any[]>;
   const start = booksStartFrom(read);

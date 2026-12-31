@@ -83,9 +83,10 @@ const fundLines = computed(() =>
 
 // ── The feed ─────────────────────────────────────────────────────────────────
 const filter = reactive({ account: "", match_kind: "", from: "", to: "" });
-const MATCH_LABEL: Record<string, string> = { none: "Not matched", deposit: "Deposit", transfer: "Transfer", expense: "Expense", ignored: "Ignored", payout: "Payout" };
+const MATCH_LABEL: Record<string, string> = { none: "Not matched", deposit: "Deposit", transfer: "Transfer", expense: "Expense", ignored: "Ignored", payout: "Payout", loan: "Loan" };
 const rows = ref<Array<BankRow & { accountName: string | null }>>([]);
 const hasMore = ref(false);
+const hasLoans = ref(false);
 const serverGroups = ref<Array<{ key: string; label: string; category: string; vendor: string | null; strength: string; reason: string | null; rowIds: string[]; count: number }>>([]);
 const page = ref(1);
 const feedLoading = ref(false);
@@ -105,6 +106,7 @@ async function loadFeed(reset: boolean, keep = false) {
     });
     rows.value = reset ? r.transactions : [...rows.value, ...r.transactions];
     hasMore.value = r.hasMore;
+    hasLoans.value = !!(r as { hasLoans?: boolean }).hasLoans;
     // Groups are read over the pages on screen: a Show More page adds its own, so they are joined by key.
     serverGroups.value = reset ? (r.groups ?? []) : mergeGroups(serverGroups.value, r.groups ?? []);
   } catch (e) {
@@ -285,6 +287,27 @@ function recordAsExpense(r: BankRow) {
   expenseRow.value = r;
   expenseOpen.value = true;
 }
+// ── Record for a Loan (docs/plan-loan-tracking.md §4.5) ──
+const loanOpen = ref(false);
+const loanRow = ref<BankRow | null>(null);
+/** §6.2 D7: admins and the Treasurer change a loan. */
+const canChangeLoans = computed(() => isAdminOfCurrentDomain.value || can("money:bill"));
+const canRecordLoan = (r: BankRow) => hasLoans.value && canChangeLoans.value && !r.beforeStart && r.match_kind === "none" && !r.pending && !r.removed_at && !!r.amount;
+function recordForLoan(r: BankRow) {
+  loanRow.value = r;
+  loanOpen.value = true;
+}
+async function undoLoan(r: BankRow) {
+  await saving.run(r.id, async () => {
+    try {
+      await $fetch(`/api/org/bank/transactions/${encodeURIComponent(r.id)}/record-loan`, { method: "DELETE", query: { orgId: selectedOrgId.value } });
+      toast.success("Loan entry undone");
+      await changed();
+    } catch (e) {
+      toast.error(errorOf(e));
+    }
+  });
+}
 /** Unmatch only: a payment recorded from the row stays, with its own Reverse. */
 async function undoMatch(r: BankRow) {
   await saving.run(r.id, async () => {
@@ -305,7 +328,7 @@ watch(payoutsVersion, () => changed());
 
 /** The row menu has something to offer. An older match before the start can still be undone. */
 const hasMatchAction = (r: BankRow) =>
-  (((r.match_kind === "none" && !r.beforeStart) || r.match_kind === "ignored") && !r.removed_at) || ["transfer", "expense", "deposit", "payout"].includes(r.match_kind ?? "");
+  (((r.match_kind === "none" && !r.beforeStart) || r.match_kind === "ignored") && !r.removed_at) || ["transfer", "expense", "deposit", "payout"].includes(r.match_kind ?? "") || (r.match_kind === "loan" && canChangeLoans.value);
 const hasPartyAction = (r: BankRow) => r.party !== undefined && (!r.removed_at || !!r.party);
 
 /** Phone (2.8): rows not yet matched among those loaded; the feed pages, so "latest N" while more remain. */
@@ -448,6 +471,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                   <DropdownMenuItem v-if="canRecordRow(r)" @select="recordAsPayment(r)"><Icon name="lucide:receipt" class="w-4 h-4 mr-2" /> Record as Payment</DropdownMenuItem>
                   <DropdownMenuItem v-if="canRecordExpense(r)" @select="recordAsExpense(r)"><Icon name="lucide:receipt-text" class="w-4 h-4 mr-2" /> Record as Expense</DropdownMenuItem>
                   <DropdownMenuItem v-if="canRecordUnnamed(r)" @select="recordAsUnidentified(r)"><Icon name="lucide:circle-help" class="w-4 h-4 mr-2" /> Record as Unidentified</DropdownMenuItem>
+                  <DropdownMenuItem v-if="canRecordLoan(r)" data-testid="bank-row-record-loan" @select="recordForLoan(r)"><Icon name="lucide:landmark" class="w-4 h-4 mr-2" /> Record for a Loan</DropdownMenuItem>
                   <DropdownMenuItem v-if="r.match_kind === 'payout' && r.payout" @select="openPayout(r.payout)"><Icon name="lucide:banknote" class="w-4 h-4 mr-2" /> View Payout</DropdownMenuItem>
                   <template v-if="hasPartyAction(r)">
                     <DropdownMenuItem v-if="!r.removed_at" @select="chooseParty(r)"><Icon name="lucide:tag" class="w-4 h-4 mr-2" /> {{ r.party ? "Change Unit or Vendor" : "Choose Unit or Vendor" }}</DropdownMenuItem>
@@ -458,6 +482,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
                     <DropdownMenuItem v-else-if="r.match_kind === 'deposit' || r.match_kind === 'payout'" @select="undoMatch(r)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Undo Match</DropdownMenuItem>
                     <DropdownMenuItem v-else-if="r.match_kind === 'transfer'" @select="unpair(r)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Undo the pair</DropdownMenuItem>
                     <DropdownMenuItem v-else-if="r.match_kind === 'expense'" @select="setKind(r, 'none')"><Icon name="lucide:unlink" class="w-4 h-4 mr-2" /> Unlink the expense</DropdownMenuItem>
+                    <DropdownMenuItem v-else-if="r.match_kind === 'loan'" @select="undoLoan(r)"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Undo Loan Entry</DropdownMenuItem>
                     <DropdownMenuItem v-else @select="setKind(r, 'none')"><Icon name="lucide:undo-2" class="w-4 h-4 mr-2" /> Put back</DropdownMenuItem>
                   </template>
                 </AppDropdownMenuContent>
@@ -472,6 +497,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
         <BankPartySheet v-if="selectedOrgId" v-model:open="partyOpen" :org-id="selectedOrgId" :row="partyRow" @done="changed" />
       </template>
       <BankRecordExpenseSheet v-if="selectedOrgId && canAct" v-model:open="expenseOpen" :org-id="selectedOrgId" :row="expenseRow" @done="changed" />
+      <BankRecordLoanSheet v-if="selectedOrgId && canAct && hasLoans" v-model:open="loanOpen" :org-id="selectedOrgId" :row="loanRow" @done="changed" />
       <ReceivablesRecordPaymentSheet v-if="selectedOrgId && canAct" v-model:open="recordOpen" :org-id="selectedOrgId" :prefill="recordPrefill" @recorded="changed" />
     </PageContainer>
   </div>

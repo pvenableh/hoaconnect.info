@@ -6,12 +6,15 @@
  * their card is Finances' own (LN.6). Every id a caller sends is looked up
  * inside their community, so another community's is 404.
  *
- * Money dated on or after the books start is refused until LN.7.
+ * Dated from the books start, an entry also makes its interest and fee expenses
+ * and names the bank account it went through (LN.7, loan-spending.ts). Record
+ * for a Loan on a feed row is `recordRowForLoan`; an undo voids all of it.
  */
 import type { H3Event } from "h3";
 import { deleteItem, readFile, updateItem } from "@directus/sdk";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
-import { guardBank } from "#core/server/utils/bank";
+import { bankGate, bankRefId, guardBank, isBeforeStart, refuseBank, refuseBeforeStart, TRANSACTION_FIELDS, transactionOut } from "#core/server/utils/bank";
+import { auditLoanSpending, loanEntryId, loanRowEntryIds, loanSpending, loanUndo } from "#core/server/utils/loan-spending";
 import { loanRowsOf, splitLoanOf } from "#core/server/utils/loan-split";
 import { createAs } from "#core/server/utils/create-as";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
@@ -19,7 +22,7 @@ import { requireFinancesModule, requireFinancesViewer } from "#core/server/utils
 import { postLedgerSafely } from "#core/server/utils/ledger-post";
 import { withKeyedLock } from "#core/server/utils/keyed-lock";
 import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
-import { booksStartFrom, booksStartSpecs } from "#core/shared/bank/past-rows";
+import { booksStartFrom, booksStartSpecs, FEED_ONLY } from "#core/shared/bank/past-rows";
 import { addDays } from "#core/shared/loans/days";
 import { planLoanRows } from "#core/shared/loans/split-rows";
 import { loanFigures, termsFrom, toCents, type ViewLine } from "#core/shared/loans/view";
@@ -181,15 +184,35 @@ function entryValues(actor: LoanActor, body: Record<string, any>) {
   if (kind === "statement") {
     return { kind, date, note, lender_owed: moneyOf(body.lender_owed, "What the lender says is owed", true), lender_interest_ytd: moneyOf(body.lender_interest_ytd, "Interest paid this year") };
   }
-  if (actor.booksStart && date >= actor.booksStart) {
-    refuse(409, `Loan money dated ${actor.booksStart} or later is recorded from the bank, which HOA Connect can't do yet.`, { code: "books_started" });
-  }
   const principal = moneyOf(body.principal, "Principal") ?? 0;
   const paying = kind === "payment" || kind === "early_paydown";
   const interest = paying || kind === "added" ? (moneyOf(body.interest, "Interest") ?? 0) : 0;
   const fee = paying || kind === "added" ? (moneyOf(body.fee, "Fee") ?? 0) : 0;
   if (principal + interest + fee <= 0) refuse(400, "Give the amount.");
   return { kind, date, note, principal, interest, fee };
+}
+
+/** Dated from the books start: the entry is the books' own, not Past Years'. */
+const afterStart = (actor: LoanActor, date: string) => !!actor.booksStart && date >= actor.booksStart;
+
+/** The entry with the spending it makes, written in one nested create. */
+async function writeEntry(event: H3Event, actor: LoanActor, loan: any, entry: Record<string, any>, reference: string | null, spend: boolean) {
+  const spending = spend
+    ? loanSpending({
+        orgId: actor.orgId,
+        userId: actor.userId,
+        entryId: entry.id,
+        date: entry.date,
+        interest: entry.interest ?? 0,
+        fee: entry.fee ?? 0,
+        fund: idOf(loan.fund),
+        lender: loan.lender ? { id: idOf(loan.lender)!, name: String(loan.lender.name) } : null,
+        reference,
+      })
+    : {};
+  await guardBank(() => createAs(ENTRIES, { ...entry, ...spending, organization: actor.orgId, loan: loan.id }, actor.userId));
+  await auditLoanSpending(actor.orgId, await requireUserSession(event), spending);
+  await postLedgerSafely(actor.orgId);
 }
 
 /** §5.1: a bank row of the same amount within 5 days may be this one. Asks until `confirmed`. */
@@ -387,6 +410,9 @@ export async function addLoan(event: H3Event, body: Record<string, any>) {
   delete values.status;
   const terms = body.terms ? termsValues(body.terms) : null;
   const draws = (Array.isArray(body.draws) ? body.draws.slice(0, 20) : []).map((d: any) => entryValues(actor, { ...d, kind: "draw" }));
+  if (draws.some((d) => afterStart(actor, d.date))) {
+    refuse(409, `A draw dated ${actor.booksStart} or later is recorded from the bank, or on the loan's page once the loan is saved.`, { code: "books_started" });
+  }
   const key = keyOf(actor.orgId, body.clientKey);
 
   return withKeyedLock(`loan:${actor.orgId}`, async () => {
@@ -453,10 +479,85 @@ export async function addEntry(event: H3Event, id: unknown, body: Record<string,
     const had = await byKey(actor.orgId, ENTRIES, key);
     if (had) return { id: had };
     await askIfInBank(actor, values, account, body.confirmed === true);
-    const row = await guardBank(() => createAs<{ id: string }>(ENTRIES, { ...values, organization: actor.orgId, loan: loan.id, bank_account: account, client_key: key }, actor.userId));
-    await postLedgerSafely(actor.orgId);
-    return { id: row.id };
+    const after = values.kind !== "statement" && afterStart(actor, values.date);
+    // Money that moved names the account it went through, or the books cannot post it.
+    if (after && values.kind !== "added" && !account) refuse(400, "Choose the bank account.", { code: "need_account" });
+    const entry = { ...values, id: loanEntryId(), bank_account: values.kind === "added" ? null : account, client_key: key };
+    await writeEntry(event, actor, loan, entry, null, after);
+    return { id: entry.id };
   });
+}
+
+/** POST /api/org/bank/transactions/:id/record-loan (§4.5): a feed row becomes one entry. */
+export async function recordRowForLoan(event: H3Event, rowId: string, body: Record<string, any>) {
+  await requireUserSession(event);
+  const actor = await loanActor(event, body.orgId, true);
+  await bankGate(event, actor.orgId, "canMatch", "Matching a bank row");
+  if (!isUuid(rowId)) refuseBank(404, "not_found");
+  return withKeyedLock(`loan:${actor.orgId}`, async () => {
+    const ids = loanRowEntryIds(actor.orgId, rowId);
+    const rows = await read({
+      row: { collection: "bank_transactions", fields: [...TRANSACTION_FIELDS], filter: inOrg(actor.orgId, { ...FEED_ONLY, id: { _eq: rowId } }), limit: 1 },
+      accounts: { collection: "bank_accounts", fields: ["id", "status"], filter: inOrg(actor.orgId), limit: -1 },
+      mine: { collection: ENTRIES, fields: ["id", "voided_at", "bank_row"], filter: inOrg(actor.orgId, { id: { _in: ids } }), limit: -1 },
+    });
+    const row = rows.row?.[0];
+    const account = row ? (rows.accounts ?? []).find((a) => a.id === bankRefId(row.account)) : null;
+    if (!row || !account || account.status === "hidden") refuseBank(404, "not_found");
+    const mine = new Map((rows.mine ?? []).map((e) => [String(e.id), e]));
+    const live = ids.find((id) => mine.has(id) && !mine.get(id)!.voided_at);
+    // A replay: the entry and the match were written together.
+    if (live && row.match_kind === "loan") return { id: live, transaction: transactionOut(row), replayed: true };
+    if (isBeforeStart(row, actor.booksStart)) refuseBeforeStart(actor.booksStart, [rowId]);
+    if (row.removed_at) refuse(409, "The bank no longer reports that row.", { code: "row_removed" });
+    if (row.pending) refuse(409, "That row is still pending at the bank. Record it once it posts.", { code: "row_pending" });
+    if ((row.match_kind ?? "none") !== "none") refuseBank(409, "already_matched");
+
+    const loan = await loanRow(actor.orgId, body.loan);
+    const amount = toCents(row.amount) ?? 0;
+    if (!amount) refuse(400, "That row has no amount.");
+    const moneyIn = amount > 0;
+    const interest = toCents(moneyOf(body.interest, "Interest") ?? 0)!;
+    const fee = toCents(moneyOf(body.fee, "Fee") ?? 0)!;
+    if (moneyIn && (interest || fee)) refuse(400, "Money received from the lender has no interest or fee.");
+    const principal = Math.abs(amount) - interest - fee;
+    if (principal < 0) refuse(400, "The interest and fee are more than the payment.");
+    const date = String(row.date).slice(0, 10);
+    const typedOn = loan.opening_owed_on ? String(loan.opening_owed_on).slice(0, 10) : null;
+    if (typedOn && date <= typedOn) refuse(409, `What the lender said was owed on ${typedOn} already counts this row.`, { code: "before_opening" });
+    const id = ids.find((x) => !mine.has(x)) ?? refuse(409, "This row was undone too many times. Record it on the loan's page instead.");
+
+    // An undone entry whose second write failed still holds the row (the field is unique).
+    const held = await read({ it: { collection: ENTRIES, fields: ["id"], filter: inOrg(actor.orgId, { bank_row: { _eq: rowId } }), limit: -1 } });
+    for (const e of held.it ?? []) await request(patch(ENTRIES, e.id, { bank_row: null }));
+
+    const name = String(row.merchant ?? row.name ?? "").replace(/\s+/g, " ").trim();
+    const entry = {
+      id,
+      date,
+      kind: moneyIn ? "draw" : body.early === true ? "early_paydown" : "payment",
+      principal: principal / 100,
+      interest: interest / 100,
+      fee: fee / 100,
+      bank_account: account!.id,
+      bank_row: { id: rowId, match_kind: "loan", matched_by: actor.userId, matched_at: new Date().toISOString() },
+    };
+    await writeEntry(event, actor, loan, entry, `Bank: ${name || "feed row"}`.slice(0, 120), !moneyIn);
+    return { id, transaction: transactionOut({ ...row, ...entry.bank_row, id: rowId }) };
+  });
+}
+
+/** DELETE the same: the row's entry undone, its expenses with it. */
+export async function unrecordRowForLoan(event: H3Event, rowId: string, orgId: unknown) {
+  await requireUserSession(event);
+  const actor = await loanActor(event, orgId, true);
+  await bankGate(event, actor.orgId, "canMatch", "Matching a bank row");
+  if (!isUuid(rowId)) refuseBank(404, "not_found");
+  const rows = await read({ it: { collection: ENTRIES, fields: ["id", "loan", "voided_at"], filter: inOrg(actor.orgId, { bank_row: { _eq: rowId }, voided_at: { _null: true } }), limit: 1 } });
+  const entry = rows.it?.[0];
+  if (!entry) return { undone: false };
+  await voidEntry(event, idOf(entry.loan), entry.id, { orgId: actor.orgId });
+  return { undone: true };
 }
 
 /** Undone, never deleted. */
@@ -464,11 +565,13 @@ export async function voidEntry(event: H3Event, id: unknown, entryId: unknown, b
   const actor = await loanActor(event, body.orgId, true);
   const loan = await loanRow(actor.orgId, id);
   if (!isUuid(String(entryId))) notFound("entry");
-  const rows = await read({ entry: { collection: ENTRIES, fields: ["id", "voided_at"], filter: inOrg(actor.orgId, { id: { _eq: String(entryId) }, loan: { _eq: loan.id } }), limit: 1 } });
+  const rows = await read({ entry: { collection: ENTRIES, fields: ["id", "voided_at", "bank_row", "interest_expense", "fee_expense", "direct_expense"], filter: inOrg(actor.orgId, { id: { _eq: String(entryId) }, loan: { _eq: loan.id } }), limit: 1 } });
   const entry = rows.entry?.[0] ?? notFound("entry");
   if (!entry.voided_at) {
     const why = textOf(body.reason, 500, "Reason");
-    await request(patch(ENTRIES, entry.id, { voided_at: new Date().toISOString(), voided_by: actor.userId, void_reason: why }));
+    await request(patch(ENTRIES, entry.id, loanUndo(entry, actor.userId, why)));
+    // The entry keeps its bank account; the row is freed so it can be recorded again.
+    if (entry.bank_row) await request(patch(ENTRIES, entry.id, { bank_row: null }));
     await postLedgerSafely(actor.orgId);
   }
   return { id: entry.id as string };
