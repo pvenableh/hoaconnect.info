@@ -1,6 +1,6 @@
 # Plan — Open questions about past finances
 
-Written 2026-12-31. A plan only: no code, schema or data has changed. Builds on
+Written 2026-12-31. The schema (OQ.1) was applied the same day; nothing else is built. Builds on
 `spec-past-books.md` (§11 who and gates, §15 PB.11 helpers) and `plan-past-years-questions.md`.
 
 **Aim:** an admin, the President, the Treasurer or the Secretary asks a named person a question about
@@ -15,7 +15,7 @@ Each has a recommendation, and the rest of the plan is written as if it were tak
 
 | # | Question | Recommendation |
 |---|---|---|
-| **D1** | **Schema:** add two collections, `past_questions` and `past_question_rows` (§5)? | Yes. Neither existing notes collection can hold a question (§4) |
+| **D1** | **Schema:** add two collections, `past_questions` and `past_question_rows` (§5)? | **Yes (Peter, 2026-12-31); applied.** Neither existing notes collection can hold a question (§4) |
 | **D2** | Which questions does a past books helper see? | Only the ones put to them. The board, admins and the bookkeeper see all of them |
 | **D3** | May a question be put to someone who cannot open Past Years? | No. The person is made a helper first, with the existing warning. The form links to Helpers |
 | **D4** | May the asker write down an answer they got by phone or in person? | Yes, marked "Written down by Pat". A former treasurer may never sign in |
@@ -142,7 +142,7 @@ So a new collection is needed, plus one that links a question to its rows.
 
 ---
 
-## 5. The schema change (yes or no)
+## 5. The schema change (applied 2026-12-31)
 
 Two new collections. No existing field changes. Both are server token only, with no permission rows,
 and `FULL_ONLY` in the community's export, like `past_helpers`.
@@ -306,7 +306,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | Id | Model | What | Tests that prove it |
 |---|---|---|---|
 | **OQ.0** | Sonnet | "Has a note" view (§8). No schema, so it can go first or alone | `VIEWS` unit test: a row with and without notes, combined with a month and a search. Worksheet test: the tab is hidden at zero and stays while chosen |
-| **OQ.1** | Sonnet | The schema script, types, export entries, `questionsReady()`. **Stops for Peter's yes** before `--apply` | Script against a fake client: a dry run makes only GETs, a second run changes nothing, a field of another type stops it, a policy on either collection stops it. Export completeness test names both collections |
+| **OQ.1** ✓ applied 2026-12-31 | Sonnet | The schema script, types and export entries. (`questionsReady()` moves to OQ.2, its first user.) | Script against a fake client: a dry run makes only GETs, a second run changes nothing, a field of another type stops it, a policy on either collection stops it. Export completeness test names both collections |
 | **OQ.2** | Sonnet | `open-questions.ts` (states, who may do what, who waits, who can be picked), `canAsk`, and the routes except files | Pure: every allowed and refused state change. Access: each role against each action, including a switched-on manager who may not ask. Routes: a helper gets only their own and 404 for others; an expired, taken-back or inactive helper gets nothing; a live row or another community's row, year, account or statement is refused; 409 on a stale answer or close; QuickBooks and demo refusals; a helper's answer is logged |
 | **OQ.3** | Opus | Review of OQ.2 for leaks, then the screen design at 375 and 1280, written into `spec-past-books.md` §14.5 | A test for each leak found. My account's Earlier History answer is identical with and without questions. The design is shown to Peter before OQ.4 |
 | **OQ.4** | Sonnet | "Waiting for you", Open Questions, the ask form, answer, close, pass on, write down, follow up. The D9 rename | Component tests: card absent when nothing waits; list grouped by person; ended access shows its two ways on; a helper sees no Open Questions button; a refusal shows in the form and keeps what was typed |

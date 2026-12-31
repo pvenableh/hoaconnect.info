@@ -4216,13 +4216,30 @@ export interface PastHelper {
 	date_updated?: string | null;
 }
 
+export interface PastQuestionRow {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The question. @required */
+	question: PastQuestion | string;
+	/** @description The past bank row; empty once its statement is removed. */
+	row?: BankTransaction | string | null;
+	/** @description The row's date, name and amount when asked. */
+	row_text?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface PastQuestion {
 	/** @primaryKey */
 	id: string;
 	/** @description The community. @required */
 	organization: HoaOrganization | string;
-	/** @description What is asked. @required */
-	question: string;
+	/** @description What is asked. */
+	question?: string;
 	/** @description The person asked. */
 	asked_member?: HoaMember | string | null;
 	/** @description Their login when asked. */
@@ -4257,23 +4274,6 @@ export interface PastQuestion {
 	closed_note?: string | null;
 	/** @description The question this follows up, if any. */
 	follows?: PastQuestion | string | null;
-	user_created?: DirectusUser | string | null;
-	date_created?: string | null;
-	user_updated?: DirectusUser | string | null;
-	date_updated?: string | null;
-}
-
-export interface PastQuestionRow {
-	/** @primaryKey */
-	id: string;
-	/** @description The community. @required */
-	organization: HoaOrganization | string;
-	/** @description The question. @required */
-	question: PastQuestion | string;
-	/** @description The past bank row; empty once its statement is removed. */
-	row?: BankTransaction | string | null;
-	/** @description The row's date, name and amount when asked. */
-	row_text?: string | null;
 	user_created?: DirectusUser | string | null;
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
