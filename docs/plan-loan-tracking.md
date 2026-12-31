@@ -499,7 +499,7 @@ named sections. The two big specs are about 40,000 tokens together, so nobody re
 | **LN.5** | Sonnet | "It's a loan" in both the card and "say it in a sentence", the split preview, and relabelling old payments | §4.3, §4.4, the mockup; `spec-past-books.md` §14.4; `spec-finance-year-parts.md` §4.2 | Schedule before worked out before nothing. An unlabelled earlier payment stops later splits. An odd amount is not split. Confirm All skips loan rows. Shared months and closed years are untouched and named. The Assistant is sent no loan figures | Done, S5. Not yet seen at 375 or 1280 |
 | **LN.6** | Sonnet | The Finances card and the not-counted line, board and owner | §6, the mockup; `spec-finance-year-parts.md` §2.7 | The owner answer has no promise, warning, file, account or id. Absent when the switch, the fund or Finances is hidden. Interest stops at shared months. No loan: the page is unchanged. The board card reads the same as the loan's page | |
 | **LN.7** | Sonnet | Record for a Loan on feed rows and by hand, with undo. Lifts LN.4's refusal | §4.5 | One entry, its expenses and the match are written together or not at all. A replay makes nothing. Undo leaves no expense. A row before the start is refused. A row already matched is refused | |
-| **LN.8** | Opus | Fund balances and the ledger: L38 to L40, `5120`, the opening entry, the cash report, R-L11, rules version 2 | §5.5; `spec-fund-ledger.md` §2, §4.0, L18, L28, L29, §7, §8; `spec-month-close.md` §6.3 | A worked example per rule, zero in every fund. Rebuild twice gives the same ledger. Fund balance equals bank after draw, payment and paydown, also across funds. The cash report ties to cash. A loan already entered by hand stops the save. A community with no loan rebuilds to the same lines | |
+| **LN.8** | Opus | Fund balances and the ledger: L38 to L40, `5120`, the opening entry, the cash report, R-L11, rules version 2 | §5.5; `spec-fund-ledger.md` §2, §4.0, L18, L28, L29, §7, §8; `spec-month-close.md` §6.3 | A worked example per rule, zero in every fund. Rebuild twice gives the same ledger. Fund balance equals bank after draw, payment and paydown, also across funds. The cash report ties to cash. A loan already entered by hand stops the save. A community with no loan rebuilds to the same lines | Done `223f92f1`, merged `59fc1f1f` |
 | **LN.9** | Sonnet | Warnings and the Finances line | §7 | Each warning just before, on and after its limit. An old balance says "can't check", never fine. Owners get none | |
 | **LN.10** | Sonnet | Upload the lender's list of payments as a CSV; the pledged-assessments reminder; the budget page's principal note (D9); the loan page's assessments comparison (§9); the guide and release notes | §4.3, §7, §9 | A list that does not add up is refused with the row. Uploading a new list keeps confirmed splits. No em dash or accounting word from §6.3's list on screen | |
 | **LN.11** | Opus | Review of the whole for leaks and double counting, the full test suite and typecheck, `check:books`, and a walk as admin, Treasurer, director, bookkeeper, helper and owner through §2's example | §2, §4, §5, §6.2 | Everything passes, the example ends at $430,136.89, and the owner finds nothing they should not | |
@@ -641,3 +641,24 @@ the lender's name in the row, from the day the loan was signed. A note alone ("L
 label only when there is one loan. Confirm All also skips a payee whose suggestion names a lender. With no
 loan, the card opens the four-step Add a Loan form, not the mockup's short form. Split Them shows to admins
 and the Treasurer.
+
+**S5 and S6 are in (2026-12-31).** S5 `550b1582`: LN.5 done, its new tests pass; typecheck not run. Two of
+its listed tests are missing ("Confirm All skips loan rows", "the Assistant is sent no loan figures"). The
+lender check now counts unlabelled payments and missing interest. S6 `223f92f1` on Opus, merged
+`59fc1f1f` with no conflict: LN.8 done, typecheck and eslint clean, 10,610 related tests pass. After the
+merge, 1,796 of 1,797 ledger, fund and loan tests pass on `main`. The one failure is from LN.4
+(`nav-hubs.test.ts` lacks its two pages) and is back with S4.
+
+**Taken by the run (S6):** the new check is `R-L11`, since `R-L10` was taken, and it also blocks marking a
+month checked. `5120` is now in the statements, which LN.3 had left it out of. A loan recorded after the
+books opened posts its own L29 on the start date, or in the earliest open month if that one is signed off.
+Listed as gaps and not posted: an entry with no bank account, an "added" amount that is neither interest
+nor a fee, and a contractor draw that does not match its expense.
+
+**Left from S5 and S6:** S7 looks at the split preview, the loan screens and the Financials report's loan
+column at 375 and 1280, and adds S5's two missing tests. LN.7 must lift LN.4's refusal of entries dated from
+the books start, or L38 to L40 post nothing for entries added in the app. After a deploy, each community
+with a ledger needs `pnpm ledger:rebuild`.
+
+**Waiting:** S7 (LN.6, LN.9) starts when Peter sends a message to the conductor's session.
+
