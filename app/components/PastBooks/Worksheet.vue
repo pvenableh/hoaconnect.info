@@ -112,6 +112,16 @@ const questionCount = computed(() => questions.answer?.questions.filter((q) => q
 watch(() => questions.helperStart, (start) => {
   if (start) helpersShown.value = true;
 });
+/** A phone shows one row of actions: these two move behind the ⋯. */
+const phoneMore = computed(() => {
+  if (!phone.value || !years.value) return [];
+  return [
+    ...(years.value.canGrant ? [{ label: "Helpers", icon: "lucide:users", testid: "helpers-toggle", onSelect: () => toggleHelpers() }] : []),
+    ...(years.value.canUpload && past.value && years.value.years.length
+      ? [{ label: "Statements and Accounts", icon: "lucide:landmark", testid: "statements-toggle", onSelect: () => { statementsShown.value = !statementsShown.value; } }]
+      : []),
+  ];
+});
 function toggleHelpers() {
   helpersShown.value = !helpersShown.value;
   if (!helpersShown.value) questions.helperStart = null;
@@ -926,12 +936,13 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
       <AppPageHeader title="Past Years" description="From bank statements. Not reviewed.">
         <template v-if="years" #actions>
           <GuidePanel screen="past-years" />
-          <AppButton v-if="questions.answer?.ready && !helperView" variant="ghost" size="sm" :aria-expanded="questionsShown" data-testid="questions-toggle" @click="questionsShown = !questionsShown">Open Questions{{ questionCount ? ` · ${questionCount}` : "" }}</AppButton>
-          <AppButton v-if="years.canGrant" variant="ghost" size="sm" :aria-expanded="helpersShown" data-testid="helpers-toggle" @click="toggleHelpers">Helpers</AppButton>
+          <AppButton v-if="questions.answer?.ready && !helperView" variant="ghost" size="sm" class="past-questions" :aria-expanded="questionsShown" data-testid="questions-toggle" @click="questionsShown = !questionsShown">{{ phone ? "Questions" : "Open Questions" }}{{ questionCount ? ` · ${questionCount}` : "" }}</AppButton>
+          <AppButton v-if="years.canGrant && !phone" variant="ghost" size="sm" :aria-expanded="helpersShown" data-testid="helpers-toggle" @click="toggleHelpers">Helpers</AppButton>
           <AppButton v-if="years.canUpload && years.startDate && !phone" variant="ghost" size="sm" data-testid="load-earlier-records" @click="referenceOpen = true">Load Earlier Records</AppButton>
+          <AppHeaderMore v-if="phoneMore.length" :items="phoneMore" all-widths />
           <template v-if="years.canUpload && past && years.years.length">
-            <AppButton variant="ghost" size="sm" :aria-expanded="statementsShown" data-testid="statements-toggle" @click="statementsShown = !statementsShown">Statements and Accounts</AppButton>
-            <AppButton size="sm" :disabled="!years.startDate" data-testid="upload-statement" @click="uploadOpen = true">Upload Statements</AppButton>
+            <AppButton v-if="!phone" variant="ghost" size="sm" :aria-expanded="statementsShown" data-testid="statements-toggle" @click="statementsShown = !statementsShown">Statements and Accounts</AppButton>
+            <AppButton size="sm" :disabled="!years.startDate" data-testid="upload-statement" @click="uploadOpen = true">{{ phone ? "Upload" : "Upload Statements" }}</AppButton>
           </template>
         </template>
       </AppPageHeader>
@@ -1354,3 +1365,12 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
     </PageContainer>
   </div>
 </template>
+
+<style scoped>
+/* The header gives each button half a phone's width; these share one row instead. */
+@media (max-width: 639.98px) {
+  .past-questions.past-questions {
+    flex: 1 1 0;
+  }
+}
+</style>

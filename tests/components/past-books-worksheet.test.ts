@@ -182,6 +182,7 @@ const { default: AskForm } = await import("../../app/components/PastBooks/AskFor
 const { default: Helpers } = await import("../../app/components/PastBooks/Helpers.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
+const AppHeaderMore = defineComponent({ props: ["items"], setup: (p) => () => h("div", { "data-testid": "header-more" }, (p.items as { label: string; testid: string; onSelect: () => void }[]).map((i) => h("button", { "data-testid": i.testid, onClick: i.onSelect }, i.label))) });
 const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots.actions?.()]) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
 const AppInput = defineComponent({
@@ -237,7 +238,7 @@ async function open() {
       components: {
         PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
         PastBooksQuestionCard: QuestionCard, PastBooksQuestionList: QuestionList, PastBooksQuestionsWaiting: QuestionsWaiting, PastBooksQuestionKept: QuestionKept, PastBooksAskForm: AskForm, PastBooksHelpers: Helpers, AppTextarea, AppSwitch,
-        PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
+        PageContainer: pass(), AppPageHeader, AppHeaderMore, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
     },
@@ -677,6 +678,15 @@ describe("keyboard at the desk", () => {
 });
 
 describe("on a phone", () => {
+  it("keeps one row of actions: Helpers and Statements and Accounts are behind the ⋯", async () => {
+    phone.value = true;
+    const w = await open();
+    const menu = w.get('[data-testid="header-more"]');
+    expect(menu.findAll("button").map((b) => b.text())).toEqual(["Statements and Accounts"]);
+    expect(w.get('[data-testid="upload-statement"]').text()).toBe("Upload");
+    expect(w.findAll('[data-testid="statements-toggle"]')).toHaveLength(1);
+  });
+
   it("labels in a sheet with the remainder above Save Lines, and offers no selecting", async () => {
     phone.value = true;
     const w = await open();
