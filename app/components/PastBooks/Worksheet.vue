@@ -934,8 +934,11 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
   <div class="min-h-screen t-bg t-text">
     <PageContainer wide class="space-y-4">
       <AppPageHeader title="Past Years" description="From bank statements. Not reviewed.">
-        <template v-if="years" #actions>
+        <template v-if="years && phone" #after-title>
           <GuidePanel screen="past-years" />
+        </template>
+        <template v-if="years" #actions>
+          <GuidePanel v-if="!phone" screen="past-years" />
           <AppButton v-if="questions.answer?.ready && !helperView" variant="ghost" size="sm" class="past-questions" :aria-expanded="questionsShown" data-testid="questions-toggle" @click="questionsShown = !questionsShown">{{ phone ? "Questions" : "Open Questions" }}{{ questionCount ? ` · ${questionCount}` : "" }}</AppButton>
           <AppButton v-if="years.canGrant && !phone" variant="ghost" size="sm" :aria-expanded="helpersShown" data-testid="helpers-toggle" @click="toggleHelpers">Helpers</AppButton>
           <AppButton v-if="years.canUpload && years.startDate && !phone" variant="ghost" size="sm" data-testid="load-earlier-records" @click="referenceOpen = true">Load Earlier Records</AppButton>

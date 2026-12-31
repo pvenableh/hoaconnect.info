@@ -183,7 +183,7 @@ const { default: Helpers } = await import("../../app/components/PastBooks/Helper
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
 const AppHeaderMore = defineComponent({ props: ["items"], setup: (p) => () => h("div", { "data-testid": "header-more" }, (p.items as { label: string; testid: string; onSelect: () => void }[]).map((i) => h("button", { "data-testid": i.testid, onClick: i.onSelect }, i.label))) });
-const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots.actions?.()]) });
+const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots["after-title"]?.(), slots.actions?.()]) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
 const AppInput = defineComponent({
   inheritAttrs: false,

@@ -146,6 +146,8 @@ const phaseClass = computed(() => `is-${phase.value}`);
           </button>
           <template v-else>{{ mounted ? shownTitle : "" }}</template>
         </h1>
+        <!-- A page's #after-title slot (a small mark that belongs to the title) teleports in here. -->
+        <div id="app-header-after" class="page-title__after" />
         <AiSummonMark v-if="mounted && shownTitle" :page="shownTitle" />
         </div>
         <p v-if="mounted && shownBlurb" class="type-body page-title__blurb" :class="phaseClass">
@@ -240,7 +242,12 @@ const phaseClass = computed(() => `is-${phase.value}`);
   display: flex;
   flex: none;
 }
+.page-title__after {
+  display: flex;
+  flex: none;
+}
 .page-title__lead:empty,
+.page-title__after:empty,
 .page-title__meta:empty,
 .page-title__actions:empty {
   display: none;
@@ -343,6 +350,13 @@ const phaseClass = computed(() => `is-${phase.value}`);
   }
   /* The assistant's mark ends the line, beside the ⋯: a pair of circles. */
   .page-title__headline > h1 {
+    margin-right: auto;
+  }
+  /* A mark after the title stays beside it; the space opens after the mark instead. */
+  .page-title__headline:has(> .page-title__after:not(:empty)) > h1 {
+    margin-right: 0;
+  }
+  .page-title__after {
     margin-right: auto;
   }
 }

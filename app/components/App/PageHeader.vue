@@ -26,7 +26,8 @@ import type { Fact, HeaderMoreItem, SplitItem, TabLineItem } from "./header-type
  * = a split button), everything else behind one ⋯ menu (`more`) at every width,
  * a facts sentence (`facts`) and a tab line (`tabs`) under the title. `actions`
  * stays for pages not yet moved and is counted by the pill-budget audit. `#lead`
- * is one small mark before the title (a status dot, AppStatusPicker). In the
+ * is one small mark before the title (a status dot, AppStatusPicker), and
+ * `#after-title` one right after it (How This Works on a phone). In the
  * outlet, `primary`/`more` teleport into the actions target and `facts`/`tabs`
  * into the meta target (the registration record itself is unchanged).
  *
@@ -135,6 +136,9 @@ watchEffect(() => {
     <Teleport v-if="mounted && $slots.lead" to="#app-header-lead">
       <slot name="lead" />
     </Teleport>
+    <Teleport v-if="mounted && $slots['after-title']" to="#app-header-after">
+      <slot name="after-title" />
+    </Teleport>
     <Teleport v-if="mounted && hasActions()" to="#app-header-actions">
       <ReuseActions />
     </Teleport>
@@ -157,6 +161,7 @@ watchEffect(() => {
         <div class="page-header__headline">
           <slot name="lead" />
           <h1 class="type-display">{{ title }}</h1>
+          <slot name="after-title" />
         </div>
         <p v-if="description" class="type-body page-header__description">
           {{ description }}
