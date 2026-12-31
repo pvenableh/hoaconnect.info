@@ -498,10 +498,10 @@ named sections. The two big specs are about 40,000 tokens together, so nobody re
 | **LN.4** | Sonnet | Routes and screens for the loan: add, change the terms, entries, lender statements, files. Money entries dated on or after the books start are refused until LN.7 | §3, §5.2, §6.2, §6.3, the mockup | Each role against each action. Another community's loan, account, fund or file is 404. A double press makes one loan. A loan with entries cannot be deleted. The file does not open for an owner | Done `cbc511be`, merged `786f43ca`. Screens not yet seen |
 | **LN.5** | Sonnet | "It's a loan" in both the card and "say it in a sentence", the split preview, and relabelling old payments | §4.3, §4.4, the mockup; `spec-past-books.md` §14.4; `spec-finance-year-parts.md` §4.2 | Schedule before worked out before nothing. An unlabelled earlier payment stops later splits. An odd amount is not split. Confirm All skips loan rows. Shared months and closed years are untouched and named. The Assistant is sent no loan figures | Done, S5. Not yet seen at 375 or 1280 |
 | **LN.6** | Sonnet | The Finances card and the not-counted line, board and owner | §6, the mockup; `spec-finance-year-parts.md` §2.7 | The owner answer has no promise, warning, file, account or id. Absent when the switch, the fund or Finances is hidden. Interest stops at shared months. No loan: the page is unchanged. The board card reads the same as the loan's page | Done `3eaf7a56`. Not yet seen |
-| **LN.7** | Sonnet | Record for a Loan on feed rows and by hand, with undo. Lifts LN.4's refusal | §4.5 | One entry, its expenses and the match are written together or not at all. A replay makes nothing. Undo leaves no expense. A row before the start is refused. A row already matched is refused | |
+| **LN.7** | Sonnet | Record for a Loan on feed rows and by hand, with undo. Lifts LN.4's refusal | §4.5 | One entry, its expenses and the match are written together or not at all. A replay makes nothing. Undo leaves no expense. A row before the start is refused. A row already matched is refused | Done `c4178df7`, `dcf27ad2`. Not yet seen |
 | **LN.8** | Opus | Fund balances and the ledger: L38 to L40, `5120`, the opening entry, the cash report, R-L11, rules version 2 | §5.5; `spec-fund-ledger.md` §2, §4.0, L18, L28, L29, §7, §8; `spec-month-close.md` §6.3 | A worked example per rule, zero in every fund. Rebuild twice gives the same ledger. Fund balance equals bank after draw, payment and paydown, also across funds. The cash report ties to cash. A loan already entered by hand stops the save. A community with no loan rebuilds to the same lines | Done `223f92f1`, merged `59fc1f1f` |
 | **LN.9** | Sonnet | Warnings and the Finances line | §7 | Each warning just before, on and after its limit. An old balance says "can't check", never fine. Owners get none | Done `6b3e8273`. Not yet seen |
-| **LN.10** | Sonnet | Upload the lender's list of payments as a CSV; the pledged-assessments reminder; the budget page's principal note (D9); the loan page's assessments comparison (§9); the guide and release notes | §4.3, §7, §9 | A list that does not add up is refused with the row. Uploading a new list keeps confirmed splits. No em dash or accounting word from §6.3's list on screen | |
+| **LN.10** | Sonnet | Upload the lender's list of payments as a CSV; the pledged-assessments reminder; the budget page's principal note (D9); the loan page's assessments comparison (§9); the guide and release notes | §4.3, §7, §9 | A list that does not add up is refused with the row. Uploading a new list keeps confirmed splits. No em dash or accounting word from §6.3's list on screen | Done `24c3f0c5`. Not yet seen |
 | **LN.11** | Opus | Review of the whole for leaks and double counting, the full test suite and typecheck, `check:books`, and a walk as admin, Treasurer, director, bookkeeper, helper and owner through §2's example | §2, §4, §5, §6.2 | Everything passes, the example ends at $430,136.89, and the owner finds nothing they should not | |
 
 **Why LN.8 comes before LN.7.** Without LN.8, fund balances would miss loan money recorded after the books
@@ -681,4 +681,22 @@ the walk must check layout at 375 and 1280 as well as behaviour. S9 also judges 
 fiscal-year difference.
 
 **Waiting:** S8 (LN.7, LN.10) starts when Peter sends a message to the conductor's session.
+
+**S8 is in (2026-12-31).** LN.7 `c4178df7`, LN.10 `24c3f0c5`, and "Paid Straight to a Contractor"
+`dcf27ad2`, which §4.2 asked for and no package's "Read" column covered. 1,411 loan, past books, fund and
+ledger tests pass on `main`; typecheck and full suite wait for S9.
+
+**Taken by the run (S8):** from the books start, money typed on the loan's page needs a bank account and
+Add a Loan refuses such draws. A fee "added by the lender" makes expenses too. Undo frees the bank row for
+recording again, and a loan's expenses cannot be linked to another row. Record for a Loan shows to admins
+and the Treasurer once a loan exists. The lender's list goes on all current terms, not later ones. Budget
+principal is paid plus still due, without early paydowns. With no books start, a contractor draw makes the
+expense too. "Who" is typed and linked to a vendor on an exact name. It is not offered in Add a Loan's
+draws.
+
+**Left for S9:** every loan screen at 375 and 1280; what happens when the bank removes a row already
+recorded for a loan (the sync was not changed).
+
+**Waiting:** S9 (LN.11) starts when Peter sends a message to the conductor's session. It is an Opus
+session: a one-word first turn, set it to Opus, then its brief.
 
