@@ -329,6 +329,16 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
   everyone.
 - The helper's answer stays on its Ledger line, and is left out of what the Assistant and search read.
 
+**Settled in the OQ.3 review:**
+
+- On the Ledger page, a property manager who cannot open Past Years sees that a helper answered, not
+  the answer.
+- A row whose record is gone is judged by the day in its saved words, so those too go once that day
+  is on or after the books' start.
+- One change at a time for a question on one server, and an answer writes the person it was put to
+  again. Accepted: on two servers within milliseconds, a pass could still land just after an answer.
+- Writing an answer down from an old screen is 409 with the question as it is, before 403.
+
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 
 **Useful early:** after OQ.4 a question with no row can be asked, answered and closed. The former

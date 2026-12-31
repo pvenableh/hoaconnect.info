@@ -33,7 +33,8 @@ import type { LedgerCategory } from "#core/shared/ledger/events";
 import { NO_ACCESS, visibilityFilter, visibleTiersFor } from "#core/shared/ledger/visibility";
 import type { LedgerViewer } from "#core/shared/ledger/visibility";
 import type { BatchSpec } from "#core/server/utils/directus-graphql";
-import { entriesForViewer } from "#core/shared/ledger/owner-view";
+import { entriesForViewer, withoutPastAnswers } from "#core/shared/ledger/owner-view";
+import { pastAccessFor } from "#core/server/utils/past-books";
 import { anyFinanceIsOn } from "#core/shared/features/feature-state";
 
 const FIELDS = [
@@ -163,9 +164,11 @@ export default defineEventHandler(async (event) => {
     .filter((t) => t.key)
     .sort((a, b) => b.count - a.count);
 
+  // An owner reads who was paid, but not the bank's wording, nor the name of another owner who was paid.
+  const shown = entriesForViewer(entries as any[], viewer, members as any[]);
   return {
-    // An owner reads who was paid, but not the bank's wording, nor the name of another owner who was paid.
-    entries: entriesForViewer(entries as any[], viewer, members as any[]),
+    // A helper's answer is for whoever reads Past Years.
+    entries: pastAccessFor(hats, null, read.org?.[0]?.modules).canRead ? shown : withoutPastAnswers(shown),
     total,
     limit,
     offset,

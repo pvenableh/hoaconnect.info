@@ -54,6 +54,18 @@ function ownerEntry<T extends Entry>(entry: T, people: RegExp | null): T {
   return { ...entry, summary: summary.replace(/^an owner/, "An owner"), payload };
 }
 
+/**
+ * A past books helper's answer, left out for someone who sees the board's tier
+ * but cannot open Past Years: a property manager without the bookkeeper grant
+ * (docs/plan-finance-open-questions.md §6). That it was answered stays.
+ */
+export const withoutPastAnswers = <T extends Entry>(entries: readonly T[]): T[] =>
+  entries.map((e) => {
+    if (e.event_type !== "past_helper_answered") return e;
+    const { answer: _withheld, ...payload } = (e.payload ?? {}) as Record<string, unknown>;
+    return { ...e, payload };
+  });
+
 /** Entries as this viewer reads them: unchanged for anyone who sees the board's tier. `members` is everyone in the community. */
 export function entriesForViewer<T extends Entry>(entries: readonly T[], viewer: LedgerViewer, members: readonly MemberName[] | null | undefined): T[] {
   if (visibleTiersFor(viewer).includes("board")) return [...entries];

@@ -74,7 +74,8 @@ export function answerAs(input: {
 }): "self" | "written" | "their_answer" | null {
   if (input.isAsked) return "self";
   if (!input.canAsk) return null;
-  return input.state === "answered" && !!input.askedUser && input.answeredBy === input.askedUser ? "their_answer" : "written";
+  // Both empty: the person's login is gone, and their answer stays theirs.
+  return input.state === "answered" && input.answeredBy === input.askedUser ? "their_answer" : "written";
 }
 
 export type WaitsOn = "person" | "askers" | null;
@@ -147,4 +148,10 @@ export function questionRowText(row: { date: string; name: string; amount: numbe
   const room = MAX_ROW_TEXT - day.length - amount.length - 6;
   const name = row.name.length > room ? `${row.name.slice(0, room - 1)}…` : row.name;
   return `${day} · ${name} · ${amount}`;
+}
+
+/** The day a saved row text names, YYYY-MM-DD, or null when it names none. */
+export function rowTextDay(text: string | null): string | null {
+  const at = Date.parse(`${(text ?? "").split(" · ")[0]} UTC`);
+  return Number.isNaN(at) ? null : new Date(at).toISOString().slice(0, 10);
 }

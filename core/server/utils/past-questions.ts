@@ -15,7 +15,7 @@
 import type { H3Event } from "h3";
 import { deleteItem, updateItems } from "@directus/sdk";
 import {
-  answerAs, askGroupOf, askGroups, mayAnswer, mayRead, MAX_ANSWER, MAX_CLOSED_NOTE, MAX_QUESTION, MAX_QUESTION_ROWS, questionRowText, questionVersion,
+  answerAs, askGroupOf, askGroups, mayAnswer, mayRead, MAX_ANSWER, MAX_CLOSED_NOTE, MAX_QUESTION, MAX_QUESTION_ROWS, questionRowText, questionVersion, rowTextDay,
   STATE_REFUSAL_TEXT, stateOf, stateRefusal, waitsForMe, waitsOn, type AskCandidate, type QuestionAction,
 } from "#core/shared/bank/open-questions";
 import { activeHelperGrant } from "#core/shared/bank/past-helpers";
@@ -30,6 +30,7 @@ import { startMonthOf } from "#core/server/utils/financial-reports";
 import { hatsOfUser } from "#core/server/utils/money-access";
 import { seatsOfMembers } from "#core/server/utils/money-approvals";
 import { orgName } from "#core/server/utils/org-name";
+import { inTurn } from "#core/server/utils/org-modules-queue";
 import { HELPER_FIELDS, helperLevelOf, helpersReady, pastAccessFor, pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
 import { memberNameByUser } from "#core/server/utils/past-helpers";
 import { yearSpecs } from "#core/server/utils/past-year-rules";
@@ -121,8 +122,10 @@ function rowOut(link: Record<string, any>, orgId: string, start: string | null) 
   const row = link.row && typeof link.row === "object" && bankRefId(link.row.organization) === orgId ? link.row : null;
   const text = (link.row_text ?? null) as string | null;
   const none = { rowId: null as string | null, date: null as string | null, amount: null as number | null, name: null as string | null, text: null as string | null, note: null as string | null };
-  // The start can move: a row on or after it is live money, so nothing of it is said.
-  if (row && !isPastRow({ date: String(row.date), source: row.source }, start)) {
+  // The start can move: a row on or after it is live money, so nothing of it is said. A row that is gone is judged by its saved words.
+  // With no start set, only an uploaded row could be asked about.
+  const past = row ? isPastRow({ date: String(row.date), source: row.source }, start) : !start || (rowTextDay(text) ?? "9999") < start;
+  if (!past) {
     return { ...none, status: "not_past" as const, note: "This row is on or after the day your books start, so it is not shown here." };
   }
   if (!row || row.removed_at) return { ...none, status: "removed" as const, text, note: "This row was removed with its statement." };
@@ -430,11 +433,13 @@ function checkStill(shown: { state: "open" | "answered" | "closed"; version: str
 
 /**
  * Writes only while the question is still in the state read, with the same
- * person and answer; otherwise 409 with what it is now.
+ * person and answer; otherwise 409 with what it is now. One change at a time
+ * for a question: Directus selects the rows a filter matches and then updates
+ * them, so two at once would both pass it.
  */
 async function writeIfStill(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>, q: Record<string, any>, patch: Record<string, unknown>) {
   const asked = bankRefId(q.asked_member);
-  const written = (await guardBank(() =>
+  const written = (await inTurn(`past-question:${q.id}`, () => guardBank(() =>
     getTypedDirectus().request(
       updateItems(
         "past_questions" as never,
@@ -454,7 +459,7 @@ async function writeIfStill(orgId: string, viewer: PastBooksViewer, read: Record
         { fields: ["id"] } as never,
       ),
     ),
-  )) as unknown[] | null;
+  ))) as unknown[] | null;
   const now = await oneQuestion(orgId, viewer, read, String(q.id));
   if (!written?.length) {
     if (!now) refusePast(404, "not_found", "That question was not found.");
@@ -485,13 +490,17 @@ export async function answerQuestion(event: H3Event, orgId: string, id: string, 
     answeredBy: bankRefId(q.answered_by),
   });
   if (how === null) refusePast(403, "not_yours", `Only ${shown.askedFor.name} can answer this. An admin, the President, the Treasurer or the Secretary can write an answer down.`);
-  if (how === "their_answer") refusePast(403, "their_answer", `${shown.askedFor.name} answered this, so only they can change the answer. Ask a follow-up instead.`);
+  // Before whose answer it is: an old screen is told what the question is now.
   checkStill(shown, "answer", body.seen);
+  if (how === "their_answer") refusePast(403, "their_answer", `${shown.askedFor.name} answered this, so only they can change the answer. Ask a follow-up instead.`);
   // Under the grant only when that is why they are here.
   const asHelper = how === "self" && viewer.helper && !viewer.access.canRead ? viewer.helper : null;
   const now = new Date().toISOString();
   const done = await writeIfStill(orgId, viewer, read, q, {
     state: "answered",
+    // Named again, so an answer never ends up under someone the question was passed to at the same moment.
+    asked_member: bankRefId(q.asked_member),
+    asked_user: askedUser,
     answer,
     answered_by: viewer.userId,
     answered_at: now,

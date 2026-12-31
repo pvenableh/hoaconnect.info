@@ -140,6 +140,23 @@ describe("who reads which tiers", () => {
     }
   });
 
+  it("a helper's answer about past finances is read by whoever opens Past Years, never by a manager who cannot", async () => {
+    ledger = [{ ...entry("h1", "past_helper_answered", "board", 7), summary: "Sam Ray (past books helper) answered a question about past finances.", payload: { question_id: "q1", answer: "Unit 4 borrowed it" } } as Entry];
+    const seat = { board_member_terms: [{ title: "director", status: "published", term_start: null, term_end: null }] };
+    const answerFor = async (over: Record<string, unknown>) => {
+      members = [membership(over)];
+      const [e] = (await read({ orgId: ORG })).entries as any[];
+      expect(e.summary).toContain("answered a question");
+      return e.payload;
+    };
+    for (const over of [seat, { role: "role-admin" }, { role: "role-pm", manager_permissions: { bookkeeper: true } }]) {
+      expect(await answerFor(over)).toEqual({ question_id: "q1", answer: "Unit 4 borrowed it" });
+    }
+    expect(await answerFor({ role: "role-pm" })).toEqual({ question_id: "q1" });
+    orgModules = { managers_may_grant_past_helpers: true };
+    expect(await answerFor({ role: "role-pm" })).toHaveProperty("answer");
+  });
+
   it("an owner reads the vendor paid, not the bank's wording nor another owner who was paid; the board reads it all", async () => {
     const paid = (id: string, vendor: string) => ({
       ...entry(id, "expense_recorded", "owners", 7),

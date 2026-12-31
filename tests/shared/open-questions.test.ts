@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   answerAs, askGroupOf, askGroups, mayAnswer, mayRead, MAX_ANSWER, MAX_QUESTION, MAX_QUESTION_ROWS, MAX_ROW_TEXT, questionRowText, questionVersion,
-  QUESTION_STATES, stateRefusal, waitsForMe, waitsOn, type AskCandidate,
+  QUESTION_STATES, rowTextDay, stateRefusal, waitsForMe, waitsOn, type AskCandidate,
 } from "#core/shared/bank/open-questions";
 import { pastBooksAccess } from "#core/shared/bank/past-access";
 import { canGrantHelpers, MANAGER_PAST_HELPERS_KEY } from "#core/shared/bank/past-helpers";
@@ -79,6 +79,8 @@ describe("who may answer", () => {
     expect(answerAs({ ...q, state: "answered", answeredBy: "u1" })).toBe("their_answer");
     expect(answerAs({ ...q, state: "answered", answeredBy: "u1", isAsked: true })).toBe("self");
     expect(answerAs({ ...q, state: "open", canAsk: false })).toBeNull();
+    // Their login is gone: the answer they typed is still theirs, not one to write over.
+    expect(answerAs({ ...q, state: "answered", askedUser: null, answeredBy: null })).toBe("their_answer");
   });
 
   it("reading: everyone who reads Past Years, else only their own", () => {
@@ -177,4 +179,7 @@ it("a row as it was when asked", () => {
   const long = questionRowText({ date: "2026-03-03", name: "x".repeat(500), amount: -1 });
   expect(long.length).toBeLessThanOrEqual(MAX_ROW_TEXT);
   expect(long.endsWith(" · −$1.00")).toBe(true);
+  // The day is read back from the words, once the row is gone.
+  expect(["2024-03-04", "2027-12-31"].map((date) => rowTextDay(questionRowText({ date, name: "Fee · 2", amount: 1 })))).toEqual(["2024-03-04", "2027-12-31"]);
+  expect([null, "", "Wire fee"].map(rowTextDay)).toEqual([null, null, null]);
 });

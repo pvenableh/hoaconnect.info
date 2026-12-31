@@ -449,6 +449,36 @@ describe("Something Looks Wrong", () => {
   });
 });
 
+describe("questions about past finances never reach an owner (docs/plan-finance-open-questions.md §2)", () => {
+  it("Earlier History, the Owners tab and the owner preview read the same with and without them, the person asked included", async () => {
+    close();
+    await share();
+    const answers = async () => {
+      const out: unknown[] = [];
+      for (const who of [WHO.bea, WHO.cy, WHO.sela]) {
+        as(who);
+        out.push(await mine());
+      }
+      as(WHO.ann);
+      out.push(await h.owners!(ev({ params: y26, query: { orgId: ORG } })));
+      out.push(await h.preview!(ev({ params: y26, query: { orgId: ORG, unitId: "u1" } })));
+      return structuredClone(out);
+    };
+    const before = await answers();
+    // Put to Bea, an owner who helps with the old books, about her own home's row: one of each state.
+    state.db.past_questions = ["open", "answered", "closed"].map((s) => ({
+      id: `q-${s}`, organization: ORG, question: "QWORDS", asked_member: P.bea.memberId, asked_user: P.bea.userId, asked_by: PERSONAS.board.userId,
+      state: s, year: 2026, account: "chk", answer: s === "open" ? null : "AWORDS", answered_by: s === "open" ? null : P.bea.userId, date_created: "2026-12-30T10:00:00Z",
+    }));
+    state.db.past_question_rows = state.db.past_questions.map((q) => ({ id: `l-${q.id}`, organization: ORG, question: q.id, row: "u1-2026-07", row_text: "Jul 2, 2026 · ZELLE · +$400.00" }));
+    fake.reset();
+    const after = await answers();
+    expect(after).toEqual(before);
+    expect(JSON.stringify(after)).not.toMatch(/QWORDS|AWORDS/);
+    expect(fake.calls.filter((c: any) => String(c.collection).startsWith("past_question"))).toEqual([]);
+  });
+});
+
 describe("the reference ledger", () => {
   const CSV = ["Unit,Date,Description,Charged,Paid", "1,2025-01-01,Dues,350.00,", "1,2025-01-04,Payment,,350.00", "2,2025-02-01,Dues,350.00,", "1,2025-08-01,Dues,350.00,"].join("\n");
   const load = (text: string, dryRun = false) => h.load!(ev({ body: { orgId: ORG, text, dryRun } }));

@@ -310,6 +310,19 @@ describe("what a helper reads", () => {
     expect(JSON.stringify(q)).not.toContain("Elsewhere");
   });
 
+  it("says nothing of a deleted row whose day is now on or after the start, nor of one with no day", async () => {
+    await twoQuestions();
+    state.db.past_question_rows!.forEach((l) => (l.row = null));
+    state.db.hoa_organizations!.find((o) => o.id === ORG)!.books_start_date = "2026-03-04";
+    for (const who of [WHO.bob, WHO.ann]) {
+      as(who);
+      const rows = (await list()).questions[0].rows;
+      expect(rows.map((r: any) => [r.status, r.text])).toEqual([["not_past", null], ["removed", "Mar 3, 2026 · ZELLE FROM J SMITH · +$1,280.00"]]);
+    }
+    state.db.past_question_rows!.forEach((l) => (l.row_text = null));
+    expect((await list()).questions[0].rows.map((r: any) => r.status)).toEqual(["not_past", "not_past"]);
+  });
+
   it("an expired, taken-back or inactive helper gets nothing", async () => {
     const ends = [
       () => (grantOf(ID.memberBob).expires_at = "2026-01-01T00:00:00Z"),
@@ -433,6 +446,37 @@ describe("passing on and closing", () => {
     expect(await refused(answer(mine, "Again"))).toMatchObject({ status: 409, reason: "changed" });
     expect(await refused(answer(q, "Again", { seen: undefined }))).toMatchObject({ status: 409, reason: "changed" });
     expect(stored(mine.id)).toMatchObject({ state: "answered", answer: "A wire to the roofer" });
+  });
+
+  it("two changes at the same moment never both land, though Directus selects before it updates", async () => {
+    (state as any).fail = { selectThenUpdate: true };
+    try {
+      const { mine, other } = await twoQuestions();
+      const both = await Promise.all([refused(close(mine, "One")), refused(close(mine, "Two"))]);
+      expect(both.filter((r: any) => r.ok)).toHaveLength(1);
+      // Ann writes Di's answer down as she passes the question to Bob: it never ends up as Bob's.
+      const mixed = await Promise.all([refused(answer(other, "Di said the roofer")), refused(pass(other, ID.memberBob))]);
+      expect(mixed.filter((r: any) => r.ok)).toHaveLength(1);
+      expect(mixed.find((r: any) => !r.ok)).toMatchObject({ status: 409, reason: "changed" });
+      expect(stored(other.id)).toMatchObject({ state: "answered", asked_member: DI.memberId });
+    } finally {
+      delete (state as any).fail;
+    }
+  });
+
+  it("an answer names the person it was put to again, so a pass from another server cannot leave it under someone else", async () => {
+    const { other } = await twoQuestions();
+    await answer(other, "Di said the roofer");
+    const write = fake.calls.filter((c: any) => c.op === "updateItems" && c.collection === "past_questions").at(-1);
+    expect(write.data).toMatchObject({ state: "answered", asked_member: DI.memberId, asked_user: DI.userId });
+  });
+
+  it("an asker writing an answer down from an old screen is told what the question is now", async () => {
+    const { mine } = await twoQuestions();
+    as(WHO.bob);
+    const q = (await answer(mine)).question;
+    as(WHO.ann);
+    expect(await refused(answer(mine, "Bob said a wire"))).toMatchObject({ status: 409, reason: "changed", data: { question: { answer: "A wire to the roofer", version: q.version } } });
   });
 
   it("writes only while the question is as it was read: the second of two at once is refused", async () => {

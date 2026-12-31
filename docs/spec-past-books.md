@@ -637,7 +637,8 @@ The board's preview as an owner shows the same.
   granter's name; `past_helper_noted` (the note in the payload) and `past_helper_suggested` under
   the helper's. Notes by the board are kept on the row, not logged. A helper's answer to a question
   writes `past_helper_answered` under their name, the answer in the payload, each time they change
-  it; the Assistant and search never read that answer (`core/shared/ai/ask.ts`).
+  it; the Assistant and search never read that answer (`core/shared/ai/ask.ts`), and the Ledger page
+  leaves it out for a property manager who cannot open Past Years (`withoutPastAnswers`).
 - **Warning** before every grant, acknowledged in the request: "A helper sees every past year's bank
   rows, including other owners' payments and the homes they paid for."
 - **Nav**: role context answers `pastHelper`; the member layout gains `past-years-helper` while a

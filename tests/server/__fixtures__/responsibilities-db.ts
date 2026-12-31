@@ -311,6 +311,8 @@ export function fakeDirectus(state: { db: Db; fail?: { failCreate?: string } }) 
         // By query: the rows it matches (none is no error), as Directus does.
         if (!Array.isArray(op.ids)) {
           const hit = rows.filter((r) => matches(db, op.collection, r, op.ids.filter));
+          // As Directus does: it selects, then updates what it selected, so another write can land between.
+          if ((opts as { selectThenUpdate?: boolean }).selectThenUpdate) for (let i = 0; i < 50; i++) await Promise.resolve();
           assertUnique(op.collection, rows, hit.map((r) => ({ id: r.id, data: op.data })));
           return hit.map((r) => Object.assign(r, op.data));
         }
