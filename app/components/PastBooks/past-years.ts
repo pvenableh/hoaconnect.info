@@ -162,7 +162,7 @@ export function stateOf(row: PastRow): RowState {
 
 const hasKind = (row: PastRow, kinds: readonly LineKind[]) => row.lines.some((l) => l.confirmed && kinds.includes(l.kind));
 
-export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "nohome" | "ignored" | "look";
+export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "nohome" | "ignored" | "look" | "notes";
 
 export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow) => boolean }> = [
   { key: "all", label: "All", keep: () => true },
@@ -174,7 +174,11 @@ export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: Pas
   { key: "nohome", label: "No home yet", keep: (r) => r.lines.some((l) => l.confirmed && lacksHome(l)) },
   { key: "ignored", label: "Ignored", keep: (r) => hasKind(r, ["not_ours"]) },
   { key: "look", label: "Needs a look", keep: (r) => ["partly", "suggested"].includes(stateOf(r)) || r.lines.some((l) => l.kind === "unexplained") },
+  { key: "notes", label: "Has a note", keep: (r) => !!r.notes?.length },
 ];
+
+/** Views whose tab shows only while they hold a row, or are open. */
+export const VIEWS_WHEN_ANY: ReadonlySet<ViewKey> = new Set(["nohome", "notes"]);
 
 export interface RowFilters {
   account: string;

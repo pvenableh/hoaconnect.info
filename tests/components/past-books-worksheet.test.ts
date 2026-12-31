@@ -132,6 +132,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
 });
 
 const { default: Worksheet } = await import("../../app/components/PastBooks/Worksheet.vue");
+const { emptyFilters, visibleRows } = await import("../../app/components/PastBooks/past-years");
 const { default: Row } = await import("../../app/components/PastBooks/Row.vue");
 const { default: LineEditor } = await import("../../app/components/PastBooks/LineEditor.vue");
 const { default: Review } = await import("../../app/components/PastBooks/Review.vue");
@@ -241,6 +242,34 @@ describe("views and filters", () => {
     expect(w.get('[data-testid="progress"]').text()).toContain("Operating checking ••6789: 3 of 7 rows labelled");
     // Whoever reads the year, not only who uploads.
     expect(w.get('[data-testid="progress-csv"]').attributes("href")).toContain("/api/org/past-books/accounts/chk/rows.csv?");
+  });
+});
+
+describe("Has a note (docs/plan-finance-open-questions.md §8)", () => {
+  const note = { id: "n1", note: "For the roof", author: "Pat Lee", byHelper: false, at: "2026-12-01T00:00:00Z" };
+
+  it("has no tab while no row carries a note", async () => {
+    world.rows.forEach((r: any) => (r.notes = []));
+    const w = await open();
+    expect(w.find('[data-tab="notes"]').exists()).toBe(false);
+  });
+
+  it("lists the rows with a note, searches within them, and keeps its tab while open", async () => {
+    for (const r of world.rows as any[]) if (["r2", "r7"].includes(r.id)) r.notes = [note];
+    const w = await open();
+    expect(w.get('[data-tab="notes"]').text()).toBe("Has a note 2");
+    await w.get('[data-tab="notes"]').trigger("click");
+    expect(ids(w)).toEqual(["r2", "r7"]);
+    await w.get('[data-testid="row-search"]').setValue("plumber");
+    expect(ids(w)).toEqual(["r7"]);
+    await w.get('[data-testid="row-search"]').setValue("nothing like this");
+    expect(ids(w)).toEqual([]);
+    expect(w.get('[data-tab="notes"]').text()).toBe("Has a note 0");
+  });
+
+  it("combines with the month", () => {
+    const rows = (world.rows as any[]).map((r) => (["r2", "r7"].includes(r.id) ? { ...r, notes: [note] } : r));
+    expect(visibleRows(rows, "notes", { ...emptyFilters(), month: "2026-05" }).map((r) => r.id)).toEqual(["r7"]);
   });
 });
 

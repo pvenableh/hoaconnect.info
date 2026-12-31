@@ -38,7 +38,7 @@ import { monthSharedText, monthSpan, monthSpans } from "#core/shared/bank/past-s
 import type { RateDraft } from "#core/shared/bank/past-questions";
 import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
 import {
-  VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, toCents, visibleRows,
+  VIEWS, VIEWS_WHEN_ANY, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, toCents, visibleRows,
   type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
@@ -269,8 +269,8 @@ const selectable = computed(() => editable.value && !phone.value);
 const side = computed(() => wide.value && !phone.value && (editable.value || suggestMode.value));
 
 const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters, names.value)).length }))
-  // "No home yet" only while there is one to name.
-  .filter((t) => t.value !== "nohome" || t.count || view.value === "nohome"));
+  // "No home yet" and "Has a note" only while there is one.
+  .filter((t) => !VIEWS_WHEN_ANY.has(t.value) || t.count || view.value === t.value));
 const visible = computed(() => visibleRows(rows.value, view.value, filters, names.value));
 const shown = computed(() => visible.value.slice(0, limit.value));
 watch([view, filters], () => {
