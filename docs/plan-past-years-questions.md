@@ -43,7 +43,7 @@ commit. No push.
   suggested as Assessment, a combined payment splits to the cent, and no row is offered as Dues when
   its amount is not dues.
 
-### Q2 — Questions for you (Opus design, Sonnet build; no schema)
+### Q2 — Questions for you (Opus design, Sonnet build; no schema) ✓ built 2026-12-30
 
 `core/shared/bank/past-questions.ts`, pure: from the year's unlabelled and suggested rows, rates,
 homes and vendors, a ranked list of questions. No model call.
@@ -63,6 +63,26 @@ homes and vendors, a ranked list of questions. No model call.
 - Homes and vendors are picked, never typed as ids.
 - **Done when:** on the fixture, answering five questions labels at least 60 rows, and every answer can
   be undone with Clear Label.
+
+**Card design** (settled 2026-12-30, before the build):
+
+- Above the rows, in the rows column, for those who label an open year. One question at a time, the
+  one covering the most money first, with "1 of N" and the rows one press away.
+- A question is answered with plain choices and pickers, then **Preview**: each row and what it
+  becomes, and the rows left out with why. Only **Label N Rows** saves. **Ask Me Later** and
+  "I don't know" put it away for the visit.
+- After saving, **Show Them** filters to those rows, where Clear Label undoes each. A payer's name
+  saved for a home stays, as with any label.
+- Five kinds, in code:
+  - *amount*: three or more deposits of one amount that is not dues and in no past rate. Opens the
+    rate form filled in (assessment, or dues).
+  - *assessment*: three or more rows the rates read as an assessment, after the rate is saved. Labels
+    them. A named payer with no home is left for the *home* question; a deposit with no name is
+    saved with no home, which the preview says (D1: never in Confirm All).
+  - *home*: a named payer of money in with no suggested home.
+  - *payee*: a payee of money out with nothing to confirm (two rows, or $1,000).
+  - *repeat*: three or more small deposits from one company over three months: other income.
+- A row whose amount is not this home's dues or an assessment is left out of a *home* answer.
 
 ### Q3 — Say it in a sentence (Sonnet; AI; no schema)
 

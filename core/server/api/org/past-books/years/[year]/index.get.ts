@@ -171,6 +171,8 @@ export default defineEventHandler(async (event) => {
   return {
     year,
     canAddVendors,
+    /** Each home's past bills: what the screen reads an answered question against (Q2). */
+    charges: viewer.access.canLabel && made?.state !== "closed" && charges ? Object.fromEntries(charges) : undefined,
     state: (made?.state ?? null) as string | null,
     source: (made?.source ?? null) as string | null,
     /** The last month owners see, and every month that is read only for it. */
@@ -212,7 +214,7 @@ export default defineEventHandler(async (event) => {
         homeChoice: suggestions?.get(String(r.id))?.unit ? null : ((s) => (s && "choose" in s ? s.reason : null))(senders.get(String(r.id))),
       })),
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
-    funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund") })),
+    funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund"), kind: (f.kind ?? null) as string | null })),
     vendors: (data.vendors ?? []).map((v) => ({ id: String(v.id), name: partyVendorLabel(v) })),
     accounts: (data.accounts ?? []).map((a) => ({ id: String(a.id), name: (a.name ?? null) as string | null, mask: (a.mask ?? null) as string | null, fund: fundOfAccount.get(String(a.id)) ?? null })),
   };

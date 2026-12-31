@@ -35,6 +35,7 @@ import { groupIdOf, groupByPayee, isStillToExplain } from "#core/shared/bank/pas
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import { monthSharedText, monthSpan } from "#core/shared/bank/past-sharing";
+import type { RateDraft } from "#core/shared/bank/past-questions";
 import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
 import {
   VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, toCents, visibleRows,
@@ -78,6 +79,10 @@ const referenceOpen = ref(false);
 const statementsShown = ref(false);
 /** The Helpers section (PB.11), for those who may grant. */
 const helpersShown = ref(false);
+/** Questions put away for this visit (Q2): "Ask Me Later" and "I don't know". */
+const putAway = ref(new Set<string>());
+/** A rate an answered question starts the rate form with. */
+const rateDraft = shallowRef<RateDraft | null>(null);
 /** The row whose notes are open (PB.11). */
 const notesId = ref<string | null>(null);
 /** Split by Fund's proposal for the selected rows, until confirmed or put away. */
@@ -292,6 +297,7 @@ const chips = computed(() => {
     { key: "fund", label: filters.fund ? names.value.fund(filters.fund) : "" },
     { key: "month", label: filters.month ? monthLabel(filters.month) : "" },
     { key: "payee", label: filters.payee ? payeeName(filters.payee) : "" },
+    { key: "only", label: filters.only ? "Your last answer" : "" },
   ].filter((c) => filters[c.key as keyof typeof filters]);
 });
 const payeeName = (id: string) => {
@@ -356,7 +362,7 @@ function closeBulk() {
   if (side.value) selected.value = [];
   bulkOpen.value = false;
 }
-const panelClass = "col-start-2 row-start-1 sticky top-[calc(var(--app-chrome-h,4rem)+0.5rem)] max-h-[calc(100dvh-var(--app-chrome-h,4rem)-var(--app-dock-h,5.5rem)-var(--safe-bottom,0px)-1.5rem)] self-start overflow-y-auto";
+const panelClass = "col-start-2 row-start-1 row-span-2 sticky top-[calc(var(--app-chrome-h,4rem)+0.5rem)] max-h-[calc(100dvh-var(--app-chrome-h,4rem)-var(--app-dock-h,5.5rem)-var(--safe-bottom,0px)-1.5rem)] self-start overflow-y-auto";
 /** The top of the list: its view tabs. */
 const rowsTop = ref<HTMLElement | null>(null);
 const bringUp = async (el: Ref<HTMLElement | null>) => {
@@ -759,6 +765,24 @@ function seeNameless() {
   void bringUp(rowsTop);
 }
 
+// ── Questions for you (Q2) ──
+
+function answerWithRate(draft: RateDraft) {
+  rateDraft.value = draft;
+  section.value = "rates";
+}
+
+/** A saved rate changes what every row is suggested as. */
+function ratesSaved() {
+  if (chosen.value != null) void loadYear(chosen.value).catch((e) => toast.error(errorOf(e)));
+}
+
+function seeAnswered(ids: string[]) {
+  view.value = "all";
+  Object.assign(filters, emptyFilters(), { only: ids.join(",") });
+  void bringUp(rowsTop);
+}
+
 // ── Still to explain (E.4) ──
 const explainText = computed(() => {
   const n = visible.value.length;
@@ -915,7 +939,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
 
           <AppTabLine v-model="section" :items="sections" label="Past year" data-testid="past-sections" />
 
-          <PastBooksRates v-if="section === 'rates'" :org-id="selectedOrgId!" :closed="closed" />
+          <PastBooksRates v-if="section === 'rates'" :org-id="selectedOrgId!" :closed="closed" :draft="rateDraft" @drafted="rateDraft = null" @saved="ratesSaved" />
 
           <PastBooksOwners v-else-if="section === 'owners'" :key="`owners-${data.year}`" :org-id="selectedOrgId!" :year="data.year" :read-only="false" :closed="closed" @changed="refreshYear" @rows="seeMonth" />
 
@@ -950,7 +974,23 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
             </template>
           </template>
 
-          <div v-else ref="rowsPart" :class="side ? 'grid grid-cols-[minmax(0,1fr)_23rem] items-start gap-4' : 'space-y-4'">
+          <div v-else ref="rowsPart" :class="side ? 'grid grid-cols-[minmax(0,1fr)_23rem] grid-rows-[auto_1fr] items-start gap-x-4' : 'space-y-4'">
+            <PastBooksQuestions
+              v-if="editable"
+              :class="side ? 'col-start-1 row-start-1 mb-4 min-w-0' : ''"
+              :key="`questions-${data.year}`"
+              :year="data"
+              :org-id="selectedOrgId!"
+              :put-away="putAway"
+              :saving="saving.is('payee')"
+              :server-error="openId || docked === 'bulk' ? '' : serverError"
+              :label="labelPayee"
+              @put-away="(id) => (putAway = new Set([...putAway, id]))"
+              @rate="answerWithRate"
+              @see="seeAnswered"
+              @vendor-added="addVendor"
+            />
+
             <!-- Who the money was with: above the rows, or beside them until a row is picked. -->
             <div v-if="editable" v-show="!side || !docked" class="space-y-4" :class="side ? panelClass : ''" data-testid="past-answers">
               <PastBooksTransfers
@@ -981,7 +1021,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               />
             </div>
 
-            <div class="min-w-0 space-y-4" :class="side ? 'col-start-1 row-start-1' : ''">
+            <div class="min-w-0 space-y-4" :class="side ? 'col-start-1 row-start-2' : ''">
               <div ref="rowsTop" class="scroll-mt-[calc(var(--app-chrome-h,4rem)+0.5rem)]">
                 <AppTabLine v-model="view" :items="tabs" label="Rows" />
               </div>

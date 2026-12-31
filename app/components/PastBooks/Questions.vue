@@ -1,0 +1,249 @@
+<!--
+  Questions — "Questions for you" above the rows of a past year
+  (docs/plan-past-years-questions.md Q2; docs/spec-past-books.md §14.4). One
+  question at a time, the most money first. Choose an answer, read the preview
+  of what each row becomes, then confirm. The worksheet does the writing; the
+  questions and the arithmetic are `core/shared/bank/past-questions.ts`.
+-->
+<script setup lang="ts">
+import { fdate, money } from "~/components/Bank/bank";
+import { pastQuestions, planAnswer, rateDraftFor, type Question, type QuestionAnswer, type RateDraft } from "#core/shared/bank/past-questions";
+import { EXPENSE_CATEGORIES, lineSummary, namesOf, suggestedRowLines, wireLine, type YearAnswer } from "./past-years";
+
+type Choice = "label" | "home" | "vendor" | "loan" | "own" | "income";
+
+const props = defineProps<{
+  year: YearAnswer;
+  orgId: string;
+  /** Questions put away for this visit. */
+  putAway: ReadonlySet<string>;
+  saving?: boolean;
+  serverError?: string;
+  /** Labels these rows with their own lines; true when all of them took it. */
+  label: (parts: Array<{ rows: Array<{ rowId: string; lines: Array<Record<string, unknown>> }> }>) => Promise<boolean>;
+}>();
+const emit = defineEmits<{
+  "put-away": [id: string];
+  rate: [draft: RateDraft];
+  see: [rowIds: string[]];
+  "vendor-added": [vendor: { id: string; name: string }];
+}>();
+
+const facts = computed(() => ({
+  rows: props.year.rows,
+  charges: new Map(Object.entries(props.year.charges ?? {})),
+  lockedMonths: new Set(props.year.lockedMonths ?? []),
+}));
+const questions = computed(() => pastQuestions(facts.value).filter((q) => !props.putAway.has(`${props.year.year}|${q.id}`)));
+const current = computed<Question | null>(() => questions.value[0] ?? null);
+const names = computed(() => namesOf(props.year));
+const byId = computed(() => new Map(props.year.rows.map((r) => [r.id, r])));
+const rowsOfCurrent = computed(() => current.value?.rowIds.map((id) => byId.value.get(id)!).filter(Boolean) ?? []);
+
+// ── The answer being made ──
+
+const choice = ref<Choice>("home");
+const unit = ref("");
+const vendor = ref("");
+const category = ref("");
+const note = ref("");
+const previewing = ref(false);
+const rowsShown = ref(false);
+/** The rows the last answer labelled. */
+const done = ref<string[]>([]);
+
+const CHOICES: Readonly<Record<Question["kind"], Array<{ key: Choice; label: string }>>> = {
+  amount: [],
+  assessment: [{ key: "label", label: "Label Them" }],
+  home: [{ key: "home", label: "A Home" }, { key: "income", label: "Other Income" }, { key: "loan", label: "A Loan" }, { key: "own", label: "Our Own Account" }],
+  payee: [{ key: "vendor", label: "A Company or Person" }, { key: "loan", label: "A Loan Payment" }, { key: "own", label: "Our Own Account" }],
+  repeat: [{ key: "income", label: "Laundry or Other Income" }, { key: "home", label: "An Owner" }, { key: "loan", label: "A Loan" }, { key: "own", label: "Our Own Account" }],
+};
+
+watch(
+  () => current.value?.id,
+  () => {
+    const q = current.value;
+    choice.value = q ? (CHOICES[q.kind][0]?.key ?? "label") : "home";
+    unit.value = vendor.value = category.value = "";
+    note.value = q?.kind === "repeat" ? "Laundry" : "";
+    previewing.value = rowsShown.value = false;
+  },
+  { immediate: true },
+);
+watch([choice, unit, vendor, category, note], () => (previewing.value = false));
+
+const answer = computed<QuestionAnswer | null>(() => {
+  switch (choice.value) {
+    case "label": return { type: "label" };
+    case "home": return unit.value ? { type: "home", unit: unit.value, unitLabel: names.value.unit(unit.value) } : null;
+    case "vendor": return category.value ? { type: "vendor", vendor: vendor.value || null, category: category.value } : null;
+    case "loan": return { type: "loan", vendor: vendor.value || null };
+    case "own": return { type: "own" };
+    default: return note.value.trim() ? { type: "income", note: note.value.trim() } : null;
+  }
+});
+
+const plan = computed(() => {
+  if (!previewing.value || !current.value || !answer.value) return null;
+  return planAnswer(current.value, answer.value, {
+    ...facts.value,
+    accounts: props.year.accounts,
+    funds: props.year.funds,
+    fundsOn: props.year.fundsOn,
+    startDate: props.year.startDate,
+    units: new Set(props.year.units.map((u) => u.id)),
+  });
+});
+
+const preview = computed(() =>
+  (plan.value?.rows ?? []).map(({ rowId, lines }) => {
+    const row = byId.value.get(rowId)!;
+    const shown = suggestedRowLines({ rowId, reason: "", why: [], problem: null, lines: lines.map(wireLine) });
+    return {
+      row,
+      becomes: shown.map((l, i) => [lineSummary(l, names.value), lines.length > 1 ? money(Math.abs(l.amount)) : "", lines[i]!.note ?? ""].filter(Boolean).join(" · ")).join(" + "),
+    };
+  }),
+);
+const leftOut = computed(() => (plan.value?.left ?? []).map((l) => ({ row: byId.value.get(l.rowId)!, why: l.why })));
+const noHome = computed(() => (choice.value === "label" ? (plan.value?.rows ?? []).filter((r) => r.lines.some((l) => !l.unitId)).length : 0));
+const rowsWord = (n: number) => (n === 1 ? "1 row" : `${n.toLocaleString("en-US")} rows`);
+
+async function confirm() {
+  const rows = plan.value?.rows ?? [];
+  if (!rows.length || props.saving) return;
+  const ids = rows.map((r) => r.rowId);
+  if (await props.label([{ rows: rows.map((r) => ({ rowId: r.rowId, lines: r.lines.map(wireLine) })) }])) {
+    done.value = ids;
+    previewing.value = false;
+  }
+}
+
+const putAway = () => current.value && emit("put-away", `${props.year.year}|${current.value.id}`);
+const rate = (stream: "dues" | "assessment") => emit("rate", rateDraftFor(current.value!, stream));
+
+function added(v: { id: string; label: string } | null) {
+  if (v && !props.year.vendors.some((x) => x.id === v.id)) emit("vendor-added", { id: v.id, name: v.label });
+}
+
+const id = useId();
+const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
+</script>
+
+<template>
+  <section v-if="current || done.length" class="ios-card p-4 space-y-3" :aria-labelledby="`${id}-title`" data-testid="past-questions">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 :id="`${id}-title`" class="type-card t-text">Questions for you</h2>
+      <span v-if="current" class="type-meta t-text-muted tabular-nums" data-testid="question-count">{{ questions.length === 1 ? "1 question" : `${questions.length} questions` }} · most money first</span>
+    </div>
+
+    <p v-if="done.length" class="text-sm t-text" role="status" data-testid="question-done">
+      Labelled {{ rowsWord(done.length) }}. To undo one, open it and choose Clear Label.
+      <AppButton size="sm" variant="ghost" data-testid="question-show" @click="emit('see', done)">Show Them</AppButton>
+    </p>
+
+    <div v-if="current" class="space-y-3" :data-question="current.id">
+      <p class="text-sm font-medium t-text break-words tabular-nums" data-testid="question-title">{{ current.title }}</p>
+      <p v-if="current.hint" class="text-sm t-text-muted">{{ current.hint }}</p>
+      <AppButton size="sm" variant="link" class="h-auto p-0" :aria-expanded="rowsShown" data-testid="question-rows" @click="rowsShown = !rowsShown">
+        {{ rowsShown ? "Hide the rows" : `See the ${rowsWord(current.rowIds.length)}` }}
+      </AppButton>
+      <ul v-if="rowsShown" class="max-h-60 divide-y overflow-y-auto rounded-xl border text-sm tabular-nums">
+        <li v-for="r in rowsOfCurrent" :key="r.id" class="flex flex-wrap gap-x-3 px-3 py-2">
+          <span class="t-text-muted">{{ fdate(r.date) }}</span>
+          <span class="min-w-0 flex-1 break-words t-text">{{ r.name }}</span>
+          <span class="t-text">{{ money(Math.abs(r.amount)) }}</span>
+        </li>
+      </ul>
+
+      <div v-if="current.kind === 'amount'" class="space-y-2">
+        <p class="text-sm t-text-muted">Say what it was and the rate form opens, filled in. Once it is saved, these rows are suggested from it.</p>
+        <div class="flex flex-wrap gap-2">
+          <AppButton size="sm" data-testid="question-assessment" @click="rate('assessment')">It Was an Assessment</AppButton>
+          <AppButton size="sm" variant="outline" data-testid="question-dues" @click="rate('dues')">It Was the Dues</AppButton>
+          <AppButton size="sm" variant="ghost" data-testid="question-later" @click="putAway">Ask Me Later</AppButton>
+        </div>
+      </div>
+
+      <template v-else>
+        <div v-if="CHOICES[current.kind].length > 1" class="flex flex-wrap gap-2" role="group" aria-label="What it is">
+          <AppButton v-for="c in CHOICES[current.kind]" :key="c.key" size="sm" :variant="choice === c.key ? 'default' : 'outline'" :aria-pressed="choice === c.key" :data-choice="c.key" @click="choice = c.key">{{ c.label }}</AppButton>
+        </div>
+
+        <div v-if="choice === 'home'" class="max-w-sm space-y-1">
+          <Label :for="`${id}-home`">Home</Label>
+          <select :id="`${id}-home`" v-model="unit" :class="selectClass" data-testid="question-home">
+            <option value="">Choose a home</option>
+            <option v-for="u in year.units" :key="u.id" :value="u.id">{{ u.label }}</option>
+          </select>
+        </div>
+        <div v-else-if="choice === 'income'" class="max-w-sm space-y-1">
+          <Label :for="`${id}-note`">What it is</Label>
+          <AppInput :id="`${id}-note`" v-model="note" placeholder="Laundry, parking, a rental" data-testid="question-note" />
+        </div>
+        <div v-else-if="choice === 'vendor' || (choice === 'loan' && current.direction === 'out')" class="grid max-w-xl gap-3 sm:grid-cols-2">
+          <div v-if="choice === 'vendor'" class="space-y-1">
+            <Label :for="`${id}-category`">What it was for</Label>
+            <select :id="`${id}-category`" v-model="category" :class="selectClass" data-testid="question-category">
+              <option value="">Choose a category</option>
+              <option v-for="c in EXPENSE_CATEGORIES" :key="c.key" :value="c.key">{{ c.label }}</option>
+            </select>
+          </div>
+          <div v-if="year.canAddVendors" class="space-y-1">
+            <Label :for="`${id}-vendor`">{{ choice === "loan" ? "Lender (optional)" : "Vendor (optional)" }}</Label>
+            <VendorsPicker
+              :key="current.id"
+              :org-id="orgId"
+              :input-id="`${id}-vendor`"
+              :model-value="vendor || null"
+              :label="vendor ? names.vendor(vendor) : ''"
+              :offer="current.who"
+              :category="choice === 'loan' ? 'other' : category || null"
+              @update:model-value="vendor = $event ?? ''"
+              @picked="added"
+            />
+          </div>
+          <div v-else-if="year.vendors.length" class="space-y-1">
+            <Label :for="`${id}-vendor`">{{ choice === "loan" ? "Lender (optional)" : "Vendor (optional)" }}</Label>
+            <select :id="`${id}-vendor`" v-model="vendor" :class="selectClass" data-testid="question-vendor">
+              <option value="">None</option>
+              <option v-for="v in year.vendors" :key="v.id" :value="v.id">{{ v.name }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div v-if="!previewing" class="flex flex-wrap gap-2">
+          <AppButton size="sm" :disabled="!answer" data-testid="question-preview" @click="previewing = true">Preview</AppButton>
+          <AppButton size="sm" variant="ghost" data-testid="question-later" @click="putAway">Ask Me Later</AppButton>
+          <AppButton size="sm" variant="ghost" data-testid="question-unknown" @click="putAway">I Don't Know</AppButton>
+        </div>
+
+        <div v-else-if="plan" class="space-y-2" data-testid="question-plan">
+          <p class="text-sm t-text">
+            {{ preview.length ? `${rowsWord(preview.length)} will be labelled. Nothing is saved until you confirm.` : "No row can be labelled this way." }}
+            <template v-if="noHome">{{ noHome === 1 ? "1 is saved with no home" : `${noHome} are saved with no home` }}, to be named later.</template>
+          </p>
+          <ul v-if="preview.length" class="max-h-60 divide-y overflow-y-auto rounded-xl border text-sm tabular-nums" data-testid="question-changes">
+            <li v-for="p in preview" :key="p.row.id" class="px-3 py-2">
+              <span class="block break-words t-text">{{ fdate(p.row.date) }} · {{ p.row.name }} · {{ money(Math.abs(p.row.amount)) }}</span>
+              <span class="block text-xs t-text-muted">{{ p.becomes }}</span>
+            </li>
+          </ul>
+          <details v-if="leftOut.length" class="text-sm" data-testid="question-left">
+            <summary class="cursor-pointer t-text">{{ rowsWord(leftOut.length) }} left for you</summary>
+            <ul class="mt-1 space-y-0.5 t-text-muted tabular-nums">
+              <li v-for="l in leftOut" :key="l.row.id">{{ fdate(l.row.date) }} · {{ l.row.name }}: {{ l.why }}</li>
+            </ul>
+          </details>
+          <div class="flex flex-wrap gap-2">
+            <AppButton v-if="preview.length" size="sm" :saving="saving" data-testid="question-confirm" @click="confirm">Label {{ preview.length === 1 ? "1 Row" : `${preview.length} Rows` }}</AppButton>
+            <AppButton size="sm" variant="ghost" @click="previewing = false">Back</AppButton>
+            <AppButton v-if="!preview.length" size="sm" variant="ghost" @click="putAway">Ask Me Later</AppButton>
+          </div>
+        </div>
+      </template>
+      <p v-if="serverError && previewing" role="alert" class="text-sm text-destructive">{{ serverError }}</p>
+    </div>
+  </section>
+</template>

@@ -137,6 +137,7 @@ const { default: LineEditor } = await import("../../app/components/PastBooks/Lin
 const { default: Review } = await import("../../app/components/PastBooks/Review.vue");
 const { default: Transfers } = await import("../../app/components/PastBooks/Transfers.vue");
 const { default: Payees } = await import("../../app/components/PastBooks/Payees.vue");
+const { default: Questions } = await import("../../app/components/PastBooks/Questions.vue");
 const { default: VendorsPicker } = await import("../../app/components/Vendors/Picker.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
@@ -181,7 +182,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
+        PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
         PageContainer: pass(), AppPageHeader, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -998,5 +999,45 @@ describe("faster labelling (docs/plan-past-years-labelling-speed.md)", () => {
     await w.get('[data-testid="payee-confirm"]').trigger("click");
     await flushPromises();
     expect(writes()[0]!.body.rows[0].lines.map((l: any) => [l.category, l.amount])).toEqual([["assessment", 2634.61], ["dues", 400]]);
+  });
+});
+
+describe("questions for you", () => {
+  const asked = () => [
+    row("q1", "2026-03-01", 500, "ZELLE FROM JANE DOE", { payeeKey: payeeKey({ name: "ZELLE FROM JANE DOE" }) }),
+    row("q2", "2026-04-01", 500, "ZELLE FROM JANE DOE", { payeeKey: payeeKey({ name: "ZELLE FROM JANE DOE" }) }),
+  ];
+  const card = (w: VueWrapper) => w.get('[data-testid="past-questions"]');
+
+  it("previews what each row becomes, and writes only on confirm", async () => {
+    world.rows = asked();
+    const w = await open();
+    expect(card(w).text()).toContain("Which home does");
+    await card(w).get('[data-testid="question-home"]').setValue("u4b");
+    await card(w).get('[data-testid="question-preview"]').trigger("click");
+    expect(card(w).get('[data-testid="question-changes"]').findAll("li")).toHaveLength(2);
+    expect(writes()).toEqual([]);
+    await card(w).get('[data-testid="question-confirm"]').trigger("click");
+    await flushPromises();
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]).toMatchObject({ url: "/api/org/past-books/lines/bulk", body: { rows: [{ rowId: "q1", lines: [{ kind: "owner_payment", unit: "u4b", amount: 500 }] }, { rowId: "q2" }] } });
+    await card(w).get('[data-testid="question-show"]').trigger("click");
+    expect(ids(w)).toEqual(["q1", "q2"]);
+  });
+
+  it("Ask Me Later puts the question away without writing", async () => {
+    world.rows = asked();
+    const w = await open();
+    await card(w).get('[data-testid="question-later"]').trigger("click");
+    expect(w.find('[data-testid="past-questions"]').exists()).toBe(false);
+    expect(writes()).toEqual([]);
+  });
+
+  it("is not shown in a closed year", async () => {
+    world.rows = asked();
+    world.state = "closed";
+    const w = await open();
+    expect(w.find('[data-testid="past-questions"]').exists()).toBe(false);
+    world.state = "working";
   });
 });

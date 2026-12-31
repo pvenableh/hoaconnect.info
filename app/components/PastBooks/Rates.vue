@@ -10,14 +10,20 @@
 import { monthSharedText } from "#core/shared/bank/past-sharing";
 import { toast } from "vue-sonner";
 import { errorOf, money } from "~/components/Bank/bank";
+import type { RateDraft } from "#core/shared/bank/past-questions";
 import { addMonths, monthsBetween, RATE_FREQUENCIES, RATE_FREQUENCY_TEXT, RATE_METHODS, RATE_STREAMS, type RateFrequency, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
 import {
   FREQUENCY_LABELS, METHOD_LABELS, STREAM_LABELS, fundLinesText, monthLabel, rateProblem, whoOf,
   type RateSuggestion, type RateWire, type RatesAnswer,
 } from "./past-years";
 
-const props = defineProps<{ orgId: string; closed: boolean }>();
-const emit = defineEmits<{ saved: [] }>();
+const props = defineProps<{
+  orgId: string;
+  closed: boolean;
+  /** A rate to start the form with: an answered question's (Q2). */
+  draft?: RateDraft | null;
+}>();
+const emit = defineEmits<{ saved: []; drafted: [] }>();
 const { confirm } = useConfirm();
 
 const sheet = ref<RatesAnswer | null>(null);
@@ -30,6 +36,8 @@ async function load() {
   failed.value = "";
   try {
     sheet.value = await $fetch<RatesAnswer>("/api/org/past-books/rates", { query: { orgId: props.orgId } });
+    if (props.draft && editable.value) startWith(props.draft);
+    if (props.draft) emit("drafted");
   } catch (e) {
     failed.value = errorOf(e);
   }
@@ -174,6 +182,12 @@ async function suggest() {
   } finally {
     suggesting.value = false;
   }
+}
+
+/** An assessment goes to the special assessment fund when there is one. */
+function startWith(d: RateDraft) {
+  const special = d.stream === "assessment" ? sheet.value?.funds.find((f) => f.kind === "special_assessment") : null;
+  open(null, { ...d, ...(special ? { lines: [{ fundId: special.id, value: "" }] } : {}) });
 }
 
 const useSuggestion = (s: RateSuggestion) =>

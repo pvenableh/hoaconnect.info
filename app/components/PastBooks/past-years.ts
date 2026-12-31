@@ -11,6 +11,7 @@ import {
 } from "#core/shared/bank/row-lines";
 import type { Figure, YearSummary } from "#core/shared/bank/past-summary";
 import { groupIdOf, isStillToExplain } from "#core/shared/bank/past-payees";
+import type { HomeCharges } from "#core/shared/bank/past-charges";
 import type { Comparison } from "#core/shared/bank/old-records";
 import type { FundFigures } from "#core/shared/bank/past-year-figures";
 import { RATE_REFUSAL_TEXT, rateRefusal, type PastRate, type RateFrequency, type RateFundLine, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
@@ -139,9 +140,11 @@ export interface YearAnswer {
   /** May add a vendor from a line (money entry, Expenses on). */
   canAddVendors?: boolean;
   helper?: HelperView | null;
+  /** Each home's past bills, by home; sent to those who label an open year. */
+  charges?: Record<string, HomeCharges>;
   rows: PastRow[];
   units: Array<{ id: string; label: string }>;
-  funds: Named[];
+  funds: Array<Named & { kind?: string | null }>;
   vendors: Named[];
   accounts: Array<{ id: string; name: string | null; mask: string | null; fund: string | null }>;
 }
@@ -180,9 +183,11 @@ export interface RowFilters {
   payee: string;
   /** Words to find: every one must be on the row. */
   search: string;
+  /** Row ids, comma-separated: the rows the last answered question labelled. */
+  only: string;
 }
 
-export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "", payee: "", search: "" });
+export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "", payee: "", search: "", only: "" });
 
 const plain = (text: string) => text.toLowerCase().replace(/[$,]/g, "");
 
@@ -217,6 +222,7 @@ export function matchesFilters(row: PastRow, f: RowFilters, names?: Names): bool
   if (f.fund && !row.lines.some((l) => l.fund === f.fund)) return false;
   if (f.payee && groupIdOf(row) !== f.payee) return false;
   if (f.search && !matchesSearch(row, f.search, names)) return false;
+  if (f.only && !f.only.split(",").includes(row.id)) return false;
   return !f.month || row.date.startsWith(f.month);
 }
 

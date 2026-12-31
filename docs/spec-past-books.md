@@ -853,6 +853,36 @@ CSV whose account already has a column map.
 - A suggestion counts as unlabelled: "Suggested by the assistant · not counted until confirmed".
 - Closed year: read only, "Closed Feb 2, 2027 by Pat Lee".
 
+### 14.4 Questions for you
+
+`core/shared/bank/past-questions.ts` (pure, no model call) and `PastBooks/Questions.vue`. Above the
+rows of an open year, for those who label (never a helper): one question at a time, the one covering
+the most money first, with its rows one press away. Rows with lines, rows in months shared with
+owners, transfers and the bank's own interest and fees are never asked about.
+
+| Kind | Raised when | Answers |
+|---|---|---|
+| amount | 3+ deposits of one amount of $100 or more that no past rate reads as dues or an assessment | Opens the rate form filled in: assessment (once, to the special assessment fund when there is one) or monthly dues, from the earliest row's month |
+| assessment | 3+ rows of one amount the rates read as an assessment, naming a home or nobody | Labels them as suggested |
+| home | A named payer of money in with no suggested home | A home; other income; a loan; our own account |
+| payee | A payee of money out with nothing to confirm, on 2+ rows or $1,000+ | Category and vendor; a loan payment; our own account |
+| repeat | 3+ deposits from one company, not a person rail, in 3+ months, each under a month's dues ($500 with none on record) | Other income ("Laundry"); an owner's home; a loan; our own account |
+
+- **Preview, then Label N Rows.** `planAnswer` gives each row's lines, checked with `lineRefusal`,
+  and the rows left out with why. Nothing is written until confirmed; the write is `lines/bulk`, so
+  a home answer also saves the payer's name.
+- A home answer reads each amount as a suggestion would (§6.4): dues, assessment or both. A misfit
+  is left out.
+- A loan payment is expense, Other, the lender as vendor, note "Loan payment"; loan money in is a
+  transfer with note "Loan" (`spec-bank-history-import.md` F18).
+- An assessment answer may save deposits with no home. The preview says how many; Confirm All still
+  never does (D1).
+- **Ask Me Later** and **I Don't Know** put the question away until the page is left.
+- **Undo:** Show Them lists the rows just labelled; Clear Label on each removes it. The payer's saved
+  name stays, so those rows are then suggested for that home.
+- The year's read sends `charges` (each home's past bills) to those who label an open year, and each
+  fund's `kind`.
+
 ---
 
 ## 15. Build order (replaces the plan's PB.1–PB.9 rows)
