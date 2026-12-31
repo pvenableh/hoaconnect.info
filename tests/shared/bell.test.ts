@@ -253,3 +253,17 @@ describe("keeping the live list coherent", () => {
     expect(counts).toEqual({ task: 2, meeting: 1 });
   });
 });
+
+describe("a question about past finances (docs/plan-finance-open-questions.md §7)", () => {
+  const notice = toBellNotification(row({ collection: "past_questions", item: "q-1", subject: "Pat Lee asked you a question about past finances", message: "" }));
+
+  it("is its own kind, muted with Requests, never an announcement", () => {
+    expect(notice.type).toBe("question");
+    expect(categoryForType(notice.type)).toBe("request");
+    expect(notice.subtitle).toBeUndefined();
+  });
+
+  it("opens the question on Past Years", () => {
+    expect(notificationTargetPath(notice)).toBe("/admin/past-years?question=q-1");
+  });
+});

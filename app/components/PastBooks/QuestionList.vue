@@ -11,6 +11,10 @@ const props = defineProps<{ store: OpenQuestionsStore; orgId: string; canGrant?:
 const { store } = props;
 
 const showClosed = ref(false);
+/** A linked question that is closed needs the switch on. */
+watch(() => store.linked, (id) => {
+  if (id && store.byId(id)?.state === "closed") showClosed.value = true;
+}, { immediate: true });
 const questions = computed(() => store.answer?.questions ?? []);
 const canAsk = computed(() => !!store.answer?.canAsk);
 const closed = computed(() => questions.value.filter((q) => q.state === "closed").length);

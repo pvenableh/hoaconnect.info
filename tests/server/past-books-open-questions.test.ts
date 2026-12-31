@@ -140,7 +140,7 @@ beforeEach(() => {
 });
 
 describe("asking", () => {
-  it("saves the question, its rows with their words, the author, and tells no one", async () => {
+  it("saves the question, its rows with their words and the author", async () => {
     await helper(ID.memberBob);
     as(WHO.ann);
     const { question: q } = await ask(ID.memberBob, { rowIds: ["r2", "r2", "r1"], year: 2026, accountId: "chk", statementId: "st1" });
@@ -159,7 +159,6 @@ describe("asking", () => {
       expect.objectContaining({ question: q.id, row: "r2", row_text: "Mar 4, 2026 · Wire fee · −$45.00", user_created: ID.userAnn }),
       expect.objectContaining({ question: q.id, row: "r1", row_text: "Mar 3, 2026 · ZELLE FROM J SMITH · +$1,280.00" }),
     ]);
-    expect(cap.notices).toEqual([]);
     expect(ledger()).toEqual(["past_helper_granted"]);
   });
 
@@ -510,6 +509,80 @@ describe("passing on and closing", () => {
     const both = await Promise.all([refused(close(mine, "One")), refused(close(mine, "Two"))]);
     expect(both.filter((r: any) => r.ok)).toHaveLength(1);
     expect(both.find((r: any) => !r.ok)).toMatchObject({ status: 409, reason: "changed", data: { question: { state: "closed" } } });
+  });
+});
+
+describe("notices (§7)", () => {
+  const sent = () => cap.notices.map((n) => [n.recipientUserIds, n.subject]);
+
+  it("tells the person asked, bell only, with nothing of the question in it", async () => {
+    await helper(ID.memberBob);
+    cap.notices.length = 0;
+    as(WHO.ann);
+    const { question: q } = await ask(ID.memberBob, { question: "Did Unit 4B pay $1,280.00 to J Smith?", rowIds: ["r1", "r2"], year: 2026, accountId: "chk" });
+    expect(cap.notices).toHaveLength(1);
+    const notice = cap.notices[0]!;
+    expect(notice).toEqual({
+      organizationId: ORG, recipientUserIds: [ID.userBob], category: "request", subject: "Ann Lee asked you a question about past finances",
+      message: "", collection: "past_questions", item: q.id, push: false,
+    });
+    expect(notice.email).toBeUndefined();
+    expect(JSON.stringify(notice)).not.toMatch(/4B|1,280|SMITH|Wire|Operating|2026/i);
+  });
+
+  it("asking yourself, passing to yourself and answering your own question send nothing", async () => {
+    as(WHO.ann);
+    const own = (await ask(PERSONAS.board.memberId)).question;
+    await answer(own);
+    expect(cap.notices).toEqual([]);
+  });
+
+  it("tells the new person when it is passed on, under the asker's name", async () => {
+    await helper(ID.memberBob);
+    as(WHO.ann);
+    const { question: q } = await ask(ID.memberBob);
+    cap.notices.length = 0;
+    await pass(q, DI.memberId);
+    expect(sent()).toEqual([[[DI.userId], "Ann Lee asked you a question about past finances"]]);
+  });
+
+  it("tells the asker of the first answer only, and nobody of a change or a close", async () => {
+    await helper(ID.memberBob);
+    as(WHO.ann);
+    const { question: q } = await ask(ID.memberBob);
+    cap.notices.length = 0;
+    as(WHO.bob);
+    const { question: answered } = await answer(q);
+    expect(sent()).toEqual([[[ID.userAnn], "Bob Diaz answered your question about past finances"]]);
+    expect(cap.notices[0]).toMatchObject({ push: false, collection: "past_questions", item: q.id, message: "" });
+    cap.notices.length = 0;
+    const { question: changedAnswer } = await answer(answered, "It was the roof");
+    as(WHO.ann);
+    await close(changedAnswer);
+    expect(cap.notices).toEqual([]);
+  });
+
+  it("a notice that fails leaves the question, the pass and the answer saved", async () => {
+    await helper(ID.memberBob);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const real = (globalThis as any).notifyUsers;
+    vi.stubGlobal("notifyUsers", async () => {
+      throw new Error("down");
+    });
+    try {
+      as(WHO.ann);
+      const { question: q } = await ask(DI.memberId);
+      expect(stored(q.id).state).toBe("open");
+      const { question: moved } = await pass(q, ID.memberBob);
+      expect(stored(q.id).asked_user).toBe(ID.userBob);
+      as(WHO.bob);
+      await answer(moved);
+      expect(stored(q.id).state).toBe("answered");
+      expect(quiet).toHaveBeenCalledTimes(3);
+    } finally {
+      vi.stubGlobal("notifyUsers", real);
+      quiet.mockRestore();
+    }
   });
 });
 

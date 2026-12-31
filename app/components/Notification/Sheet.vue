@@ -84,6 +84,8 @@ const ctaLabel = computed(() => {
       return "Read this email";
     case "insight":
       return "Open";
+    case "question":
+      return "Open question";
     case "phone":
       return targetPath.value?.startsWith("/voicemail") ? "Listen" : "See your phone line";
     case "idea":
@@ -183,6 +185,9 @@ const formatFullDate = (dateString: string | null | undefined): string => {
               </template>
               <template v-else-if="selectedNotification.type === 'email'">
                 Email
+              </template>
+              <template v-else-if="selectedNotification.type === 'question'">
+                Question
               </template>
               <template v-else>
                 {{ selectedNotification.subtitle || 'Meeting' }}

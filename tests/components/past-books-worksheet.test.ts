@@ -1567,3 +1567,68 @@ describe("questions on rows (§14.5)", () => {
     expect(w.get('[data-testid="only-other-year"]').text()).toContain("1 more row is in 2025.");
   });
 });
+
+describe("a link to one question (§14.5, the bell)", () => {
+  const card = (w: VueWrapper, id: string) => w.find(`[data-question-section] [data-question-card="${id}"]`);
+  /** The link is followed after the read, then drawn. */
+  const linked = async (id: string) => {
+    query.question = id;
+    replaced.length = 0;
+    const w = await open();
+    await flushPromises();
+    return w;
+  };
+  const gone = () => expect(replaced.at(-1)).toEqual({ query: {} });
+
+  beforeEach(() => {
+    asked.ready = true;
+    asked.questions = [
+      mine("w1"),
+      question("o1"),
+      question("c1", { state: "closed", closedBy: "Pat Lee", closedAt: "2026-04-01T12:00:00Z", can: { answer: false, writeDown: false, pass: false, close: false } }),
+    ];
+    asked.waiting = ["w1"];
+  });
+  afterEach(() => delete query.question);
+
+  it("an asker: one that waits is in Waiting for you, its words focused, and the address is cleaned", async () => {
+    const w = await linked("w1");
+    expect(card(w, "w1").exists()).toBe(true);
+    expect(w.find('[data-testid="questions-list"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(card(w, "w1").get("[data-question-words]").element);
+    expect(w.find('[data-testid="question-missing"]').exists()).toBe(false);
+    gone();
+  });
+
+  it("an asker: another opens Open questions, a closed one with closed ones shown", async () => {
+    let w = await linked("o1");
+    expect(document.activeElement).toBe(card(w, "o1").get("[data-question-words]").element);
+    w = await linked("c1");
+    expect(w.find('[data-testid="questions-list"]').exists()).toBe(true);
+    expect(document.activeElement).toBe(card(w, "c1").get("[data-question-words]").element);
+    gone();
+  });
+
+  it("a helper: one they answered opens Questions You Answered", async () => {
+    Object.assign(asked, { helper: true, canAsk: false, waiting: [], questions: [mine("a1", { state: "answered", answer: "The roof", answeredBy: "Dana Cole" })] });
+    const w = await linked("a1");
+    expect(w.find('[data-testid="questions-answered"]').exists()).toBe(true);
+    expect(document.activeElement).toBe(card(w, "a1").get("[data-question-words]").element);
+    gone();
+  });
+
+  it("a question that is not theirs or not there says so", async () => {
+    Object.assign(asked, { helper: true, canAsk: false });
+    const w = await linked("nope");
+    expect(w.get('[data-testid="question-missing"]').text()).toBe("That question can't be shown. It may have been put to someone else.");
+    expect(w.get('[data-testid="question-missing"]').attributes("role")).toBe("status");
+    gone();
+  });
+
+  it("a failed read says nothing about the question and keeps the address for Try Again", async () => {
+    asked.fail = "error";
+    const w = await linked("w1");
+    expect(w.find('[data-testid="question-missing"]').exists()).toBe(false);
+    expect(replaced).toEqual([]);
+  });
+});

@@ -157,6 +157,49 @@ function accessGiven(memberId: string) {
   void backToQuestion();
 }
 
+// ── A link to one question (§14.5, the bell) ──
+
+/** Asked for by the address, until it is shown or found not to be there. */
+const wanted = ref("");
+const linkMissing = ref(false);
+watch(() => route.query.question, async (value) => {
+  const id = typeof value === "string" ? value : "";
+  if (!id) return;
+  linkMissing.value = false;
+  wanted.value = "";
+  // Read again: the bell may be pressed while this page is open.
+  await questions.load();
+  wanted.value = id;
+}, { immediate: true });
+
+/** Opens the place that holds it, then scrolls to it and focuses its words. */
+async function showLinked() {
+  const id = wanted.value;
+  wanted.value = "";
+  const q = questions.byId(id);
+  const helper = !!helperView.value;
+  const waits = !!questions.answer?.waiting.includes(id);
+  // A helper has no Open questions list: waiting, or among those they answered.
+  const held = !!q && (!helper || waits || (q.askedFor.isMe && !!q.answer));
+  if (held) {
+    if (!helper) questionsShown.value = !waits;
+    questions.linked = id;
+    await nextTick();
+    await nextTick();
+    const card = document.querySelector<HTMLElement>(`[data-question-section] [data-question-card="${CSS.escape(id)}"]`);
+    card?.scrollIntoView?.({ block: "center" });
+    card?.querySelector<HTMLElement>("[data-question-words]")?.focus({ preventScroll: true });
+    questions.linked = null;
+  } else {
+    // Pressed from far down the page, the line at the top would not be seen.
+    linkMissing.value = true;
+    await nextTick();
+    document.querySelector('[data-testid="question-missing"]')?.scrollIntoView?.({ block: "center" });
+  }
+  const { question: _shown, ...rest } = route.query;
+  void router.replace({ query: rest });
+}
+
 // ── Questions on rows (§14.5) ───────────────────────────────────────────────
 
 /** An asker may put a question about these rows: never earlier records. */
@@ -328,7 +371,12 @@ function reset() {
   serverError.value = "";
   limit.value = 200;
 }
+// After the read and the page: a failed read waits for Try Again.
+watch([wanted, loading, () => questions.answer, () => questions.failed], () => {
+  if (wanted.value && !loading.value && years.value && questions.answer && !questions.failed) void showLinked();
+}, { flush: "post" });
 watch(selectedOrgId, () => {
+  linkMissing.value = false;
   reset();
   section.value = "rows";
   report.value = null;
@@ -1042,6 +1090,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
           You are helping with past years{{ helperView.expiresAt ? ` until ${fdate(helperView.expiresAt.slice(0, 10))}` : "" }}. You can read them and leave notes{{ helperView.level === "suggest" ? ", and suggest labels an officer or an admin confirms" : "" }}.
         </p>
         <p v-if="questions.failed" class="text-sm text-destructive" role="alert" data-testid="questions-failed">Questions could not be loaded. <AppButton variant="link" size="sm" class="h-auto p-0" @click="questions.load">Try Again</AppButton></p>
+        <p v-if="linkMissing" class="text-sm t-text" role="status" data-testid="question-missing">That question can't be shown. It may have been put to someone else.</p>
         <PastBooksQuestionKept v-for="k in questions.kept" :key="k.key" :store="questions" :kept="k" />
         <template v-if="questions.answer?.ready">
           <PastBooksQuestionList v-if="questionsShown && !helperView" :store="questions" :org-id="selectedOrgId!" :can-grant="years.canGrant" />

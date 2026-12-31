@@ -137,6 +137,7 @@ export function notificationTargetPath(n: NotificationLike, viewer: { readonly a
     // the admin phone page); only an org-relative path is followed.
     case "insight":
     case "phone":
+    case "question":
       return orgPath(m.path) ? m.path : null;
     // A reported idea carries the admin's page too: Moderation is admin-only.
     case "idea":

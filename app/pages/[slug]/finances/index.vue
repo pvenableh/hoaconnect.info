@@ -14,6 +14,7 @@ import { formatDay } from "#core/shared/ledger/entries";
 import { failureReason } from "#core/shared/failure-reason";
 import ExpenseList from "~/components/Finances/ExpenseList.vue";
 import MonthCheckLine from "~/components/Finances/MonthCheckLine.vue";
+import QuestionsLine from "~/components/Finances/QuestionsLine.vue";
 import MonthSheet from "~/components/Finances/MonthSheet.vue";
 import SpendingGlance from "~/components/Finances/SpendingGlance.vue";
 import WhereItWent from "~/components/Finances/WhereItWent.vue";
@@ -202,6 +203,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
         </div>
 
         <MonthCheckLine v-if="board && selectedOrgId" :org-id="selectedOrgId" />
+        <QuestionsLine v-if="selectedOrgId" :org-id="selectedOrgId" :board="board" />
 
         <section v-if="data.position" class="ios-card p-4 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Where things stand today" data-testid="finances-position">
           <div>

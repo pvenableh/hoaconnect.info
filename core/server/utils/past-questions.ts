@@ -9,6 +9,9 @@
  *     checked against what the screen showed (`seen`), and written only while
  *     the question is still as it was read.
  *
+ * The person asked, and the asker when the answer comes, are told by a bell
+ * notice (§7): no push, no email, and nothing of the question in it.
+ *
  * Nothing here runs until OQ.1's schema is there (`questionsReady`): the writes
  * answer 409 `not_ready`, the lists answer `ready: false`.
  */
@@ -240,6 +243,38 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
   };
 }
 
+// ── Notices ─────────────────────────────────────────────────────────────────
+
+/**
+ * The bell only (plan §7). The words say who and no more: the row stays in the
+ * account after a helper's access ends. The actor is never told. A failure is
+ * logged and the change stands.
+ */
+async function tell(orgId: string, actorId: string, userId: string | null, subject: string, questionId: string) {
+  if (!userId || userId === actorId) return;
+  try {
+    await notifyUsers({
+      organizationId: orgId,
+      recipientUserIds: [userId],
+      category: "request",
+      subject,
+      message: "",
+      collection: "past_questions",
+      item: questionId,
+      push: false,
+    });
+  } catch (e) {
+    console.error("[past-questions] notice failed:", e);
+  }
+}
+
+/** "Pat Lee asked you a question about past finances": the asker, or whoever passed it when the asker is the one told. */
+function tellAsked(orgId: string, viewer: PastBooksViewer, members: any[], askedBy: string | null, userId: string, questionId: string) {
+  const nameOf = memberNameByUser(members);
+  const who = nameOf(askedBy === userId ? viewer.userId : askedBy) ?? "Someone";
+  return tell(orgId, viewer.userId, userId, `${who} asked you a question about past finances`, questionId);
+}
+
 // ── Lists ───────────────────────────────────────────────────────────────────
 
 export async function listQuestions(event: H3Event, orgId: string, opts: { closed: boolean }) {
@@ -400,6 +435,7 @@ export async function askQuestion(event: H3Event, orgId: string, body: AskBody) 
       throw e;
     }
   }
+  await tellAsked(orgId, viewer, (read.members ?? []) as any[], viewer.userId, person.userId, String(made.id));
   return { question: await oneQuestion(orgId, viewer, read, String(made.id)) };
 }
 
@@ -509,6 +545,10 @@ export async function answerQuestion(event: H3Event, orgId: string, id: string, 
     answered_at: now,
     helper: asHelper?.id ?? null,
   });
+  // The first answer only: a changed one tells no one.
+  if (shown.state === "open") {
+    await tell(orgId, viewer.userId, bankRefId(q.asked_by), `${shown.askedFor.name} answered your question about past finances`, id);
+  }
   if (asHelper) {
     const own = members.find((m) => bankRefId(m.user) === viewer.userId);
     try {
@@ -540,7 +580,9 @@ export async function passQuestion(event: H3Event, orgId: string, id: string, bo
   checkStill(shown, "pass", body.seen);
   const person = askableOr(orgId, read, askedMemberId);
   if (person.userId === bankRefId(q.asked_user)) refusePast(409, "already_theirs", "That question is already with them.");
-  return writeIfStill(orgId, viewer, read, q, { asked_member: person.memberId, asked_user: person.userId });
+  const done = await writeIfStill(orgId, viewer, read, q, { asked_member: person.memberId, asked_user: person.userId });
+  await tellAsked(orgId, viewer, (read.members ?? []) as any[], bankRefId(q.asked_by), person.userId, id);
+  return done;
 }
 
 export async function closeQuestion(event: H3Event, orgId: string, id: string, body: { note?: unknown; seen?: unknown }) {

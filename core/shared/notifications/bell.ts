@@ -98,6 +98,9 @@ const COLLECTION_TYPES: Record<string, string> = {
   // call; an account row is the 80% / 100% spend notice.
   phone_calls: "phone",
   phone_accounts: "phone",
+  // A question about past finances (docs/plan-finance-open-questions.md §7):
+  // asked, passed on or answered. `item` is the question.
+  past_questions: "question",
 };
 
 /** The page a money notice opens, by its collection; any other payment notice opens Payments. */
@@ -127,6 +130,7 @@ const TYPE_CATEGORIES: Record<string, NotificationCategory> = {
   mention: "mention",
   insight: "ai_insight",
   phone: "phone",
+  question: "request",
 };
 
 export function categoryForType(type: string): NotificationCategory | null {
@@ -228,6 +232,8 @@ function metadataForRow(row: BellRow, type: string): Record<string, unknown> {
       return { path: item };
     case "phone":
       return { path: phonePathFor(row.collection, item) };
+    case "question":
+      return { path: questionPathFor(item) };
     case "idea":
       // A report opens the board's "Reported ideas" strip; an admin's opens
       // Moderation instead (notificationTargetPath picks, it knows the viewer).
@@ -248,6 +254,11 @@ export function phonePathFor(collection: string | null | undefined, item: string
   if (collection === "phone_calls" && item) return `/voicemail?call=${encodeURIComponent(item)}`;
   if (collection === "phone_calls") return "/voicemail";
   return "/admin/phone";
+}
+
+/** A question about past finances opens on Past Years, which scrolls to it. */
+export function questionPathFor(item: string | undefined): string {
+  return item ? `/admin/past-years?question=${encodeURIComponent(item)}` : "/admin/past-years";
 }
 
 /** Where an admin's reported-idea notice opens (Decided 12: everyone else's opens the board). */

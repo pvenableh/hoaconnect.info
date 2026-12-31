@@ -47,7 +47,11 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
   /** Helpers is to open with its Add a Helper sheet. */
   const helperStart = ref<{ memberId?: string; name?: string } | null>(null);
 
+  /** The question a `?question=` link is showing: its list opens what it takes to draw it. */
+  const linked = ref<string | null>(null);
+
   let reading = 0;
+  let latest: Promise<void> | null = null;
   let shownOrg: string | null = null;
   let keptKey = 0;
 
@@ -64,9 +68,18 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
     parked.value = null;
     helperStart.value = null;
     seeing.value = null;
+    linked.value = null;
   }
 
-  async function load() {
+  /** Resolves once the newest read is in, though a later one took this one's place. */
+  async function load(): Promise<void> {
+    const mine = read();
+    latest = mine;
+    await mine;
+    if (latest !== mine) await latest;
+  }
+
+  async function read() {
     const org = orgId.value;
     if (!org) return;
     if (shownOrg !== org) reset();
@@ -151,7 +164,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
   useUnsavedWork().guardUnsaved(hasWords);
 
   return reactive({
-    answer, failed, drafts, open, messages, busy, kept, asking, parked, helperStart, seeing,
+    answer, failed, drafts, open, messages, busy, kept, asking, parked, helperStart, seeing, linked,
     load, replace, byId, closeForm, refused,
     dismissKept: (key: number) => (kept.value = kept.value.filter((k) => k.key !== key)),
     /** Give Them Access First: the form waits while Helpers is used. */

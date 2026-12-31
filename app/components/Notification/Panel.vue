@@ -116,6 +116,7 @@ const TAB_DEFS: { key: FilterKey; label: string }[] = [
   { key: "insight", label: "Insights" },
   { key: "idea", label: "Ideas" },
   { key: "phone", label: "Phone line" },
+  { key: "question", label: "Questions" },
 ];
 
 const tabs = computed(() =>
@@ -186,6 +187,7 @@ const getTypeLabel = (type: string) => {
     comment: "Comment",
     request: "Request",
     task: "Task",
+    question: "Question",
   };
   return labels[type] || type;
 };

@@ -15,6 +15,10 @@ const waiting = computed(() =>
 );
 const mine = computed(() => (props.helper ? answeredByMe(questions.value, props.store.answer?.waiting ?? []) : []));
 const shown = ref(false);
+/** A helper's linked question may be among the answered ones. */
+watch(() => props.store.linked, (id) => {
+  if (id && mine.value.some((q) => q.id === id)) shown.value = true;
+}, { immediate: true });
 </script>
 
 <template>

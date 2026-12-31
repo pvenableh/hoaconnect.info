@@ -43,7 +43,8 @@ export type NotificationType =
   | "task"
   | "insight"
   | "idea"
-  | "phone";
+  | "phone"
+  | "question";
 
 // Unified notification interface
 export interface UnifiedNotification {
@@ -187,6 +188,9 @@ const getNotificationStyle = (notification: UnifiedNotification) => {
   }
   if (notification.type === "phone") {
     return { bg: "t-bg-subtle", text: "t-text-secondary", icon: "phone" };
+  }
+  if (notification.type === "question") {
+    return { bg: "t-bg-subtle", text: "t-text-secondary", icon: "message-circle-question" };
   }
   if (notification.type === "request") {
     return notification.priority === "urgent"
