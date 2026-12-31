@@ -48,8 +48,6 @@ export interface QuestionFacts {
   rows: readonly QuestionRow[];
   /** Each home's past bills (`chargesByHome`). */
   charges: ReadonlyMap<string, HomeCharges>;
-  /** Months shared with owners, which take no label. */
-  lockedMonths?: ReadonlySet<string>;
 }
 
 export type QuestionKind = "amount" | "assessment" | "home" | "payee" | "repeat";
@@ -113,7 +111,7 @@ function byKey<T>(rows: readonly T[], key: (r: T) => string | null): Map<string,
 /** The questions to ask, the one covering the most money first. */
 export function pastQuestions(facts: QuestionFacts): Question[] {
   const open = facts.rows.filter(
-    (r) => !r.lines.length && r.amount !== 0 && !facts.lockedMonths?.has(monthOf(r)) && !isTransfer(r) && !bankOwnKind(r.name, cents(r.amount)),
+    (r) => !r.lines.length && r.amount !== 0 && !isTransfer(r) && !bankOwnKind(r.name, cents(r.amount)),
   );
   const moneyIn = open.filter((r) => r.amount > 0);
   const homes = [...facts.charges.values()];

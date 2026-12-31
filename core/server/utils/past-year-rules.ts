@@ -41,7 +41,8 @@ export function yearRefusal(year: number, read: Record<string, any[]>): { status
 /**
  * The statement months owners see (docs/spec-finance-year-parts.md §4.2), from
  * a read holding `yearSpecs`. No write may change one, whether its year is
- * closed, open or reopened.
+ * closed, open or reopened, but for one thing: a row with no confirmed line
+ * may be labelled once, in a year not closed (`labelRows`).
  */
 export const lockedMonthsIn = (read: Record<string, any[]>): Set<string> =>
   sharedMonthsOf((read.years ?? []).filter((y) => y.source !== "reference_ledger"), startMonthOf(read.fiscalOrg?.[0]), booksStartFrom(read));

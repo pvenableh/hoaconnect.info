@@ -69,6 +69,32 @@ describe("the owner's year", () => {
   });
 });
 
+describe("money not matched yet (docs/plan-past-years-shared-unlabelled.md)", () => {
+  const open = { ...year, unmatched: true, community: { span: "January to March 2026", inCents: 120_000, outCents: 30_000, unlabelledInCents: 40_000, unlabelledOutCents: 0 } };
+
+  it("no 'Not paid', the community's totals with the unlabelled part, and a way to say so", async () => {
+    const w = mount(EarlierYear, { props: { y: open, canNote: true }, global });
+    expect(w.text()).not.toContain("Not paid");
+    expect(w.text()).toContain("No payment matched yet");
+    expect(w.get('[data-testid="earlier-community"]').text()).toContain("Money in $1,200.00");
+    expect(w.get('[data-testid="earlier-community"]').text()).toContain("includes $400.00 not yet labelled");
+    expect(w.get('[data-testid="earlier-community"]').text()).toContain("Money out $300.00");
+    expect(w.get('[data-testid="earlier-unmatched"]').text()).toBe("Some money is not matched to a home yet. If you paid and it is not shown, tell us.");
+    await w.get('[data-testid="earlier-something-wrong"]').trigger("click");
+    expect(w.emitted("note")).toHaveLength(1);
+  });
+
+  it("the board's preview shows the same, with nothing to press; all matched shows neither", () => {
+    const preview = mount(EarlierYear, { props: { y: open }, global });
+    expect(preview.find('[data-testid="earlier-unmatched"]').exists()).toBe(true);
+    expect(preview.get('[data-testid="earlier-something-wrong"]').attributes("disabled")).toBeDefined();
+    const matched = mount(EarlierYear, { props: { y: year }, global });
+    expect(matched.text()).toContain("Not paid");
+    expect(matched.find('[data-testid="earlier-unmatched"]').exists()).toBe(false);
+    expect(matched.find('[data-testid="earlier-community"]').exists()).toBe(false);
+  });
+});
+
 describe("the board's Owners part", () => {
   const part = (patch: Record<string, unknown> = {}) => ({
     year: 2026, source: "statements", shared: false, sharedAt: null, sharedBy: null, takenBackAt: null, canShare: true,
@@ -141,6 +167,16 @@ describe("the board's Owners part", () => {
     await flushPromises();
     expect(confirm).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Take February 2026 back from owners?" }));
     expect(sent.mock.calls.filter((c) => String(c[0]).endsWith("/share")).at(-1)![1]).toMatchObject({ body: { through: "2026-01", was: "2026-02" } });
+  });
+
+  it("warns about rows not labelled before sharing, and still shares", async () => {
+    sent.mockResolvedValueOnce(part({ shareProblem: null, months: [month(1), month(2, { openRows: 4 })] }));
+    const w = mount(Owners, { props: { orgId: "org-1", year: 2026, readOnly: false }, global });
+    await flushPromises();
+    expect(w.get('[data-testid="share-unlabelled"]').text()).toContain("February has 4 rows not labelled yet. Owners see them as Not yet labelled.");
+    expect(w.get('[data-testid="share-year"]').attributes("disabled")).toBeUndefined();
+    await w.get('[data-testid="share-unlabelled-rows"]').trigger("click");
+    expect(w.emitted("rows")).toEqual([["2026-02"]]);
   });
 
   it("previews a home as its owner will see it", async () => {

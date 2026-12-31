@@ -558,6 +558,21 @@ shares by month, closed or not, once each month is ready (spec-finance-year-part
 reached the bank after the shared months is left out, and the page says so. No balance, statement, notice or books-check reader imports it (a test
 greps for imports).
 
+A month may be shared with rows not yet labelled (2026-12-30, spec-finance-year-parts.md §4). So a
+statements year also answers, for its shared months and in totals only (no payer, wording or account):
+
+- The community's money in and money out, counted as Finances counts it (transfers between own
+  accounts and Not ours left out), with the part not yet labelled named. Shown only where the
+  community lets owners see Finances (`owners_see_finances`).
+- While money in is unmatched (not labelled, or an assessment with no home, in any shared month from
+  the one before the year's first shared month on): "No payment matched yet" in place of "Not paid",
+  "$X with no payment matched yet" in place of "Short by", and "Some money is not matched to a home
+  yet. If you paid and it is not shown, tell us." with Something Looks Wrong. This shows whatever the
+  Finances setting says.
+- "Updated <date>" also counts a label made after sharing.
+
+The board's preview as an owner shows the same.
+
 ---
 
 ## 11. Who and gates

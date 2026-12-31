@@ -10,7 +10,7 @@
 import { toast } from "vue-sonner";
 import type { EarlierNote, EarlierYear } from "#core/shared/money/earlier-history";
 import { errorOf, fdate, reasonOf } from "~/components/Bank/bank";
-import { monthSpan, monthWord, type ShareMonth } from "#core/shared/bank/past-sharing";
+import { monthSpan, monthWord, openRowsText, type ShareMonth } from "#core/shared/bank/past-sharing";
 import { shiftMonth } from "#core/shared/finance/month-sources";
 
 interface NoStart {
@@ -98,6 +98,8 @@ const actionLabel = computed(() => {
   const word = picked.value ? monthWord(picked.value) : "";
   return { share: `Share Through ${word}`, extend: `Extend to ${word}`, shorten: `Shorten to ${word}` }[action.value ?? "share"];
 });
+/** Months through the picked one with rows not labelled: said before sharing, and while they stay that way. */
+const unlabelled = computed(() => (picked.value ? (part.value?.months ?? []).filter((m) => m.openRows && m.month <= picked.value) : []));
 /** Shortening asks for no readiness; sharing more does. */
 const actionBlocked = computed(() => action.value !== "shorten" && (!!part.value?.noStart || !pickedMonth.value?.canPick));
 const stateLine = computed(() => {
@@ -140,8 +142,10 @@ async function shareThrough() {
   }
   const body = [
     "Each owner sees their own home's months on My account, for the time they owned it.",
-    p.ownersSeeFinances ? "Finances shows these months too, if owners can see Finances." : "Finances is not shown to owners in this community.",
-    "Nothing is sent. These months become read only. You can add later months at any time.",
+    p.ownersSeeFinances
+      ? "They also see the community's money in and out for these months, here and on Finances if it is turned on."
+      : "Finances is hidden from owners in this community, so they do not see the community's totals.",
+    "Nothing is sent. Rows already labelled become read only; a row with no label yet can be labelled once. You can add later months at any time.",
     ...p.months.filter((m) => m.month <= through).flatMap((m) => m.warnings),
   ].join(" ");
   if (!(await confirm({ title: `Share ${span} with owners?`, body, confirmLabel: actionLabel.value }))) return;
@@ -261,10 +265,13 @@ async function removeLoad(l: OwnersAnswer["loads"][number]) {
         <ul v-if="part.changed.length" class="text-sm text-warning" data-testid="shared-changed">
           <li v-for="c in part.changed" :key="c.rowId">{{ c.text }}</li>
         </ul>
-        <p v-if="blocked" class="text-sm t-text-muted" data-testid="share-blocked">
-          {{ blocked.problem }}
-          <AppButton v-if="blocked.reason === 'rows_not_labelled'" variant="link" size="sm" class="h-auto p-0" data-testid="share-blocked-rows" @click="emit('rows', blocked.month)">Show Those Rows</AppButton>
-        </p>
+        <p v-if="blocked" class="text-sm t-text-muted" data-testid="share-blocked">{{ blocked.problem }}</p>
+        <ul v-if="unlabelled.length" class="space-y-1 text-sm text-warning" data-testid="share-unlabelled">
+          <li v-for="m in unlabelled" :key="m.month">
+            {{ openRowsText(m.month, m.openRows) }}
+            <AppButton variant="link" size="sm" class="h-auto p-0" data-testid="share-unlabelled-rows" @click="emit('rows', m.month)">Show Those Rows</AppButton>
+          </li>
+        </ul>
         <p v-if="!part.shared && part.shareProblem && part.shareProblem !== blocked?.problem" class="text-sm t-text-muted">{{ part.shareProblem }}</p>
         <p v-else-if="part.shared && part.noStart && part.shareProblem" class="text-sm t-text-muted">{{ part.shareProblem }}</p>
         <ul v-if="part.noStart" class="divide-y" data-testid="no-start-homes">

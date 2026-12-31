@@ -186,10 +186,7 @@ describe("an unshared year", () => {
     }
   });
 
-  it("needs its months labelled, not closed; then admins and the Treasurer share it, sending nothing", async () => {
-    suggested();
-    expect(await refused(share())).toMatchObject({ status: 409, reason: "rows_not_labelled", message: "December 2026 has 1 row not labelled yet." });
-    state.db.bank_transactions!.pop();
+  it("needs no closing; admins and the Treasurer share it, sending nothing", async () => {
     as(WHO.cy);
     expect((await refused(share())).status).toBe(403);
     as(WHO.ann);

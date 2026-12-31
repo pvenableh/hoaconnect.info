@@ -14,8 +14,17 @@
  * It is reference only. No balance, statement, notice or books-check reader
  * imports it (tests/shared/earlier-history-imports.test.ts): a past year can
  * never change a live figure.
+ *
+ * A shared month may hold rows not labelled yet, so a statements year also
+ * carries the community's money in and out for the shared months (totals
+ * only) and whether any money in is not matched to a home.
  */
 import { methodFromRow } from "../bank/record-from-row";
+import { pastYearFigures } from "../bank/past-year-figures";
+import { unlabelledCents, type PastBankRow } from "../bank/past-summary";
+import { monthSpan } from "../bank/past-sharing";
+import { lacksHome } from "../bank/row-lines";
+import { shiftMonth } from "../finance/month-sources";
 
 // ── Inputs ──────────────────────────────────────────────────────────────────
 
@@ -86,6 +95,12 @@ export interface EarlierHistoryInput {
   broughtForward?: ReadonlyArray<{ cents: number; postedAt: string | null }>;
   /** When the board shared the year. */
   sharedAt?: string | null;
+  /** Statements: the community's totals for `months`; absent where owners do not see Finances. */
+  community?: EarlierCommunity | null;
+  /** Statements: some money in is not matched to a home (`unmatchedMoneyIn`). */
+  unmatched?: boolean;
+  /** When lines of the community's rows in `months` were confirmed: a label after sharing changes what owners see. */
+  labelledAt?: ReadonlyArray<string | null>;
 }
 
 // ── Output ──────────────────────────────────────────────────────────────────
@@ -118,6 +133,17 @@ export interface EarlierEntry {
   paidCents: number;
 }
 
+/** The community's money in the shared months of one year, in cents. Totals only. */
+export interface EarlierCommunity {
+  /** "January to March 2027". */
+  span: string;
+  inCents: number;
+  outCents: number;
+  /** The parts of each not labelled yet. */
+  unlabelledInCents: number;
+  unlabelledOutCents: number;
+}
+
 export interface EarlierYear {
   year: number;
   unitId: string;
@@ -143,6 +169,10 @@ export interface EarlierYear {
   broughtForwardWords: string | null;
   /** The year changed after the board shared it: "Updated Mar 4". */
   updatedWords: string | null;
+  /** Null for a reference ledger, and where owners do not see Finances. */
+  community: EarlierCommunity | null;
+  /** Money in is waiting to be matched, so a month with no payment is not called unpaid. */
+  unmatched: boolean;
 }
 
 /** An owner's Something Looks Wrong note on a shared year, with the board's answer. */
@@ -183,6 +213,50 @@ export const NOTHING_CARRIED = "No balance was carried into your account from th
 export function methodWord(row: { rowName?: string | null; rowMerchant?: string | null }): MethodWord {
   if (/zelle/i.test(`${row.rowName ?? ""} ${row.rowMerchant ?? ""}`)) return "Zelle";
   return methodFromRow({ name: row.rowName, merchant: row.rowMerchant }) === "check" ? "Check" : "Bank transfer";
+}
+
+// ── The community's totals ─────────────────────────────────────────────────
+
+/** A past bank row with its lines, as the totals read it: no wording, payer or account. */
+export type TotalsRow = Pick<PastBankRow, "id" | "date" | "cents" | "lines">;
+
+/**
+ * Money in and out over `months` of one fiscal year, counted as Finances counts
+ * it (`pastYearFigures` by bank day): transfers between the community's own
+ * accounts and Not ours are left out; money no confirmed line covers is in the
+ * total and named apart.
+ */
+export function communityTotals(year: number, startMonth: number, months: readonly string[], rows: readonly TotalsRow[]): EarlierCommunity | null {
+  if (!months.length) return null;
+  const shown = new Set(months);
+  const entries = pastYearFigures({ year, startMonth, rows: rows as PastBankRow[], datedBy: "bank" }).filter((e) => shown.has(e.date.slice(0, 7)));
+  const sum = (direction: "in" | "out", unlabelled = false) =>
+    entries.reduce((s, e) => (e.direction === direction && (!unlabelled || e.category === "not_labelled") ? s + Math.round(e.amount * 100) : s), 0);
+  const sorted = [...months].sort();
+  return {
+    span: monthSpan(sorted[0]!, sorted.at(-1)!),
+    inCents: sum("in"),
+    outCents: sum("out"),
+    unlabelledInCents: sum("in", true),
+    unlabelledOutCents: sum("out", true),
+  };
+}
+
+/**
+ * Whether any money in that owners may be waiting for is not matched to a
+ * home: not labelled, or an assessment with no home. A payment for a month
+ * arrives from about the month before it onwards, so it looks at every shared
+ * month from the one before `months` begin.
+ */
+export function unmatchedMoneyIn(months: readonly string[], shared: ReadonlySet<string>, rows: readonly TotalsRow[]): boolean {
+  if (!months.length) return false;
+  const from = shiftMonth([...months].sort()[0]!, -1);
+  const seen = new Set([...shared, ...months]);
+  return rows.some((r) => {
+    const month = r.date.slice(0, 7);
+    if (r.cents <= 0 || month < from || !seen.has(month)) return false;
+    return unlabelledCents(r) > 0 || r.lines.some((l) => l.confirmed && l.cents > 0 && lacksHome(l));
+  });
 }
 
 // ── The ownership cut ───────────────────────────────────────────────────────
@@ -288,6 +362,8 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
       laterWords: null,
       broughtForwardWords: null,
       updatedWords: updated(rows.map((r) => r.changedAt)),
+      community: null,
+      unmatched: false,
     };
   }
 
@@ -348,7 +424,9 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
   const paidCents = list.reduce((s, m) => s + m.paidCents, 0);
   const carried = (input.broughtForward ?? []).filter((b) => b.cents > 0);
   const carriedCents = carried.reduce((s, b) => s + b.cents, 0);
-  const foot = footOf(owedCents, paidCents, "statements");
+  const unmatched = input.unmatched === true;
+  // With money still to match, a short year is not called short.
+  const foot = unmatched && owedCents > paidCents ? `${usdText(owedCents - paidCents)} with no payment matched yet` : footOf(owedCents, paidCents, "statements");
   const carriedOn = carried.map((b) => day(b.postedAt)).filter((d): d is string => !!d).sort()[0];
   return {
     ...base,
@@ -364,7 +442,9 @@ export function earlierHistory(input: EarlierHistoryInput): EarlierYear | null {
     broughtForwardWords: carriedCents
       ? `${usdText(carriedCents)} was added to your account${carriedOn ? ` on ${dayText(carriedOn)}` : ""} as Balance brought forward.`
       : part ? null : NOTHING_CARRIED,
-    updatedWords: updated(used),
+    updatedWords: updated([...used, ...(input.labelledAt ?? [])]),
+    community: input.community ?? null,
+    unmatched,
   };
 }
 

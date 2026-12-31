@@ -3235,6 +3235,38 @@ export function buildPastYearReopenedEntry(input: {
   };
 }
 
+/** "Pat Lee labelled a $20.00 row dated Feb 20, 2027 after February was shared with owners: Insurance." Board-only. */
+export function buildPastRowLabelledEntry(input: {
+  readonly organizationId: string;
+  readonly organizationName: string | null;
+  readonly year: number;
+  readonly rowId: string;
+  readonly date: string;
+  readonly amountCents: number;
+  /** "March": the shared month the row is in. */
+  readonly sharedMonth: string;
+  /** What the row became, in words with no payer or bank wording. */
+  readonly became: string;
+  readonly actor: LedgerActor;
+  readonly occurredAt: string;
+}): LedgerEntry {
+  const eventType = "past_row_labelled_after_sharing";
+  const day = new Date(`${input.date}T00:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  const amount = `${input.amountCents < 0 ? "−" : ""}$${(Math.abs(input.amountCents) / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return {
+    schema_version: LEDGER_SCHEMA_VERSION,
+    organization: input.organizationId,
+    event_type: eventType,
+    occurred_at: input.occurredAt,
+    actor_user: input.actor.userId,
+    actor_name: input.actor.name,
+    actor_email: input.actor.email,
+    visibility: defaultVisibilityFor(eventType),
+    summary: `${input.actor.name} labelled a ${amount} row dated ${day} after ${input.sharedMonth} was shared with owners: ${input.became}.`,
+    payload: { organization_name: input.organizationName, year: input.year, row: input.rowId, date: input.date, amount: input.amountCents / 100, became: input.became },
+  };
+}
+
 /**
  * "2026 in Past Years shared with owners by Pat Lee." / "… taken back from
  * owners by Pat Lee." Board-only. With `change`, by month

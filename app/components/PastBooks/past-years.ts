@@ -85,6 +85,8 @@ export interface PastRow {
   uploaded?: boolean;
   /** The check or slip number and the bank's type, from the statement. */
   bankNote?: string | null;
+  /** Labelled after its month was shared with owners: when, and by whom. */
+  afterSharing?: { at: string; by: string } | null;
 }
 
 export interface PastYearSummary {
@@ -128,7 +130,7 @@ export interface YearAnswer {
   canUpload: boolean;
   /** An admin: reopens a closed year (PB.7). */
   canReopen?: boolean;
-  /** The last month owners see of the year, and every month that is read only for it. */
+  /** The last month owners see of the year, and every month shared: a labelled row there is read only. */
   sharedThrough?: string | null;
   lockedMonths?: string[];
   /** May leave notes on rows (PB.11). */

@@ -34,7 +34,7 @@ import { financeLevelOf } from "#core/shared/finance/levels";
 import { groupIdOf, groupByPayee, isStillToExplain } from "#core/shared/bank/past-payees";
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
-import { monthSharedText, monthSpan } from "#core/shared/bank/past-sharing";
+import { monthSharedText, monthSpan, monthSpans } from "#core/shared/bank/past-sharing";
 import type { RateDraft } from "#core/shared/bank/past-questions";
 import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
 import {
@@ -232,10 +232,18 @@ const closed = computed(() => data.value?.state === "closed");
 const editable = computed(() => !!data.value?.canLabel && !closed.value);
 /** A helper's suggestion is confirmed by fewer people than label (PB.11a). */
 const confirmsHelper = computed(() => !!data.value?.canConfirmHelper && !closed.value);
-/** Months shared with owners take no label (docs/spec-finance-year-parts.md §3.6). */
+/** In a month shared with owners a labelled row is read only; one with nothing confirmed takes one label (docs/spec-finance-year-parts.md §4.2). */
 const lockedMonths = computed(() => new Set(data.value?.lockedMonths ?? []));
-const rowLocked = (r: PastRow) => lockedMonths.value.has(r.date.slice(0, 7));
+const rowShared = (r: PastRow) => lockedMonths.value.has(r.date.slice(0, 7));
+const rowLocked = (r: PastRow) => rowShared(r) && r.lines.some((l) => l.confirmed);
 const lockedWhy = (r: PastRow) => (rowLocked(r) ? monthSharedText([r.date.slice(0, 7)]) : null);
+/** Said above the form of a row that can be labelled only once. */
+const onceText = (list: readonly PastRow[]) => {
+  const months = list.filter((r) => rowShared(r) && !rowLocked(r)).map((r) => r.date.slice(0, 7));
+  return months.length && editable.value
+    ? `Owners already see ${monthSpans(months)}. ${list.length === 1 ? "This row" : "A row there"} can be labelled once, and it is recorded. To change it later, shorten the sharing.`
+    : null;
+};
 const rowEditable = (r: PastRow) => editable.value && !rowLocked(r);
 const openRows = computed(() => rows.value.filter((r) => !rowLocked(r)));
 /** The shared months from the first with rows: the ones the board is told about. */
@@ -250,7 +258,7 @@ const helperView = computed(() => data.value?.helper ?? years.value?.helper ?? n
 const sections = computed(() => (helperView.value ? SECTIONS.filter((s) => HELPER_SECTIONS.has(s.value)) : SECTIONS));
 /** A helper may suggest on a row with nothing confirmed on it, in an open year. */
 const suggestMode = computed(() => !editable.value && !!data.value?.canSuggest && !closed.value);
-const suggestable = (r: PastRow) => suggestMode.value && !rowLocked(r) && ["unlabelled", "suggested"].includes(stateOf(r));
+const suggestable = (r: PastRow) => suggestMode.value && !rowShared(r) && ["unlabelled", "suggested"].includes(stateOf(r));
 const canNote = computed(() => !!data.value?.canNote);
 const toggleNotes = (id: string) => (notesId.value = notesId.value === id ? null : id);
 function noteAdded(row: PastRow, note: RowNote) {
@@ -417,7 +425,8 @@ const splitRowName = (id: string) => {
 const canReview = computed(() => !!data.value?.canUpload && editable.value && canUseAi("assistant"));
 /** The selection, or the view's rows not yet labelled. */
 const reviewIds = computed(() =>
-  selected.value.length ? [...selected.value] : visible.value.filter((r) => !rowLocked(r) && ["unlabelled", "suggested"].includes(stateOf(r))).map((r) => r.id),
+  // Rows in shared months are not sent to the assistant.
+  rows.value.filter((r) => !rowShared(r) && (selected.value.length ? selected.value.includes(r.id) : visible.value.includes(r) && ["unlabelled", "suggested"].includes(stateOf(r)))).map((r) => r.id),
 );
 
 /** Why the assistant could not review, in words the board can act on. */
@@ -548,17 +557,19 @@ function onKeydown(e: KeyboardEvent) {
 
 // ── Writes ──────────────────────────────────────────────────────────────────
 
+type Labelled = { id: string; lines: RowLine[]; afterSharing?: PastRow["afterSharing"] };
 interface LabelAnswer {
-  rows?: Array<{ id: string; lines: RowLine[] }>;
-  row?: { id: string; lines: RowLine[] };
+  rows?: Labelled[];
+  row?: Labelled;
 }
 
 /** Takes the route's lines onto the screen, with the home it put on the row (§4.1). */
-function apply(answered: Array<{ id: string; lines: RowLine[] }>) {
+function apply(answered: Labelled[]) {
   for (const a of answered) {
     const row = rows.value.find((r) => r.id === a.id);
     if (!row) continue;
     row.lines = a.lines;
+    row.afterSharing = a.afterSharing ?? null;
     const drafts = a.lines.map((l) => ({ kind: l.kind, unitId: l.unit, amountCents: 0 }));
     const home = singleHomeOf(drafts);
     if (home) row.unit = home;
@@ -678,6 +689,7 @@ async function clear(row: PastRow) {
         const one = rows.value.find((x) => x.id === id);
         if (!one) continue;
         one.lines = [];
+        one.afterSharing = null;
         if (one.uploaded) {
           one.unit = null;
           one.vendor = null;
@@ -935,7 +947,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
             />
           </div>
 
-          <p v-if="sharedSeen.length" class="text-sm t-text-muted" data-testid="year-shared">{{ monthSharedText(sharedSeen) }}</p>
+          <p v-if="sharedSeen.length" class="text-sm t-text-muted" data-testid="year-shared">Owners see {{ monthSpans(sharedSeen) }}. Rows already labelled there are read only; a row with no label yet can be labelled once. Shorten the sharing to change the rest.</p>
 
           <AppTabLine v-model="section" :items="sections" label="Past year" data-testid="past-sections" />
 
@@ -1139,6 +1151,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                       <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" @added="(n) => noteAdded(r, n)" @close="notesId = null" />
                     </li>
                     <li v-if="!phone && !side && openId === r.id" class="px-3 py-3 sm:px-4">
+                      <p v-if="onceText([r])" class="pb-2 text-sm text-warning" data-testid="label-once">{{ onceText([r]) }}</p>
                       <PastBooksLineEditor
                         :ref="setEditor"
                         :key="editorKey(r)"
@@ -1188,6 +1201,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               </section>
               <div v-else-if="docked === 'bulk'" class="ios-card p-4 space-y-3" data-testid="bulk-editor">
                 <h2 class="type-card t-text tabular-nums">Label {{ selectedText }}</h2>
+                <p v-if="onceText(selectedRows)" class="text-sm text-warning" data-testid="label-once">{{ onceText(selectedRows) }}</p>
                 <PastBooksLineEditor
                   :key="bulkKey"
                   :year="data"
@@ -1205,6 +1219,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               </div>
               <div v-else-if="openRow" class="ios-card p-4 space-y-3" data-testid="row-editor">
                 <p class="text-sm t-text break-words tabular-nums">{{ fdate(openRow.date) }} · {{ openRow.name }} · <span class="font-medium">{{ openRow.amount < 0 ? "−" : "+" }}{{ money(Math.abs(openRow.amount)) }}</span></p>
+                <p v-if="onceText([openRow])" class="text-sm text-warning" data-testid="label-once">{{ onceText([openRow]) }}</p>
                 <PastBooksLineEditor
                   :ref="setEditor"
                   :key="editorKey(openRow)"

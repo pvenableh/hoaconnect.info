@@ -4,6 +4,10 @@
   preview as an owner, so the preview is exactly what the owner sees. Months
   with owed, paid and the day; a reference ledger's dated rows; the foot and
   the link to a balance brought forward. Reference only: no balance.
+
+  A shared month may hold rows not labelled yet: the community's money in and
+  out (totals only) with that part named, "No payment matched yet" instead of
+  "Not paid", and a line asking an owner who paid to say so.
 -->
 <script setup lang="ts">
 import type { EarlierNote, EarlierYear } from "#core/shared/money/earlier-history";
@@ -39,8 +43,9 @@ const myNotes = computed(() => (props.notes ?? []).filter((n) => n.year === prop
             <span class="md:hidden">{{ centsMoney(m.paidCents) }} of </span><span class="hidden md:inline">{{ centsMoney(m.owedCents) }}</span><span class="md:hidden">{{ centsMoney(m.owedCents) }}</span>
           </span>
           <span class="hidden md:block tabular-nums text-right t-text">{{ centsMoney(m.paidCents) }}</span>
+          <!-- allow-bare-empty: one month's payment status in a table cell, not an empty collection -->
           <span class="col-span-2 md:col-span-1 type-meta md:text-sm t-text-muted">
-            {{ paidOn(m) || (m.owedCents ? "Not paid" : "") }}
+            {{ paidOn(m) || (m.owedCents ? (y.unmatched ? "No payment matched yet" : "Not paid") : "") }}
             <template v-if="m.owedParts.length"> · {{ m.owedParts.map((p) => `${p.title} ${centsMoney(p.cents)}`).join(" · ") }}</template>
           </span>
         </li>
@@ -73,6 +78,20 @@ const myNotes = computed(() => (props.notes ?? []).filter((n) => n.year === prop
       <p v-if="y.broughtForwardWords" class="text-sm t-text-muted" data-testid="earlier-carried">{{ y.broughtForwardWords }}</p>
     </div>
 
+    <div v-if="y.community" class="pt-2 border-t space-y-1 text-sm" data-testid="earlier-community">
+      <p class="type-micro t-text-muted">The community's money, {{ y.community.span }}</p>
+      <p class="t-text tabular-nums">
+        Money in {{ centsMoney(y.community.inCents) }}
+        <span v-if="y.community.unlabelledInCents" class="text-warning">· includes {{ centsMoney(y.community.unlabelledInCents) }} not yet labelled</span>
+      </p>
+      <p class="t-text tabular-nums">
+        Money out {{ centsMoney(y.community.outCents) }}
+        <span v-if="y.community.unlabelledOutCents" class="text-warning">· includes {{ centsMoney(y.community.unlabelledOutCents) }} not yet labelled</span>
+      </p>
+    </div>
+
+    <p v-if="y.unmatched" class="text-sm text-warning" data-testid="earlier-unmatched">Some money is not matched to a home yet. If you paid and it is not shown, tell us.</p>
+
     <ul v-if="myNotes.length" class="space-y-2" data-testid="earlier-notes">
       <li v-for="n in myNotes" :key="n.id" class="text-sm">
         <p class="t-text">You wrote<template v-if="n.sentAt"> on {{ fdate(n.sentAt) }}</template>: {{ n.note }}</p>
@@ -81,6 +100,7 @@ const myNotes = computed(() => (props.notes ?? []).filter((n) => n.year === prop
       </li>
     </ul>
 
-    <AppButton v-if="canNote" variant="outline" size="sm" data-testid="earlier-something-wrong" @click="emit('note')">Something Looks Wrong</AppButton>
+    <!-- The board's preview shows the same, with nothing to press. -->
+    <AppButton v-if="canNote || y.unmatched" variant="outline" size="sm" :disabled="!canNote" data-testid="earlier-something-wrong" @click="emit('note')">Something Looks Wrong</AppButton>
   </section>
 </template>

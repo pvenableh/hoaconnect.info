@@ -38,7 +38,7 @@ async function close() {
 async function reopen() {
   const reason = await prompt({
     title: `Reopen ${props.year}?`,
-    body: ["Adjustments already posted from it stay as they are.", props.sharedSpan ? `Owners still see ${props.sharedSpan}. Those months stay read only until you shorten the sharing.` : ""].filter(Boolean).join(" "),
+    body: ["Adjustments already posted from it stay as they are.", props.sharedSpan ? `Owners still see ${props.sharedSpan}. Rows already labelled in those months stay read only until you shorten the sharing.` : ""].filter(Boolean).join(" "),
     label: "Why (it goes on the record)",
     multiline: true,
     required: true,

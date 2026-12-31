@@ -2,7 +2,9 @@
  * Sharing a past year with owners by month (docs/spec-finance-year-parts.md
  * §3.5, §4): which months are ready, and the words. A shared range is
  * consecutive months from the year's first month with a past bank row; which
- * months are shared is `lockedMonthsOf` (finance/month-sources.ts).
+ * months are shared is `lockedMonthsOf` (finance/month-sources.ts). A month
+ * with rows not labelled may be shared, with a warning; such a row may then be
+ * labelled once (docs/plan-past-years-shared-unlabelled.md).
  *
  * Pure: no Directus, no clock.
  */
@@ -48,7 +50,23 @@ export function sharedStateWords(year: number, months: readonly string[], seen: 
   return months.length < 12 ? `${span}, every month before your books start.` : `Owners see all of ${year}.`;
 }
 
-export type ShareReason = "month_not_ended" | "rows_not_labelled" | "does_not_add_up";
+/** Said before sharing a month with rows not labelled; it stops nothing. "March has 4 rows not labelled yet. …" */
+export const openRowsText = (month: string, n: number): string =>
+  `${monthWord(month)} has ${n} ${n === 1 ? "row" : "rows"} not labelled yet. Owners see ${n === 1 ? "it" : "them"} as Not yet labelled.`;
+
+/**
+ * Who labelled a row in a shared month after it was shared, and when: its
+ * newest confirmed line stamped after `sharedAt`; null with none. Sharing
+ * again or changing what owners see moves `sharedAt`.
+ */
+export function labelledAfterSharing(lines: ReadonlyArray<{ by: string | null; at: string | null | undefined }>, sharedAt: unknown): { by: string; at: string } | null {
+  if (!sharedAt) return null;
+  const since = Date.parse(String(sharedAt));
+  const later = lines.filter((l): l is { by: string; at: string } => !!l.by && !!l.at && Date.parse(l.at) > since).sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return later.at(-1) ?? null;
+}
+
+export type ShareReason = "month_not_ended" | "does_not_add_up";
 
 export interface ShareMonth {
   month: string;
@@ -92,14 +110,15 @@ export function shareMonthsOf(f: ShareFacts): ShareMonth[] {
     const off = proofs.filter((a) => a.proof === "does_not_add_up").map((a) => a.label);
     const [reason, problem]: [ShareReason | null, string | null] = month >= f.today.slice(0, 7)
       ? ["month_not_ended", `${label} has not ended.`]
-      : open
-        ? ["rows_not_labelled", `${label} has ${open} ${open === 1 ? "row" : "rows"} not labelled yet.`]
-        : off.length
-          ? ["does_not_add_up", `${label}: the statement for ${off.join(" and ")} does not add up.`]
-          : [null, null];
+      : off.length
+        ? ["does_not_add_up", `${label}: the statement for ${off.join(" and ")} does not add up.`]
+        : [null, null];
     return {
       month, label, reason, problem, openRows: open,
-      warnings: proofs.filter((a) => a.proof === "not_proved" && month >= a.since).map((a) => `No statement covers ${monthWord(month)} for ${a.label}.`),
+      warnings: [
+        ...(open ? [openRowsText(month, open)] : []),
+        ...proofs.filter((a) => a.proof === "not_proved" && month >= a.since).map((a) => `No statement covers ${monthWord(month)} for ${a.label}.`),
+      ],
     };
   });
 }

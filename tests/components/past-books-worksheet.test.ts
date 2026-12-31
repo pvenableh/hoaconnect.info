@@ -53,7 +53,7 @@ const line = (patch: Record<string, unknown>) => ({
   vendor: null, otherRow: null, note: null, suggestedFrom: null, confirmed: true, ...patch,
 });
 const row = (id: string, date: string, amount: number, name: string, extra: Record<string, unknown> = {}) => ({
-  id, date, amount, name, account: "chk", unit: null as string | null, vendor: null, lines: [] as any[], ...extra,
+  id, date, amount, name, account: "chk", unit: null as string | null, vendor: null, lines: [] as any[], afterSharing: null as { at: string; by: string } | null, ...extra,
 });
 
 const freshRows = () => [
@@ -66,7 +66,7 @@ const freshRows = () => [
   row("r7", "2026-05-01", -60, "PLUMBER", { lines: [line({ amount: -20, category: "maintenance", fund: "f-op" })] }),
 ];
 
-const world = { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, rows: freshRows(), moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }> };
+const world = { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, rows: freshRows(), moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }>, lockedMonths: [] as string[] };
 let calls: Array<{ url: string; method: string; body?: any; query?: any }> = [];
 /** Thrown by the next write. */
 let failWrite: Array<{ reason: string; message: string; rows?: unknown[] }> = [];
@@ -81,7 +81,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   if (url === "/api/org/past-books/years/2026") {
     return {
       year: 2026, state: world.state, closedAt: world.state === "closed" ? "2027-02-02" : null, closedBy: world.state === "closed" ? "Pat Lee" : null,
-      startDate: "2027-01-01", fundsOn: true, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, canAddVendors: world.canAddVendors, rows: world.rows,
+      startDate: "2027-01-01", fundsOn: true, lockedMonths: world.lockedMonths, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, canAddVendors: world.canAddVendors, rows: world.rows,
       units: [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }],
       funds: [{ id: "f-op", name: "Operating" }, { id: "f-sa", name: "Special assessment" }],
       vendors: [{ id: "v1", name: "Green Lawns" }],
@@ -206,7 +206,7 @@ const save = async (w: VueWrapper) => {
 const amounts = (w: VueWrapper) => w.findAll('[data-testid="line-editor"] input[data-field="amount"]');
 
 beforeEach(() => {
-  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", rows: freshRows(), moreAccounts: [] });
+  Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", rows: freshRows(), moreAccounts: [], lockedMonths: [] });
   calls = [];
   failWrite = [];
   phone.value = false;
@@ -384,6 +384,31 @@ describe("the editor", () => {
     expect(w.get('[data-testid="editor-readonly"]').text()).toContain("Utilities");
     expect(w.find('[data-testid="editor-save"]').exists()).toBe(false);
     expect(editor(w).find("select").exists()).toBe(false);
+  });
+});
+
+describe("a month shared with owners (docs/plan-past-years-shared-unlabelled.md)", () => {
+  it("a row not labelled can be labelled, once, and says so; a labelled row only opens to read", async () => {
+    world.lockedMonths = ["2026-03"];
+    const w = await open();
+    expect(w.get('[data-testid="year-shared"]').text()).toContain("a row with no label yet can be labelled once");
+    expect(w.get('[data-row="r3"] [data-testid="row-label"]').text()).toBe("View");
+    expect(w.find('[data-row="r3"] input[type="checkbox"]').exists()).toBe(false);
+    expect(w.find('[data-row="r1"] input[type="checkbox"]').exists()).toBe(true);
+    await openRow(w, "r1");
+    expect(w.get('[data-testid="label-once"]').text()).toBe("Owners already see March 2026. This row can be labelled once, and it is recorded. To change it later, shorten the sharing.");
+    await w.get("[data-combobox]").setValue("u4b");
+    await save(w);
+    expect(writes().at(-1)).toMatchObject({ url: "/api/org/past-books/rows/r1/lines", method: "PUT" });
+    expect(w.get('[data-row="r1"] [data-testid="row-label"]').text()).toBe("View");
+  });
+
+  it("a row labelled after sharing says when and by whom", async () => {
+    world.lockedMonths = ["2026-03"];
+    world.rows.find((r) => r.id === "r3")!.afterSharing = { at: "2026-06-02T12:00:00Z", by: "Pat Lee" };
+    const w = await open();
+    expect(w.get('[data-row="r3"] [data-testid="row-after-sharing"]').text()).toBe("Labelled after sharing, Jun 2, 2026, by Pat Lee");
+    expect(w.find('[data-row="r4"] [data-testid="row-after-sharing"]').exists()).toBe(false);
   });
 });
 

@@ -279,8 +279,10 @@ Dialogs:
 - **Extend** any time, by one month or several. **Shorten** only from the end. To change the first
   month, unshare.
 - Every month in the range must be **ready**: it has ended (the community's date), is before the
-  books' start, has every row fully labelled or marked Not ours, and has no statement that does not
-  add up. Later months can be in any state.
+  books' start, and has no statement that does not add up. Later months can be in any state.
+  Rows not labelled do not stop it (2026-12-30): they are a warning before sharing, "March has 4 rows
+  not labelled yet. Owners see them as Not yet labelled." Closing a year and posting into the books
+  still need every row labelled.
 - The existing check that every owner has a start date applies to every share and extension.
 - An open adjustment does not block sharing. It moves money between funds and changes no month.
 - A quiet month inside the range is shared as it is ("No records" if nothing covers it).
@@ -296,15 +298,25 @@ means owners can read these months. A closed year can be unshared, and a shared 
 
 ### 4.2 What protects a shared month
 
-The server refuses (409 `month_shared`) any write that would change a shared month. The screen hides
+The server refuses (409 `month_shared`) any write that would change a shared month, with one
+exception (2026-12-30, docs/plan-past-years-shared-unlabelled.md): **a row with no confirmed line may
+be labelled, once**, by whoever may label, while its year is not closed. After that it is read only,
+Clear Label included. A helper still suggests nothing there, the assistant is not shown those rows,
+and "Not explained yet" is refused (422 `shared_unexplained`) so the one label is not spent on it.
+Each such label writes a board-only Community Ledger line, `past_row_labelled_after_sharing`: who,
+when, the row's date and amount, what it became. The row shows "Labelled after sharing, <date>, by
+<name>", from `confirmed_at` and `confirmed_by` against the year's `shared_at`; extending or
+shortening moves `shared_at`, so earlier marks go and the ledger line is the lasting record. A row
+with a confirmed line, "Not explained yet" included, is changed only by shortening. The screen hides
 the control, but the route decides. One helper, `lockedMonthsOf(yearRow, startMonth, start)`, gives
 every month from the fiscal year's first day through `shared_through`. That includes months before
 the first with records, so an upload cannot add a new first month without the board's check.
 
 | Write | Today refuses | Becomes |
 |---|---|---|
-| Label, bulk label, confirm, suggest, Not ours (`labelRows`) | Row's year closed | Or row's month shared |
-| The other side of a transfer (`labelRows`, `clearRows`) | Skipped if its year is closed | Skipped if its month is shared; that row keeps its label |
+| Label, bulk label, confirm, Not ours (`labelRows`) | Row's year closed | Or row's month shared and the row has a confirmed line |
+| Suggest (a helper) | Row's year closed | Or row's month shared |
+| The other side of a transfer (`labelRows`, `clearRows`) | Skipped if its year is closed | A labelled side in a shared month keeps its label; a side with no line may be labelled, its one label |
 | Clear labels (`clearRows`) | Year closed | Or month shared |
 | Upload a statement (`refusedYears`) | A **new** row falls in a closed year | Or in a shared month. Rows already stored do not count, so an April download of January to March still loads after January is shared |
 | Remove a statement (`imports/[id].delete`) | Labelled rows in a closed year | Or **any** row in a shared month |
@@ -320,7 +332,8 @@ the first with records, so an upload cannot add a new first month without the bo
 
 1. **The bank feed.** A sync can add, change or remove a row dated before the start. It cannot be
    refused. The Owners part then says: "A bank row dated Jan 14 changed after January was shared." The
-   money shows as "Not yet labelled". To label it, shorten, label, share again.
+   money shows as "Not yet labelled". A new row takes its one label as it is; a labelled row whose
+   amount changed is relabelled by shortening and sharing again.
 2. **A row from before the range, for a shared month.** A December 2026 deposit for January can still
    be labelled if December is open. Finances does not change, because the row is dated December. The
    owner's January does, and shows the existing "Updated Mar 4".

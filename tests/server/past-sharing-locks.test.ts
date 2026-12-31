@@ -78,7 +78,8 @@ const plain = (month: string, id = `${month}-new`): PastRow => ({ id, date: mont
 const body = (extra: Record<string, unknown> = {}) => ({ body: { orgId: ORG, ...extra } });
 
 describe("8. labels", () => {
-  beforeEach(() => addRows(state.db, plain("feb"), plain("mar")));
+  // February's row is labelled already; March's is not.
+  beforeEach(() => addRows(state.db, { ...plain("feb"), line: { kind: "expense", category: "insurance" } }, plain("mar")));
 
   it("label", async () => {
     await lockedThenOpen((m) => h.set!(ev({ params: { id: `${m}-new` }, ...body({ lines: [bill(-20)] }) })));
@@ -100,16 +101,16 @@ describe("8. labels", () => {
     await lockedThenOpen((m) => h.clear!(ev({ params: { id: `${m}-out` }, query: { orgId: ORG }, ...body() })));
     expect(linesOf("mar-out")).toEqual([]);
   });
-  it("a helper suggests, the board confirms", async () => {
+  it("a helper suggests nothing in a shared month; the board may confirm one made before it was shared", async () => {
+    state.db.bank_row_lines = state.db.bank_row_lines!.filter((l) => l.row !== "feb-new");
     state.db.past_helpers = [{ id: "g1", organization: ORG, member: ID.memberBob, user: ID.userBob, level: "suggest", expires_at: "2027-12-01T00:00:00Z", revoked_at: null, granted_by: ID.userAnn, date_created: "2027-04-01T00:00:00Z" }];
     state.who = BOB;
     await lockedThenOpen((m) => h.suggest!(ev({ params: { id: `${m}-new` }, ...body({ lines: [bill(-20)] }) })));
-    // The same suggestion on a February row, from before February was shared.
+    // The same suggestion on a February row, from before February was shared: confirming it is that row's one label.
     state.db.bank_row_lines!.push({ ...linesOf("mar-new")[0]!, id: "l-feb-sugg", row: "feb-new" });
     state.who = ANN;
-    await lockedThenOpen((m) => h.confirm!(ev({ params: { id: `${m}-new` }, ...body({ lineIds: linesOf(`${m}-new`).map((l) => l.id) }) })));
-    expect(linesOf("mar-new")[0]!.confirmed_by).toBeTruthy();
-    expect(linesOf("feb-new")[0]!.confirmed_by).toBeNull();
+    for (const m of ["feb", "mar"]) await h.confirm!(ev({ params: { id: `${m}-new` }, ...body({ lineIds: linesOf(`${m}-new`).map((l) => l.id) }) }));
+    expect([linesOf("feb-new")[0]!.confirmed_by, linesOf("mar-new")[0]!.confirmed_by]).toEqual([ANN.userId, ANN.userId]);
   });
   it("reads the lock before the closed year: reopening alone would not open it", async () => {
     state.db.past_years!.find((y) => y.id === "py27")!.state = "closed";
@@ -130,13 +131,13 @@ describe("8. labels", () => {
     await h.clear!(ev({ params: { id: "t3" }, query: { orgId: ORG }, ...body() }));
     expect([linesOf("t3").length, linesOf("t4").length]).toEqual([0, 0]);
   });
-  it("labelling one side of a transfer writes no label on a side in a shared month", async () => {
-    addRows(state.db, { id: "t1", date: "2027-03-01", amount: -50 }, { id: "t2", date: "2027-02-28", amount: 50, account: "sav" }, { id: "t3", date: "2027-03-01", amount: -60 }, { id: "t4", date: "2027-03-02", amount: 60, account: "sav" });
+  it("labelling one side of a transfer labels a blank side in a shared month, and leaves a labelled one as it was", async () => {
+    addRows(state.db, { id: "t1", date: "2027-03-01", amount: -50 }, { id: "t2", date: "2027-02-28", amount: 50, account: "sav", line: { kind: "other_income", category: "other_income" } }, { id: "t3", date: "2027-03-01", amount: -60 }, { id: "t4", date: "2027-02-27", amount: 60, account: "sav" });
     const link = (id: string, other: string, amount: number) => refused(h.set!(ev({ params: { id }, ...body({ lines: [{ amount, kind: "transfer", otherRow: other }] }) })));
     await link("t1", "t2", -50);
-    expect(linesOf("t2")).toEqual([]);
+    expect(linesOf("t2")).toMatchObject([{ kind: "other_income" }]);
     expect(await link("t3", "t4", -60)).toHaveProperty("ok");
-    expect(linesOf("t4")).toHaveLength(1);
+    expect(linesOf("t4")).toMatchObject([{ kind: "transfer", other_row: "t3" }]);
   });
 
   it("the year answers its locked months, January among them", async () => {

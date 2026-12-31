@@ -13,8 +13,10 @@
  *   - `createPastYears`: a fiscal year in Past Years (past-year-rules.ts).
  *
  * Only rows before the books' start, or uploaded rows, take lines. A closed
- * year takes no write, nor does a month shared with owners
- * (docs/spec-finance-year-parts.md §4.2). Money in dollars at the edges, cents inside.
+ * year takes no write. In a month shared with owners a row with no confirmed
+ * line may be labelled once, and that is written to the Community Ledger; a
+ * labelled row there takes no write (docs/spec-finance-year-parts.md §4.2).
+ * Money in dollars at the edges, cents inside.
  */
 import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";
@@ -34,7 +36,11 @@ import { mayBeTransfer, transferTextOf } from "#core/shared/bank/transfer-text";
 import { learnFromRows } from "#core/server/utils/bank-learner";
 import { answerFromLines } from "#core/shared/bank/payee-memory";
 import { HELPER_CONFIRM_TEXT } from "#core/shared/bank/past-helpers";
-import { monthSharedText } from "#core/shared/bank/past-sharing";
+import { monthSharedText, monthWord } from "#core/shared/bank/past-sharing";
+import { buildPastRowLabelledEntry } from "#core/shared/ledger/entries";
+import { PAST_INCOME, expenseCategoryLabel } from "#core/shared/finance/categories";
+import { orgName } from "#core/server/utils/org-name";
+import { unitWords } from "#core/server/utils/my-account";
 import {
   accountFundOf, homesOf, isPastRow, LINE_KINDS, lineRefusal, normaliseLine, ownerPaymentDefaults, REFUSAL_TEXT, rowState, singleHomeOf, SUGGESTED_FROM, suggestLines,
   type LineDraft, type LineKind, type LineRefusalReason, type SuggestedLine, type SuggestFacts,
@@ -60,7 +66,7 @@ function labelSpecs(orgId: string, rowIds: readonly string[]): Record<string, an
     ...yearSpecs(orgId),
     rows: { collection: "bank_transactions", fields: [...ROW_FIELDS], filter: { ...org, id: { _in: [...rowIds] } }, limit: -1 },
     lines: { collection: "bank_row_lines", fields: [...LINE_FIELDS, ...suggestedByFields()], filter: { ...org, row: { _in: [...rowIds] } }, limit: -1 },
-    units: { collection: "hoa_units", fields: ["id"], filter: org, limit: -1 },
+    units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: org, limit: -1 },
     funds: { collection: "finance_funds", fields: ["id", "kind"], filter: org, limit: -1 },
     vendors: { collection: "hoa_vendors", fields: ["id"], filter: org, limit: -1 },
     accounts: { collection: "bank_accounts", fields: ["id", "fund"], filter: org, limit: -1 },
@@ -278,7 +284,7 @@ const storedDraft = (l: Record<string, any>): LineDraft => ({
 const labelKey = (lines: readonly LineDraft[]) =>
   lines.map((l) => [l.kind, l.amountCents, l.unitId, l.fundId, l.category, l.vendorId, l.otherRowId].map((v) => v ?? "").join("|")).sort().join(";");
 
-type RowReason = LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled" | "helper_confirm" | "no_suggestion" | "suggestion_changed" | "month_shared";
+type RowReason = LineRefusalReason | "not_found" | "row_removed" | "other_source" | "already_labelled" | "helper_confirm" | "no_suggestion" | "suggestion_changed" | "month_shared" | "shared_unexplained";
 const ROW_TEXT: Record<Exclude<RowReason, "month_shared">, string> = {
   ...REFUSAL_TEXT,
   already_labelled: "That row is already labelled. Leave a note instead.",
@@ -288,6 +294,7 @@ const ROW_TEXT: Record<Exclude<RowReason, "month_shared">, string> = {
   helper_confirm: HELPER_CONFIRM_TEXT,
   no_suggestion: "That row has no helper's suggestion waiting.",
   suggestion_changed: "The suggestion changed. Read it again before confirming.",
+  shared_unexplained: "Owners already see this month, so this row can be labelled only once. Say what the money is.",
 };
 
 const STATUS: Partial<Record<RowReason, 403 | 404 | 409>> = {
@@ -375,8 +382,10 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       problems.push({ rowId: item.rowId, reason: "other_source" });
       continue;
     }
-    // Before the closed year: reopening alone would not open a shared month.
-    if (locked.has(monthOf(row))) {
+    // A shared month takes one label, on a row with nothing confirmed; never a suggestion.
+    // Read before the closed year: reopening alone would not open a labelled row.
+    const shared = locked.has(monthOf(row));
+    if (shared && (suggest || (oldOf.get(item.rowId) ?? []).some((l) => bankRefId(l.confirmed_by)))) {
       problems.push({ rowId: item.rowId, reason: "month_shared", month: monthOf(row) });
       continue;
     }
@@ -411,6 +420,10 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       problems.push({ rowId: item.rowId, reason: refusal.reason, lineIndex: refusal.lineIndex, gap: refusal.gapCents == null ? undefined : dollars(refusal.gapCents) });
       continue;
     }
+    if (shared && lines.some((l) => l.kind === "unexplained")) {
+      problems.push({ rowId: item.rowId, reason: "shared_unexplained" });
+      continue;
+    }
     ready.push({ row, lines, year });
   }
   if (problems.length) refuseRows(problems);
@@ -426,7 +439,8 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
       continue;
     }
     if (other.removed_at || other.pending || bankRefId(other.account) === bankRefId(row.account) || cents(other.amount) !== -line!.amountCents) continue;
-    if ((oldOf.get(String(other.id)) ?? []).length || locked.has(monthOf(other))) continue;
+    // In a shared month too: with no line at all this is its one label.
+    if ((oldOf.get(String(other.id)) ?? []).length) continue;
     const year = rowYearOf(other.date, read);
     const had = yearsByNumber.get(year);
     if (had ? had.source !== "statements" || had.state === "closed" : !!yearRefusal(year, read)) continue;
@@ -491,18 +505,63 @@ export async function labelRows(event: H3Event, orgId: string, items: readonly L
 
   await postLedgerSafely(orgId);
 
+  const afterSharing = suggest ? [] : ready.filter(({ row }) => locked.has(monthOf(row)));
+  if (afterSharing.length) await recordLabelledAfterSharing(orgId, viewer.userId, read, afterSharing, at);
+
   const byRow = new Map<string, Record<string, any>[]>();
   for (const l of made) byRow.set(String(bankRefId(l.row)), [...(byRow.get(String(bankRefId(l.row))) ?? []), l]);
   return {
     rows: ready.map(({ row }) => {
       const lines = byRow.get(String(row.id)) ?? [];
-      return { id: String(row.id), state: stateOf(lines, cents(row.amount)), lines: lines.map(lineOut) };
+      const after = afterSharing.some((r) => r.row === row);
+      return {
+        id: String(row.id), state: stateOf(lines, cents(row.amount)), lines: lines.map(lineOut),
+        afterSharing: after ? { at, by: nameByUser(read.members ?? [], viewer.userId) ?? "Someone" } : null,
+      };
     }),
     remembered,
     viewer,
     members: (read.members ?? []) as any[],
     written: ready.map(({ row }) => ({ id: String(row.id), date: String(row.date).slice(0, 10), name: String(row.name || row.merchant || "Bank row"), amount: Number(row.amount) })),
   };
+}
+
+/** What a row's lines say it is, in words: "Dues, Unit 1 and Insurance". No bank wording, payer or note. */
+function becameWords(lines: readonly LineDraft[], units: ReadonlyMap<string, string>): string {
+  const KIND: Partial<Record<LineKind, string>> = {
+    paid_ahead: "Paid ahead", transfer: "Transfer", bank_interest: "Interest earned", other_income: "Other income",
+    bank_fee: "Bank fee", owner_refund: "Refund to an owner", not_ours: "Not ours",
+  };
+  const words = lines.map((l) => {
+    const what =
+      l.kind === "owner_payment" ? (PAST_INCOME.find((p) => p.key === (l.category ?? "dues"))?.label ?? "Owner payment")
+      : l.kind === "expense" ? expenseCategoryLabel(l.category ?? "other")
+      : (KIND[l.kind] ?? "Other");
+    return l.unitId ? `${what}, ${units.get(l.unitId) ?? "Unit"}` : what;
+  });
+  return words.length > 1 ? `${words.slice(0, -1).join("; ")} and ${words.at(-1)}` : (words[0] ?? "");
+}
+
+const nameByUser = (members: readonly any[], userId: string): string | null => {
+  const m = members.find((x) => bankRefId(x.user) === userId);
+  return m ? [m.first_name, m.last_name].filter(Boolean).join(" ") || null : null;
+};
+
+/** One Community Ledger line, the board's, for each row labelled in a shared month. A failure is logged: the labels are saved. */
+async function recordLabelledAfterSharing(orgId: string, userId: string, read: Record<string, any[]>, rows: ReadonlyArray<{ row: Record<string, any>; lines: LineDraft[]; year: number }>, at: string) {
+  const units = new Map((read.units ?? []).map((u) => [String(u.id), unitWords(u.unit_number)]));
+  const member = (read.members ?? []).find((m: any) => bankRefId(m.user) === userId);
+  const actor = { userId, name: nameByUser(read.members ?? [], userId) ?? "Someone", email: (member as any)?.email ?? null };
+  const organizationName = await orgName(orgId).catch(() => null);
+  for (const { row, lines, year } of rows) {
+    await writeAuditEntry(
+      buildPastRowLabelledEntry({
+        organizationId: orgId, organizationName, year, actor, occurredAt: at,
+        rowId: String(row.id), date: String(row.date).slice(0, 10), amountCents: cents(row.amount),
+        sharedMonth: monthWord(monthOf(row)), became: becameWords(lines, units),
+      }),
+    ).catch((e) => console.error("[past-books] ledger write failed:", e));
+  }
 }
 
 function contextOf(read: Record<string, any[]>) {

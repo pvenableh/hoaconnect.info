@@ -106,8 +106,6 @@ describe("7. share, extend and shorten", () => {
   });
 
   it.each<[string, () => void, Record<string, unknown>]>([
-    ["a row not labelled", () => void state.db.bank_row_lines!.splice(state.db.bank_row_lines!.findIndex((l) => l.row === "feb1"), 1), { status: 409, reason: "rows_not_labelled", message: "February 2027 has 1 row not labelled yet." }],
-    ["a suggestion nobody confirmed", () => void (state.db.bank_row_lines!.find((l) => l.row === "feb1")!.confirmed_by = null), { reason: "rows_not_labelled" }],
     ["a statement that does not add up", () => void (state.db.bank_statement_imports!.find((s) => s.id === "imp-2027-02")!.closing_balance = 1), { reason: "does_not_add_up", message: "February 2027: the statement for Checking ••5129 does not add up." }],
     ["a month not ended", () => vi.setSystemTime(new Date("2027-02-20T15:00:00Z")), { reason: "month_not_ended", message: "February 2027 has not ended." }],
     ["an owner with no start date", () => void (state.db.hoa_member_units![0]!.start_date = null), { reason: "no_start_date" }],
@@ -119,11 +117,23 @@ describe("7. share, extend and shorten", () => {
   });
 
   it("a month that is not ready stops the ones after it, not the ones before", async () => {
-    state.db.bank_row_lines = state.db.bank_row_lines!.filter((l) => l.row !== "feb1");
-    expect(await refused(share("2027-03"))).toMatchObject({ reason: "rows_not_labelled", message: "February 2027 has 1 row not labelled yet." });
+    state.db.bank_statement_imports!.find((x) => x.id === "imp-2027-02")!.closing_balance = 1;
+    expect(await refused(share("2027-03"))).toMatchObject({ reason: "does_not_add_up" });
     expect(await share("2027-01")).toMatchObject({ shared: true });
-    expect(await refused(share("2027-02", "2027-01"))).toMatchObject({ reason: "rows_not_labelled" });
-    expect((await owners()).months.map((m: any) => [m.month, m.canPick, m.problem])).toEqual([["2027-01", true, null], ["2027-02", false, "February 2027 has 1 row not labelled yet."]]);
+    expect(await refused(share("2027-02", "2027-01"))).toMatchObject({ reason: "does_not_add_up" });
+    expect((await owners()).months.slice(0, 2).map((m: any) => [m.month, m.canPick])).toEqual([["2027-01", true], ["2027-02", false]]);
+  });
+
+  it.each<[string, () => void]>([
+    ["a row not labelled", () => void state.db.bank_row_lines!.splice(state.db.bank_row_lines!.findIndex((l) => l.row === "feb1"), 1)],
+    ["a suggestion nobody confirmed", () => void (state.db.bank_row_lines!.find((l) => l.row === "feb1")!.confirmed_by = null)],
+  ])("shares a month with %s, saying so first", async (_n, spoil) => {
+    spoil();
+    const said = "February has 1 row not labelled yet. Owners see it as Not yet labelled.";
+    expect((await owners()).months[1]).toMatchObject({ canPick: true, problem: null, openRows: 1, warnings: [said] });
+    expect(await share("2027-02")).toMatchObject({ shared: true, warnings: [said] });
+    // A row shared as it was is not one the bank changed.
+    expect((await owners()).changed).toEqual([]);
   });
 
   it("one file over January to March that does not add up makes all three not ready", async () => {

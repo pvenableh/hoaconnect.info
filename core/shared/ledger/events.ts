@@ -530,6 +530,15 @@ const CATALOGUE = [
     note: "An admin reopened a closed year in Past Years, with the reason. Adjustments already posted from it stay as they are.",
   },
   {
+    key: "past_row_labelled_after_sharing",
+    label: "Row labelled after sharing",
+    icon: "tag",
+    category: "money",
+    // Board-only: it names a home and an amount.
+    defaultVisibility: "board",
+    note: "A bank row in a month already shared with owners was labelled for the first time: who, when, the row's date and amount, and what it became (docs/plan-past-years-shared-unlabelled.md).",
+  },
+  {
     key: "past_year_shared",
     label: "Past year shared with owners",
     icon: "users",

@@ -15,18 +15,22 @@
  *
  * A statements year is shared by month, from its first month with records
  * (docs/spec-finance-year-parts.md §4); a reference ledger is shared whole.
+ * A shared month may hold rows not labelled yet: the owner then reads the
+ * community's totals, where it lets owners see Finances, and no "Not paid"
+ * while money in is unmatched. Those reads take no bank wording or account.
  */
 import type { H3Event } from "h3";
 import * as sdk from "@directus/sdk";
 import { readFile } from "@directus/sdk";
 import { cents } from "#core/shared/money/charge-corrections";
-import { dayText, earlierHistory, homesWithoutStart, ownershipOf, type EarlierNote, type EarlierYear, type HistoryLine, type Ownership } from "#core/shared/money/earlier-history";
+import { communityTotals, dayText, earlierHistory, homesWithoutStart, ownershipOf, unmatchedMoneyIn, type EarlierNote, type EarlierYear, type HistoryLine, type Ownership, type TotalsRow } from "#core/shared/money/earlier-history";
 import { matchReferenceHomes, parseReferenceLedger, type ReferenceRow } from "#core/shared/bank/reference-ledger";
 import { monthsOfYear, type PastStatement } from "#core/shared/bank/past-summary";
 import { monthSpan, shareChoicesOf, sharedStateWords, shareMonthsOf, type ShareMonth } from "#core/shared/bank/past-sharing";
 import { lockedMonthsOf, sharedMonthsOf, shiftMonth } from "#core/shared/finance/month-sources";
 import { monthName } from "#core/shared/finance/month-totals";
 import { pastRowsFilter } from "#core/shared/bank/past-rows";
+import { isPastRow } from "#core/shared/bank/row-lines";
 import { owedTable, pastRateOf } from "#core/shared/bank/past-rates";
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
@@ -102,6 +106,19 @@ function historySpecs(orgId: string, unitIds: readonly string[], years: readonly
           },
           limit: -1,
         },
+        // Every past row and its lines, for the community's totals and the money not matched: amounts and labels only.
+        histRows: {
+          collection: "bank_transactions",
+          fields: ["id", "date", "amount", "source"],
+          filter: { ...org, removed_at: { _null: true }, pending: { _eq: false } },
+          limit: -1,
+        },
+        histAllLines: {
+          collection: "bank_row_lines",
+          fields: ["id", "row", "amount", "kind", "unit", "category", "confirmed_by", "confirmed_at"],
+          filter: org,
+          limit: -1,
+        },
         histCarried: {
           collection: "opening_adjustments",
           fields: ["id", "unit", "amount", "fees_amount", "status", "posted_at", "past_year"],
@@ -131,12 +148,33 @@ function shownMonths(read: Record<string, any[]>, y: Record<string, any>, months
   return first ? months.filter((m) => m >= first && m <= String(y.shared_through)) : [];
 }
 
+/** The past rows with their lines as the totals read them, and when each confirmed line was confirmed. */
+function totalsRows(read: Record<string, any[]>): Array<TotalsRow & { labelledAt: Array<string | null> }> {
+  const start = booksStartFrom(read);
+  const lines = new Map<string, Record<string, any>[]>();
+  for (const l of read.histAllLines ?? []) lines.set(String(bankRefId(l.row)), [...(lines.get(String(bankRefId(l.row))) ?? []), l]);
+  return (read.histRows ?? [])
+    .filter((r) => isPastRow({ date: String(r.date), source: r.source }, start))
+    .map((r) => {
+      const mine = lines.get(String(r.id)) ?? [];
+      return {
+        id: String(r.id),
+        date: String(r.date).slice(0, 10),
+        cents: cents(r.amount),
+        // The totals are by bank day and name no fund, so neither is read.
+        lines: mine.map((l) => ({ cents: cents(l.amount), kind: String(l.kind), unitId: bankRefId(l.unit), fundId: null, category: l.category ?? null, forMonths: null, confirmed: !!bankRefId(l.confirmed_by) })),
+        labelledAt: mine.filter((l) => bankRefId(l.confirmed_by)).map((l) => (l.confirmed_at ?? null) as string | null),
+      };
+    });
+}
+
 /**
  * Every (home, year) the owner held the home in, newest year first. `years`
  * are the ones to build, each with the `shared_through` to show; `shared`
  * every month owners see from Past Years, for a payment that arrived later.
+ * `seesFinances`: the community shows Finances to owners, so its totals too.
  */
-function historiesFrom(read: Record<string, any[]>, homes: readonly Home[], years: readonly Record<string, any>[], startMonth: number, shared: ReadonlySet<string>): EarlierYear[] {
+function historiesFrom(read: Record<string, any[]>, homes: readonly Home[], years: readonly Record<string, any>[], startMonth: number, shared: ReadonlySet<string>, seesFinances: boolean): EarlierYear[] {
   const start = booksStartFrom(read);
   const unitRows = read.histUnits ?? [];
   const label = new Map(unitRows.map((u) => [String(u.id), unitWords(u.unit_number)]));
@@ -156,6 +194,7 @@ function historiesFrom(read: Record<string, any[]>, homes: readonly Home[], year
     rowMerchant: l.row?.merchant ?? null,
   }));
   const overrides = overridesOf(years as Record<string, any>[]);
+  const bank = totalsRows(read);
   const out: EarlierYear[] = [];
   for (const y of [...years].sort((a, b) => Number(b.year) - Number(a.year))) {
     const year = Number(y.year);
@@ -165,6 +204,12 @@ function historiesFrom(read: Record<string, any[]>, homes: readonly Home[], year
     const through = source === "statements" && y.shared_through ? (months.at(-1) ?? null) : null;
     const next = through ? shiftMonth(through, 1) : null;
     const owed = source === "statements" && rates.length && months.length ? owedTable(rates, facts, months, overrides) : null;
+    const statements = source === "statements";
+    const community = statements && seesFinances ? communityTotals(year, startMonth, months, bank) : null;
+    const unmatched = statements && unmatchedMoneyIn(months, shared, bank);
+    const inMonths = new Set(months);
+    // A label on money in may match it; one on money out shows only in the totals.
+    const labelledAt = statements ? bank.filter((r) => inMonths.has(r.date.slice(0, 7)) && (r.cents > 0 || !!community)).flatMap((r) => r.labelledAt) : [];
     for (const h of homes) {
       const built = earlierHistory({
         year,
@@ -186,6 +231,9 @@ function historiesFrom(read: Record<string, any[]>, homes: readonly Home[], year
           .filter((a) => bankRefId(a.unit) === h.unitId && bankRefId(a.past_year) === String(y.id))
           .map((a) => ({ cents: cents(a.amount) + cents(a.fees_amount ?? 0), postedAt: a.posted_at ?? null })),
         sharedAt: y.shared_at ?? null,
+        community,
+        unmatched,
+        labelledAt,
       });
       if (built) out.push(built);
     }
@@ -223,7 +271,7 @@ function ownerSpecs(orgId: string, memberId: string): Record<string, any> {
       limit: 200,
     },
     ownPerson: { collection: "hoa_members", fields: ["id", "member_type"], filter: { id: { _eq: memberId }, organization: { _eq: orgId } }, limit: 1 },
-    ownOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
+    ownOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month", "owners_see_finances"], filter: { id: { _eq: orgId } }, limit: 1 },
     sharedYears: { collection: "past_years", fields: [...SHARE_YEAR_FIELDS], filter: sharedFilter(orgId), sort: ["-year"], limit: -1 },
   };
 }
@@ -266,7 +314,7 @@ export async function ownerHistory(orgId: string, memberId: string, unitId: stri
       },
     }),
   )) as Record<string, any[]>;
-  const built = historiesFrom(read, homes, years, startMonth, statementMonthsShared(years, startMonth, booksStartFrom(read)));
+  const built = historiesFrom(read, homes, years, startMonth, statementMonthsShared(years, startMonth, booksStartFrom(read)), first.ownOrg?.[0]?.owners_see_finances !== false);
   const shown = new Set(built.map((y) => `${y.year}|${y.unitId}`));
   return { years: built, notes: (read.ownNotes ?? []).map(noteOut).filter((n) => shown.has(`${n.year}|${n.unitId}`)) };
 }
@@ -287,7 +335,7 @@ export async function previewHistory(event: H3Event, orgId: string, year: number
     specs: {
       pvYear: { collection: "past_years", fields: [...SHARE_YEAR_FIELDS], filter: { ...org, year: { _eq: year } }, limit: 1 },
       pvShared: { collection: "past_years", fields: [...SHARE_YEAR_FIELDS], filter: sharedFilter(orgId), limit: -1 },
-      pvOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
+      pvOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month", "owners_see_finances"], filter: { id: { _eq: orgId } }, limit: 1 },
       pvUnit: { collection: "hoa_units", fields: ["id", "unit_number"], filter: { ...org, id: { _eq: unitId } }, limit: 1 },
       pvLinks: {
         collection: "hoa_member_units",
@@ -328,7 +376,7 @@ export async function previewHistory(event: H3Event, orgId: string, year: number
   const as: Record<string, any> = { ...y!, shared_through: through ?? seen, shared_at: through && through !== seen ? null : y!.shared_at };
   const read = (await guardBank(() => readItemsBatch(historySpecs(orgId, [unitId], [as], startMonth)))) as Record<string, any[]>;
   const others = (gate.pvShared ?? []).filter((o) => Number(o.year) !== year);
-  const history = historiesFrom(read, [{ unitId, ownership }], [as], startMonth, statementMonthsShared(others, startMonth, booksStartFrom(read)))[0] ?? null;
+  const history = historiesFrom(read, [{ unitId, ownership }], [as], startMonth, statementMonthsShared(others, startMonth, booksStartFrom(read)), gate.pvOrg?.[0]?.owners_see_finances !== false)[0] ?? null;
   return {
     year,
     unitId,
@@ -489,11 +537,13 @@ async function readShareFacts(orgId: string, year: number, startMonth: number, s
 function changedSince(facts: Awaited<ReturnType<typeof readShareFacts>>, months: ReadonlySet<string>, sharedAt: string): Array<{ rowId: string; date: string; text: string }> {
   const at = Date.parse(sharedAt);
   const after = (v: unknown) => !!v && Date.parse(String(v)) > at;
-  const open = new Set(facts.months.filter((m) => m.openRows).map((m) => m.month));
-  const labelled = new Set(facts.rows.filter((r) => r.lines.length && r.lines.every((l) => l.confirmed && l.kind !== "unexplained") && r.lines.reduce((s, l) => s + l.cents, 0) === r.cents).map((r) => r.id));
+  // Rows not labelled are shared as they are; one is "changed" when its confirmed lines no longer add up to it.
+  const uncovered = new Set(
+    facts.rows.filter((r) => r.lines.some((l) => l.confirmed) && r.lines.reduce((s, l) => s + (l.confirmed ? l.cents : 0), 0) !== r.cents).map((r) => r.id),
+  );
   return facts.stored
     .filter((r) => r.source !== "upload" && months.has(String(r.date).slice(0, 7)))
-    .filter((r) => (r.removed_at ? after(r.removed_at) : after(r.date_created) || (open.has(String(r.date).slice(0, 7)) && !labelled.has(String(r.id)))))
+    .filter((r) => (r.removed_at ? after(r.removed_at) : after(r.date_created) || uncovered.has(String(r.id))))
     .map((r) => ({ rowId: String(r.id), date: String(r.date).slice(0, 10) }))
     .sort((a, b) => a.date.localeCompare(b.date))
     .map((r) => ({ ...r, text: `A bank row dated ${dayText(r.date).replace(/, \d{4}$/, "")} changed after ${monthName(r.date.slice(0, 7)).split(" ")[0]} was shared.` }));

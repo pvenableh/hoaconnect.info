@@ -23,7 +23,7 @@ const props = defineProps<{
   confirmsHelper?: boolean;
   /** A helper may suggest on this row (the year open, nothing confirmed on it). */
   suggestable?: boolean;
-  /** Its month is shared with owners: it opens to read only. */
+  /** It is labelled and its month is shared with owners: it opens to read only. */
   locked?: boolean;
   /** May leave notes on rows. */
   canNote?: boolean;
@@ -94,6 +94,7 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
         <p v-if="summary" class="text-xs t-text-muted" data-testid="row-summary">{{ summary }}</p>
         <p v-if="reason" class="text-xs t-text-muted" data-testid="row-reason">{{ reason }}</p>
         <p v-if="waiting" class="text-xs t-text-muted" data-testid="row-who-confirms">{{ HELPER_CONFIRM_TEXT }}</p>
+        <p v-if="row.afterSharing" class="text-xs t-text-muted" data-testid="row-after-sharing">Labelled after sharing, {{ fdate(row.afterSharing.at.slice(0, 10)) }}, by {{ row.afterSharing.by }}</p>
         <div class="flex flex-wrap items-center gap-x-3">
           <AppStatusDot :tone="STATE_DOTS[state].tone" :label="STATE_DOTS[state].label" />
           <span v-if="noteCount" class="text-xs t-text-muted" data-testid="row-note-count">{{ noteCount }} {{ noteCount === 1 ? "note" : "notes" }}</span>

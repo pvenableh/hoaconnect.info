@@ -32,7 +32,6 @@ const emit = defineEmits<{
 const facts = computed(() => ({
   rows: props.year.rows,
   charges: new Map(Object.entries(props.year.charges ?? {})),
-  lockedMonths: new Set(props.year.lockedMonths ?? []),
 }));
 const questions = computed(() => pastQuestions(facts.value).filter((q) => !props.putAway.has(`${props.year.year}|${q.id}`)));
 const current = computed<Question | null>(() => questions.value[0] ?? null);

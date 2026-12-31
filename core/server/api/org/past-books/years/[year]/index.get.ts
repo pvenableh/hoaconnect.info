@@ -11,7 +11,9 @@
  *
  * A row with no lines, in an open year, carries `suggestion`, computed on each
  * read and never stored (docs/spec-bank-learner.md §5); none in a month
- * shared with owners, which takes no label (`lockedMonths`).
+ * A row in a month shared with owners (`lockedMonths`) with no confirmed line
+ * may still be labelled, once; one labelled after sharing carries
+ * `afterSharing`: when and by whom.
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { accountFundOf } from "#core/shared/bank/row-lines";
@@ -22,6 +24,7 @@ import { helpersReady, pastBooksGate, refusePast, suggestedByFields } from "#cor
 import { memberNameByUser, rowNoteOut, ROW_NOTE_FIELDS } from "#core/server/utils/past-helpers";
 import { LINE_FIELDS, lineOut, rowYearOf, suggestionsFor } from "#core/server/utils/past-lines";
 import { lockedMonthsIn, yearSpecs } from "#core/server/utils/past-year-rules";
+import { labelledAfterSharing } from "#core/shared/bank/past-sharing";
 import { RATE_FIELDS, UNIT_FACT_FIELDS } from "#core/server/utils/past-rate-routes";
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
 import { memoryFactsFor, memoryIndex, memorySpec } from "#core/server/utils/bank-learner";
@@ -168,6 +171,11 @@ export default defineEventHandler(async (event) => {
         }, charges);
   // The picker adds through the vendor routes, which ask this.
   const canAddVendors = viewer.access.canLabel && gateOn(read[ORG_GATE_KEY]?.[0], "expenses") && (await canEnterMoney(event, orgId));
+  const afterSharingOf = (r: Record<string, any>) => {
+    if (!lockedMonths.includes(String(r.date).slice(0, 7))) return null;
+    const after = labelledAfterSharing((linesOf.get(String(r.id)) ?? []).map((l) => ({ by: bankRefId(l.confirmed_by), at: l.confirmed_at })), made?.shared_at);
+    return after ? { at: after.at, by: nameOf(after.by) ?? "Someone" } : null;
+  };
   return {
     year,
     canAddVendors,
@@ -175,7 +183,7 @@ export default defineEventHandler(async (event) => {
     charges: viewer.access.canLabel && made?.state !== "closed" && charges ? Object.fromEntries(charges) : undefined,
     state: (made?.state ?? null) as string | null,
     source: (made?.source ?? null) as string | null,
-    /** The last month owners see, and every month that is read only for it. */
+    /** The last month owners see, and every month shared: a labelled row there is read only. */
     sharedThrough: lockedMonths.at(-1) ?? null,
     lockedMonths,
     closedAt: (made?.closed_at ?? null) as string | null,
@@ -209,7 +217,8 @@ export default defineEventHandler(async (event) => {
         }),
         notes: (notesOf.get(String(r.id)) ?? []).map((n) => rowNoteOut(n, nameOf)),
         payeeKey: keyOf(r),
-        suggestion: lockedMonths.includes(String(r.date).slice(0, 7)) ? null : (suggestions?.get(String(r.id)) ?? null),
+        suggestion: suggestions?.get(String(r.id)) ?? null,
+        afterSharing: afterSharingOf(r),
         /** Why no home is suggested, when the sender is on several. */
         homeChoice: suggestions?.get(String(r.id))?.unit ? null : ((s) => (s && "choose" in s ? s.reason : null))(senders.get(String(r.id))),
       })),

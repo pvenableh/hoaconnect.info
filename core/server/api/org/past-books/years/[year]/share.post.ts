@@ -6,11 +6,12 @@
  * (null: none). A reference-ledger year with rows is shared whole, with
  * { orgId } alone. Each owner sees their own home's months on My account, only
  * for the days they owned it. Nothing is sent: no email, no notice.
- * A Community Ledger line for the board.
+ * A Community Ledger line for the board. Rows not labelled do not stop it:
+ * they are a warning, and each may be labelled once afterwards.
  *
  *   400 through_required / was_required / bad_month / shared_whole
  *   409 sharing_changed    `was` is no longer what owners see
- *   409 month_not_ended / rows_not_labelled / does_not_add_up   the first month not ready
+ *   409 month_not_ended / does_not_add_up   the first month not ready
  *   409 after_start / before_first / no_rows / no_start / no_start_date
  *
  * Who: admins, the Treasurer and the Secretary; payments or funds; not while QuickBooks
