@@ -1,5 +1,5 @@
 <!--
-  Questions — "Questions for you" above the rows of a past year
+  Questions — "Help label these rows" above the rows of a past year
   (docs/plan-past-years-questions.md Q2; docs/spec-past-books.md §14.4). One
   question at a time, the most money first. Choose an answer, read the preview
   of what each row becomes, then confirm. Or say it in a sentence (Q3): the
@@ -188,8 +188,8 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 <template>
   <section v-if="current || done.length" class="ios-card p-4 space-y-3" :aria-labelledby="`${id}-title`" data-testid="past-questions">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 :id="`${id}-title`" class="type-card t-text">Questions for you</h2>
-      <span v-if="current" class="type-meta t-text-muted tabular-nums" data-testid="question-count">{{ questions.length === 1 ? "1 question" : `${questions.length} questions` }} · most money first</span>
+      <h2 :id="`${id}-title`" class="type-card t-text">Help label these rows</h2>
+      <span v-if="current" class="type-meta t-text-muted tabular-nums" data-testid="question-count">{{ questions.length.toLocaleString("en-US") }} left · most money first</span>
     </div>
 
     <p v-if="done.length" class="text-sm t-text" role="status" data-testid="question-done">

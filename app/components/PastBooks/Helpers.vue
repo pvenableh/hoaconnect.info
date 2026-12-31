@@ -6,6 +6,10 @@
   sees other owners' payments is acknowledged before each grant. Renew gives
   60 more days from today; Take Back ends it at once. The board's switch lets
   property managers grant too (off unless set).
+
+  A question waiting on someone who cannot open Past Years comes here
+  (docs/spec-past-books.md §14.5): `start` opens Add a Helper with the person
+  chosen, `parked` offers the way back to the question.
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
@@ -36,7 +40,14 @@ interface HelpersAnswer {
   members: Array<{ id: string; name: string }>;
 }
 
-const props = defineProps<{ orgId: string }>();
+const props = defineProps<{
+  orgId: string;
+  /** Open Add a Helper, with this person chosen if they can be. */
+  start?: { memberId?: string; name?: string };
+  /** A question is kept while someone is given access. */
+  parked?: boolean;
+}>();
+const emit = defineEmits<{ granted: [memberId: string]; changed: []; back: [] }>();
 const { confirm } = useConfirm();
 
 const data = ref<HelpersAnswer | null>(null);
@@ -47,6 +58,9 @@ const rowSaving = useSaving({ rows: true });
 const grantOpen = ref(false);
 const form = reactive({ memberId: "", level: "read_note" as HelperLevel, days: 60, acknowledged: false });
 const grantError = ref("");
+/** Who `start` named, when they are not on the list. */
+const missing = ref("");
+const root = ref<HTMLElement | null>(null);
 
 async function load() {
   failed.value = "";
@@ -57,6 +71,23 @@ async function load() {
   }
 }
 watch(() => props.orgId, load, { immediate: true });
+let handled: object | null = null;
+watch(
+  [() => props.start, data],
+  async () => {
+    const asked = props.start;
+    if (!asked || asked === handled || !data.value?.ready) return;
+    handled = asked;
+    startGrant();
+    if (asked.memberId) {
+      if (choosable.value.some((m) => m.id === asked.memberId)) form.memberId = asked.memberId;
+      else missing.value = asked.name ?? "That person";
+    }
+    await nextTick();
+    root.value?.scrollIntoView?.({ block: "start" });
+  },
+  { immediate: true },
+);
 
 const day = (iso: string | null) => (iso ? fdate(iso.slice(0, 10)) : "");
 const statusOf = (g: Grant) => {
@@ -73,6 +104,7 @@ const choosable = computed(() => (data.value?.members ?? []).filter((m) => !help
 function startGrant() {
   Object.assign(form, { memberId: "", level: "read_note", days: data.value?.defaultDays ?? 60, acknowledged: false });
   grantError.value = "";
+  missing.value = "";
   grantOpen.value = true;
 }
 
@@ -84,7 +116,10 @@ async function grant() {
       await $fetch("/api/org/past-books/helpers", { method: "POST", body: { orgId: props.orgId, memberId: form.memberId, level: form.level, days: form.days, acknowledged: true } });
       toast.success("Access granted");
       grantOpen.value = false;
+      const memberId = form.memberId;
       await load();
+      emit("changed");
+      emit("granted", memberId);
     } catch (e) {
       grantError.value = errorOf(e);
     }
@@ -99,6 +134,7 @@ const renew = (g: Grant) =>
         await $fetch(`/api/org/past-books/helpers/${encodeURIComponent(g.id)}/renew`, { method: "POST", body: { orgId: props.orgId } });
         toast.success(`${g.name}'s access renewed`);
         await load();
+        emit("changed");
       } catch (e) {
         toast.error(errorOf(e));
       }
@@ -116,6 +152,7 @@ async function revoke(g: Grant) {
         await $fetch(`/api/org/past-books/helpers/${encodeURIComponent(g.id)}/revoke`, { method: "POST", body: { orgId: props.orgId } });
         toast.success("Access taken back");
         await load();
+        emit("changed");
       } catch (e) {
         toast.error(errorOf(e));
       }
@@ -131,6 +168,7 @@ const setManagers = (on: boolean) =>
       try {
         await $fetch("/api/org/past-books/helpers/settings", { method: "PATCH", body: { orgId: props.orgId, managersMayGrant: on } });
         if (data.value) data.value.managersMayGrant = on;
+        emit("changed");
       } catch (e) {
         toast.error(errorOf(e));
       }
@@ -142,7 +180,8 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 </script>
 
 <template>
-  <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="past-helpers" data-testid="past-helpers">
+  <section ref="root" class="ios-card p-4 sm:p-6 space-y-4 scroll-mt-[calc(var(--app-chrome-h,4rem)+0.5rem)]" aria-labelledby="past-helpers" data-testid="past-helpers">
+    <p v-if="parked" class="text-sm t-text" data-testid="helpers-parked">Your question is kept. <AppButton variant="link" size="sm" class="h-auto p-0" @click="emit('back')">Go Back to Your Question</AppButton></p>
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="min-w-0 space-y-1">
         <h2 id="past-helpers" class="type-card t-text">Helpers</h2>
@@ -192,6 +231,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
             <option value="">Choose an active member</option>
             <option v-for="m in choosable" :key="m.id" :value="m.id">{{ m.name }}</option>
           </select>
+          <p v-if="missing && !form.memberId" class="text-sm text-warning" data-testid="helper-missing">{{ missing }} is not an active member with a login. Invite them first.</p>
           <p class="text-xs t-text-muted">Not listed? Invite them first. Once they have accepted, they show here.</p>
         </div>
         <div class="space-y-1">

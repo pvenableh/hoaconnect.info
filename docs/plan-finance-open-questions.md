@@ -1,7 +1,8 @@
 # Plan — Open questions about past finances
 
 Written 2026-12-31. The schema (OQ.1) was applied and the rules and routes (OQ.2) were built the same
-day, and reviewed with the screens designed (OQ.3, `spec-past-books.md` §14.5); no screen is built yet. Builds on
+day, and reviewed with the screens designed (OQ.3, `spec-past-books.md` §14.5). The Past Years screens
+(OQ.4) were built that day too; nothing shows on a row yet (OQ.5). Builds on
 `spec-past-books.md` (§11 who and gates, §15 PB.11 helpers) and `plan-past-years-questions.md`.
 
 **Aim:** an admin, the President, the Treasurer or the Secretary asks a named person a question about
@@ -310,7 +311,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | **OQ.1** ✓ applied 2026-12-31 | Sonnet | The schema script, types and export entries. (`questionsReady()` moves to OQ.2, its first user.) | Script against a fake client: a dry run makes only GETs, a second run changes nothing, a field of another type stops it, a policy on either collection stops it. Export completeness test names both collections |
 | **OQ.2** ✓ built 2026-12-31 | Sonnet | `open-questions.ts` (states, who may do what, who waits, who can be picked), `canAsk`, and the routes except files | Pure: every allowed and refused state change. Access: each role against each action, including a switched-on manager who may not ask. Routes: a helper gets only their own and 404 for others; an expired, taken-back or inactive helper gets nothing; a live row or another community's row, year, account or statement is refused; 409 on a stale answer or close; QuickBooks and demo refusals; a helper's answer is logged |
 | **OQ.3** ✓ done 2026-12-31 | Opus | Review of OQ.2 for leaks, then the screen design at 375 and 1280, written into `spec-past-books.md` §14.5, with `docs/mockup-finance-open-questions.html` | A test for each leak found. My account's Earlier History answer is identical with and without questions. The design is shown to Peter before OQ.4 |
-| **OQ.4** | Sonnet | "Waiting for you", Open Questions, the ask form, answer, close, pass on, write down, follow up. The D9 rename | Component tests: card absent when nothing waits; list grouped by person; ended access shows its two ways on; a helper sees no Open Questions button; a refusal shows in the form and keeps what was typed |
+| **OQ.4** ✓ built 2026-12-31 | Sonnet | "Waiting for you", Open Questions, the ask form, answer, close, pass on, write down, follow up. The D9 rename | Component tests: card absent when nothing waits; list grouped by person; ended access shows its two ways on; a helper sees no Open Questions button; a refusal shows in the form and keeps what was typed |
 | **OQ.5** | Sonnet | On rows: Ask on one row or many, the row's mark, questions in the Notes panel, See the Rows, the "Has an open question" view | `VIEWS`: open and answered kept, closed not. Worksheet: asking about ticked rows sends those ids; the chip names what set it; a removed row shows its `row_text` |
 | **OQ.6** | Sonnet | Bell notices with their link, and the Finances line | Notice test: `push: false`, no `email`, no question text, name of a home or amount in it; asking yourself sends nothing. Bell test: the row opens the question. Finances: absent for owners, at zero and when the read fails |
 | **OQ.7** | Sonnet | Files on the question and the answer | Wrong kind and over 4 MB refused; storage counted; a helper opens only their own question's files; nothing opens after access ends; the asset proxy refuses the file |
@@ -342,6 +343,11 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 **Design approved (Peter, 2026-12-31), as drawn in the mockup and §14.5.** Where they differ from §3
 above, they win: "Give Access Again" replaces Renew Access, a helper keeps a "Questions You Answered"
 link, and an asker may tick rows in a closed year, only to ask about them.
+
+**Walked after OQ.4** in `payments-test` as an asker, at 375 and 1280, light and dark. Not walked: a
+helper's screens and the person asked answering or changing their own answer, which need that
+person's sign-in; component tests cover them. Writing an answer down and then changing it went
+through the same route and `answered_at` match against the real database.
 
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 

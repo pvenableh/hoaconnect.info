@@ -16,6 +16,9 @@
   the Treasurer and the Secretary confirm those (a property manager too, once
   the board's switch is on; PB.11a). Anyone who reads may leave notes.
 
+  Questions put to a named person (§14.5) are read beside the years list and
+  never hold it up: "Waiting for you", "Open questions" and the Ask sheet.
+
   Desk keys, on a focused row: ↑/↓ rows, Enter opens, `h` home, `c` category,
   Space selects, ⌘↩ saves and opens the next, Escape closes. The phone labels
   in a sheet and confirms suggestions; selecting is a desk job.
@@ -37,6 +40,7 @@ import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
 import { monthSharedText, monthSpan, monthSpans } from "#core/shared/bank/past-sharing";
 import type { RateDraft } from "#core/shared/bank/past-questions";
 import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
+import { useOpenQuestions } from "./use-open-questions";
 import {
   VIEWS, VIEWS_WHEN_ANY, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, toCents, visibleRows,
   type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
@@ -97,6 +101,47 @@ const editSeed = ref<ReviewSuggestionWire | null>(null);
 let reading = 0;
 
 const orgQuery = () => ({ orgId: selectedOrgId.value });
+
+// ── Questions about past finances (§14.5) ──
+
+const questions = useOpenQuestions(selectedOrgId);
+/** The Open questions section. */
+const questionsShown = ref(false);
+const questionCount = computed(() => questions.answer?.questions.filter((q) => q.state !== "closed").length ?? 0);
+/** Helpers opens with its Add a Helper sheet. */
+watch(() => questions.helperStart, (start) => {
+  if (start) helpersShown.value = true;
+});
+function toggleHelpers() {
+  helpersShown.value = !helpersShown.value;
+  if (!helpersShown.value) questions.helperStart = null;
+}
+
+/** Back to the question a form was left on, to give someone access. */
+async function backToQuestion() {
+  const from = questions.parked;
+  questions.parked = null;
+  questions.helperStart = null;
+  if (!from) return;
+  if ("ask" in from) return void (questions.asking = from.ask);
+  if (!questions.answer?.waiting.includes(from.pass)) questionsShown.value = true;
+  await nextTick();
+  const card = document.querySelector<HTMLElement>(`[data-question-card="${CSS.escape(from.pass)}"]`);
+  card?.scrollIntoView?.({ block: "center" });
+  card?.querySelector<HTMLElement>("[data-question-words]")?.focus({ preventScroll: true });
+}
+
+/** Given access: they are the person chosen, and the question comes back. */
+function accessGiven(memberId: string) {
+  const from = questions.parked;
+  if (!from) return;
+  if ("pass" in from) questions.drafts[`${from.pass}:pass`] = memberId;
+  else {
+    const draft = questions.drafts[from.ask];
+    if (typeof draft === "object") draft.memberId = memberId;
+  }
+  void backToQuestion();
+}
 
 // ── Summary, homes and compare ──────────────────────────────────────────────
 
@@ -170,6 +215,8 @@ const refreshYear = () => load(true);
 
 async function load(keepYear = false) {
   if (!selectedOrgId.value) return;
+  // Beside the years list, and never awaited by it.
+  void questions.load();
   failed.value = "";
   failedReason.value = null;
   if (!keepYear) loading.value = true;
@@ -205,6 +252,7 @@ watch(selectedOrgId, () => {
   reset();
   section.value = "rows";
   report.value = null;
+  questionsShown.value = false;
   Object.assign(filters, emptyFilters());
   data.value = null;
   void load();
@@ -542,6 +590,7 @@ const typing = (el: Element) => el.matches("input:not([type='checkbox']), select
 function onKeydown(e: KeyboardEvent) {
   if (phone.value || e.metaKey || e.ctrlKey || e.altKey) return;
   const target = e.target as HTMLElement;
+  if (target.closest("[data-question-card]")) return;
   const onRow = target.matches("[data-row]");
   const id = target.closest<HTMLElement>("[data-row]")?.dataset.row ?? openId.value;
   if (!id || typing(target)) return;
@@ -877,7 +926,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
       <AppPageHeader title="Past Years" description="From bank statements. Not reviewed.">
         <template v-if="years" #actions>
           <GuidePanel screen="past-years" />
-          <AppButton v-if="years.canGrant" variant="ghost" size="sm" :aria-expanded="helpersShown" data-testid="helpers-toggle" @click="helpersShown = !helpersShown">Helpers</AppButton>
+          <AppButton v-if="questions.answer?.ready && !helperView" variant="ghost" size="sm" :aria-expanded="questionsShown" data-testid="questions-toggle" @click="questionsShown = !questionsShown">Open Questions{{ questionCount ? ` · ${questionCount}` : "" }}</AppButton>
+          <AppButton v-if="years.canGrant" variant="ghost" size="sm" :aria-expanded="helpersShown" data-testid="helpers-toggle" @click="toggleHelpers">Helpers</AppButton>
           <AppButton v-if="years.canUpload && years.startDate && !phone" variant="ghost" size="sm" data-testid="load-earlier-records" @click="referenceOpen = true">Load Earlier Records</AppButton>
           <template v-if="years.canUpload && past && years.years.length">
             <AppButton variant="ghost" size="sm" :aria-expanded="statementsShown" data-testid="statements-toggle" @click="statementsShown = !statementsShown">Statements and Accounts</AppButton>
@@ -903,7 +953,21 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
         <p v-if="helperView" class="text-sm t-text" data-testid="helper-banner">
           You are helping with past years{{ helperView.expiresAt ? ` until ${fdate(helperView.expiresAt.slice(0, 10))}` : "" }}. You can read them and leave notes{{ helperView.level === "suggest" ? ", and suggest labels an officer or an admin confirms" : "" }}.
         </p>
-        <PastBooksHelpers v-if="years.canGrant && helpersShown" :org-id="selectedOrgId!" />
+        <p v-if="questions.failed" class="text-sm text-destructive" role="alert" data-testid="questions-failed">Questions could not be loaded. <AppButton variant="link" size="sm" class="h-auto p-0" @click="questions.load">Try Again</AppButton></p>
+        <PastBooksQuestionKept v-for="k in questions.kept" :key="k.key" :store="questions" :kept="k" />
+        <template v-if="questions.answer?.ready">
+          <PastBooksQuestionList v-if="questionsShown && !helperView" :store="questions" :org-id="selectedOrgId!" :can-grant="years.canGrant" />
+          <PastBooksQuestionsWaiting v-else :store="questions" :org-id="selectedOrgId!" :helper="!!helperView" :can-grant="years.canGrant" />
+        </template>
+        <PastBooksHelpers
+          v-if="years.canGrant && helpersShown"
+          :org-id="selectedOrgId!"
+          :start="questions.helperStart ?? undefined"
+          :parked="!!questions.parked"
+          @changed="questions.load()"
+          @granted="accessGiven"
+          @back="backToQuestion"
+        />
         <p v-if="years.startDate" class="text-sm t-text-muted">Start of your books: {{ fdate(years.startDate) }}</p>
         <div v-else class="ios-card" data-testid="past-no-start">
           <AppEmptyState icon="lucide:history" title="When do your books start?" description="Past Years holds what happened before that day. Choose it once, then upload your statements." size="sm">
@@ -1276,6 +1340,15 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
         </template>
       </template>
 
+      <PastBooksAskForm
+        v-if="questions.answer?.ready && questions.answer.canAsk && years"
+        :store="questions"
+        :org-id="selectedOrgId!"
+        :years="years.years.map((y) => y.year)"
+        :past-accounts="past?.accounts"
+        :year-accounts="data?.accounts"
+        :can-grant="years.canGrant"
+      />
       <PastBooksReferenceSheet v-if="years?.canUpload" :open="referenceOpen" :org-id="selectedOrgId!" :phone="phone" @close="referenceOpen = false" @loaded="load(true)" />
       <PastBooksStatementWizard v-if="years?.canUpload && past" v-model:open="uploadOpen" :org-id="selectedOrgId!" :past="past" @done="load(true)" @account-added="load(true)" />
     </PageContainer>
