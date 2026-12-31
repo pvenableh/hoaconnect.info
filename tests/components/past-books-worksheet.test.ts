@@ -1058,6 +1058,40 @@ describe("questions for you", () => {
     expect(writes()).toEqual([]);
   });
 
+  it("a sentence fills the answer and previews it, and writes only on confirm", async () => {
+    world.rows = asked();
+    const w = await open();
+    calls = [];
+    const fetched = globalThis.$fetch;
+    const sent: any[] = [];
+    let said: unknown = { index: 0, answer: { type: "home", unit: "u4b" } };
+    vi.stubGlobal("$fetch", async (url: string, o?: any) => (url === "/api/org/past-books/say" ? (sent.push(o.body), { said, credits: 1 }) : (fetched as any)(url, o)));
+    try {
+      await card(w).get('[data-testid="question-sentence"]').setValue("Jane pays for unit 4B");
+      await card(w).get('[data-testid="question-say"]').trigger("submit");
+      await flushPromises();
+      expect(sent[0]).toMatchObject({ year: 2026, sentence: "Jane pays for unit 4B", questions: [{ kind: "home", rowIds: ["q1", "q2"] }] });
+      expect(card(w).get('[data-testid="question-changes"]').findAll("li")).toHaveLength(2);
+      expect(writes()).toEqual([]);
+
+      said = null;
+      await card(w).get('[data-testid="question-say"]').trigger("submit");
+      await flushPromises();
+      expect(card(w).get('[data-testid="question-say-note"]').text()).toContain("I couldn't tell");
+      expect(card(w).find('[data-testid="question-confirm"]').exists()).toBe(false);
+    } finally {
+      vi.stubGlobal("$fetch", fetched);
+    }
+  });
+
+  it("has no sentence box when the assistant is not on", async () => {
+    world.rows = asked();
+    aiOn.value = false;
+    const w = await open();
+    expect(card(w).find('[data-testid="question-say"]').exists()).toBe(false);
+    aiOn.value = true;
+  });
+
   it("is not shown in a closed year", async () => {
     world.rows = asked();
     world.state = "closed";

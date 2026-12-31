@@ -788,6 +788,7 @@ snapshot:layout`.
 | `POST years/[year]/close`, `/reopen`, `/share`, `/unshare` | PB.7, PB.7a | |
 | `POST years/[year]/adjustments`, `/brought-forward`, `/paid-ahead` | PB.7 | Into 4.11's routes' writers (not by HTTP) |
 | `POST review` | PB.8a | The assistant's suggestions |
+| `POST say` `{ orgId, year, sentence, questions }` | Q3 | Reads a sentence against the open questions; writes nothing |
 | `GET /api/org/my-account/earlier-history?unit=` | PB.7a | The owner's reader |
 
 ---
@@ -897,6 +898,21 @@ owners, transfers and the bank's own interest and fees are never asked about.
   name stays, so those rows are then suggested for that home.
 - The year's read sends `charges` (each home's past bills) to those who label an open year, and each
   fund's `kind`.
+
+**Say it in a sentence** (Q3, `past-say.ts`, `POST say`). A box on the card, for who may review with
+the Assistant (admin, Treasurer, Secretary, with the assistant on). "Jane pays for unit 312" fills
+the answer in and shows the same preview; nothing is saved until Label N Rows.
+
+- The screen sends the sentence (300 characters) and up to 40 open questions, the one on screen
+  first, as kind and row ids. The server rebuilds each from its own rows. A sentence may answer any
+  of them; the card moves to it.
+- The model reads stripped words, homes with owners and payer names, and vendors, all under short
+  keys. It answers one tool call, taking only an answer that question offers: home, vendor and
+  category, loan, our own account, other income, yes to an assessment, or for a repeated amount the
+  rate (which opens the rate form; it is saved there). Anything else is "I couldn't tell".
+- It never adds a vendor or a home. A vendor is filled in only when one on file matches.
+- Gates and cost as `POST review`: `requireAiAccess` (spends), the community's credits, one line of
+  AI history without the sentence. Model: the standard tier.
 
 ---
 

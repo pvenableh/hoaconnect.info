@@ -39,7 +39,7 @@ import type { RateDraft } from "#core/shared/bank/past-questions";
 import { rowsCsvUrl, type PastAccountsAnswer } from "./past-books";
 import {
   VIEWS, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, toCents, visibleRows,
-  type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
+  type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
 type Wire = ReturnType<typeof wireLine>;
@@ -436,6 +436,15 @@ function reviewErrorOf(e: unknown): string {
   if (data?.why) return "The assistant is not on for you here.";
   if (data?.error === "member_cap") return "You have used this month's assistant allowance. Try next month.";
   return errorOf(e);
+}
+
+/** "Say it in a sentence" on a question (Q3): who may ask is who may review. */
+async function sayIt(sentence: string, questions: Array<{ kind: string; rowIds: string[] }>): Promise<SayResult> {
+  try {
+    return await $fetch<SayResult>("/api/org/past-books/say", { method: "POST", body: { orgId: selectedOrgId.value, year: chosen.value, sentence, questions } });
+  } catch (e) {
+    return { error: reviewErrorOf(e) };
+  }
 }
 
 async function review() {
@@ -999,6 +1008,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               :saving="saving.is('payee')"
               :server-error="openId || docked === 'bulk' ? '' : serverError"
               :label="labelPayee"
+              :say="canReview ? sayIt : undefined"
               @put-away="(id) => (putAway = new Set([...putAway, id]))"
               @rate="answerWithRate"
               @see="seeAnswered"

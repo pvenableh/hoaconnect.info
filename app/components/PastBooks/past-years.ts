@@ -12,6 +12,7 @@ import {
 import type { Figure, YearSummary } from "#core/shared/bank/past-summary";
 import { groupIdOf, isStillToExplain } from "#core/shared/bank/past-payees";
 import type { HomeCharges } from "#core/shared/bank/past-charges";
+import type { SaidAnswer } from "#core/shared/bank/past-say";
 import type { Comparison } from "#core/shared/bank/old-records";
 import type { FundFigures } from "#core/shared/bank/past-year-figures";
 import { RATE_REFUSAL_TEXT, rateRefusal, type PastRate, type RateFrequency, type RateFundLine, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
@@ -680,3 +681,6 @@ export function suggestedRowLines(s: ReviewSuggestionWire): RowLine[] {
     confirmed: false,
   }));
 }
+
+/** What reading a sentence on a question answers (Q3): the question's place in the list sent, or why it could not be read. */
+export type SayResult = { said: { index: number; answer: SaidAnswer } | null } | { error: string };

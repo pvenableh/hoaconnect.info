@@ -84,7 +84,7 @@ homes and vendors, a ranked list of questions. No model call.
   - *repeat*: three or more small deposits from one company over three months: other income.
 - A row whose amount is not this home's dues or an assessment is left out of a *home* answer.
 
-### Q3 — Say it in a sentence (Sonnet; AI; no schema)
+### Q3 — Say it in a sentence (Sonnet; AI; no schema) ✓ built 2026-12-30
 
 - One box on the question card: "Jane pays for unit 312", "Acme is our general contractor".
 - The model returns one of the Q2 answers (payer → home, payee → vendor and category, amount →

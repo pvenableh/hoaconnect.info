@@ -2,13 +2,16 @@
   Questions — "Questions for you" above the rows of a past year
   (docs/plan-past-years-questions.md Q2; docs/spec-past-books.md §14.4). One
   question at a time, the most money first. Choose an answer, read the preview
-  of what each row becomes, then confirm. The worksheet does the writing; the
-  questions and the arithmetic are `core/shared/bank/past-questions.ts`.
+  of what each row becomes, then confirm. Or say it in a sentence (Q3): the
+  assistant fills the answer in, and the same preview and Confirm follow. The
+  worksheet does the writing and the asking; the questions and the arithmetic
+  are `core/shared/bank/past-questions.ts`.
 -->
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";
 import { pastQuestions, planAnswer, rateDraftFor, type Question, type QuestionAnswer, type RateDraft } from "#core/shared/bank/past-questions";
-import { EXPENSE_CATEGORIES, lineSummary, namesOf, suggestedRowLines, wireLine, type YearAnswer } from "./past-years";
+import { SAY_MAX_CHARS, SAY_MAX_QUESTIONS } from "#core/shared/bank/past-say";
+import { EXPENSE_CATEGORIES, lineSummary, namesOf, suggestedRowLines, wireLine, type SayResult, type YearAnswer } from "./past-years";
 
 type Choice = "label" | "home" | "vendor" | "loan" | "own" | "income";
 
@@ -21,6 +24,8 @@ const props = defineProps<{
   serverError?: string;
   /** Labels these rows with their own lines; true when all of them took it. */
   label: (parts: Array<{ rows: Array<{ rowId: string; lines: Array<Record<string, unknown>> }> }>) => Promise<boolean>;
+  /** Reads a sentence against these questions (Q3); left out when the assistant is not on for this person. */
+  say?: (sentence: string, questions: Array<{ kind: Question["kind"]; rowIds: string[] }>) => Promise<SayResult>;
 }>();
 const emit = defineEmits<{
   "put-away": [id: string];
@@ -34,7 +39,9 @@ const facts = computed(() => ({
   charges: new Map(Object.entries(props.year.charges ?? {})),
 }));
 const questions = computed(() => pastQuestions(facts.value).filter((q) => !props.putAway.has(`${props.year.year}|${q.id}`)));
-const current = computed<Question | null>(() => questions.value[0] ?? null);
+/** A question a sentence picked; otherwise the one covering the most money. */
+const focus = ref("");
+const current = computed<Question | null>(() => questions.value.find((q) => q.id === focus.value) ?? questions.value[0] ?? null);
 const names = computed(() => namesOf(props.year));
 const byId = computed(() => new Map(props.year.rows.map((r) => [r.id, r])));
 const rowsOfCurrent = computed(() => current.value?.rowIds.map((id) => byId.value.get(id)!).filter(Boolean) ?? []);
@@ -48,6 +55,11 @@ const category = ref("");
 const note = ref("");
 const previewing = ref(false);
 const rowsShown = ref(false);
+/** Say it in a sentence (Q3). */
+const sentence = ref("");
+const sayNote = ref("");
+const reading = ref(false);
+const saidRate = ref<RateDraft | null>(null);
 /** The rows the last answer labelled. */
 const done = ref<string[]>([]);
 
@@ -67,6 +79,8 @@ watch(
     unit.value = vendor.value = category.value = "";
     note.value = q?.kind === "repeat" ? "Laundry" : "";
     previewing.value = rowsShown.value = false;
+    sentence.value = sayNote.value = "";
+    saidRate.value = null;
   },
   { immediate: true },
 );
@@ -119,8 +133,49 @@ async function confirm() {
   }
 }
 
+const CANNOT = "I couldn't tell which answer that is. Try naming the person, company or amount, or choose below.";
+
+/** Fills the answer in from the sentence and shows the preview. Saves nothing. */
+async function readSentence() {
+  const asked = current.value;
+  const text = sentence.value.trim();
+  if (!asked || !text || reading.value || !props.say) return;
+  reading.value = true;
+  sayNote.value = "";
+  saidRate.value = null;
+  previewing.value = false;
+  // The one on screen first: "this is our plumber" means it.
+  const sent = [asked, ...questions.value.filter((q) => q.id !== asked.id)].slice(0, SAY_MAX_QUESTIONS);
+  const result = await props.say(text, sent.map((q) => ({ kind: q.kind, rowIds: q.rowIds })));
+  reading.value = false;
+  // Put away or answered while it was read: the answer is for a card no longer here.
+  if (current.value?.id !== asked.id) return;
+  if ("error" in result) return void (sayNote.value = result.error);
+  const q = result.said ? sent[result.said.index] : undefined;
+  if (!q || !questions.value.some((x) => x.id === q.id)) return void (sayNote.value = CANNOT);
+  const a = result.said!.answer;
+  focus.value = q.id;
+  // Moving to another question clears the card; fill it after.
+  await nextTick();
+  sentence.value = text;
+  if (a.type === "rate") {
+    const draft = rateDraftFor(q, a.stream);
+    saidRate.value = a.title ? { ...draft, title: a.title } : draft;
+    return;
+  }
+  choice.value = a.type;
+  unit.value = a.type === "home" ? a.unit : "";
+  vendor.value = a.type === "vendor" || a.type === "loan" ? (a.vendor ?? "") : "";
+  category.value = a.type === "vendor" ? a.category : "";
+  if (a.type === "income") note.value = a.note;
+  // A changed choice closes the preview; open it after.
+  await nextTick();
+  previewing.value = !!answer.value;
+}
+
 const putAway = () => current.value && emit("put-away", `${props.year.year}|${current.value.id}`);
 const rate = (stream: "dues" | "assessment") => emit("rate", rateDraftFor(current.value!, stream));
+const openSaidRate = () => saidRate.value && emit("rate", saidRate.value);
 
 function added(v: { id: string; label: string } | null) {
   if (v && !props.year.vendors.some((x) => x.id === v.id)) emit("vendor-added", { id: v.id, name: v.label });
@@ -155,6 +210,20 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           <span class="t-text">{{ money(Math.abs(r.amount)) }}</span>
         </li>
       </ul>
+
+      <form v-if="say" class="max-w-xl space-y-1" data-testid="question-say" @submit.prevent="readSentence">
+        <Label :for="`${id}-say`">Say it in a sentence</Label>
+        <div class="flex flex-wrap items-center gap-2">
+          <AppInput :id="`${id}-say`" v-model="sentence" class="min-w-0 flex-1" :maxlength="SAY_MAX_CHARS" placeholder="Jane pays for unit 312" data-testid="question-sentence" />
+          <AiSpendMark />
+          <AppButton type="submit" size="sm" variant="outline" :disabled="reading || !sentence.trim()" data-testid="question-read">{{ reading ? "Reading…" : "Read It" }}</AppButton>
+        </div>
+        <p v-if="sayNote" class="text-sm t-text-muted" role="status" data-testid="question-say-note">{{ sayNote }}</p>
+      </form>
+      <div v-if="saidRate" class="space-y-1" data-testid="question-said-rate">
+        <p class="text-sm t-text">Read as: {{ saidRate.stream === "dues" ? "the monthly dues" : "an assessment" }} of {{ money(Number(saidRate.amount)) }}. Check it in the rate form, then save it there.</p>
+        <AppButton size="sm" data-testid="question-said-rate-open" @click="openSaidRate">Open the Rate Form</AppButton>
+      </div>
 
       <div v-if="current.kind === 'amount'" class="space-y-2">
         <p class="text-sm t-text-muted">Say what it was and the rate form opens, filled in. Once it is saved, these rows are suggested from it.</p>
