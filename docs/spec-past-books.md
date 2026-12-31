@@ -1245,8 +1245,9 @@ Opening: whoever `mayRead`s the question; a helper's own only, nothing after acc
 says "The file", and nothing is said of who added it.
 
 **Kept from every other way in.** Filed in Records › Opening balances, marked `record-past-question`. The
-asset proxy, the file routes, the library's lists, email attachments and the data export's files (both
-copies) leave it out. Storage counts it.
+asset proxy, the file routes, the library's lists, email attachments and the shareable export leave it out.
+The full export, which has the questions, has their files too (`core/shared/export/files.ts`): each is named
+with the id its question gives. The shareable copy says it left them out. Storage counts it.
 
 #### Tests
 

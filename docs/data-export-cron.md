@@ -102,7 +102,8 @@ csv/units.csv
 csv/requests.csv
 csv/ledger.csv      …and the derived one: every money movement with a running
                     balance, from the same pure module the Finances tab renders
-files/…             the org's documents and photos, in their folder structure
+files/…             the org's documents and photos, in their folder structure (files on
+                    questions about past finances: full tier only)
                     (only when the requester ticked "include files")
 ```
 

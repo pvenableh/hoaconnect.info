@@ -60,6 +60,8 @@ export interface ManifestCollection {
 export interface ManifestFiles {
   readonly count: number;
   readonly bytes: number;
+  /** Files this tier leaves out, in words. Omitted when none are. */
+  readonly omitted?: readonly string[];
 }
 
 export interface ExportManifest {
@@ -164,6 +166,11 @@ export function renderReadme(manifest: ExportManifest): string {
   if (manifest.files) {
     lines.push("  files/    Every document, photo and attachment, in the folder");
     lines.push("            structure your community used.");
+    for (const left of manifest.files.omitted ?? []) lines.push(`            Left out: ${left}.`);
+    if (manifest.tier === "full" && manifest.collections.some((c) => c.collection === "past_questions" && c.rows > 0)) {
+      lines.push("            A file on a question about past finances starts with its id,");
+      lines.push("            the one in data/past_questions.json.");
+    }
   }
   lines.push("  manifest.json");
   lines.push("            A machine-readable index: row counts, what was included,");

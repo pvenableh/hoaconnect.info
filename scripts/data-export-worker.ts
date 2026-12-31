@@ -74,7 +74,7 @@ import { exportFields, omittedFields, redactRows, redactedFields } from "../core
 import { csvCell, readPath, toCsv } from "../core/shared/export/csv";
 import { runWithHeartbeat } from "./lib/job-heartbeat";
 import { exportReadyNotice } from "../core/shared/export/ready-notice";
-import { NOT_PAST_QUESTION_FILE } from "../core/shared/records/files";
+import { exportFileBase, exportFileFilter, exportFilesLeftOut } from "../core/shared/export/files";
 import {
   entriesSinceFundOpenings,
   expenseEntriesFromExpenses,
@@ -506,9 +506,10 @@ function safeName(name: string): string {
  * Directus `directus_files` is a global collection; an org owns the subtree
  * under `hoa_organizations.folder`, which is the same containment rule the
  * storage API enforces on every request. Files sitting at the very root of that
- * subtree land in `files/` directly.
+ * subtree land in `files/` directly. What a tier leaves out, and how a
+ * question's file is named: core/shared/export/files.ts.
  */
-async function collectFiles(rootId: string): Promise<StoredFile[]> {
+async function collectFiles(rootId: string, tier: ExportTier): Promise<StoredFile[]> {
   const paths = await folderPaths(rootId);
   const used = new Set<string>();
   const out: StoredFile[] = [];
@@ -519,9 +520,8 @@ async function collectFiles(rootId: string): Promise<StoredFile[]> {
       // collection served from /files, and /items/directus_files does not exist.
       const files = (await directus.request(
         readFiles({
-          // A file on a question about past finances opens only through its question.
-          filter: { _and: [{ folder: { _in: ids } }, NOT_PAST_QUESTION_FILE] },
-          fields: ["id", "filename_download", "filesize", "folder"],
+          filter: exportFileFilter(tier, ids),
+          fields: ["id", "filename_download", "filesize", "folder", "description"],
           sort: ["id"],
           limit: PAGE_SIZE,
           page,
@@ -531,13 +531,14 @@ async function collectFiles(rootId: string): Promise<StoredFile[]> {
         filename_download: string | null;
         filesize: number | string | null;
         folder: string | { id: string } | null;
+        description: string | null;
       }>;
       if (!files.length) break;
 
       for (const f of files) {
         const folderId = typeof f.folder === "string" ? f.folder : f.folder?.id;
         const dir = folderId ? (paths.get(folderId) ?? "") : "";
-        const base = safeName(f.filename_download || f.id);
+        const base = exportFileBase(f, safeName(f.filename_download || f.id));
         // Two uploads can share a filename in one folder. Prefix the id rather
         // than silently overwriting one with the other.
         let name = dir ? `${dir}/${base}` : base;
@@ -711,7 +712,7 @@ async function buildArchive(
     if (!rootId) {
       console.log("   ⚠️  no storage root folder — the archive will carry records only");
     } else {
-      const stored = await collectFiles(rootId);
+      const stored = await collectFiles(rootId, tier);
       let count = 0;
       let bytes = 0;
       for (const file of stored) {
@@ -726,7 +727,8 @@ async function buildArchive(
         count++;
         bytes += file.bytes;
       }
-      files = { count, bytes };
+      const omitted = exportFilesLeftOut(tier);
+      files = { count, bytes, ...(omitted.length ? { omitted } : {}) };
       console.log(`   files                            ${String(count).padStart(7)} attached`);
     }
   }

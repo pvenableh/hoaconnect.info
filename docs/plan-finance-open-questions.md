@@ -362,8 +362,8 @@ had the words of §7 and nothing else. Not walked: a notice arriving in a real b
 the Finances line for an owner. A helper's question that was closed without an answer is in no list they
 have, so its link shows the "can't be shown" line (check in OQ.8).
 
-**Built in OQ.7** (screens in `spec-past-books.md` §14.5): a question's file is left out of the export's
-files in both copies, and out of every file list. **Peter, 2026-12-31:** a written-down answer's file stays
+**Built in OQ.7** (screens in `spec-past-books.md` §14.5): a question's file is left out of every file
+list, and of the export's shareable copy (the full copy has had it since the choice below). **Peter, 2026-12-31:** a written-down answer's file stays
 under the person's own answer unless they remove it or attach their own; the card says who added it.
 
 **Walked after OQ.7** in `payments-test` as an asker, at 375 and 1280, light and dark: a PDF and a photo
@@ -387,7 +387,10 @@ their own answer. The test questions, files and notices were removed.
 - A helper's question closed without an answer was in no list. "Your Earlier Questions" holds it.
 
 Left as they are: an answer whose asker has gone waits only under "Answered, to read and close", in nobody's
-"Waiting for you"; the export's full copy has the questions and not their files, and does not say so.
+"Waiting for you".
+
+**Peter, 2026-12-31:** the export's full copy holds the questions' files as well as the questions. The
+shareable copy holds neither, and says the files are left out.
 
 **Walked in OQ.8** (2026-12-31, `payments-test`). As asker: ask with a file and about a row, write down an
 answer, change it and remove its file, close with and without an answer, the closed list and a link. As
