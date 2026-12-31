@@ -4,6 +4,7 @@
  * live expense, and a row before the start or already matched is refused.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { EXPENSE_CATEGORY_KEYS } from "#core/shared/finance/categories";
 
 vi.mock("@directus/sdk", async (original) => ({
   ...(await original<object>()),
@@ -212,5 +213,37 @@ describe("the lender's list", () => {
     await expect(s.l.addSchedule(event, s.loan, { orgId: ORG, csv: "Date,Interest,Principal\nx,1,1" })).rejects.toThrow("Row 2");
     as("director");
     expect(await status(s.l.addSchedule(event, s.loan, { orgId: ORG, csv: CSV }))).toBe(403);
+  });
+});
+
+describe("a draw paid straight to a contractor", () => {
+  const draw = (s: Awaited<ReturnType<typeof seeded>>, date: string, contractor: Record<string, unknown> = { who: "first harbor bank", category: "repairs" }) =>
+    s.l.addEntry(event, s.loan, { orgId: ORG, kind: "draw", date, principal: 40000, contractor });
+  const category = EXPENSE_CATEGORY_KEYS.find((k) => k !== "loan_interest")!;
+
+  it("after the books start makes the expense with the entry, needs no account, and undo voids both", async () => {
+    const s = await seeded();
+    await draw(s, "2027-03-01", { who: "First Harbor Bank", category });
+    expect(writes.filter((w) => w.startsWith("create"))).toEqual(["create:hoa_loan_entries"]);
+    expect(store.hoa_loan_entries![0]).toMatchObject({ kind: "draw", principal: 40000, bank_account: null, direct_expense: live()[0]!.id });
+    expect(live()).toEqual([expect.objectContaining({ amount: 40000, category, paid_at_bank: false, vendor_ref: id(10) })]);
+    await s.l.voidEntry(event, s.loan, store.hoa_loan_entries![0]!.id, { orgId: ORG });
+    expect(live()).toEqual([]);
+  });
+
+  it("before the books start is on the loan only, saying who was paid", async () => {
+    const s = await seeded();
+    await draw(s, "2026-06-10", { who: "Acme Roofing", category });
+    expect(live()).toEqual([]);
+    expect(store.hoa_loan_entries![0]!.note).toContain("Paid Straight to a Contractor: Acme Roofing");
+    await s.l.voidEntry(event, s.loan, store.hoa_loan_entries![0]!.id, { orgId: ORG });
+    expect(store.hoa_loan_entries![0]!.voided_at).toBeTruthy();
+  });
+
+  it("is refused with no name or category", async () => {
+    const s = await seeded();
+    expect(await status(draw(s, "2027-03-01", { who: "", category }))).toBe(400);
+    expect(await status(draw(s, "2027-03-01", { who: "Acme", category: "loan_interest" }))).toBe(400);
+    expect(writes).toEqual([]);
   });
 });

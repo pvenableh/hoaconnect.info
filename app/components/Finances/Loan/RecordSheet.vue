@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** Record a payment or draw, add a lender statement or document, or change the terms (§6.3). */
+import { EXPENSE_CATEGORIES } from "#core/shared/finance/categories";
 import { failureReason } from "#core/shared/failure-reason";
 import type { LoanView } from "#core/server/utils/loans";
 import { cents, FILE_WORDS, selectClass } from "./words";
@@ -17,15 +18,16 @@ const ask = ref("");
 const clientKey = ref("");
 const file = ref<File | null>(null);
 const isTerms = computed(() => props.what === "terms" || props.what === "earlier");
-const form = reactive({ date: "", amount: "", interest: "", fee: "", early: false, lender_owed: "", lender_interest_ytd: "", note: "", rate: "", pays: "equal", payment: "", first_due: "", last_due: "", final_payment: "", reason: "rate_change", kind: "agreement", title: "", bank_account: "" });
+const form = reactive({ date: "", amount: "", interest: "", fee: "", early: false, lender_owed: "", lender_interest_ytd: "", note: "", rate: "", pays: "equal", payment: "", first_due: "", last_due: "", final_payment: "", reason: "rate_change", kind: "agreement", title: "", bank_account: "", contractor: false, who: "", category: "" });
 /** From the books start, money that moved names its bank account (§4.5). */
-const needsAccount = computed(() => (props.what === "payment" || props.what === "draw") && !!props.booksStart && form.date >= props.booksStart);
+const toContractor = computed(() => props.what === "draw" && form.contractor);
+const needsAccount = computed(() => !toContractor.value && (props.what === "payment" || props.what === "draw") && !!props.booksStart && form.date >= props.booksStart);
 
 watch(open, (now) => {
   if (!now) return;
   const next = props.what === "payment" ? props.loan.next : null;
   const dollars = (c: number | null | undefined) => (c == null ? "" : String(c / 100));
-  Object.assign(form, { date: props.what === "earlier" ? props.loan.startDate : props.today, amount: dollars(next?.total), interest: dollars(next?.interest), fee: "", early: false, lender_owed: "", lender_interest_ytd: "", note: "", rate: "", pays: "equal", payment: "", first_due: "", last_due: "", final_payment: "", reason: props.what === "earlier" || !props.loan.terms.length ? "start" : "rate_change", kind: "agreement", title: "", bank_account: props.loan.payFrom ?? "" });
+  Object.assign(form, { date: props.what === "earlier" ? props.loan.startDate : props.today, amount: dollars(next?.total), interest: dollars(next?.interest), fee: "", early: false, lender_owed: "", lender_interest_ytd: "", note: "", rate: "", pays: "equal", payment: "", first_due: "", last_due: "", final_payment: "", reason: props.what === "earlier" || !props.loan.terms.length ? "start" : "rate_change", kind: "agreement", title: "", bank_account: props.loan.payFrom ?? "", contractor: false, who: "", category: "" });
   file.value = null;
   error.value = "";
   ask.value = "";
@@ -45,6 +47,7 @@ const ready = computed(() => {
   if (props.what === "added") return Number(form.interest) + Number(form.fee) > 0;
   if (props.what === "statement") return form.lender_owed !== "";
   if (needsAccount.value && !form.bank_account) return false;
+  if (toContractor.value && (!form.who.trim() || !form.category)) return false;
   return Number(form.amount) > 0 && (props.what !== "payment" || principal.value >= 0);
 });
 
@@ -58,7 +61,7 @@ function body() {
   if (props.what === "statement") return { ...base, kind: "statement", date, note, lender_owed: form.lender_owed, lender_interest_ytd: form.lender_interest_ytd };
   if (props.what === "added") return { ...base, kind: "added", date, note, interest: form.interest, fee: form.fee };
   const bank_account = needsAccount.value ? form.bank_account : undefined;
-  if (props.what === "draw") return { ...base, kind: "draw", date, note, principal: form.amount, bank_account };
+  if (props.what === "draw") return { ...base, kind: "draw", date, note, principal: form.amount, bank_account, ...(form.contractor ? { contractor: { who: form.who, category: form.category } } : {}) };
   return { ...base, bank_account, kind: form.early ? "early_paydown" : "payment", date, note, principal: principal.value / 100, interest: form.interest, fee: form.fee };
 }
 
@@ -112,6 +115,20 @@ async function save(confirmed = false) {
         <template v-if="what === 'payment'">
           <label class="flex gap-2 text-sm"><input v-model="form.early" type="checkbox" data-testid="loan-early" /> This was paid early</label>
           <p v-if="form.early && loan.earlyNote" class="text-sm" role="note" data-testid="loan-early-note">{{ loan.earlyNote }}</p>
+        </template>
+
+        <template v-if="what === 'draw'">
+          <label class="flex gap-2 text-sm"><input v-model="form.contractor" type="checkbox" data-testid="loan-contractor" /> Paid Straight to a Contractor</label>
+          <template v-if="form.contractor">
+            <label class="block text-sm space-y-1.5">Who was paid<Input v-model="form.who" maxlength="200" data-testid="loan-contractor-who" /></label>
+            <label class="block text-sm space-y-1.5">Category
+              <select v-model="form.category" :class="selectClass" data-testid="loan-contractor-category">
+                <option value="" disabled>Choose a category</option>
+                <option v-for="c in EXPENSE_CATEGORIES.filter((x) => x.key !== 'loan_interest')" :key="c.key" :value="c.key">{{ c.label }}</option>
+              </select>
+            </label>
+            <p v-if="booksStart && form.date < booksStart" class="type-meta">This money was never in your bank account, so it is not in the spending from your statements.</p>
+          </template>
         </template>
 
         <label v-if="what === 'payment' || what === 'draw'" class="block text-sm space-y-1.5">Amount<Input v-model="form.amount" type="number" step="0.01" min="0" data-testid="loan-amount" /></label>

@@ -71,6 +71,32 @@ export function loanSpending(i: SpendingInput): Record<string, any> {
   return out;
 }
 
+/**
+ * The bill the lender paid straight to a contractor (§4.2): paid from no bank
+ * account of the community's, so it posts by L38 and not L18.
+ */
+export function contractorSpending(i: SpendingInput & { amount: number; category: string; who: string; vendorId: string | null }): Record<string, any> {
+  return {
+    direct_expense: {
+      id: uuidOf(`${i.entryId}:direct_expense`),
+      organization: i.orgId,
+      title: i.who,
+      vendor: i.who,
+      vendor_ref: i.vendorId,
+      category: i.category,
+      amount: i.amount,
+      status: "paid",
+      paid_at_bank: false,
+      paid_date: i.date,
+      expense_date: i.date,
+      paid_by: i.userId,
+      entered_by: i.userId,
+      paid_reference: "Paid straight from the loan",
+      fund: i.fund,
+    },
+  };
+}
+
 /** One `expense_recorded` audit line per expense made. A failed line never fails the save. */
 export async function auditLoanSpending(orgId: string, session: { user?: unknown }, spending: Record<string, any>): Promise<void> {
   const made = Object.values(spending);
@@ -89,7 +115,7 @@ export async function auditLoanSpending(orgId: string, session: { user?: unknown
         paidReference: m.paid_reference,
         paidWithoutApproval: false,
       });
-      if (entry) await writeAuditEntry({ ...entry, payload: { ...entry.payload, paid_at_bank: true } } as any);
+      if (entry) await writeAuditEntry({ ...entry, payload: { ...entry.payload, paid_at_bank: m.paid_at_bank } } as any);
     }
   } catch (e) {
     console.error("[loans] audit write failed:", e);

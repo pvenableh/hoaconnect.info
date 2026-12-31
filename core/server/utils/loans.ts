@@ -14,7 +14,7 @@ import type { H3Event } from "h3";
 import { deleteItem, readFile, updateItem } from "@directus/sdk";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 import { bankGate, bankRefId, guardBank, isBeforeStart, refuseBank, refuseBeforeStart, TRANSACTION_FIELDS, transactionOut } from "#core/server/utils/bank";
-import { auditLoanSpending, loanEntryId, loanRowEntryIds, loanSpending, loanUndo } from "#core/server/utils/loan-spending";
+import { auditLoanSpending, contractorSpending, loanEntryId, loanRowEntryIds, loanSpending, loanUndo } from "#core/server/utils/loan-spending";
 import { loanRowsOf, splitLoanOf } from "#core/server/utils/loan-split";
 import { createAs } from "#core/server/utils/create-as";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
@@ -28,6 +28,8 @@ import { readSchedule } from "#core/shared/loans/schedule-csv";
 import { principalInYear } from "#core/shared/loans/year-principal";
 import { balancesByMember } from "#core/shared/money/member-balance";
 import { OPEN_CHARGE_STATUSES } from "#core/server/utils/receivables";
+import { CONTRACTOR_NOTE } from "#core/shared/loans/contractor";
+import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel } from "#core/shared/finance/categories";
 import { planLoanRows } from "#core/shared/loans/split-rows";
 import { loanFigures, termsFrom, toCents, type ViewLine } from "#core/shared/loans/view";
 import { loanWarnings, type WarningAccount } from "#core/shared/loans/warnings";
@@ -199,9 +201,20 @@ function entryValues(actor: LoanActor, body: Record<string, any>) {
 /** Dated from the books start: the entry is the books' own, not Past Years'. */
 const afterStart = (actor: LoanActor, date: string) => !!actor.booksStart && date >= actor.booksStart;
 
+/** A draw marked Paid Straight to a Contractor (§4.2): who and the category; how much is the draw. */
+async function contractorOf(orgId: string, body: Record<string, any>) {
+  if (!body.contractor || body.kind !== "draw") return null;
+  const who = textOf(body.contractor.who, 200, "Who was paid", true)!;
+  const category = String(body.contractor.category ?? "");
+  if (!(EXPENSE_CATEGORY_KEYS as readonly string[]).includes(category) || category === "loan_interest") refuse(400, "Choose a category.");
+  const rows = await read({ vendors: { collection: "hoa_vendors", fields: ["id", "name"], filter: inOrg(orgId), limit: -1 } });
+  const vendor = (rows.vendors ?? []).find((v) => String(v.name ?? "").trim().toLowerCase() === who.toLowerCase());
+  return { who, category, vendorId: (vendor?.id ?? null) as string | null };
+}
+
 /** The entry with the spending it makes, written in one nested create. */
-async function writeEntry(event: H3Event, actor: LoanActor, loan: any, entry: Record<string, any>, reference: string | null, spend: boolean) {
-  const spending = spend
+async function writeEntry(event: H3Event, actor: LoanActor, loan: any, entry: Record<string, any>, reference: string | null, spend: boolean, contractor: Awaited<ReturnType<typeof contractorOf>> = null) {
+  const made = spend
     ? loanSpending({
         orgId: actor.orgId,
         userId: actor.userId,
@@ -214,6 +227,11 @@ async function writeEntry(event: H3Event, actor: LoanActor, loan: any, entry: Re
         reference,
       })
     : {};
+  // Only before the books start is it on the loan alone: from then, and with no start, it is spending too.
+  const spending =
+    contractor && !(actor.booksStart && entry.date < actor.booksStart)
+      ? contractorSpending({ orgId: actor.orgId, userId: actor.userId, entryId: entry.id, date: entry.date, interest: 0, fee: 0, fund: idOf(loan.fund), lender: null, reference: null, amount: entry.principal, ...contractor })
+      : made;
   await guardBank(() => createAs(ENTRIES, { ...entry, ...spending, organization: actor.orgId, loan: loan.id }, actor.userId));
   await auditLoanSpending(actor.orgId, await requireUserSession(event), spending);
   await postLedgerSafely(actor.orgId);
@@ -537,17 +555,20 @@ export async function addEntry(event: H3Event, id: unknown, body: Record<string,
   const actor = await loanActor(event, body.orgId, true);
   const loan = await loanRow(actor.orgId, id);
   const values = entryValues(actor, body);
-  const account = await ownedId(actor.orgId, "bank_accounts", body.bank_account, "account");
+  const contractor = await contractorOf(actor.orgId, body);
+  // The lender paid it: no bank account, and no bank row to ask about.
+  const account = contractor ? null : await ownedId(actor.orgId, "bank_accounts", body.bank_account, "account");
+  if (contractor) values.note = `${CONTRACTOR_NOTE} ${contractor.who}, ${expenseCategoryLabel(contractor.category)}${values.note ? `. ${values.note}` : ""}`.slice(0, 500);
   const key = keyOf(actor.orgId, body.clientKey);
   return withKeyedLock(`loan:${actor.orgId}`, async () => {
     const had = await byKey(actor.orgId, ENTRIES, key);
     if (had) return { id: had };
-    await askIfInBank(actor, values, account, body.confirmed === true);
+    await askIfInBank(actor, values, account, !!contractor || body.confirmed === true);
     const after = values.kind !== "statement" && afterStart(actor, values.date);
     // Money that moved names the account it went through, or the books cannot post it.
-    if (after && values.kind !== "added" && !account) refuse(400, "Choose the bank account.", { code: "need_account" });
+    if (after && values.kind !== "added" && !contractor && !account) refuse(400, "Choose the bank account.", { code: "need_account" });
     const entry = { ...values, id: loanEntryId(), bank_account: values.kind === "added" ? null : account, client_key: key };
-    await writeEntry(event, actor, loan, entry, null, after);
+    await writeEntry(event, actor, loan, entry, null, after, contractor);
     return { id: entry.id };
   });
 }

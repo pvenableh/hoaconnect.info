@@ -5,6 +5,7 @@ import { failureReason } from "#core/shared/failure-reason";
 import type { LoanList } from "#core/server/utils/loans";
 import LoanCard from "~/components/Finances/Loan/LoanCard.vue";
 import LoanSheet from "~/components/Finances/Loan/LoanSheet.vue";
+import { CONTRACTOR_NOTE } from "#core/shared/loans/contractor";
 import RecordSheet, { type RecordWhat } from "~/components/Finances/Loan/RecordSheet.vue";
 import SplitPreview from "~/components/Finances/Loan/SplitPreview.vue";
 import { cents, day, FILE_WORDS, KIND_WORDS, PAYS_WORDS } from "~/components/Finances/Loan/words";
@@ -128,6 +129,7 @@ async function remove() {
         <section>
           <h2 class="type-card">What happened</h2>
           <p v-if="!loan.happened.length" class="type-meta">Nothing recorded yet.</p>
+          <p v-if="loan.happened.some((h) => h.note?.startsWith(CONTRACTOR_NOTE) && data?.booksStart && h.date < data.booksStart)" class="type-meta" data-testid="loan-contractor-note">Money paid straight to a contractor before your books start was never in your bank account, so it is not in the spending from your statements.</p>
           <ul class="divide-y">
             <li v-for="h in loan.happened" :key="h.id" class="py-2 text-sm">
               <p class="type-meta">{{ KIND_WORDS[h.kind] }} · {{ day(h.date) }}</p>
