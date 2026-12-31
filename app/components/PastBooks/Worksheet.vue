@@ -928,6 +928,8 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                 <a v-if="data.source !== 'reference_ledger'" :href="rowsCsvUrl(selectedOrgId!, a.id, { year: data.year })" download class="ml-2 t-text-accent hover:underline" :aria-label="`Download ${a.label}, ${data.year}, as CSV`" data-testid="progress-csv">Download CSV</a>
               </li>
             </ul>
+            <!-- Finances reads statement years only; a reference ledger has no charts. -->
+            <PastBooksChartsLink v-if="data.source !== 'reference_ledger' && !helperView" :key="`charts-${data.year}`" :year="data.year" />
           </div>
 
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">

@@ -321,3 +321,12 @@ Owners get no line. Cash is the bank balance (2026-12-17): the connected account
 the bank feed (admin or `money:read`) when the bank feed module is on. With no such accounts, or for a viewer without
 that right (a bookkeeper manager), cash falls back to the funds' books (`fundBalances` summed) and reads "Cash on the
 books". What that leaves uses whichever cash is shown. The books and the bank are reconciled by `fundVsBank`.
+
+## 8. Spending at a glance (2026-12-30)
+
+Above "By month", for every viewer: the period's spending by category as a ring with shares, and one
+sentence naming the biggest cost ("Other" is never named as it). Four categories are named and the
+rest are "Everything else"; money not yet labelled is its own grey slice and is said in the sentence.
+The figures are the page's `byCategory`, so an owner sees only what the server already sends them
+(`core/shared/finance/spending-picture.ts`, `Finances/SpendingGlance.vue`). Past Years links to it
+for the year on screen (`PastBooks/ChartsLink.vue`, `/finances?year=`).

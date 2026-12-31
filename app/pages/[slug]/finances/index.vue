@@ -15,6 +15,7 @@ import { failureReason } from "#core/shared/failure-reason";
 import ExpenseList from "~/components/Finances/ExpenseList.vue";
 import MonthCheckLine from "~/components/Finances/MonthCheckLine.vue";
 import MonthSheet from "~/components/Finances/MonthSheet.vue";
+import SpendingGlance from "~/components/Finances/SpendingGlance.vue";
 import WhereItWent from "~/components/Finances/WhereItWent.vue";
 import YearCompare from "~/components/Finances/YearCompare.vue";
 import { money } from "~/components/Finances/money";
@@ -26,8 +27,8 @@ type Answer = FinancesAnswer & { position: { cash: number; cashSource: 'bank' | 
 const { selectedOrgId } = await useSelectedOrg();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
 
-/** Null until picked: the server answers the current year, all funds, year to date. */
-const year = ref<number | null>(null);
+/** Null until picked: the server answers the current year, all funds, year to date. Past Years links here with `?year=`. */
+const year = ref<number | null>(Number(useRoute().query.year) || null);
 const fund = ref<string | null>(null);
 const month = ref<string | null>(null);
 const view = ref<"category" | "vendor">("category");
@@ -261,6 +262,8 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </ul>
           <p class="type-meta">{{ periodWords(data) }} · {{ period }}</p>
           <p v-if="openingNote" class="type-meta" data-testid="finances-opening">{{ openingNote }}</p>
+
+          <SpendingGlance :data="data" />
 
           <section class="ios-card p-4 space-y-2" aria-labelledby="fin-months">
             <div class="flex items-center justify-between gap-3">
