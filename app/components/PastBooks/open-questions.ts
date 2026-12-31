@@ -173,12 +173,12 @@ export function groupQuestions(questions: readonly OpenQuestion[], closedToo: bo
   ].filter((g) => g.questions.length);
 }
 
-/** What a helper answered earlier: answered, then closed, newest first. */
-export function answeredByMe(questions: readonly OpenQuestion[], waiting: readonly string[]): OpenQuestion[] {
+/** What was put to a helper and no longer waits for them: answered, then closed (with an answer or not), newest first. */
+export function earlierForMe(questions: readonly OpenQuestion[], waiting: readonly string[]): OpenQuestion[] {
   const rank = (q: OpenQuestion) => (q.state === "closed" ? 1 : 0);
   return questions
-    .filter((q) => q.askedFor.isMe && q.answer && !waiting.includes(q.id))
-    .sort((a, b) => rank(a) - rank(b) || String(b.answeredAt).localeCompare(String(a.answeredAt)));
+    .filter((q) => q.askedFor.isMe && q.state !== "open" && !waiting.includes(q.id))
+    .sort((a, b) => rank(a) - rank(b) || String(rank(b) ? b.closedAt : b.answeredAt).localeCompare(String(rank(a) ? a.closedAt : a.answeredAt)));
 }
 
 /** The chip over the rows a question is about. */

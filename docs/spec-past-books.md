@@ -986,9 +986,10 @@ the page, as Helpers does. Opening moves focus to the section's heading (`tabind
 Drawn only when `waiting` is not empty. Heading (`h2 type-card`) "Waiting for you", count beside it in
 `type-meta`: "2". Cards in the order `waiting` gives, divided by `divide-y`, no card inside a card.
 
-**A helper** has no Open questions list, so what they answered earlier is one line below the card (or
-alone, when nothing waits): a link button "Questions You Answered · 2", `aria-expanded`, opening the
-same cards, answered then closed, newest first. Not drawn at zero.
+**A helper** has no Open questions list, so the questions put to them that no longer wait are one line
+below the card (or alone, when nothing waits): a link button "Your Earlier Questions · 2",
+`aria-expanded`, opening the same cards under "Your earlier questions": answered, then closed, newest
+first. One closed without an answer is there too, with its closing note. Not drawn at zero.
 
 #### One question (`QuestionCard`)
 
@@ -1103,7 +1104,9 @@ emits `granted(memberId)`, `changed` and `back`.
 
 #### `seen`, refusals and typed words
 
-- `seen` is the `version` of the question **as the card draws it when the button is pressed**.
+- `seen` is the `version` of the question **as the card draws it when the button is pressed**. It changes with
+  the state, the person asked, the answer and the answer's file (a mark, never the file's id), so a file
+  added since the card was drawn is never removed or replaced unseen.
 - What is typed is kept in `store.drafts`, by `"{question id}:{form}"`; the ask sheet's by `"new"` and
   `"follow:{id}"`. So closing a section, changing year or a reread loses nothing. A draft is cleared when
   it is saved, or on Cancel. Cancel with words typed asks through `useConfirm`: "Discard what you typed?",
@@ -1167,7 +1170,7 @@ whose `questions` is not empty.
 #### A link to one question
 
 `?question=<id>` (the bell, OQ.6): after the read, open the place that holds it (Waiting for you; else
-Open questions, with closed ones shown if it is closed; for a helper, Questions You Answered), scroll to
+Open questions, with closed ones shown if it is closed; for a helper, Your Earlier Questions), scroll to
 it and focus its words. Not found: `role="status"` line where the failed line goes, "That question can't
 be shown. It may have been put to someone else." Then take `question` out of the address.
 
@@ -1237,6 +1240,9 @@ control at once and nothing is sent; the server checks the bytes again.
 and `GET questions/[id]/file?orgId&which` (`core/server/utils/past-question-files.ts`). On a question:
 askers, while open. On an answer: `answerAs`'s rules, and the person asked only once the words are theirs.
 Opening: whoever `mayRead`s the question; a helper's own only, nothing after access ends or a pass.
+
+**When the file's name cannot be read** the questions are listed all the same: "Open the File" stays, the form
+says "The file", and nothing is said of who added it.
 
 **Kept from every other way in.** Filed in Records › Opening balances, marked `record-past-question`. The
 asset proxy, the file routes, the library's lists, email attachments and the data export's files (both

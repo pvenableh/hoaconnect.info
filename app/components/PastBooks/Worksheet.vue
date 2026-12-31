@@ -179,8 +179,8 @@ async function showLinked() {
   const q = questions.byId(id);
   const helper = !!helperView.value;
   const waits = !!questions.answer?.waiting.includes(id);
-  // A helper has no Open questions list: waiting, or among those they answered.
-  const held = !!q && (!helper || waits || (q.askedFor.isMe && !!q.answer));
+  // A helper has no Open questions list: waiting, or among their earlier ones.
+  const held = !!q && (!helper || waits || (q.askedFor.isMe && q.state !== "open"));
   if (held) {
     if (!helper) questionsShown.value = !waits;
     questions.linked = id;

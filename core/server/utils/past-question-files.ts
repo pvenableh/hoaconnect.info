@@ -16,7 +16,7 @@ import { streamDirectusFile } from "#core/server/utils/asset-stream";
 import { bankRefId, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { refusePast } from "#core/server/utils/past-books";
-import { answeringAs, checkStill, dropQuestionFile, questionFor, questionToRead, writeIfStill } from "#core/server/utils/past-questions";
+import { answeringAs, changed, checkStill, dropQuestionFile, questionFor, questionToRead, writeIfStill } from "#core/server/utils/past-questions";
 import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
 
 export type QuestionFileWhich = "question" | "answer";
@@ -30,7 +30,7 @@ const whichOf = (raw: unknown): QuestionFileWhich => {
   return raw as QuestionFileWhich;
 };
 
-/** Whether the question names this file, read again after a write that failed part way. */
+/** Whether the question names this file, read again after a write. */
 async function isNamed(orgId: string, questionId: string, field: string, fileId: string): Promise<boolean> {
   const read = (await guardBank(() =>
     readItemsBatch({ fileNow: { collection: "past_questions", fields: ["id", field], filter: { organization: { _eq: orgId }, id: { _eq: questionId } }, limit: 1 } }),
@@ -74,12 +74,17 @@ export async function attachQuestionFile(
   await addOrgStorageUsage(orgId, input.part!.data.length);
   let done: Awaited<ReturnType<typeof writeIfStill>>;
   try {
-    done = await writeIfStill(orgId, viewer, read, q, { [field]: file.id }, [{ [field]: had ? { _eq: had } : { _null: true } }]);
+    done = await writeIfStill(orgId, viewer, read, q, { [field]: file.id }, { also: [{ [field]: had ? { _eq: had } : { _null: true } }] });
   } catch (e) {
     if (!(await isNamed(orgId, id, field, file.id).catch(() => true))) await dropQuestionFile(orgId, file.id);
     throw e;
   }
   if (had) await dropQuestionFile(orgId, had);
+  // Another server's change can land over this one (`writeIfStill`): then the file is on nothing, and saying "attached" would lose it.
+  if (!(await isNamed(orgId, id, field, file.id).catch(() => true))) {
+    await dropQuestionFile(orgId, file.id);
+    changed(done.question);
+  }
   return done;
 }
 

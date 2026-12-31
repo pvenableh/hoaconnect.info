@@ -1271,9 +1271,9 @@ describe("questions about past finances (§14.5)", () => {
     Object.assign(asked, { ready: true, helper: true, canAsk: false, waiting: ["a"], questions: [mine("a"), mine("b", { state: "answered", answer: "Two did", answeredBy: "Dana Cole" })] });
     const w = await open();
     expect(w.find('[data-testid="questions-toggle"]').exists()).toBe(false);
-    expect(w.get('[data-testid="questions-answered-toggle"]').text()).toBe("Questions You Answered · 1");
-    await press(w, '[data-testid="questions-answered-toggle"]');
-    expect(w.get('[data-testid="questions-answered"]').text()).toContain("Change My Answer");
+    expect(w.get('[data-testid="questions-earlier-toggle"]').text()).toBe("Your Earlier Questions · 1");
+    await press(w, '[data-testid="questions-earlier-toggle"]');
+    expect(w.get('[data-testid="questions-earlier"]').text()).toContain("Change My Answer");
     expect(calls.some((c) => c.url.endsWith("/questions/people"))).toBe(false);
   });
 
@@ -1781,11 +1781,23 @@ describe("a link to one question (§14.5, the bell)", () => {
     gone();
   });
 
-  it("a helper: one they answered opens Questions You Answered", async () => {
+  it("a helper: one they answered opens Your Earlier Questions", async () => {
     Object.assign(asked, { helper: true, canAsk: false, waiting: [], questions: [mine("a1", { state: "answered", answer: "The roof", answeredBy: "Dana Cole" })] });
     const w = await linked("a1");
-    expect(w.find('[data-testid="questions-answered"]').exists()).toBe(true);
+    expect(w.find('[data-testid="questions-earlier"]').exists()).toBe(true);
     expect(document.activeElement).toBe(card(w, "a1").get("[data-question-words]").element);
+    gone();
+  });
+
+  it("a helper: one closed without an answer is among their earlier questions, with its note", async () => {
+    const none = { answer: false, writeDown: false, pass: false, close: false };
+    const closed = mine("n1", { question: "Who paid the roofer?", state: "closed", closedBy: "Pat Lee", closedAt: "2026-04-01T12:00:00Z", closedNote: "We found the invoice", can: none });
+    Object.assign(asked, { helper: true, canAsk: false, waiting: [], questions: [closed] });
+    const w = await linked("n1");
+    expect(w.get('[data-testid="questions-earlier-toggle"]').text()).toBe("Your Earlier Questions · 1");
+    expect(w.get('[data-testid="questions-earlier"]').text()).toContain("We found the invoice");
+    expect(document.activeElement).toBe(card(w, "n1").get("[data-question-words]").element);
+    expect(w.find('[data-testid="question-missing"]').exists()).toBe(false);
     gone();
   });
 

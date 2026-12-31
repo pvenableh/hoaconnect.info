@@ -15,8 +15,9 @@
  * Nothing here runs until OQ.1's schema is there (`questionsReady`): the writes
  * answer 409 `not_ready`, the lists answer `ready: false`.
  */
+import { createHash } from "node:crypto";
 import type { H3Event } from "h3";
-import { deleteFiles, deleteItem, readFiles, updateItems } from "@directus/sdk";
+import { deleteFiles, deleteItem, readFiles, readUser, updateItems } from "@directus/sdk";
 import {
   answerAs, askGroupOf, askGroups, mayAnswer, mayRead, MAX_ANSWER, MAX_CLOSED_NOTE, MAX_QUESTION, MAX_QUESTION_ROWS, questionRowText, questionVersion, rowTextDay,
   STATE_REFUSAL_TEXT, stateOf, stateRefusal, waitsForMe, waitsOn, type AskCandidate, type QuestionAction,
@@ -111,6 +112,20 @@ function askCandidates(orgId: string, read: Record<string, any[]>): AskCandidate
   });
 }
 
+/**
+ * Whether someone reads Past Years today, by their login: an asker may have left
+ * the board since. An app administrator's hat is on no membership, so it is read.
+ */
+async function readsNow(orgId: string, read: Record<string, any[]>, userId: string): Promise<boolean> {
+  if (askCandidates(orgId, read).some((c) => c.userId === userId && c.access.canRead)) return true;
+  try {
+    const user = (await getTypedDirectus().request(readUser(userId, { fields: ["id", "role"] } as never))) as { role?: unknown } | null;
+    return isAppAdminSession({ user });
+  } catch {
+    return false;
+  }
+}
+
 /** The person picked, when they can open Past Years today. */
 function askableOr(orgId: string, read: Record<string, any[]>, memberId: string): AskCandidate {
   const person = askCandidates(orgId, read).find((c) => c.memberId === memberId && askGroupOf(c) !== null);
@@ -153,6 +168,9 @@ function accessEndedAt(memberId: string | null, grants: readonly any[]): string 
   return ends.filter((e) => e && new Date(e).getTime() <= now).sort().at(-1) ?? null;
 }
 
+/** Which file it is, for `version`, without its id: a file changed since the screen was read is never removed or replaced unseen. */
+const fileMark = (id: string | null) => (id ? createHash("sha256").update(id).digest("hex").slice(0, 8) : null);
+
 function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>) {
   const members = (read.members ?? []) as any[];
   const nameOf = memberNameByUser(members);
@@ -185,8 +203,10 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
     const id = bankRefId(q.answer_file);
     if (!id) return null;
     const file = ((read.answerFiles ?? []) as any[]).find((f) => String(f.id) === id);
-    const by = bankRefId(file?.uploaded_by);
-    return { name: String(file?.filename_download || "The file"), addedBy: nameOf(by), theirs: !!by && by === bankRefId(q.answered_by) };
+    // Its name could not be read: there is a file (`hasAnswerFile`), and nothing is said of who added it.
+    if (!file) return null;
+    const by = bankRefId(file.uploaded_by);
+    return { name: String(file.filename_download || "The file"), addedBy: nameOf(by), theirs: !!by && by === bankRefId(q.answered_by) };
   };
 
   const view = (q: Record<string, any>) => {
@@ -204,7 +224,7 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
     const canOpen = !!askedUser && askable.has(askedUser) && member?.status === "active" && bankRefId(member.user) === askedUser;
     return {
       id: String(q.id),
-      version: questionVersion({ state, askedMember, answeredAt: q.answered_at ?? null }),
+      version: questionVersion({ state, askedMember, answeredAt: q.answered_at ?? null, answerFile: fileMark(bankRefId(q.answer_file)) }),
       question: String(q.question ?? ""),
       state,
       askedFor: { memberId: askedMember, name: askedName, isMe: askedUser === viewer.userId },
@@ -259,15 +279,19 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
 
 // ── The answer's file ───────────────────────────────────────────────────────
 
-/** The name and uploader of each answer's file, read only when a question has one. */
+/** The name and uploader of each answer's file, read only when a question has one. A failure is logged: the questions are read without them. */
 async function withAnswerFiles(read: Record<string, any[]>): Promise<Record<string, any[]>> {
   const ids = ((read.questions ?? []) as any[]).map((q) => bankRefId(q.answer_file)).filter(Boolean);
-  if (ids.length) {
-    read.answerFiles = (await getTypedDirectus().request(
+  if (!ids.length) return read;
+  try {
+    const answerFiles = (await getTypedDirectus().request(
       readFiles({ filter: { id: { _in: ids }, description: { _eq: RECORD_FILE_MARKS.pastQuestion } }, fields: ["id", "filename_download", "uploaded_by"], limit: -1 } as never),
     )) as any[];
+    return { ...read, answerFiles };
+  } catch (e: any) {
+    console.error("[past-questions] answer files not read:", e?.message ?? e);
+    return { ...read, answerFiles: [] };
   }
-  return read;
 }
 
 /** Delete a question's file that nothing names any more, and give its bytes back. A failure is logged: the file opens to no one. */
@@ -533,8 +557,8 @@ export async function writeIfStill(
   read: Record<string, any[]>,
   q: Record<string, any>,
   patch: Record<string, unknown>,
-  /** More the question must still read as: the file a new one replaces. */
-  also: Record<string, unknown>[] = [],
+  /** `also`: more the question must still read as, such as the file a new one replaces. `then`: what follows a saved change, done before the question is read again, so a failed read never skips it. */
+  opts: { also?: Record<string, unknown>[]; then?: () => Promise<void> } = {},
 ) {
   const asked = bankRefId(q.asked_member);
   const written = (await inTurn(`past-question:${q.id}`, () => guardBank(() =>
@@ -549,7 +573,7 @@ export async function writeIfStill(
               { state: { _eq: stateOf(q.state) } },
               { asked_member: asked ? { _eq: asked } : { _null: true } },
               { answered_at: q.answered_at ? { _eq: q.answered_at } : { _null: true } },
-              ...also,
+              ...(opts.also ?? []),
             ],
           },
           limit: 1,
@@ -559,6 +583,7 @@ export async function writeIfStill(
       ),
     ),
   ))) as unknown[] | null;
+  if (written?.length) await opts.then?.();
   const now = await oneQuestion(orgId, viewer, read, String(q.id));
   if (!written?.length) {
     if (!now) refusePast(404, "not_found", "That question was not found.");
@@ -614,7 +639,7 @@ export async function answerQuestion(event: H3Event, orgId: string, id: string, 
   const now = new Date().toISOString();
   // A file stays under the answer, whoever added it, until whoever saves chooses to remove it.
   const removed = body.removeFile === true ? bankRefId(q.answer_file) : null;
-  const done = await writeIfStill(orgId, viewer, read, q, {
+  return writeIfStill(orgId, viewer, read, q, {
     ...(removed ? { answer_file: null } : {}),
     state: "answered",
     // Named again, so an answer never ends up under someone the question was passed to at the same moment.
@@ -624,34 +649,35 @@ export async function answerQuestion(event: H3Event, orgId: string, id: string, 
     answered_by: viewer.userId,
     answered_at: now,
     helper: asHelper?.id ?? null,
-  }, removed ? [{ answer_file: { _eq: removed } }] : []);
-  // Only once the answer is saved: a refused save leaves the file as it was.
-  if (removed) await dropQuestionFile(orgId, removed);
-  // The first answer only: a changed one tells no one.
-  if (shown.state === "open") {
-    await tell(orgId, viewer.userId, bankRefId(q.asked_by), `${shown.askedFor.name} answered your question about past finances`, id);
-  }
-  if (asHelper) {
-    const own = members.find((m) => bankRefId(m.user) === viewer.userId);
-    try {
-      await writeAuditEntry(
-        buildPastHelperWorkEntry({
-          organizationId: orgId,
-          organizationName: await orgName(orgId),
-          work: "answered",
-          grantId: asHelper.id,
-          rows: [],
-          questionId: id,
-          answer,
-          actor: { userId: viewer.userId, name: personName(own) ?? "Someone", email: (own?.email ?? null) as string | null },
-          occurredAt: now,
-        }),
-      );
-    } catch (e) {
-      console.error("[past-questions] ledger write failed:", e);
+  }, { also: removed ? [{ answer_file: { _eq: removed } }] : [], then: async () => {
+    // Only once the answer is saved: a refused save leaves the file as it was.
+    if (removed) await dropQuestionFile(orgId, removed);
+    // The first answer only: a changed one tells no one.
+    const askedBy = bankRefId(q.asked_by);
+    if (shown.state === "open" && askedBy && askedBy !== viewer.userId && (await readsNow(orgId, read, askedBy))) {
+      await tell(orgId, viewer.userId, askedBy, `${shown.askedFor.name} answered your question about past finances`, id);
     }
-  }
-  return done;
+    if (asHelper) {
+      const own = members.find((m) => bankRefId(m.user) === viewer.userId);
+      try {
+        await writeAuditEntry(
+          buildPastHelperWorkEntry({
+            organizationId: orgId,
+            organizationName: await orgName(orgId),
+            work: "answered",
+            grantId: asHelper.id,
+            rows: [],
+            questionId: id,
+            answer,
+            actor: { userId: viewer.userId, name: personName(own) ?? "Someone", email: (own?.email ?? null) as string | null },
+            occurredAt: now,
+          }),
+        );
+      } catch (e) {
+        console.error("[past-questions] ledger write failed:", e);
+      }
+    }
+  } });
 }
 
 export async function passQuestion(event: H3Event, orgId: string, id: string, body: { askedMemberId?: unknown; seen?: unknown }) {
@@ -661,10 +687,12 @@ export async function passQuestion(event: H3Event, orgId: string, id: string, bo
   const { viewer, read, q, shown } = await questionFor(event, orgId, id, "canAsk", "Asking someone else");
   checkStill(shown, "pass", body.seen);
   const person = askableOr(orgId, read, askedMemberId);
-  if (person.userId === bankRefId(q.asked_user)) refusePast(409, "already_theirs", "That question is already with them.");
-  const done = await writeIfStill(orgId, viewer, read, q, { asked_member: person.memberId, asked_user: person.userId });
-  await tellAsked(orgId, viewer, (read.members ?? []) as any[], bankRefId(q.asked_by), person.userId, id);
-  return done;
+  // Theirs already, unless the membership it was put to has gone and they hold another: only naming that one lets them answer.
+  const now = ((read.members ?? []) as any[]).find((m) => String(m.id) === bankRefId(q.asked_member));
+  if (person.userId === bankRefId(q.asked_user) && now?.status === "active" && bankRefId(now.user) === person.userId) refusePast(409, "already_theirs", "That question is already with them.");
+  return writeIfStill(orgId, viewer, read, q, { asked_member: person.memberId, asked_user: person.userId }, {
+    then: () => tellAsked(orgId, viewer, (read.members ?? []) as any[], bankRefId(q.asked_by), person.userId, id),
+  });
 }
 
 export async function closeQuestion(event: H3Event, orgId: string, id: string, body: { note?: unknown; seen?: unknown }) {

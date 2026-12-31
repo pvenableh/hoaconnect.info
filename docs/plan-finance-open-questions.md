@@ -315,7 +315,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | **OQ.5** ✓ built 2026-12-31 | Sonnet | On rows: Ask on one row or many, the row's mark, questions in the Notes panel, See the Rows, the "Has an open question" view | `VIEWS`: open and answered kept, closed not. Worksheet: asking about ticked rows sends those ids; the chip names what set it; a removed row shows its `row_text` |
 | **OQ.6** ✓ built 2026-12-31 | Sonnet | Bell notices with their link, and the Finances line | Notice test: `push: false`, no `email`, no question text, name of a home or amount in it; asking yourself sends nothing. Bell test: the row opens the question. Finances: absent for owners, at zero and when the read fails |
 | **OQ.7** ✓ built 2026-12-31 | Sonnet | Files on the question and the answer | Wrong kind and over 4 MB refused; storage counted; a helper opens only their own question's files; nothing opens after access ends; the asset proxy refuses the file |
-| **OQ.8** | Opus | Review of the whole, the full test suite, and a walk as asker, helper, director, bookkeeper and owner | Everything passes. The owner finds no trace. Guides and release notes are updated |
+| **OQ.8** reviewed 2026-12-31; walk still to do | Opus | Review of the whole, the full test suite, and a walk as asker, helper, director, bookkeeper and owner | Everything passes. The owner finds no trace. Guides and release notes are updated |
 | OQ.9 (held, D8) | Sonnet | The optional email, only once a community asks | Off unless set; only an admin changes it; the email holds no question text; a muted person gets none; no test or script sets it for 1033 Lenox |
 
 **Settled while building OQ.2** (check in OQ.3):
@@ -341,7 +341,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 - Writing an answer down from an old screen is 409 with the question as it is, before 403.
 
 **Design approved (Peter, 2026-12-31), as drawn in the mockup and §14.5.** Where they differ from §3
-above, they win: "Give Access Again" replaces Renew Access, a helper keeps a "Questions You Answered"
+above, they win: "Give Access Again" replaces Renew Access, a helper keeps a "Your Earlier Questions"
 link, and an asker may tick rows in a closed year, only to ask about them.
 
 **Walked after OQ.4** in `payments-test` as an asker, at 375 and 1280, light and dark. Not walked: a
@@ -370,6 +370,24 @@ under the person's own answer unless they remove it or attach their own; the car
 on a question and on a written-down answer, opened and replaced; the wrong kind, over 4 MB, and a file
 that failed after the words were saved. Not walked: a helper's screens and the person asked attaching to
 their own answer. The test questions, files and notices were removed.
+
+**Reviewed in OQ.8** (2026-12-31). Fixed, each with a test:
+
+- A failed read of the answers' file names took the whole list down, and could fail an answer already saved.
+- A person whose membership was replaced could not answer, and Ask Someone Else refused them as "already
+  with them". Asking them again now works.
+- Removing or replacing an answer's file from an old screen could delete a newer file nobody there had seen.
+- An asker who had left the board was still told by the bell who answered. Now only someone who can open
+  Past Years is told.
+- When the question could not be read again after an answer was saved, the asker's notice and the helper's
+  Ledger line were skipped.
+- Two servers attaching a file at once could say "attached" about one that was lost. It is now refused and
+  removed. Accepted: within milliseconds, a pass can still land as a file is attached to the question, and
+  the new person can open it, as after any pass.
+- A helper's question closed without an answer was in no list. "Your Earlier Questions" holds it.
+
+Left as they are: an answer whose asker has gone waits only under "Answered, to read and close", in nobody's
+"Waiting for you"; the export's full copy has the questions and not their files, and does not say so.
 
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 

@@ -862,3 +862,127 @@ describe("who opens a question's files", () => {
     expect((await refused(open({ id: "farq" }, "question"))).status).toBe(404);
   });
 });
+
+// ── OQ.8 ────────────────────────────────────────────────────────────────────
+
+/** Runs `run` with every Directus request passing through `hook` first. */
+async function withRequests<T>(hook: (op: any) => void, run: () => Promise<T>): Promise<T> {
+  const real = (globalThis as any).getTypedDirectus;
+  vi.stubGlobal("getTypedDirectus", (...args: any[]) => {
+    const client = real(...args);
+    return { ...client, request: async (op: any) => { hook(op); return client.request(op); } };
+  });
+  try {
+    return await run();
+  } finally {
+    vi.stubGlobal("getTypedDirectus", real);
+  }
+}
+
+describe("what the OQ.8 review found", () => {
+  it("a failed read of the answers' files leaves the list and the answers there, and says nothing of who added one", async () => {
+    const done = await writtenWithFile();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const noFiles = (op: any) => {
+        if (op.op === "readItems" && op.collection === "directus_files") throw new Error("down");
+      };
+      as(WHO.bob);
+      const [q] = (await withRequests(noFiles, () => list())).questions;
+      expect(q).toMatchObject({ id: done.id, answer: "They said it was the roof", hasAnswerFile: true, answerFile: null });
+      // And an answer saved meanwhile is saved, and says so.
+      expect((await withRequests(noFiles, () => answer(q, "It was the plumber"))).question.answer).toBe("It was the plumber");
+      expect(quiet).toHaveBeenCalled();
+    } finally {
+      quiet.mockRestore();
+    }
+  });
+
+  it("an answer's file changed since the screen was read is not removed or replaced unseen", async () => {
+    const seen = await writtenWithFile();
+    as(WHO.admin);
+    const newer = (await attach(seen, "answer", PNG)).question;
+    const id = answerFileId(seen.id);
+    as(WHO.ann);
+    expect(await refused(answer(seen, "They said the roof", { removeFile: true }))).toMatchObject({ status: 409, reason: "changed", data: { question: { version: newer.version } } });
+    expect((await refused(attach(seen, "answer"))).reason).toBe("changed");
+    expect(answerFileId(seen.id)).toBe(id);
+    expect(files().map((f) => f.id)).toContain(id);
+    expect(newer.version).not.toContain(id);
+  });
+
+  it("a file another server's change landed over is not said to be attached, nor left behind", async () => {
+    const q = await askedBob();
+    const bytes = used.bytes;
+    as(WHO.ann);
+    const written = (await answer(q, "They said it was the roof")).question;
+    let landed = false;
+    const other = (op: any) => {
+      // The reread after our write: the other server has written its own by now.
+      if (landed || op.collection === "directus_files" || !stored(q.id).answer_file) return;
+      landed = true;
+      stored(q.id).answer_file = "theirs";
+    };
+    expect(await refused(withRequests(other, () => attach(written, "answer")))).toMatchObject({ status: 409, reason: "changed" });
+    expect(answerFileId(q.id)).toBe("theirs");
+    expect(files()).toHaveLength(1);
+    expect(used.bytes).toBe(bytes);
+  });
+
+  it("someone whose membership was replaced is asked again, and can then answer", async () => {
+    const { other: q } = await twoQuestions();
+    const again = uuid(554);
+    state.db.hoa_members!.find((m) => m.id === DI.memberId)!.status = "inactive";
+    state.db.hoa_members!.push({ id: again, organization: ORG, user: DI.userId, first_name: "Di", last_name: "Dean", status: "active" });
+    state.db.hoa_board_members!.find((b) => b.hoa_member === DI.memberId)!.hoa_member = again;
+    const di = { ...WHO.di, memberId: again };
+    as(di);
+    expect((await list()).waiting).toEqual([]);
+    as(WHO.ann);
+    const { question: moved } = await pass(q, again);
+    expect(await refused(pass(moved, again))).toMatchObject({ status: 409, reason: "already_theirs" });
+    as(di);
+    expect((await list()).waiting).toEqual([q.id]);
+    expect((await answer(moved)).question.state).toBe("answered");
+  });
+
+  it("an asker who no longer reads Past Years is not told of the answer; an app administrator is", async () => {
+    const { mine, other } = await twoQuestions();
+    cap.notices.length = 0;
+    const seat = state.db.hoa_board_members!.find((b) => b.hoa_member === PERSONAS.board.memberId)!;
+    seat.term_end = "2026-01-02";
+    seat.status = "archived";
+    as(WHO.bob);
+    await answer(mine);
+    expect(cap.notices).toEqual([]);
+    // The app administrator's hat is on their login, not a membership.
+    state.db.directus_users = [...(state.db.directus_users ?? []).filter((u) => u.id !== ID.userAnn), { id: ID.userAnn, role: "app-admin" }];
+    const real = (globalThis as any).isAppAdminSession;
+    vi.stubGlobal("isAppAdminSession", (s: any) => (s?.user?.role?.id ?? s?.user?.role) === "app-admin" || real(s));
+    try {
+      as(WHO.di);
+      await answer(other);
+    } finally {
+      vi.stubGlobal("isAppAdminSession", real);
+    }
+    expect(cap.notices.map((n) => n.recipientUserIds)).toEqual([[ID.userAnn]]);
+  });
+
+  it("an answer that is saved tells the asker and is logged, though reading it again fails", async () => {
+    const { mine } = await twoQuestions();
+    cap.notices.length = 0;
+    as(WHO.bob);
+    const lost = (op: any) => {
+      if (op.op === "readItems" && op.collection === "past_questions" && stored(mine.id).state === "answered") throw new Error("down");
+    };
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await refused(withRequests(lost, () => answer(mine)))).not.toHaveProperty("ok");
+    } finally {
+      quiet.mockRestore();
+    }
+    expect(stored(mine.id).answer).toBe("A wire to the roofer");
+    expect(cap.notices).toHaveLength(1);
+    expect(ledger()).toContain("past_helper_answered");
+  });
+});

@@ -93,11 +93,12 @@ export const mayRead = (input: { canRead: boolean; userId: string; askedUser: st
 
 /**
  * What a change is checked against: the screen sends back the one it showed, so
- * a change made from an old screen is refused.
+ * a change made from an old screen is refused. `answerFile` is a mark for the
+ * answer's file, never its id.
  */
-export function questionVersion(q: { state?: unknown; askedMember: string | null; answeredAt: string | null }): string {
+export function questionVersion(q: { state?: unknown; askedMember: string | null; answeredAt: string | null; answerFile?: string | null }): string {
   const at = q.answeredAt ? new Date(q.answeredAt).getTime() : "";
-  return `${stateOf(q.state)}|${q.askedMember ?? ""}|${at}`;
+  return `${stateOf(q.state)}|${q.askedMember ?? ""}|${at}${q.answerFile ? `|${q.answerFile}` : ""}`;
 }
 
 // ── Who can be asked ────────────────────────────────────────────────────────
