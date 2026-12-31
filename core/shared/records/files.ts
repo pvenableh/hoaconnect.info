@@ -46,6 +46,8 @@ export const RECORD_FILE_MARKS = {
   zelleQr: "record-zelle-qr",
   /** A file on a question about past finances, or on its answer (core/server/utils/past-question-files.ts). Only that route opens it. */
   pastQuestion: "record-past-question",
+  /** A loan's agreement, lender statements and schedules (docs/plan-loan-tracking.md §3.4). Never a document owners or the assistant read. */
+  loan: "record-loan",
 } as const;
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
@@ -56,7 +58,7 @@ export type UploadedRecordKind = RecordFileKind;
 /** The Records subfolder (STORAGE_TREE key) each uploaded kind is filed in. */
 export const RECORD_FOLDER_KEYS: Record<
   UploadedRecordKind,
-  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch" | "records/phone" | "records/projects"
+  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch" | "records/phone" | "records/projects" | "records/loans"
 > = {
   receipt: "records/receipts",
   lease: "records/leases",
@@ -75,6 +77,7 @@ export const RECORD_FOLDER_KEYS: Record<
   project: "records/projects",
   // Beside the owners' notes on past years, which carry the same kind of file.
   pastQuestion: "records/opening",
+  loan: "records/loans",
 };
 
 /**
