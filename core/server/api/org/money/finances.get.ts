@@ -14,6 +14,8 @@
  * Past Years statement months (docs/spec-finance-year-parts.md §2) come in as `pastYearFigures` entries dated by bank day: figures only, no row, payer or vendor.
  * Owners read shared months only; the board reads every statements year, shared or not. Their bank rows and statements are a second request, only when there is such a year.
  *
+ * Bank loans add a card each and the principal left out of money out (docs/plan-loan-tracking.md §6, core/server/utils/finance-loans.ts).
+ *
  * One Directus request (readItemsBatch): memberships, the community, funds,
  * allocations (with the charge's type nested), paid expenses (with the
  * directory vendor nested), counted online payments (their covered fees are
@@ -40,6 +42,7 @@ import { adjustmentOf, openingOf, statementTotalNow } from "#core/shared/money/o
 import { cents } from "#core/shared/money/charge-corrections";
 import { loanMoneyRows, loanMoneySpec } from "#core/shared/loans/money";
 import { moneyPosition } from "#core/shared/reporting/position";
+import { financeLoanSpecs, financeLoans } from "#core/server/utils/finance-loans";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
@@ -114,7 +117,9 @@ export default defineEventHandler(async (event) => {
     // Every name a vendor goes by, its old ones included: an owner's copy of a title never holds one while vendors are hidden.
     vendors: { collection: "hoa_vendors", filter: { organization: { _eq: orgId } }, fields: ["company", "name"], limit: -1 },
     vendorNames: { collection: "payment_names", filter: { organization: { _eq: orgId }, vendor: { _nnull: true } }, fields: ["name"], limit: -1 },
-    loanEntries: loanMoneySpec(orgId),
+    // Loan money for fund balances and the loan cards, statements and undone entries included: each reader drops what it does not count.
+    loanEntries: { ...loanMoneySpec(orgId), fields: [...loanMoneySpec(orgId).fields, "lender_owed", "lender_interest_ytd", "note"], filter: { organization: { _eq: orgId } } },
+    ...financeLoanSpecs(orgId),
     ...startSpecs,
     // The opening's cash, for the balances between months: what the start date needs, and the total.
     startOpening: { ...startSpecs.startOpening, fields: [...startSpecs.startOpening.fields, "statement_total"] },
@@ -218,7 +223,24 @@ export default defineEventHandler(async (event) => {
       : null;
   // A period wholly before the books' start, with no month from anywhere, says when they start (4.11).
   const anySource = answer.months.some((m) => m.source && m.source !== "none" && `${m.month}-01` >= answer.period.start && `${m.month}-01` <= answer.period.end);
-  return { ...answer, position, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !anySource && answer.period.end < bookStart };
+  const startsOn = startMonthFrom(org?.fiscal_year_start_month);
+  const loans = financeLoans({
+    viewer,
+    read,
+    funds,
+    operatingFundId: operatingFundOf(funds as never),
+    fund: answer.fund,
+    ownersSeeVendors: org?.owners_see_vendors === true,
+    today,
+    year: answer.year,
+    yearLabel: answer.yearLabel,
+    startMonth: startsOn,
+    booksStart: bookStart,
+    shared: new Set(((read.pastYears ?? []) as any[]).flatMap((y) => lockedMonthsOf(y, startsOn, bookStart))),
+    period: answer.period,
+    months: answer.months,
+  });
+  return { ...answer, ...loans, position, canTypeMonths: await mayTypeMonths(event, orgId, memberRows), booksStart: bookStart, beforeStart: !!bookStart && !anySource && answer.period.end < bookStart };
 });
 
 /**

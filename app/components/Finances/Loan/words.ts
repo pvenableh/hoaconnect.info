@@ -6,7 +6,7 @@ import { money } from "~/components/Finances/money";
 export const cents = (c: number) => money(c / 100);
 export const day = (d: string) => formatDay(d);
 
-export const loanLine = (l: LoanView): string =>
+export const loanLine = (l: Pick<LoanView, "rate" | "next" | "paidOffBy">): string =>
   [
     l.rate == null ? null : `${l.rate.toFixed(2)}%`,
     l.next?.total != null ? `Next payment ${cents(l.next.total)} on ${day(l.next.due)}` : null,
@@ -15,7 +15,7 @@ export const loanLine = (l: LoanView): string =>
     .filter(Boolean)
     .join(" · ");
 
-export function checkLine(l: LoanView): string | null {
+export function checkLine(l: Pick<LoanView, "check">): string | null {
   const c = l.check;
   if (!c || c.state === "not_known" || c.lenderOwed == null) return null;
   if (c.state === "matches") return `Matches the lender on ${day(c.date)}.`;

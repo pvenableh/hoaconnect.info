@@ -19,11 +19,13 @@ import MonthSheet from "~/components/Finances/MonthSheet.vue";
 import SpendingGlance from "~/components/Finances/SpendingGlance.vue";
 import WhereItWent from "~/components/Finances/WhereItWent.vue";
 import YearCompare from "~/components/Finances/YearCompare.vue";
+import LoanCard from "~/components/Finances/Loan/LoanCard.vue";
+import type { LoanCardData } from "#core/server/utils/finance-loans";
 import { money } from "~/components/Finances/money";
 
 definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
 
-type Answer = FinancesAnswer & { position: { cash: number; cashSource: 'bank' | 'books'; duesOwed: number; billsToPay: number; leaves: number } | null; booksStart: string | null; beforeStart: boolean; canTypeMonths: boolean };
+type Answer = FinancesAnswer & { position: { cash: number; cashSource: 'bank' | 'books'; duesOwed: number; billsToPay: number; leaves: number } | null; booksStart: string | null; beforeStart: boolean; canTypeMonths: boolean; loans?: LoanCardData[]; loanPrincipal?: number };
 
 const { selectedOrgId } = await useSelectedOrg();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
@@ -253,6 +255,12 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <p class="type-meta">{{ fourth.note }}</p>
             </div>
           </section>
+          <p v-if="data.loanPrincipal" class="type-meta tabular-nums" data-testid="finances-loan-principal">{{ money(data.loanPrincipal) }} of loan principal repaid is not counted here.</p>
+          <div v-if="data.loans" class="grid gap-4 lg:grid-cols-2" data-testid="finances-loan-cards">
+            <LoanCard v-for="(loan, n) in data.loans" :key="loan.id ?? n" :loan="loan">
+              <AppButton v-if="loan.id" as-child variant="outline" size="sm"><NuxtLink :to="buildOrgPath(`/finances/loans/${loan.id}`)">See the Loan</NuxtLink></AppButton>
+            </LoanCard>
+          </div>
           <div v-if="sources.length" class="space-y-0.5" data-testid="finances-source">
             <p v-for="l in sources" :key="l.months" class="type-meta"><span class="font-medium t-text">{{ l.months }}:</span> {{ l.words }}</p>
             <p v-if="sourcesNote" class="type-meta">{{ sourcesNote }}</p>
