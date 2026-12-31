@@ -1341,4 +1341,27 @@ describe("questions about past finances (§14.5)", () => {
     expect((w.get('[data-testid="ask-words"]').element as HTMLTextAreaElement).value).toBe("Which owners borrowed?");
     expect(w.find('[data-testid="helpers-parked"]').exists()).toBe(false);
   });
+
+  it("brings Ask Someone Else back with the person given access chosen in its list", async () => {
+    Object.assign(asked, { ready: true, helpers: true, questions: [question("a", { askedFor: { memberId: "m-r", name: "Robin Hale", isMe: false } })] });
+    const w = await open();
+    await list(w);
+    await press(w, '[data-action="pass"]');
+    await press(w, '[data-testid="question-form"] [data-testid="give-first"]');
+    await w.get('[data-testid="helper-member"]').setValue("m-sam");
+    await w.get('[data-testid="helper-ack"]').setValue(true);
+    await press(w, '[data-testid="helper-grant"]');
+    const who = w.get('[data-testid="question-people"]').element as HTMLSelectElement;
+    expect(who.selectedOptions[0]?.textContent).toBe("Sam Ortiz");
+    await submit(w);
+    expect(sent().at(-1)!.body.askedMemberId).toBe("m-sam");
+    expect(toast.success).toHaveBeenCalledWith("Now waiting for Sam Ortiz");
+  });
+
+  it("keeps two people of the same name in groups of their own", async () => {
+    Object.assign(asked, { ready: true, questions: [question("a"), question("b", { askedFor: { memberId: "m-sam2", name: "Sam Ortiz", isMe: false } })] });
+    const w = await open();
+    await list(w);
+    expect(w.findAll('[data-testid="questions-group"] h3').map((x) => x.text())).toEqual(["Waiting for Sam Ortiz · 1", "Waiting for Sam Ortiz · 1"]);
+  });
 });

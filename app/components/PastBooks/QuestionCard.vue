@@ -110,6 +110,10 @@ async function openForm(kind: CardForm, action: string) {
 onMounted(() => {
   if (form.value === "pass") void people.load();
 });
+// Someone just given access is chosen, but not in the list read before.
+watch(() => store.drafts[`${q.value.id}:pass`], (memberId) => {
+  if (typeof memberId === "string" && memberId && people.groups && !people.has(memberId)) void people.load();
+});
 
 async function cancel() {
   if (saving.active.value) return;

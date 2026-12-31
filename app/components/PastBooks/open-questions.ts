@@ -117,11 +117,14 @@ export interface QuestionGroup {
 /** The Open questions list: yours, each person's, the answered, then the closed. Oldest first; closed newest first. */
 export function groupQuestions(questions: readonly OpenQuestion[], closedToo: boolean): QuestionGroup[] {
   const open = questions.filter((q) => q.state === "open");
-  const names = [...new Set(open.filter((q) => !q.askedFor.isMe).map((q) => q.askedFor.name))].sort((a, b) => a.localeCompare(b));
+  // By person, not by name: two people can share one.
+  const personOf = (q: OpenQuestion) => q.askedFor.memberId ?? q.askedFor.name;
+  const others = open.filter((q) => !q.askedFor.isMe);
+  const people = [...new Map(others.map((q) => [personOf(q), q.askedFor.name]))].sort((a, b) => a[1].localeCompare(b[1]));
   const closed = questions.filter((q) => q.state === "closed").sort((a, b) => String(b.closedAt).localeCompare(String(a.closedAt)));
   return [
     { key: "mine", label: "Waiting for you", questions: open.filter((q) => q.askedFor.isMe) },
-    ...names.map((name) => ({ key: `for-${name}`, label: `Waiting for ${name}`, questions: open.filter((q) => !q.askedFor.isMe && q.askedFor.name === name) })),
+    ...people.map(([person, name]) => ({ key: `for-${person}`, label: `Waiting for ${name}`, questions: others.filter((q) => personOf(q) === person) })),
     { key: "answered", label: "Answered, to read and close", questions: questions.filter((q) => q.state === "answered") },
     ...(closedToo ? [{ key: "closed", label: "Closed", questions: closed }] : []),
   ].filter((g) => g.questions.length);
