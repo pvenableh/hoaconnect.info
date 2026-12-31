@@ -497,10 +497,10 @@ named sections. The two big specs are about 40,000 tokens together, so nobody re
 | **LN.3** | Sonnet | The Loan interest category, the two line kinds, and every reader of lines and categories. No screen beyond the line editor | §4.1, §4.2, §5.4; `spec-past-books.md` §4, §7.4, §7.5 | A draw changes neither money in nor money out; a payment adds only its interest. The same in both datings, the year summary, the CSV and owners' totals. Fund figures equal the bank after a draw, also when paid from another fund's account. Wrong sign or no loan is refused. All twelve old categories keep their ledger codes. A year with no loan gives an identical answer | Done `21ca0eba` |
 | **LN.4** | Sonnet | Routes and screens for the loan: add, change the terms, entries, lender statements, files. Money entries dated on or after the books start are refused until LN.7 | §3, §5.2, §6.2, §6.3, the mockup | Each role against each action. Another community's loan, account, fund or file is 404. A double press makes one loan. A loan with entries cannot be deleted. The file does not open for an owner | Done `cbc511be`, merged `786f43ca`. Screens not yet seen |
 | **LN.5** | Sonnet | "It's a loan" in both the card and "say it in a sentence", the split preview, and relabelling old payments | §4.3, §4.4, the mockup; `spec-past-books.md` §14.4; `spec-finance-year-parts.md` §4.2 | Schedule before worked out before nothing. An unlabelled earlier payment stops later splits. An odd amount is not split. Confirm All skips loan rows. Shared months and closed years are untouched and named. The Assistant is sent no loan figures | Done, S5. Not yet seen at 375 or 1280 |
-| **LN.6** | Sonnet | The Finances card and the not-counted line, board and owner | §6, the mockup; `spec-finance-year-parts.md` §2.7 | The owner answer has no promise, warning, file, account or id. Absent when the switch, the fund or Finances is hidden. Interest stops at shared months. No loan: the page is unchanged. The board card reads the same as the loan's page | |
+| **LN.6** | Sonnet | The Finances card and the not-counted line, board and owner | §6, the mockup; `spec-finance-year-parts.md` §2.7 | The owner answer has no promise, warning, file, account or id. Absent when the switch, the fund or Finances is hidden. Interest stops at shared months. No loan: the page is unchanged. The board card reads the same as the loan's page | Done `3eaf7a56`. Not yet seen |
 | **LN.7** | Sonnet | Record for a Loan on feed rows and by hand, with undo. Lifts LN.4's refusal | §4.5 | One entry, its expenses and the match are written together or not at all. A replay makes nothing. Undo leaves no expense. A row before the start is refused. A row already matched is refused | |
 | **LN.8** | Opus | Fund balances and the ledger: L38 to L40, `5120`, the opening entry, the cash report, R-L11, rules version 2 | §5.5; `spec-fund-ledger.md` §2, §4.0, L18, L28, L29, §7, §8; `spec-month-close.md` §6.3 | A worked example per rule, zero in every fund. Rebuild twice gives the same ledger. Fund balance equals bank after draw, payment and paydown, also across funds. The cash report ties to cash. A loan already entered by hand stops the save. A community with no loan rebuilds to the same lines | Done `223f92f1`, merged `59fc1f1f` |
-| **LN.9** | Sonnet | Warnings and the Finances line | §7 | Each warning just before, on and after its limit. An old balance says "can't check", never fine. Owners get none | |
+| **LN.9** | Sonnet | Warnings and the Finances line | §7 | Each warning just before, on and after its limit. An old balance says "can't check", never fine. Owners get none | Done `6b3e8273`. Not yet seen |
 | **LN.10** | Sonnet | Upload the lender's list of payments as a CSV; the pledged-assessments reminder; the budget page's principal note (D9); the loan page's assessments comparison (§9); the guide and release notes | §4.3, §7, §9 | A list that does not add up is refused with the row. Uploading a new list keeps confirmed splits. No em dash or accounting word from §6.3's list on screen | |
 | **LN.11** | Opus | Review of the whole for leaks and double counting, the full test suite and typecheck, `check:books`, and a walk as admin, Treasurer, director, bookkeeper, helper and owner through §2's example | §2, §4, §5, §6.2 | Everything passes, the example ends at $430,136.89, and the owner finds nothing they should not | |
 
@@ -665,4 +665,20 @@ with a ledger needs `pnpm ledger:rebuild`.
 **S4's fix (2026-12-31):** `43b4e456` adds the two loan pages to the navigation test's fixture and is merged;
 it passes on `main`. Owners can open the pages' addresses, as with other Finances subpages, but the server
 refuses their reads and writes.
+
+**S7 is in (2026-12-31).** LN.6 `3eaf7a56`, LN.9 `6b3e8273`, leftovers `034d40c1` (the two buttons and the
+three missing tests). 843 loan, past books and fund tests pass on `main`; typecheck and full suite wait for
+S9.
+
+**Taken by the run (S7):** cards follow the fund filter and fiscal year. Owners' not-counted total covers
+only loans shown to them, and leaves typed months out. The Finances line ranks a short deposit, then a
+missed payment, then too little for the next one; a missed payment needs a "paid from" account. The loan's
+page counts interest by calendar year and Finances by fiscal year. "Add an Earlier Rate" is on the loan's
+page, not in Add a Loan as drawn.
+
+**Left for S9:** **no loan screen has been looked at in a browser** (S4, S5, S6 and S7 all skipped it), so
+the walk must check layout at 375 and 1280 as well as behaviour. S9 also judges the calendar-year and
+fiscal-year difference.
+
+**Waiting:** S8 (LN.7, LN.10) starts when Peter sends a message to the conductor's session.
 
