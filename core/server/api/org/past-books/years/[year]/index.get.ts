@@ -227,7 +227,7 @@ export default defineEventHandler(async (event) => {
       })),
     units: (data.units ?? []).map((u) => ({ id: String(u.id), label: partyUnitLabel(u) })),
     ...(data.loans?.length
-      ? { loans: ((byId) => data.loans!.map((l) => ({ id: String(l.id), name: String(l.title ?? "Loan"), fund: byId.get(String(l.id)) ?? null })))(loanFundsOf(data.loans, funds, fundsOn)) }
+      ? { loans: ((byId) => data.loans!.map((l) => ({ id: String(l.id), name: String(l.title ?? "Loan"), fund: byId.get(String(l.id)) ?? null, ...(bankRefId(l.lender) ? { lender: bankRefId(l.lender)! } : {}) })))(loanFundsOf(data.loans, funds, fundsOn)) }
       : {}),
     funds: (data.funds ?? []).map((f) => ({ id: String(f.id), name: String(f.name ?? "Fund"), kind: (f.kind ?? null) as string | null })),
     vendors: (data.vendors ?? []).map((v) => ({ id: String(v.id), name: partyVendorLabel(v) })),

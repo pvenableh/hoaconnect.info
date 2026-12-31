@@ -31,6 +31,8 @@ export interface ViewLine {
   kind: string;
   category?: string | null;
   confirmed_by?: unknown;
+  /** Where a split's figures came from. */
+  suggested_reason?: string | null;
 }
 
 export interface HappenedRow {
@@ -62,7 +64,10 @@ export interface LoanFigures {
   happened: HappenedRow[];
 }
 
-export function loanFigures(input: { loan: any; terms: readonly any[]; entries: readonly any[]; lines: readonly ViewLine[]; today: string }): LoanFigures {
+export function loanFigures(input: { loan: any; terms: readonly any[]; entries: readonly any[]; lines: readonly ViewLine[]; today: string;
+  /** This lender's payments with no split yet (`planLoanRows`). */
+  waiting?: ReadonlyArray<{ date: string; needsInterest: boolean }>;
+}): LoanFigures {
   const { loan, today } = input;
   const terms = input.terms.map(termsFrom).sort((a, b) => a.from.localeCompare(b.from));
   const entries = input.entries.filter((e) => !e.voided_at).map((e) => ({
@@ -119,6 +124,7 @@ export function loanFigures(input: { loan: any; terms: readonly any[]; entries: 
   }
   happened.sort((a, b) => b.date.localeCompare(a.date));
 
+  const workedOut = new Set(lines.filter((l) => l.suggested_reason?.startsWith("Worked out")).map((l) => l.row));
   const statement = entries.filter((e) => e.kind === "statement" && e.date <= today).sort((a, b) => b.date.localeCompare(a.date))[0];
   const check = statement
     ? {
@@ -127,9 +133,9 @@ export function loanFigures(input: { loan: any; terms: readonly any[]; entries: 
         ...lenderCheck({
           statement: { date: statement.date, owed: statement.lenderOwed, interestYtd: statement.lenderInterest },
           owed: owedAt(statement.date).owed,
-          unlabelled: 0,
-          needingInterest: 0,
-          payments: happened.filter((h) => h.kind === "payment" || h.kind === "early_paydown").map((h) => ({ date: h.date, principal: h.principal ?? 0, workedOut: false })),
+          unlabelled: (input.waiting ?? []).filter((w) => w.date <= statement.date).length,
+          needingInterest: (input.waiting ?? []).filter((w) => w.needsInterest && w.date <= statement.date).length,
+          payments: happened.filter((h) => h.kind === "payment" || h.kind === "early_paydown").map((h) => ({ date: h.date, principal: h.principal ?? 0, workedOut: workedOut.has(h.id) })),
           interestYtd: interestBetween(`${statement.date.slice(0, 4)}-01-01`, statement.date),
         }),
       }

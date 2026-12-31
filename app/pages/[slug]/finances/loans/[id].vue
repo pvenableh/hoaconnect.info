@@ -6,6 +6,7 @@ import type { LoanList } from "#core/server/utils/loans";
 import LoanCard from "~/components/Finances/Loan/LoanCard.vue";
 import LoanSheet from "~/components/Finances/Loan/LoanSheet.vue";
 import RecordSheet, { type RecordWhat } from "~/components/Finances/Loan/RecordSheet.vue";
+import SplitPreview from "~/components/Finances/Loan/SplitPreview.vue";
 import { cents, day, FILE_WORDS, KIND_WORDS, PAYS_WORDS } from "~/components/Finances/Loan/words";
 
 definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
@@ -40,6 +41,16 @@ const promises = computed(() => {
     l.creditLimit != null && ["Limit", `Up to ${cents(l.creditLimit)}.${l.drawUntil ? ` The last day to draw is ${day(l.drawUntil)}.` : ""}`],
   ].filter(Boolean) as Array<[string, string]>;
 });
+
+// §4.4: payments labelled the old way, and ones waiting for their interest amount.
+const splitting = ref(false);
+const oldCount = computed(() => loan.value?.waiting.filter((w) => w.old).length ?? 0);
+const needing = computed(() => loan.value?.waiting.filter((w) => w.needsInterest) ?? []);
+async function labelSplit(rows: Array<{ rowId: string; lines: Array<Record<string, unknown>> }>) {
+  const done = await send("split", "/api/org/past-books/lines/bulk", { method: "POST", body: { orgId: selectedOrgId.value, rows } });
+  if (done) toast.success(`${rows.length} ${rows.length === 1 ? "payment" : "payments"} labelled`);
+  return done;
+}
 
 const { confirm } = useConfirm();
 const saving = useSaving();
@@ -87,6 +98,16 @@ async function remove() {
       </div>
 
       <LoanCard :loan="loan" />
+
+      <section v-if="data.canManage && loan.waiting.length" class="ios-card space-y-2 p-4" data-testid="loan-waiting">
+        <p v-if="oldCount" class="text-sm">{{ oldCount === 1 ? "1 payment is" : `${oldCount} payments are` }} labelled as other spending.</p>
+        <p v-if="loan.waiting.length > oldCount" class="text-sm">{{ loan.waiting.length - oldCount === 1 ? "1 payment is" : `${loan.waiting.length - oldCount} payments are` }} not yet labelled.</p>
+        <ul v-if="needing.length" class="text-sm tabular-nums">
+          <li v-for="(w, i) in needing" :key="i">{{ day(w.date) }} · {{ cents(w.cents) }}: needs its interest amount</li>
+        </ul>
+        <AppButton v-if="!splitting" variant="outline" data-testid="loan-split" @click="splitting = true">{{ oldCount ? "Split Them" : "Label Them" }}</AppButton>
+        <SplitPreview v-else :org-id="selectedOrgId!" :loan-id="loan.id" :label="labelSplit" :saving="saving.is('split')" />
+      </section>
 
       <div class="grid gap-6 lg:grid-cols-2">
         <section>

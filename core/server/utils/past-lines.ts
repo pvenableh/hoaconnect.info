@@ -61,7 +61,7 @@ export const LINE_FIELDS = [
 export const ROW_FIELDS = ["id", "date", "amount", "name", "merchant", "source", "account", "unit", "vendor", "pending", "removed_at", "payee_key", "learned"] as const;
 
 /** The loans a line may name (docs/plan-loan-tracking.md §4.1): every one not removed. */
-export const loanSpec = (orgId: string) => ({ collection: "hoa_loans", fields: ["id", "title", "fund"], filter: { organization: { _eq: orgId }, status: { _neq: "removed" } }, sort: ["start_date"], limit: -1 });
+export const loanSpec = (orgId: string) => ({ collection: "hoa_loans", fields: ["id", "title", "fund", "lender"], filter: { organization: { _eq: orgId }, status: { _neq: "removed" } }, sort: ["start_date"], limit: -1 });
 
 /** Each loan's fund; with funds on, a loan with none is Operating's. */
 export const loanFundsOf = (loans: readonly Record<string, any>[], funds: readonly { id: string; kind: string | null }[], fundsOn: boolean) =>

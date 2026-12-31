@@ -161,7 +161,7 @@ export interface YearAnswer {
   rows: PastRow[];
   units: Array<{ id: string; label: string }>;
   /** The loans a line may name, with each one's fund; absent with none, and for helpers. */
-  loans?: Array<Named & { fund: string | null }>;
+  loans?: Array<Named & { fund: string | null; lender?: string }>;
   funds: Array<Named & { kind?: string | null }>;
   vendors: Named[];
   accounts: Array<{ id: string; name: string | null; mask: string | null; fund: string | null }>;

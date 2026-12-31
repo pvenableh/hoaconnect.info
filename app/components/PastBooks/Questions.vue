@@ -9,6 +9,9 @@
 -->
 <script setup lang="ts">
 import { fdate, money } from "~/components/Bank/bank";
+import LoanSheet from "~/components/Finances/Loan/LoanSheet.vue";
+import SplitPreview from "~/components/Finances/Loan/SplitPreview.vue";
+import type { LoanList } from "#core/server/utils/loans";
 import { pastQuestions, planAnswer, rateDraftFor, type Question, type QuestionAnswer, type RateDraft } from "#core/shared/bank/past-questions";
 import { SAY_MAX_CHARS, SAY_MAX_QUESTIONS } from "#core/shared/bank/past-say";
 import { EXPENSE_CATEGORIES, lineSummary, namesOf, suggestedRowLines, wireLine, type SayResult, type YearAnswer } from "./past-years";
@@ -32,6 +35,7 @@ const emit = defineEmits<{
   rate: [draft: RateDraft];
   see: [rowIds: string[]];
   "vendor-added": [vendor: { id: string; name: string }];
+  "loan-added": [];
 }>();
 
 const facts = computed(() => ({
@@ -51,6 +55,26 @@ const rowsOfCurrent = computed(() => current.value?.rowIds.map((id) => byId.valu
 const choice = ref<Choice>("home");
 const unit = ref("");
 const vendor = ref("");
+const loanId = ref("");
+/** With one loan it is chosen already, and so is the one whose lender a sentence named. */
+const loan = computed(() => {
+  const all = props.year.loans ?? [];
+  return all.find((l) => l.id === loanId.value) ?? all.find((l) => !!l.lender && l.lender === vendor.value) ?? (all.length === 1 ? all[0]! : null);
+});
+/** The short form for a community with no loan yet. */
+const adding = ref(false);
+const loanList = ref<LoanList | null>(null);
+const cannotAdd = ref("");
+async function addLoan() {
+  cannotAdd.value = "";
+  try {
+    loanList.value = await $fetch<LoanList>("/api/org/loans", { query: { orgId: props.orgId } });
+    if (loanList.value.canManage) return void (adding.value = true);
+  } catch {
+    // Not someone who sees loans.
+  }
+  cannotAdd.value = "Ask an admin or the Treasurer to add the loan first, under Finances › Bank Loans.";
+}
 const category = ref("");
 const note = ref("");
 const previewing = ref(false);
@@ -76,7 +100,7 @@ watch(
   () => {
     const q = current.value;
     choice.value = q ? (CHOICES[q.kind][0]?.key ?? "label") : "home";
-    unit.value = vendor.value = category.value = "";
+    unit.value = vendor.value = category.value = loanId.value = "";
     note.value = q?.kind === "repeat" ? "Laundry" : "";
     previewing.value = rowsShown.value = false;
     sentence.value = sayNote.value = "";
@@ -84,14 +108,14 @@ watch(
   },
   { immediate: true },
 );
-watch([choice, unit, vendor, category, note], () => (previewing.value = false));
+watch([choice, unit, vendor, category, note, loanId], () => (previewing.value = false));
 
 const answer = computed<QuestionAnswer | null>(() => {
   switch (choice.value) {
     case "label": return { type: "label" };
     case "home": return unit.value ? { type: "home", unit: unit.value, unitLabel: names.value.unit(unit.value) } : null;
     case "vendor": return category.value ? { type: "vendor", vendor: vendor.value || null, category: category.value } : null;
-    case "loan": return { type: "loan", vendor: vendor.value || null };
+    case "loan": return null;
     case "own": return { type: "own" };
     default: return note.value.trim() ? { type: "income", note: note.value.trim() } : null;
   }
@@ -108,6 +132,15 @@ const plan = computed(() => {
     units: new Set(props.year.units.map((u) => u.id)),
   });
 });
+
+/** A loan answer shows its own preview, worked out from the loan. */
+const answerable = computed(() => (choice.value === "loan" ? !!loan.value : !!answer.value));
+async function labelLoan(rows: Array<{ rowId: string; lines: Array<Record<string, unknown>> }>) {
+  if (!(await props.label([{ rows }]))) return false;
+  done.value = rows.map((r) => r.rowId);
+  previewing.value = false;
+  return true;
+}
 
 const preview = computed(() =>
   (plan.value?.rows ?? []).map(({ rowId, lines }) => {
@@ -170,7 +203,7 @@ async function readSentence() {
   if (a.type === "income") note.value = a.note;
   // A changed choice closes the preview; open it after.
   await nextTick();
-  previewing.value = !!answer.value;
+  previewing.value = answerable.value;
 }
 
 const putAway = () => current.value && emit("put-away", `${props.year.year}|${current.value.id}`);
@@ -250,8 +283,23 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           <Label :for="`${id}-note`">What it is</Label>
           <AppInput :id="`${id}-note`" v-model="note" placeholder="Laundry, parking, a rental" data-testid="question-note" />
         </div>
-        <div v-else-if="choice === 'vendor' || (choice === 'loan' && current.direction === 'out')" class="grid max-w-xl gap-3 sm:grid-cols-2">
-          <div v-if="choice === 'vendor'" class="space-y-1">
+        <div v-else-if="choice === 'loan'" class="max-w-sm space-y-1" data-testid="question-loan">
+          <template v-if="year.loans?.length">
+            <Label :for="`${id}-loan`">Which loan?</Label>
+            <select :id="`${id}-loan`" :value="loan?.id ?? ''" :class="selectClass" @change="loanId = ($event.target as HTMLSelectElement).value">
+              <option value="">Choose the loan</option>
+              <option v-for="l in year.loans" :key="l.id" :value="l.id">{{ l.name }}</option>
+            </select>
+          </template>
+          <template v-else>
+            <!-- allow-bare-empty: a note above the button that fixes it, inside the answer. -->
+            <p class="text-sm t-text-muted">No loan is recorded yet. A name and the lender are enough to start.</p>
+            <AppButton size="sm" variant="outline" data-testid="question-add-loan" @click="addLoan">Add the Loan</AppButton>
+            <p v-if="cannotAdd" class="text-sm t-text-muted" role="status">{{ cannotAdd }}</p>
+          </template>
+        </div>
+        <div v-else-if="choice === 'vendor'" class="grid max-w-xl gap-3 sm:grid-cols-2">
+          <div class="space-y-1">
             <Label :for="`${id}-category`">What it was for</Label>
             <select :id="`${id}-category`" v-model="category" :class="selectClass" data-testid="question-category">
               <option value="">Choose a category</option>
@@ -259,7 +307,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
             </select>
           </div>
           <div v-if="year.canAddVendors" class="space-y-1">
-            <Label :for="`${id}-vendor`">{{ choice === "loan" ? "Lender (optional)" : "Vendor (optional)" }}</Label>
+            <Label :for="`${id}-vendor`">Vendor (optional)</Label>
             <VendorsPicker
               :key="current.id"
               :org-id="orgId"
@@ -267,13 +315,13 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
               :model-value="vendor || null"
               :label="vendor ? names.vendor(vendor) : ''"
               :offer="current.who"
-              :category="choice === 'loan' ? 'other' : category || null"
+              :category="category || null"
               @update:model-value="vendor = $event ?? ''"
               @picked="added"
             />
           </div>
           <div v-else-if="year.vendors.length" class="space-y-1">
-            <Label :for="`${id}-vendor`">{{ choice === "loan" ? "Lender (optional)" : "Vendor (optional)" }}</Label>
+            <Label :for="`${id}-vendor`">Vendor (optional)</Label>
             <select :id="`${id}-vendor`" v-model="vendor" :class="selectClass" data-testid="question-vendor">
               <option value="">None</option>
               <option v-for="v in year.vendors" :key="v.id" :value="v.id">{{ v.name }}</option>
@@ -282,9 +330,14 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
         </div>
 
         <div v-if="!previewing" class="flex flex-wrap gap-2">
-          <AppButton size="sm" :disabled="!answer" data-testid="question-preview" @click="previewing = true">Preview</AppButton>
+          <AppButton size="sm" :disabled="!answerable" data-testid="question-preview" @click="previewing = true">Preview</AppButton>
           <AppButton size="sm" variant="ghost" data-testid="question-later" @click="putAway">Ask Me Later</AppButton>
           <AppButton size="sm" variant="ghost" data-testid="question-unknown" @click="putAway">I Don't Know</AppButton>
+        </div>
+
+        <div v-else-if="choice === 'loan' && loan" class="space-y-2">
+          <SplitPreview :org-id="orgId" :loan-id="loan.id" :row-ids="current.rowIds" :label="labelLoan" :saving="saving" />
+          <AppButton size="sm" variant="ghost" @click="previewing = false">Back</AppButton>
         </div>
 
         <div v-else-if="plan" class="space-y-2" data-testid="question-plan">
@@ -313,5 +366,6 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
       </template>
       <p v-if="serverError && previewing" role="alert" class="text-sm text-destructive">{{ serverError }}</p>
     </div>
+    <LoanSheet v-if="loanList" v-model:open="adding" :org-id="orgId" :options="loanList.options" @saved="emit('loan-added')" />
   </section>
 </template>

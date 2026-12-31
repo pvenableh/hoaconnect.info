@@ -201,8 +201,6 @@ export type QuestionAnswer =
   | { type: "label" }
   | { type: "home"; unit: string; unitLabel: string }
   | { type: "vendor"; vendor: string | null; category: string }
-  /** Money out: a loan payment. Money in: the loan arriving. */
-  | { type: "loan"; vendor: string | null }
   /** Money between this account and another the community holds. */
   | { type: "own" }
   | { type: "income"; note: string };
@@ -237,7 +235,10 @@ const draftsOfSuggestion = (r: QuestionRow): LineDraft[] =>
     suggestedReason: l.suggestedReason ?? null,
   }));
 
-/** What an answer would do, row by row. Nothing is written here. */
+/**
+ * What an answer would do, row by row. Nothing is written here. "It's a loan"
+ * is not one of these: its split needs the loan (`core/shared/loans/split-rows`).
+ */
 export function planAnswer(q: Question, answer: QuestionAnswer, facts: PlanFacts): AnswerPlan {
   const plan: AnswerPlan = { rows: [], left: [] };
   const byId = new Map(facts.rows.map((r) => [r.id, r]));
@@ -268,13 +269,9 @@ export function planAnswer(q: Question, answer: QuestionAnswer, facts: PlanFacts
       const line: LineDraft =
         answer.type === "vendor"
           ? { amountCents, kind: "expense", category: answer.category, vendorId: answer.vendor }
-          : answer.type === "loan" && amountCents < 0
-            ? { amountCents, kind: "expense", category: "other", vendorId: answer.vendor, note: "Loan payment" }
-            : answer.type === "loan"
-              ? { amountCents, kind: "transfer", note: "Loan" }
-              : answer.type === "own"
-                ? { amountCents, kind: "transfer", note: "Our own account" }
-                : { amountCents, kind: "other_income", note: answer.note };
+          : answer.type === "own"
+            ? { amountCents, kind: "transfer", note: "Our own account" }
+            : { amountCents, kind: "other_income", note: answer.note };
       lines = [line];
     }
     lines = lines.map((l) => normaliseLine(l, { accountFundId, fundsOn: facts.fundsOn }));

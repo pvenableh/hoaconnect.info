@@ -470,6 +470,25 @@ describe("loan lines (docs/plan-loan-tracking.md §4.1)", () => {
     expect(await refused(setLines("up3", [{ amount: -120, kind: "loan_draw", loan: "loan" }]))).toMatchObject({ data: { rows: [{ reason: "sign" }] } });
   });
 
+  it("the split preview writes nothing, its lines label as they are, and a closed year is left and named", async () => {
+    const split = (await import("#core/server/utils/loan-split")).previewLoanSplit;
+    const ask = () => split(ev({}), "loan", { orgId: ORG, rowIds: ["up3"], interest: { up3: "20" } });
+    // The route checks the loan's id is one.
+    state.db.hoa_loans![0]!.id = "11111111-1111-4111-8111-111111111111";
+    const run = (body: Record<string, unknown> = {}) => split(ev({}), "11111111-1111-4111-8111-111111111111", { orgId: ORG, rowIds: ["up3"], ...body });
+    await expect(ask()).rejects.toMatchObject({ statusCode: 404 });
+    const got = await run({ interest: { up3: "20" } });
+    expect(lines()).toHaveLength(0);
+    expect(got.rows.map((r) => [r.rowId, r.interest, r.principal])).toEqual([["up3", 2000, 10000]]);
+    const res = await setLines("up3", got.rows[0]!.lines);
+    expect(res.row.lines.map((l: any) => [l.kind, l.amount])).toEqual([["expense", -20], ["loan_principal", -100]]);
+
+    state.db.past_years![0]!.state = "closed";
+    await setLines("up3", [{ amount: -120, kind: "expense", category: "other" }]).catch(() => {});
+    state.db.bank_row_lines = [{ id: "old", organization: ORG, row: "up3", amount: -120, kind: "expense", category: "other", note: "Loan payment", confirmed_by: "u" }];
+    expect(await run()).toMatchObject({ rows: [], closedYears: [2025], kept: 1 });
+  });
+
   it("the year lists the loans a line may name, and none where there are none", async () => {
     const year = () => h.yearRows!(ev({ params: { year: "2025" }, query: { orgId: ORG } }));
     expect((await year()).loans).toEqual([{ id: "loan", name: "Roof loan", fund: "f-sa" }]);

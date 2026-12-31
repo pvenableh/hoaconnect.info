@@ -906,8 +906,8 @@ owners, transfers and the bank's own interest and fees are never asked about.
   a home answer also saves the payer's name.
 - A home answer reads each amount as a suggestion would (§6.4): dues, assessment or both. A misfit
   is left out.
-- A loan payment is expense, Other, the lender as vendor, note "Loan payment"; loan money in is a
-  transfer with note "Loan" (`spec-bank-history-import.md` F18).
+- "A loan" or "A loan payment" picks the loan and shows its split preview: money in is loan money
+  received, money out is interest and principal (`plan-loan-tracking.md` §4.3).
 - An assessment answer may save deposits with no home. The preview says how many; Confirm All still
   never does (D1).
 - **Ask Me Later** and **I Don't Know** put the question away until the page is left.

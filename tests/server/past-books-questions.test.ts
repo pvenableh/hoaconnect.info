@@ -117,7 +117,7 @@ describe("the questions", () => {
     const answers: Array<(list: Question[]) => [Question, QuestionAnswer]> = [
       (l) => [find(l, "assessment"), { type: "label" }],
       (l) => [find(l, "payee", "ACME"), { type: "vendor", vendor: null, category: "maintenance" }],
-      (l) => [find(l, "payee", "SUNRISE"), { type: "loan", vendor: null }],
+      (l) => [find(l, "payee", "SUNRISE"), { type: "vendor", vendor: null, category: "other" }],
       (l) => [find(l, "home", "PAT"), { type: "home", unit: "u1A", unitLabel: "Unit 1A" }],
       (l) => [find(l, "home", "SAM"), { type: "home", unit: "u1B", unitLabel: "Unit 1B" }],
     ];
@@ -136,7 +136,7 @@ describe("the questions", () => {
     expect(labelled.length).toBeGreaterThanOrEqual(60);
     const lines = state.db.bank_row_lines!;
     expect(lines.filter((l) => l.unit === "u1A").map((l) => [l.kind, l.category])).toEqual(Array(12).fill(["owner_payment", "dues"]));
-    expect(lines.filter((l) => l.note === "Loan payment").map((l) => [l.kind, l.category])).toEqual(Array(10).fill(["expense", "other"]));
+    expect(lines.filter((l) => l.category === "other").map((l) => l.kind)).toEqual(Array(10).fill("expense"));
     expect(lines.filter((l) => l.kind === "owner_payment" && !l.unit)).toHaveLength(22);
     expect(state.db.payment_names!.length).toBe(2);
 

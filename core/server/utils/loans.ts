@@ -12,6 +12,7 @@ import type { H3Event } from "h3";
 import { deleteItem, readFile, updateItem } from "@directus/sdk";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
 import { guardBank } from "#core/server/utils/bank";
+import { loanRowsOf, splitLoanOf } from "#core/server/utils/loan-split";
 import { createAs } from "#core/server/utils/create-as";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { requireFinancesModule, requireFinancesViewer } from "#core/server/utils/finances-viewer";
@@ -19,6 +20,7 @@ import { withKeyedLock } from "#core/server/utils/keyed-lock";
 import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
 import { booksStartFrom, booksStartSpecs } from "#core/shared/bank/past-rows";
 import { addDays } from "#core/shared/loans/days";
+import { planLoanRows } from "#core/shared/loans/split-rows";
 import { loanFigures, toCents, type ViewLine } from "#core/shared/loans/view";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { capabilitiesFor } from "#core/shared/permissions";
@@ -233,13 +235,12 @@ async function loansWith(actor: LoanActor, loans: any[]) {
     terms: of(TERMS, ["id", "loan", "from_date", "rate", "pays", "payment", "first_due", "last_due", "final_payment", "day_count", "schedule", "reason"], ["from_date"]),
     entries: of(ENTRIES, ["id", "loan", "date", "kind", "principal", "interest", "fee", "lender_owed", "lender_interest_ytd", "bank_row", "note", "voided_at"], ["date"]),
     files: of(FILES, ["id", "loan", "entry", "kind", "title", "dated"], ["dated"]),
-    lines: of("bank_row_lines", ["id", "loan", "row", "amount", "kind", "category", "confirmed_by"], ["id"]),
+    // Every line and row: a payment not yet split names no loan.
+    lines: { collection: "bank_row_lines", fields: ["id", "loan", "row", "amount", "kind", "category", "vendor", "note", "confirmed_by", "suggested_reason"], sort: ["id"], filter: inOrg(actor.orgId), limit: -1 },
+    rows: { collection: "bank_transactions", fields: ["id", "date", "amount", "name", "merchant", "source", "vendor", "pending", "removed_at", "payee_key"], filter: inOrg(actor.orgId), limit: -1 },
   });
-  const rowIds = [...new Set((rows.lines ?? []).map((l) => idOf(l.row)!))];
-  const dates = rowIds.length
-    ? await read({ rows: { collection: "bank_transactions", fields: ["id", "date"], filter: inOrg(actor.orgId, { id: { _in: rowIds } }), limit: -1 } })
-    : { rows: [] };
-  const dateOf = new Map((dates.rows ?? []).map((r) => [String(r.id), String(r.date).slice(0, 10)]));
+  const dateOf = new Map((rows.rows ?? []).map((r) => [String(r.id), String(r.date).slice(0, 10)]));
+  const bankRows = loanRowsOf(rows.rows ?? [], rows.lines ?? [], actor.booksStart);
 
   return loans.map((loan) => {
     const mine = (list: any[] | undefined) => (list ?? []).filter((r) => idOf(r.loan) === loan.id);
@@ -248,6 +249,8 @@ async function loansWith(actor: LoanActor, loans: any[]) {
       return date ? [{ ...l, row: idOf(l.row)!, date }] : [];
     });
     const terms = mine(rows.terms);
+    const plan = planLoanRows({ loan: splitLoanOf(loan, terms, mine(rows.entries)), onlyLoan: loans.length === 1, rows: bankRows });
+    const waiting = plan.rows.map((p) => ({ date: p.row.date, cents: -p.row.cents, name: p.row.name, needsInterest: p.left === "not_known", old: p.old }));
     return {
       id: loan.id as string,
       title: loan.title as string,
@@ -273,7 +276,9 @@ async function loansWith(actor: LoanActor, loans: any[]) {
       terms: terms.map((t) => ({ id: t.id as string, from: String(t.from_date).slice(0, 10), rate: Number(t.rate), pays: t.pays as string, payment: toCents(t.payment), reason: t.reason as string })).reverse(),
       // The file's own id is never sent out.
       files: mine(rows.files).map((f) => ({ id: f.id as string, kind: f.kind as string, title: (f.title ?? "Document") as string, dated: f.dated ? String(f.dated).slice(0, 10) : null, entry: idOf(f.entry) })),
-      ...loanFigures({ loan, terms, entries: mine(rows.entries), lines, today: actor.today }),
+      /** Payments to this lender still to be split, oldest first. */
+      waiting,
+      ...loanFigures({ loan, terms, entries: mine(rows.entries), lines, today: actor.today, waiting }),
     };
   });
 }

@@ -175,7 +175,11 @@ function confirm(g: Group) {
 }
 
 // ── All that are ready, once looked over ──
-const readyGroups = computed(() => ordered.value.filter((g) => ready.value.has(g.id)));
+/** Confirm All never takes a loan row (docs/plan-loan-tracking.md §4.3): its parts are looked at one by one. */
+const lenders = computed(() => new Set((props.year.loans ?? []).flatMap((l) => (l.lender ? [l.lender] : []))));
+const isLoan = (g: Group) =>
+  rowsOf(g).some((r) => (r.suggestion ? suggestionLines(r.suggestion) : []).some((l) => l.category === "loan_interest" || l.kind.startsWith("loan_") || (!!l.vendor && lenders.value.has(l.vendor))));
+const readyGroups = computed(() => ordered.value.filter((g) => ready.value.has(g.id) && !isLoan(g)));
 const reviewing = ref(false);
 const unticked = ref(new Set<string>());
 const chosen = computed(() => readyGroups.value.filter((g) => !unticked.value.has(g.id)));

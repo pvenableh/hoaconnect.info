@@ -1214,6 +1214,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
               @rate="answerWithRate"
               @see="seeAnswered"
               @vendor-added="addVendor"
+              @loan-added="load(true)"
             />
 
             <!-- Who the money was with: above the rows, or beside them until a row is picked. -->
