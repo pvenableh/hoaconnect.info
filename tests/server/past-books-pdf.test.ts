@@ -407,6 +407,34 @@ describe("a month with no activity", () => {
   });
 });
 
+describe("a bank that prints the last statement's date as the first day", () => {
+  // Interest is paid on the last day, which the next statement prints as its first.
+  const april = statement({ period_start: "2025-03-29", period_end: "2025-04-30", opening_balance: 22756.82, closing_balance: 22768.59, rows: [{ date: "2025-04-30", description: "Interest Credit", amount: 11.77 }] });
+  const may = statement({ period_start: "2025-04-30", period_end: "2025-05-31", opening_balance: 22768.59, closing_balance: 22780, rows: [{ date: "2025-05-31", description: "Interest Credit", amount: 11.41 }] });
+  const read = async (reply: unknown) => {
+    ai.reply = reply;
+    return readAndCheck();
+  };
+
+  it("the later month adds up: the shared day's rows are the earlier statement's", async () => {
+    await importIt((await read(april)).pdf);
+    const next = await read(may);
+    expect(next).toMatchObject({ state: "ready", toWrite: 1, alreadyHere: 0, proof: { addsUp: true, gap: 0 } });
+    expect(await importIt(next.pdf)).toMatchObject({ written: 1, import: { addsUp: true, periodStart: "2025-04-30", periodEnd: "2025-05-31" } });
+    expect(uploaded().map((r) => r.date)).toEqual(["2025-04-30", "2025-05-31"]);
+  });
+
+  it("in either order", async () => {
+    await importIt((await read(may)).pdf);
+    expect(await importIt((await read(april)).pdf)).toMatchObject({ written: 1, import: { addsUp: true } });
+  });
+
+  it("a row truly missing still does not add up", async () => {
+    await importIt((await read(april)).pdf);
+    expect((await read({ ...may, rows: [] })).state).not.toBe("ready");
+  });
+});
+
 describe("a statement crossing New Year", () => {
   const january = statement({
     period_start: "2023-12-30", period_end: "2024-01-31", opening_balance: 110, closing_balance: 140,

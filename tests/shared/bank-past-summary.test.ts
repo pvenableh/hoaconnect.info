@@ -1,6 +1,6 @@
 /** The Past Years summary and grid (docs/spec-past-books.md §7.1 to §7.3). */
 import { describe, expect, it } from "vitest";
-import { monthProof, monthsOfYear, yearSummary, type PastBankRow, type PastLine, type PastStatement } from "#core/shared/bank/past-summary";
+import { balanceAt, monthProof, monthsOfYear, withOwnStart, yearSummary, type PastBankRow, type PastLine, type PastStatement } from "#core/shared/bank/past-summary";
 
 const line = (cents: number, extra: Partial<PastLine> = {}): PastLine => ({ cents, kind: "expense", unitId: null, fundId: null, category: null, forMonths: null, confirmed: true, ...extra });
 const row = (id: string, date: string, cents: number, lines: PastLine[] = []): PastBankRow => ({ id, date, cents, name: id, accountId: "a", lines });
@@ -54,6 +54,18 @@ describe("the year summary", () => {
     expect(monthProof("2025-02", [st("2025-01-05", "2025-01-31", 5000, 6000), st("2025-02-01", "2025-02-28", 6100, 5800)], rows)).toBe("does_not_add_up");
     // A whole month with no statement between is missing, not wrong.
     expect(monthProof("2025-12", statements, rows)).toBe("adds_up");
+  });
+
+  it("a statement that starts on the last one's closing day does not count that day twice", () => {
+    const shared = [st("2025-03-29", "2025-04-30", 5000, 5010), st("2025-04-30", "2025-05-31", 5010, 5030)];
+    const paid = [row("apr", "2025-04-30", 10), row("may", "2025-05-31", 20)];
+    expect(monthProof("2025-04", shared, paid)).toBe("adds_up");
+    expect(monthProof("2025-05", shared, paid)).toBe("adds_up");
+    expect(monthProof("2025-05", shared, paid.filter((r) => r.id !== "may"))).toBe("does_not_add_up");
+    expect(balanceAt(shared, paid, "2025-05-01")).toBe(5010);
+    expect(balanceAt(shared, paid, "2025-06-01")).toBe(5030);
+    // Another account's statement ending that day changes nothing.
+    expect(withOwnStart([{ accountId: "b", start: "2025-03-29", end: "2025-04-30" }, { accountId: "a", start: "2025-04-30", end: "2025-05-31" }])[1]!.start).toBe("2025-04-30");
   });
 
   it("with no statement there are no balances", () => {

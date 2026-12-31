@@ -174,13 +174,29 @@ export function unlabelledCents(row: Pick<PastBankRow, "cents" | "lines">): numb
 
 // ── Balances ────────────────────────────────────────────────────────────────
 
+/** The day after a YYYY-MM-DD day. */
+export const dayAfter = (day: string): string => new Date(Date.parse(`${day.slice(0, 10)}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+/**
+ * Some banks print the last statement's date as this one's first day. That
+ * day's rows are the earlier statement's, so a statement whose first day is
+ * another's last day starts the day after. Per account.
+ */
+export function withOwnStart<T extends { accountId?: string; start: string; end: string }>(statements: readonly T[]): T[] {
+  return statements.map((s) =>
+    s.start < s.end && statements.some((p) => p !== s && (p.accountId ?? "") === (s.accountId ?? "") && p.end === s.start && p.start < s.start)
+      ? { ...s, start: dayAfter(s.start) }
+      : s,
+  );
+}
+
 /**
  * The balance at the start of `day`: the latest statement starting on or
  * before it (else the earliest), and the stored rows between its first day and
  * `day`. Null with no statement.
  */
 export function balanceAt(statements: readonly PastStatement[], rows: ReadonlyArray<{ date: string; cents: number }>, day: string): number | null {
-  const sorted = [...statements].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+  const sorted = withOwnStart(statements).sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
   const from = sorted.filter((s) => s.start <= day).at(-1) ?? sorted[0];
   if (!from) return null;
   const sum = (lo: string, hi: string) => rows.reduce((s, r) => s + (r.date >= lo && r.date < hi ? r.cents : 0), 0);
@@ -193,7 +209,7 @@ export function balanceAt(statements: readonly PastStatement[], rows: ReadonlyAr
  * the statement before it (no whole month between them), is "does not add up".
  */
 export function monthProof(month: string, statements: readonly PastStatement[], rows: ReadonlyArray<{ date: string; cents: number }>): Proof {
-  const sorted = [...statements].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+  const sorted = withOwnStart(statements).sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
   const over = sorted.filter((s) => s.start.slice(0, 7) <= month && s.end.slice(0, 7) >= month);
   if (!over.length) return "not_proved";
   const sum = (lo: string, hi: string) => rows.reduce((s, r) => s + (r.date >= lo && r.date <= hi ? r.cents : 0), 0);

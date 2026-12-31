@@ -22,6 +22,7 @@ import {
   balanceJump, columnMapProblem, csvHeaders, dedupeImport, feedHorizon, jumpText, looksLikeOfx, readCsvStatement, readOfxStatement, proveImport,
   statementTitle, trimStatement, uploadExternalId, withKnownColumns, type BalanceJump, type ColumnMap, type IncomingRow, type ReadStatement, type StoredRow,
 } from "#core/shared/bank/statement-import";
+import { dayAfter } from "#core/shared/bank/past-summary";
 import { last4sFromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
 import { daysInDoubt, pdfStatementFrom, readPdfStatement, rowsInDoubt, type DayInDoubt, type PdfStatement, type RowInDoubt } from "#core/shared/bank/statement-pdf";
 import { cents } from "#core/shared/money/charge-corrections";
@@ -522,8 +523,12 @@ export function prepareStatement(upload: StatementUpload, read: Record<string, a
   const toWrite = [...d.create, ...d.notInFeed.filter((r) => ticked.has(r.n))];
 
   // Rule 3: over stored rows in the period, plus what this import writes.
-  const from = kept.periodStart!;
+  // A bank that prints the last statement's date as this one's first day: that day's rows are the earlier statement's.
+  const printedFrom = kept.periodStart!;
   const to = kept.periodEnd!;
+  const day = (v: unknown) => String(v ?? "").slice(0, 10);
+  const sharesFirstDay = printedFrom < to && (read.imports ?? []).some((i) => day(i.period_end) === printedFrom && day(i.period_start) < printedFrom);
+  const from = sharesFirstDay ? dayAfter(printedFrom) : printedFrom;
   const inPeriod = stored.filter((s) => s.date >= from && s.date <= to).map((s) => s.cents);
   const proof = proveImport({ openingCents: kept.openingCents!, closingCents: kept.closingCents!, rowCents: [...inPeriod, ...toWrite.map((r) => r.cents)] });
   const jump = balanceJump(kept.rows, statement.openingCents == null ? null : kept.openingCents);
