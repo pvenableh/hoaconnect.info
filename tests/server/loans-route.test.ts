@@ -18,6 +18,7 @@ const matches = (row: any, filter: Record<string, any> = {}) =>
   Object.entries(filter).every(([field, test]) => {
     const value = row[field] && typeof row[field] === "object" ? row[field].id : (row[field] ?? null);
     if ("_eq" in test) return String(value) === String(test._eq);
+    if ("_null" in test) return (value == null) === test._null;
     if ("_neq" in test) return value !== test._neq;
     if ("_in" in test) return test._in.includes(value);
     if ("_between" in test) return value >= test._between[0] && value <= test._between[1];
@@ -175,6 +176,18 @@ describe("loan routes", () => {
     expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind: "statement", date: "2027-07-01", lender_owed: 399990 }))).toBe(200);
     const [loan] = (await s.l.listLoans(event, ORG)).loans;
     expect([loan!.owed, loan!.check?.state]).toEqual([39999000, "matches"]);
+  });
+
+  it("stops a loan the accountant already entered in the books by hand, until it is reversed", async () => {
+    const l = await loans();
+    const fund = { id: id(20), name: "Reserve" };
+    store.ledger_lines = [{ id: id(80), organization: ORG, account: "2300", loan: null, fund, amount_cents: -55000000 }, { id: id(81), organization: OTHER, account: "2300", loan: null, fund, amount_cents: -5 }];
+    const err: any = await l.addLoan(event, NEW).catch((e: unknown) => e);
+    expect(err.statusCode).toBe(409);
+    expect(err.message).toContain("$550,000.00 in Reserve");
+    expect(store.hoa_loans ?? []).toEqual([]);
+    store.ledger_lines.push({ id: id(82), organization: ORG, account: "2300", loan: null, fund, amount_cents: 55000000 });
+    expect(await status(l.addLoan(event, NEW))).toBe(200);
   });
 
   it("asks first when the bank shows the same amount within five days", async () => {

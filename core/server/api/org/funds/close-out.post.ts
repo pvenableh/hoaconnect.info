@@ -51,7 +51,7 @@ export default defineEventHandler(async (event) => {
     },
   });
   if (rows.open?.length) throw conflict("This fund still has open charges. Collect, waive or withdraw them first.");
-  const balance = fundBalances({ funds: rows.funds as FundRow[], allocations: rows.allocations, expenses: rows.expenses, transfers: rows.transfers, coveredFees: rows.coveredFees }).find((b) => b.fundId === fundId)?.balance ?? 0;
+  const balance = fundBalances({ funds: rows.funds as FundRow[], allocations: rows.allocations, expenses: rows.expenses, transfers: rows.transfers, coveredFees: rows.coveredFees, loans: rows.loans }).find((b) => b.fundId === fundId)?.balance ?? 0;
   if (cents(balance) <= 0) throw conflict("Nothing is left in this assessment.");
 
   const close_out = { kind, cents: cents(balance), meeting: meeting || null, decided_on, by: admin.userId, at: new Date().toISOString() };

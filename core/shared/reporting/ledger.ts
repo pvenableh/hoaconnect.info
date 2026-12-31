@@ -45,10 +45,12 @@ export interface LedgerSummary {
   totalIncome: number;
   totalExpense: number;
   net: number;
+  /** Loan money received, less principal repaid: in the balance, never income or expense. */
+  loanMoney: number;
   entryCount: number;
   /** The org's opening balance (0 when unset). */
   openingBalance: number;
-  /** openingBalance + net — the balance the running series ends on. */
+  /** openingBalance + net + loanMoney — the balance the running series ends on. */
   closingBalance: number;
 }
 
@@ -152,7 +154,12 @@ export function summarize(
   const scoped = entriesSinceOpening(entries, opts);
   let totalIncome = 0;
   let totalExpense = 0;
+  let loanMoney = 0;
   for (const e of scoped) {
+    if (isLoanMoney(e)) {
+      loanMoney += signed(e);
+      continue;
+    }
     if (e.direction === "in") totalIncome += e.amount;
     else totalExpense += e.amount;
   }
@@ -162,9 +169,10 @@ export function summarize(
     totalIncome: round2(totalIncome),
     totalExpense: round2(totalExpense),
     net: round2(net),
+    loanMoney: round2(loanMoney),
     entryCount: scoped.length,
     openingBalance: round2(opening),
-    closingBalance: round2(opening + net),
+    closingBalance: round2(opening + net + loanMoney),
   };
 }
 
@@ -176,12 +184,13 @@ export function monthlySeries(
   entries: LedgerEntry[],
   opts: OpeningBalanceOpts = {}
 ): MonthlyBucket[] {
-  const map = new Map<string, { income: number; expense: number }>();
+  const map = new Map<string, { income: number; expense: number; loans: number }>();
   for (const e of entriesSinceOpening(entries, opts)) {
     const key = monthKey(e.date);
     if (!key) continue;
-    const bucket = map.get(key) || { income: 0, expense: 0 };
-    if (e.direction === "in") bucket.income += e.amount;
+    const bucket = map.get(key) || { income: 0, expense: 0, loans: 0 };
+    if (isLoanMoney(e)) bucket.loans += signed(e);
+    else if (e.direction === "in") bucket.income += e.amount;
     else bucket.expense += e.amount;
     map.set(key, bucket);
   }
@@ -190,9 +199,9 @@ export function monthlySeries(
   return [...map.keys()]
     .sort()
     .map((month) => {
-      const { income, expense } = map.get(month)!;
+      const { income, expense, loans } = map.get(month)!;
       const net = income - expense;
-      running += net;
+      running += net + loans;
       return {
         month,
         income: round2(income),
@@ -211,7 +220,7 @@ export function byCategory(
   const map = new Map<string, number>();
   let grand = 0;
   for (const e of entries) {
-    if (e.direction !== direction) continue;
+    if (e.direction !== direction || isLoanMoney(e)) continue;
     const cat = e.category || "other";
     map.set(cat, (map.get(cat) || 0) + e.amount);
     grand += e.amount;
@@ -394,6 +403,18 @@ export function transferEntriesForFund(
     else if (from === fundId) out.push({ date: t.date, direction: "out", amount, category: "transfer_out", fund: fundId });
   }
   return out;
+}
+
+const LOAN_RECEIVED = "loan_received";
+const LOAN_REPAID = "loan_repaid";
+const isLoanMoney = (e: LedgerEntry) => e.category === LOAN_RECEIVED || e.category === LOAN_REPAID;
+const signed = (e: LedgerEntry) => (e.direction === "in" ? e.amount : -e.amount);
+
+/** Bank loan money (`loanMoneyRows`) as entries: it moves the balance and is neither income nor expense. */
+export function loanEntriesFromMoney(loans: ReadonlyArray<{ fund: string | null; date: string | null; amount: number }>): LedgerEntry[] {
+  return loans.flatMap((l): LedgerEntry[] =>
+    l.date && l.amount ? [{ date: l.date, direction: l.amount > 0 ? "in" : "out", amount: Math.abs(l.amount), category: l.amount > 0 ? LOAN_RECEIVED : LOAN_REPAID, fund: l.fund }] : [],
+  );
 }
 
 /** Expense entries — every recorded expense is money out, dated by expense_date. */

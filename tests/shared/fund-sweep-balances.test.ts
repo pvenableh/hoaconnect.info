@@ -23,11 +23,11 @@ const allocations = [
   { id: "a2", fund: "res", kind: "payment", amount: 106.67, date: "2026-12-01", account: "chk", transaction: paidOut },
 ];
 const balanceOf = (transfers: any[]) =>
-  Object.fromEntries(fundBalances({ coveredFees: [], funds, allocations, expenses: [], transfers }).map((b) => [b.fundId, b.balance]));
+  Object.fromEntries(fundBalances({ coveredFees: [], loans: [], funds, allocations, expenses: [], transfers }).map((b) => [b.fundId, b.balance]));
 
 describe("a done sweep does not move fund balances", () => {
   it("the sweep owes Reserve its share, and once moved the balances are what was allocated", () => {
-    const owed = sweepSuggestions({ operatingFundId: "op", funds, accounts, allocations, expenses: [], transfers: [], linkedTransferIds: [], deposits: false, routed: null } as never);
+    const owed = sweepSuggestions({ loans: [], operatingFundId: "op", funds, accounts, allocations, expenses: [], transfers: [], linkedTransferIds: [], deposits: false, routed: null } as never);
     expect(owed.map((i) => [i.fromFundId, i.toFundId, i.owedCents])).toEqual([["op", "res", 10667]]);
     expect(balanceOf([])).toEqual({ op: 426.66, res: 106.67 });
 
@@ -36,7 +36,7 @@ describe("a done sweep does not move fund balances", () => {
       from_account: "chk", to_account: "sav", reason: "Reserve's share of 1 payment since Dec 1. Moved at the bank Dec 9.",
     };
     expect(balanceOf([swept])).toEqual({ op: 426.66, res: 106.67 });
-    const after = sweepSuggestions({ operatingFundId: "op", funds, accounts, allocations, expenses: [], transfers: [swept], linkedTransferIds: ["x1"], deposits: false, routed: null } as never);
+    const after = sweepSuggestions({ loans: [], operatingFundId: "op", funds, accounts, allocations, expenses: [], transfers: [swept], linkedTransferIds: ["x1"], deposits: false, routed: null } as never);
     expect(after.filter((i) => !i.waiting && i.owedCents > 0)).toEqual([]);
   });
 });
@@ -50,7 +50,7 @@ describe("isBankMove: the row says so", () => {
 });
 
 describe("a transfer counts once, as a fund move or a bank move", () => {
-  const due = (transfers: any[]) => dueBetweenFunds({ operatingFundId: "op", accounts, allocations, transfers });
+  const due = (transfers: any[]) => dueBetweenFunds({ loans: [], operatingFundId: "op", accounts, allocations, transfers });
   it.each([
     ["entered by hand", { source: "manual", from_account: null, to_account: null }],
     ["a matched bank pair", { source: "bank_pair", from_account: "chk", to_account: "sav" }],

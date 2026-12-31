@@ -41,13 +41,16 @@ export interface OpeningInput {
   credits: ReadonlyArray<{ member: string; fund?: string | null; cents: number }>;
   /** Mid-year start: the year's income and expense to date from the old books, signed (debit positive). */
   year_to_date?: ReadonlyArray<{ fund: string | null; account: AccountCode; cents: number }>;
+  /** What each bank loan owed at the start. */
+  loans?: ReadonlyArray<{ loan: string; fund: string | null; cents: number }>;
 }
 
 /**
  * L28 — the opening entry, `kind` `opening`, dated the books start date. Per
  * fund: Dr `1000` each bank's opening balance (its own fund), Dr `1100` each
  * open opening charge, Cr `2100` each opening credit, G3 lines for cash held in
- * another fund's bank, the year to date on a mid-year start, and Cr `3000`
+ * another fund's bank, the year to date on a mid-year start, Cr `2300` what
+ * each bank loan owed, and Cr `3000`
  * the remainder. Refused (throws, naming the fund) when a fund's
  * `opening_balance` is not its cash: bank lines plus due from less due to.
  */
@@ -63,6 +66,8 @@ export function postL28Opening(input: OpeningInput, ctx: LedgerContext): DraftEn
       throw new Error(`L28: year to date carries income and expense accounts only, not ${y.account}`);
     lines.push({ account: y.account, fund: fundOf(y.fund, ctx), amount_cents: y.cents });
   }
+
+  for (const l of input.loans ?? []) lines.push({ account: "2300", fund: fundOf(l.fund, ctx), amount_cents: -l.cents, loan: l.loan });
 
   const known = new Map(input.funds.map((f) => [f.id, f.opening_balance_cents]));
   const sums = new Map<string, number>();

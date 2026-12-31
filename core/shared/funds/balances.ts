@@ -19,7 +19,11 @@
  *   Required, so no reader of fund balances can leave them out by accident;
  *   pass `[]` only where there are none. They are derived, never an expense
  *   row, so a typed `bank_fees` expense beside them is a different cost.
+ * - Bank loan money (`loanMoneyRows`, docs/plan-loan-tracking.md §5.5): a draw
+ *   adds and principal repaid takes away. It is neither money in nor money out.
+ *   Required, for the same reason; pass `[]` only where there are none.
  */
+import type { LoanMoneyRow } from "../loans/money";
 import { cents, fromCents } from "../money/charge-corrections";
 import { dueBetweenFunds } from "../bank/holdings";
 import { isBankMove } from "./bank-move";
@@ -53,6 +57,7 @@ export interface AllocRow {
 }
 
 export interface ExpenseRow {
+  id?: string;
   fund?: Ref;
   status?: string | null;
   amount: unknown;
@@ -95,6 +100,8 @@ export interface FundBalance {
   moneyOut: number;
   transfersIn: number;
   transfersOut: number;
+  /** Loan money received, less principal repaid. */
+  loanMoney: number;
   balance: number;
   target: number | null;
   progress: number | null;
@@ -131,12 +138,14 @@ export function fundBalances(input: {
   transfers: TransferRow[];
   /** Online payment fees the community covered (D-4): Operating's money out. */
   coveredFees: readonly CoveredFeeRow[];
+  /** Bank loan money (`loanMoneyRows`). */
+  loans: readonly LoanMoneyRow[];
   asOf?: string;
 }): FundBalance[] {
   const asOf = day(input.asOf ?? null);
   const operating = operatingFundOf(input.funds);
   const byId = new Map(input.funds.map((f) => [f.id, f]));
-  const acc = new Map(input.funds.map((f) => [f.id, { in: 0, out: 0, tIn: 0, tOut: 0 }]));
+  const acc = new Map(input.funds.map((f) => [f.id, { in: 0, out: 0, tIn: 0, tOut: 0, loans: 0 }]));
 
   /** The fund a row lands in, if it counts at all on that date. */
   const counts = (fund: Ref, date: string | null | undefined): string | null => {
@@ -165,6 +174,10 @@ export function fundBalances(input: {
     const id = counts(null, c.date);
     if (id) acc.get(id)!.out += cents(c.amount);
   }
+  for (const l of input.loans) {
+    const id = counts(l.fund, l.date);
+    if (id) acc.get(id)!.loans += cents(l.amount);
+  }
   for (const t of input.transfers) {
     if (t.status !== "done" || isBankMove(t)) continue;
     const amount = cents(t.amount);
@@ -177,7 +190,7 @@ export function fundBalances(input: {
   return input.funds.map((f) => {
     const a = acc.get(f.id)!;
     const opening = cents(f.opening_balance);
-    const balance = opening + a.in - a.out + a.tIn - a.tOut;
+    const balance = opening + a.in - a.out + a.tIn - a.tOut + a.loans;
     const targetCents = f.target_amount == null || f.target_amount === "" ? null : cents(f.target_amount);
     const target = targetCents != null && targetCents > 0 ? targetCents : null;
     return {
@@ -190,6 +203,7 @@ export function fundBalances(input: {
       moneyOut: fromCents(a.out),
       transfersIn: fromCents(a.tIn),
       transfersOut: fromCents(a.tOut),
+      loanMoney: fromCents(a.loans),
       balance: fromCents(balance),
       target: target == null ? null : fromCents(target),
       progress: target == null ? null : Math.min(1, Math.max(0, balance / target)),
@@ -232,6 +246,8 @@ export function dueToFunds(input: {
   transfers: TransferRow[];
   /** Paid expenses; others are skipped. Omitted means none. */
   expenses?: ExpenseRow[];
+  /** Bank loan money (`loanMoneyRows`). */
+  loans: readonly LoanMoneyRow[];
   operatingFundId: string;
   /** The funds, for their opening-balance dates. Omitted: nothing is cut. */
   funds?: readonly Pick<FundRow, "id" | "opening_balance_date">[];

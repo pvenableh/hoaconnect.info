@@ -135,8 +135,8 @@ describe("dueBetweenFunds — invariant: no mapped account equals Phase 1 dueToF
     const want = phase1DueToFunds(given);
     // Phase 1 read every transfer as a settlement: a bank move now.
     const c: Case = { ...given, transfers: given.transfers.map((t) => ({ ...t, kind: "bank_move" })) };
-    expect(dueToFunds(c)).toEqual(want);
-    expect(dueBetweenFunds({ ...c, accounts: [] })).toEqual(want);
+    expect(dueToFunds({ ...c, loans: [] })).toEqual(want);
+    expect(dueBetweenFunds({ loans: [], ...c, accounts: [] })).toEqual(want);
     // Accounts that all hold Operating (or nothing), or are hidden, change nothing either.
     const accounts = [
       { id: "chk", fund: c.operatingFundId, status: "active" },
@@ -145,7 +145,7 @@ describe("dueBetweenFunds — invariant: no mapped account equals Phase 1 dueToF
     ];
     const tag = <T extends object>(rows: T[] | undefined, k: string) => (rows ?? []).map((r, i) => ({ ...r, [k]: ["chk", "card", "sav", null][i % 4] }));
     expect(
-      dueBetweenFunds({ ...c, accounts, allocations: tag(c.allocations, "account"), expenses: tag(c.expenses, "account") }),
+      dueBetweenFunds({ loans: [], ...c, accounts, allocations: tag(c.allocations, "account"), expenses: tag(c.expenses, "account") }),
     ).toEqual(want);
   });
 });
@@ -158,25 +158,25 @@ describe("dueBetweenFunds — mapped accounts", () => {
 
   it("a reserve account holding reserve money owes nothing", () => {
     expect(
-      dueBetweenFunds({ operatingFundId: "op", accounts, allocations: [{ fund: "res", kind: "payment", amount: 500, account: "sav" }], transfers: [] }),
+      dueBetweenFunds({ loans: [], operatingFundId: "op", accounts, allocations: [{ fund: "res", kind: "payment", amount: 500, account: "sav" }], transfers: [] }),
     ).toEqual([]);
   });
 
   it("reserve money landing in operating checking: Operating owes Reserve", () => {
     expect(
-      dueBetweenFunds({ operatingFundId: "op", accounts, allocations: [{ fund: "res", kind: "payment", amount: 500, account: "chk" }], transfers: [] }),
+      dueBetweenFunds({ loans: [], operatingFundId: "op", accounts, allocations: [{ fund: "res", kind: "payment", amount: 500, account: "chk" }], transfers: [] }),
     ).toEqual([{ from: "op", to: "res", amountCents: 50000 }]);
   });
 
   it("a check for Operating deposited to reserve savings: Reserve owes Operating", () => {
     expect(
-      dueBetweenFunds({ operatingFundId: "op", accounts, allocations: [{ fund: "op", kind: "payment", amount: "250.25", account: "sav" }], transfers: [] }),
+      dueBetweenFunds({ loans: [], operatingFundId: "op", accounts, allocations: [{ fund: "op", kind: "payment", amount: "250.25", account: "sav" }], transfers: [] }),
     ).toEqual([{ from: "res", to: "op", amountCents: 25025 }]);
   });
 
   it("an Operating expense paid from reserve savings: Operating owes Reserve", () => {
     expect(
-      dueBetweenFunds({
+      dueBetweenFunds({ loans: [],
         operatingFundId: "op",
         accounts,
         allocations: [],
@@ -191,7 +191,7 @@ describe("dueBetweenFunds — mapped accounts", () => {
 
   it("a bank-pair transfer from checking to savings settles what Operating owed", () => {
     expect(
-      dueBetweenFunds({
+      dueBetweenFunds({ loans: [],
         operatingFundId: "op",
         accounts,
         allocations: [{ fund: "res", kind: "payment", amount: 500, account: "chk" }],
@@ -203,7 +203,7 @@ describe("dueBetweenFunds — mapped accounts", () => {
   it("a transfer's accounts decide its holders; with none it moves between its funds", () => {
     // Operating money sat in savings; a manual Reserve→Operating bank move named the accounts the cash went between.
     expect(
-      dueBetweenFunds({
+      dueBetweenFunds({ loans: [],
         operatingFundId: "op",
         accounts,
         allocations: [{ fund: "op", kind: "payment", amount: 100, account: "sav" }],
@@ -214,14 +214,14 @@ describe("dueBetweenFunds — mapped accounts", () => {
 
   it("a Reserve to Pool transfer counts once Reserve has an account; ignored while neither has one", () => {
     const base = { operatingFundId: "op", allocations: [], transfers: [{ from_fund: "res", to_fund: "pool", amount: 5, kind: "bank_move", status: "done" }] };
-    expect(dueBetweenFunds({ ...base, accounts: [] })).toEqual([]);
-    expect(dueBetweenFunds({ ...base, accounts })).toEqual([{ from: "pool", to: "res", amountCents: 500 }]);
+    expect(dueBetweenFunds({ loans: [], ...base, accounts: [] })).toEqual([]);
+    expect(dueBetweenFunds({ loans: [], ...base, accounts })).toEqual([{ from: "pool", to: "res", amountCents: 500 }]);
   });
 
   it("a fund move settles nothing, with or without its accounts: its cash went along", () => {
     const allocations = [{ fund: "res", kind: "payment", amount: 500, account: "chk" }];
     for (const extra of [{}, { kind: "fund_move" }, { kind: "fund_move", from_account: "chk", to_account: "sav" }]) {
-      expect(dueBetweenFunds({ operatingFundId: "op", accounts, allocations, transfers: [{ from_fund: "op", to_fund: "res", amount: 5000, status: "done", ...extra }] })).toEqual([
+      expect(dueBetweenFunds({ loans: [], operatingFundId: "op", accounts, allocations, transfers: [{ from_fund: "op", to_fund: "res", amount: 5000, status: "done", ...extra }] })).toEqual([
         { from: "op", to: "res", amountCents: 50000 },
       ]);
     }
@@ -229,7 +229,7 @@ describe("dueBetweenFunds — mapped accounts", () => {
 
   it("hidden accounts are left out: their rows read as Operating", () => {
     expect(
-      dueBetweenFunds({
+      dueBetweenFunds({ loans: [],
         operatingFundId: "op",
         accounts: [{ id: "sav", fund: "res", status: "hidden" }],
         allocations: [{ fund: "res", kind: "payment", amount: 40, account: "sav" }],
@@ -240,7 +240,7 @@ describe("dueBetweenFunds — mapped accounts", () => {
 
   it("disconnected accounts keep their history", () => {
     expect(
-      dueBetweenFunds({
+      dueBetweenFunds({ loans: [],
         operatingFundId: "op",
         accounts: [{ id: "sav", fund: "res", status: "disconnected" }],
         allocations: [{ fund: "op", kind: "payment", amount: 40, account: "sav" }],
@@ -255,7 +255,7 @@ describe("dueBetweenFunds — mapped accounts", () => {
       { id: "res", opening_balance_date: "2026-03-01" },
     ];
     expect(
-      dueBetweenFunds({
+      dueBetweenFunds({ loans: [],
         operatingFundId: "op",
         accounts,
         funds,

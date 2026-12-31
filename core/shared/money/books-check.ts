@@ -24,7 +24,8 @@ import { cents } from "./charge-corrections";
 import { openCharges, owedCents, summariseMoney } from "./summary";
 import { splitRefundForFee } from "../billing/fee-booking";
 import { buildStatement, type AllocRow as StatementAlloc, type StatementCharge } from "../receivables/statement";
-import { agingByUnit, delinquencyAging, pastDueOf, entriesForFund, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, openingBalanceFromFunds, summarize, transferEntriesForFund } from "../reporting/ledger";
+import { agingByUnit, delinquencyAging, pastDueOf, entriesForFund, entriesSinceFundOpenings, expenseEntriesFromExpenses, incomeEntriesFromAllocations, loanEntriesFromMoney, openingBalanceFromFunds, summarize, transferEntriesForFund } from "../reporting/ledger";
+import { loanMoneyRows, loanMoneySpec, type LoanMoneyRow } from "../loans/money";
 import { fundBalances, operatingFundOf, unappliedCredit, type FundRow } from "../funds/balances";
 import { TRANSFER_KINDS } from "../funds/bank-move";
 import { accountStatement, type PendingTx, type WaiverApproval } from "./my-account";
@@ -220,6 +221,8 @@ export interface BooksRows {
   funds: FundRow[];
   expenses: BooksExpense[];
   transfers: BooksTransfer[];
+  /** Rules 4 and 27: bank loan money (`loanMoneyRows`). Absent: none. */
+  loans?: LoanMoneyRow[];
   /** `hoa_member_units` (rule 15): who owns which home. None: the community has no homes. */
   links?: UnitLink[];
   /** Approved waivers (rule 10); none when absent. */
@@ -525,7 +528,7 @@ export function checkBooks(
     const failures: BooksFailure[] = [];
     const paid = rows.expenses.filter((e) => e.status === "paid");
     const coveredFees = coveredFeesOfBooks(rows);
-    const perFund = fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: rows.transfers as never, coveredFees })
+    const perFund = fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: rows.transfers as never, coveredFees, loans: rows.loans ?? [] })
       .reduce((s, b) => s + cents(b.balance), 0);
     const operating = operatingFundOf(rows.funds);
     const opening = openingBalanceFromFunds(rows.funds);
@@ -534,6 +537,7 @@ export function checkBooks(
         ...incomeEntriesFromAllocations(rows.allocations as never),
         ...expenseEntriesFromExpenses(paid.map((e) => ({ amount: e.amount as number, fund: idOf(e.fund), expense_date: e.paid_date ?? e.expense_date ?? null }))),
         ...coveredFees,
+        ...loanEntriesFromMoney(rows.loans ?? []),
       ],
       rows.funds,
       operating,
@@ -1145,7 +1149,7 @@ function transferKindRule(rows: BooksRows): { checked: number; failures: BooksFa
   const paid = rows.expenses.filter((e) => e.status === "paid");
   const coveredFees = coveredFeesOfBooks(rows);
   const balancesWith = (transfers: readonly BooksTransfer[]) =>
-    fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: transfers as never, coveredFees });
+    fundBalances({ funds: rows.funds, allocations: rows.allocations as never, expenses: paid as never, transfers: transfers as never, coveredFees, loans: rows.loans ?? [] });
   const read = balancesWith(rows.transfers);
   const want = new Map(balancesWith(done.filter((t) => t.kind !== "bank_move")).map((b) => [b.fundId, cents(b.balance)]));
   const operating = operatingFundOf(rows.funds);
@@ -1153,6 +1157,7 @@ function transferKindRule(rows: BooksRows): { checked: number; failures: BooksFa
     ...incomeEntriesFromAllocations(rows.allocations as never),
     ...expenseEntriesFromExpenses(paid.map((e) => ({ amount: e.amount as number, fund: idOf(e.fund), expense_date: e.paid_date ?? e.expense_date ?? null }))),
     ...coveredFees,
+    ...loanEntriesFromMoney(rows.loans ?? []),
   ];
   for (const b of read) {
     const mine = entriesForFund([...entries, ...transferEntriesForFund(rows.transfers as never, b.fundId, operating)], b.fundId, operating);
@@ -1715,6 +1720,7 @@ export function booksRowsFrom(read: Record<string, any[] | undefined>): BooksRow
     links: (read.links ?? []) as UnitLink[],
     expenses: (read.expenses ?? []) as BooksExpense[],
     transfers: (read.transfers ?? []) as BooksTransfer[],
+    loans: loanMoneyRows(read.loanEntries, org?.books_start_date),
     waivers: (read.waivers ?? []) as WaiverApproval[],
     members: (read.people ?? []) as BooksRows["members"],
     opening: {
@@ -1767,7 +1773,7 @@ export interface BooksReadSpec {
  */
 export function booksReadSpecs(
   orgId: string,
-): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports" | "openingLinks" | "setupImports" | "invitations" | "payoutAccounts" | "routeRuns" | "plans", BooksReadSpec> {
+): Record<"org" | "charges" | "transactions" | "allocations" | "funds" | "links" | "expenses" | "transfers" | "loanEntries" | "waivers" | "people" | "opening" | "openingAdjustments" | "openingApprovals" | "moneyApprovals" | "payouts" | "bankAccounts" | "deposits" | "payLinks" | "pastYears" | "pastRows" | "pastLines" | "pastImports" | "openingLinks" | "setupImports" | "invitations" | "payoutAccounts" | "routeRuns" | "plans", BooksReadSpec> {
   const org = { organization: { _eq: orgId } };
   return {
     org: {
@@ -1808,6 +1814,7 @@ export function booksReadSpecs(
     links: { collection: "hoa_member_units", fields: ["member_id", "unit_id", "member_type"], filter: { unit_id: org }, limit: -1 },
     expenses: { collection: "payment_expenses", fields: ["id", "fund", "status", "amount", "paid_date", "expense_date"], filter: { ...org, status: { _eq: "paid" } }, limit: -1 },
     transfers: { collection: "fund_transfers", fields: ["id", "from_fund", "to_fund", "amount", "status", "date", "kind"], filter: { ...org, status: { _eq: "done" } }, limit: -1 },
+    loanEntries: loanMoneySpec(orgId),
     waivers: { collection: "money_approvals", fields: ["charge", "kind", "state", "amount", "decided_at"], filter: { ...org, kind: { _eq: "waive" }, state: { _eq: "approved" } }, limit: -1 },
     people: { collection: "hoa_members", fields: ["id", "first_name", "last_name", "email"], filter: org, limit: -1 },
     // Rule 20 (4.11).

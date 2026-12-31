@@ -61,7 +61,7 @@ describe("chart of accounts", () => {
     expect(accountOf("1000").per).toEqual(["bank_account"]);
     expect(accountOf("1100").per).toEqual(["charge", "member"]);
     expect(accountOf("2100").per).toEqual(["member"]);
-    expect(CHART.filter((a) => a.adjustingOnly).map((a) => a.code)).toEqual(["1190", "1300", "2000", "2010", "2300", "2400"]);
+    expect(CHART.filter((a) => a.adjustingOnly).map((a) => a.code)).toEqual(["1190", "1300", "2000", "2010", "2400"]);
     expect(accountOf("1060").cashClass).toBe("cash");
     expect(accountOf("4200").tax1120H).toBe("investment");
     expect(accountOf("4900").type).toBe("contra-income");

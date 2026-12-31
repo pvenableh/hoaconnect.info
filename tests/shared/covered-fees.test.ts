@@ -138,7 +138,7 @@ describe("D-4: covered fees lower Operating's fund balance, once", () => {
   const bankFee = { id: "e-bank", status: "paid", title: "Monthly service fee", amount: "15.00", category: "bank_fees", fund: null, paid_date: "2027-03-31", expense_date: "2027-03-31", vendor: "First Bank", vendor_ref: null };
   const coveredFees = coveredFeeEntries(payments, { operatingFundId: null, timeZone: TZ });
   const balances = (over: Partial<Parameters<typeof fundBalances>[0]> = {}) =>
-    Object.fromEntries(fundBalances({ funds, allocations, expenses: [bankFee], transfers: [], coveredFees, ...over }).map((b) => [b.fundId, b]));
+    Object.fromEntries(fundBalances({ funds, allocations, expenses: [bankFee], transfers: [], coveredFees, loans: [], ...over }).map((b) => [b.fundId, b]));
 
   it("Operating's money out is the typed bank fee plus Σ covered, each counted once", () => {
     const b = balances();

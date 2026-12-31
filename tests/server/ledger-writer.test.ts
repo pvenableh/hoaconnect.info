@@ -75,7 +75,7 @@ describe("postLedger", () => {
     expect((await postLedger(d, ORG, opts)).written).toBe(1);
     expect(keys(db)).toEqual(["L18:payment_expenses:e1"]);
     expect(db.ledger_lines!.map((l) => [l.account, l.fund, l.amount_cents, l.bank_account ?? null])).toEqual([["5000", "OP", 50000, null], ["1000", "OP", -50000, "OPB"]]);
-    expect(db.ledger_entries![0]).toMatchObject({ organization: ORG, period: "2026-06", entry_date: "2026-06-02", rules_version: 1, made_by: "app" });
+    expect(db.ledger_entries![0]).toMatchObject({ organization: ORG, period: "2026-06", entry_date: "2026-06-02", rules_version: 2, made_by: "app" });
     expect((await postLedger(d, ORG, opts)).written).toBe(0); // a retried request writes nothing
     expect(db.ledger_entries).toHaveLength(1);
   });
@@ -142,5 +142,27 @@ describe("postLedger", () => {
     const res = await postLedger(directus(db), ORG, opts);
     expect(res.gaps).toHaveLength(1);
     expect(db.ledger_entries).toEqual([]);
+  });
+});
+
+describe("bank loans", () => {
+  it("a draw posts once and its 2300 line names the loan; voided, it is reversed", async () => {
+    const db = seed(
+      {
+        hoa_loans: [{ id: "L1", organization: ORG, fund: "RS", status: "active", date_created: "2026-02-01T00:00:00Z" }],
+        hoa_loan_entries: [{ id: "d1", organization: ORG, loan: "L1", kind: "draw", date: "2026-03-03", principal: "400000.00", bank_row: "b1", voided_at: null }],
+        bank_transactions: [{ id: "b1", organization: ORG, account: "RSB", date: "2026-03-03", amount: 400000, match_kind: "loan", source: "plaid", pending: false }],
+      },
+      { books_start_date: "2026-01-01" },
+    );
+    const d = directus(db);
+    expect((await postLedger(d, ORG, opts)).gaps).toEqual([]);
+    expect((await postLedger(d, ORG, opts)).written).toBe(0);
+    expect(keys(db)).toEqual(["L38:hoa_loan_entries:d1"]);
+    expect(db.ledger_entries![0]).toMatchObject({ rule: "L38", rules_version: 2, entry_date: "2026-03-03" });
+    expect(db.ledger_lines!.map((l) => [l.account, l.fund, l.amount_cents, l.bank_account, l.loan])).toEqual([["1000", "RS", 40000000, "RSB", null], ["2300", "RS", -40000000, null, "L1"]]);
+    db.hoa_loan_entries![0].voided_at = "2026-06-01T00:00:00Z";
+    expect((await postLedger(d, ORG, opts)).written).toBe(1);
+    expect(db.ledger_lines!.filter((l) => l.loan === "L1").reduce((s, l) => s + l.amount_cents, 0)).toBe(0);
   });
 });

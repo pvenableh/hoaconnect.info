@@ -22,6 +22,7 @@ import { applyLockedMonths, validateEntry, lockedPeriodProblem, type DraftEntry 
 import { localIsoDate, orgTimeZone } from "../../shared/org-timezone";
 import { modeOfOrg } from "../../shared/billing/stripe-mode";
 import { coveredFeeEntries } from "../../shared/reporting/covered-fees";
+import { loanMoneyRows } from "../../shared/loans/money";
 import { yearToDateLines } from "../../shared/ledger/books/year-to-date";
 import { checkLedger, type LedgerCheckResult } from "../../shared/ledger/books/ledger-check";
 import { nextPeriod } from "../../shared/ledger/books/draft";
@@ -105,15 +106,19 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
     // The later groups' own rows.
     payouts: ["stripe_payouts", ["id", "status", "arrival_date", "bank_account", "amount", "livemode", "route_lines", "items", "items_read_at"], { ...org, status: { _eq: "paid" } }],
     bankFeed: ["bank_transactions", ["id", "account", "date", "amount", "match_kind", "removed_at", "pending", "source", "expense", "deposit"], { ...org, removed_at: { _null: true } }],
-    bankLines: ["bank_row_lines", ["id", "row", "amount", "kind", "fund", "category", "position", "suggested_from", "confirmed_at"], { row: { ...org } }],
-    openings: ["books_openings", ["id", "state", "statement_lines", "fund_lines", "under_review_opening", "year_to_date"], org],
+    bankLines: ["bank_row_lines", ["id", "row", "amount", "kind", "fund", "category", "position", "suggested_from", "confirmed_at", "confirmed_by", "loan"], { row: { ...org } }],
+    loans: ["hoa_loans", ["id", "fund", "opening_owed", "opening_owed_on", "date_created"], { ...org, status: { _neq: "removed" } }],
+    loanEntries: ["hoa_loan_entries", ["id", "loan", "date", "kind", "principal", "interest", "fee", "bank_row", "bank_account", "interest_expense", "fee_expense", "direct_expense", "voided_at"], { ...org, voided_at: { _null: true }, kind: { _neq: "statement" } }],
+    openings: ["books_openings", ["id", "state", "statement_lines", "fund_lines", "under_review_opening", "year_to_date", "opened_at"], org],
     adjustments: ["opening_adjustments", ["id", "kind", "fund", "amount", "fees_amount", "member", "unit", "status", "approval", "posted_at"], { ...org, status: { _eq: "posted" } }],
     approvals: ["money_approvals", ["id", "kind", "state", "charge", "amount", "decided_at"], { ...org, kind: { _in: ["waive", "plan", "opening"] }, state: { _eq: "approved" } }],
     plans: ["payment_plans", ["id", "member", "unit", "approval", "approved_at", "moved"], org],
   });
   const { funds, bankAccounts, charges, transactions, allocations, expenses, transfers, deposits, periods, years, payouts, bankFeed, bankLines, adjustments, approvals, plans } = got;
   const [orgRow] = got.orgs;
-  const [opening] = got.openings;
+  // `opened_at` is only for telling a loan recorded later from one in the opening.
+  const { opened_at: openedAt = null, ...openingRow } = got.openings[0] ?? {};
+  const opening = got.openings[0] ? openingRow : null;
   // Where a Zelle, ACH or wire landed (G4): its pay-to and the notice it answered. Read only when there is such a payment.
   const direct = transactions.some((t) => ["zelle", "ach", "wire", "other"].includes(String(t.method)));
   const more2 = direct
@@ -128,7 +133,18 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
   const feedRows = bankFeed.filter((b) => b.source === "plaid" && b.pending === false && (b.match_kind === "none" || b.match_kind === "expense"));
   const feedIds = new Set(feedRows.map((b) => b.id));
   const refunded = new Set(allocations.filter((a) => a.kind === "refund").map((a) => idOf(a.transaction)));
+  const feedById = new Map(bankFeed.map((b) => [String(b.id), b]));
+  const loanById = new Map((got.loans ?? []).map((l) => [String(l.id), l]));
   const more: MoreRows = {
+    loans: {
+      booksStartDate: orgRow?.books_start_date ?? null,
+      loans: got.loans ?? [],
+      // As fund balances read them: the loan and the bank row expanded.
+      entries: (got.loanEntries ?? []).filter((e) => loanById.has(idOf(e.loan) ?? "")).map((e) => ({ ...e, loan: loanById.get(idOf(e.loan)!), bank_row: feedById.get(idOf(e.bank_row) ?? "") ?? null })),
+      lines: bankLines
+        .filter((l) => l.loan && (l.kind === "loan_draw" || l.kind === "loan_principal"))
+        .map((l) => ({ loan: l.loan, kind: l.kind, amount: l.amount, date: feedById.get(idOf(l.row) ?? "")?.date ?? null, confirmed: !!l.confirmed_by })),
+    },
     payments: {
       transactions: transactions.filter((t) => t.payout || ["open", "won", "lost"].includes(t.disputed) || Number(t.fee_refunded) > 0 || t.unidentified || t.assigned_at || refunded.has(t.id)),
       payouts,
@@ -138,8 +154,9 @@ export async function readLedgerSources(client: LedgerClient, orgId: string): Pr
     opening: {
       timezone: orgRow?.timezone ?? null,
       booksStartDate: orgRow?.books_start_date ?? null,
-      opening: opening ?? null,
-      ...yearToDateOf(opening?.year_to_date),
+      opening,
+      openedAt,
+      ...yearToDateOf(openingRow.year_to_date),
       funds,
       adjustments,
       approvals,
@@ -224,14 +241,14 @@ export async function readStored(client: LedgerClient, orgId: string): Promise<S
   const org = { organization: { _eq: orgId } };
   const { entries, lines } = await readMany(client, {
     entries: ["ledger_entries", ["id", "source_key", "kind", "period", "entry_date", "reverses"], org],
-    lines: ["ledger_lines", ["entry", "account", "fund", "amount_cents", "bank_account", "counter_fund", "charge", "member"], org],
+    lines: ["ledger_lines", ["entry", "account", "fund", "amount_cents", "bank_account", "counter_fund", "charge", "member", "loan"], org],
   });
   const byEntry = new Map<string, StoredEntry["lines"]>();
   for (const l of lines) {
     const e = idOf(l.entry)!;
     byEntry.set(e, [
       ...(byEntry.get(e) ?? []),
-      { account: l.account, fund: idOf(l.fund)!, amount_cents: Number(l.amount_cents), bank_account: idOf(l.bank_account), counter_fund: idOf(l.counter_fund), charge: idOf(l.charge), member: idOf(l.member) },
+      { account: l.account, fund: idOf(l.fund)!, amount_cents: Number(l.amount_cents), bank_account: idOf(l.bank_account), counter_fund: idOf(l.counter_fund), charge: idOf(l.charge), member: idOf(l.member), loan: idOf(l.loan) },
     ]);
   }
   return entries.map((e) => ({ id: e.id, source_key: e.source_key, kind: e.kind, period: e.period, entry_date: e.entry_date ?? null, reverses: idOf(e.reverses), lines: byEntry.get(e.id) ?? [] }));
@@ -288,6 +305,7 @@ export async function saveDrafts(
           charge: l.charge ?? null,
           member: l.member ?? null,
           unit: l.unit ?? null,
+          loan: l.loan ?? null,
         })),
       ),
     );
@@ -338,7 +356,7 @@ export async function postLedger(client: LedgerClient, orgId: string, opts: { no
 }
 
 /**
- * The ledger's books-check rules (R-L1 to R-L10) for one community, from its rows as they are now.
+ * The ledger's books-check rules (R-L1 to R-L11) for one community, from its rows as they are now.
  * Null when the community keeps no ledger. Read-only.
  */
 export async function checkLedgerFor(client: LedgerClient, orgId: string, opts: { now?: Date; platformLive?: boolean } = {}): Promise<LedgerCheckResult[] | null> {
@@ -363,6 +381,8 @@ export async function checkLedgerFor(client: LedgerClient, orgId: string, opts: 
     funds: src.funds,
     expenses: src.expenses,
     transfers: src.transfers,
+    loans: loanMoneyRows(src.more.loans?.entries, src.org?.books_start_date),
+    loanRows: src.more.loans,
     oneSet: {
       today,
       mode: modeOfOrg(src.org, platformLive),

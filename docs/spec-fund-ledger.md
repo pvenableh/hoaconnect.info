@@ -80,6 +80,7 @@ Created by L.0's schema script. Only adds; no existing field changes. Month-chec
 | `charge` | m2o `payment_requests` | required on `1100` lines |
 | `member` | m2o `hoa_members` (the existing member collection) | required on `1100` and `2100` lines |
 | `unit` | m2o units | from the charge; null when the charge has none |
+| `loan` | m2o `hoa_loans` | the bank loan a `2300` line is for; required on every one the app posts, null on an adjusting entry |
 
 ### `ledger_account_labels`
 
@@ -126,7 +127,7 @@ plan's screens).
 | 2110 | Unidentified money | liability | — | app | — | — |
 | 2200 | Due to *fund* | liability | counter fund | app | — | — |
 | 2210 | Loan from *fund* | liability | counter fund | app | — | — |
-| 2300 | Loans payable (bank) | liability | — | adjusting only | — | — |
+| 2300 | Loans payable (bank) | liability | loan | app (L28, L29, L38–L40), and adjusting entries | — | — |
 | 2400 | Assessments received in advance — reserve (contract liability) | liability | — | adjusting only | — | — |
 | 3000 | Fund balance | fund balance | — | app (opening, closing) | — | — |
 | 3100 | Transfers between funds | fund balance | — | app | transfers | — |
@@ -153,9 +154,10 @@ plan's screens).
 | 5090 | Reserve projects | expense | — | app | reserves (capital and deferred maintenance) | — |
 | 5100 | Amenities | expense | — | app | recreation | — |
 | 5110 | Other | expense | — | app | other | — |
+| 5120 | Loan interest | expense | — | app | other | — |
 
-42 accounts. The 5000-series codes map one to one to the twelve keys in `core/shared/finance/categories.ts`
-(`insurance` → 5000 … `other` → 5110, in that file's order). Charge types map to income: `monthly_dues` → 4000,
+43 accounts. The 5000-series codes are paired by name with the thirteen keys in `core/shared/finance/categories.ts`
+(`insurance` → 5000 … `other` → 5110, `loan_interest` → 5120). Charge types map to income: `monthly_dues` → 4000,
 `assessment` → 4010, `late_fee` → 4100, `interest` → 4110, `fine` → 4120, `collection_cost` → 4130, `other` →
 4300; `balance_forward` and `source = opening` charges are part of the opening entry (L28), never income.
 
@@ -734,7 +736,8 @@ Source: `books_openings` / `hoa_organizations.books_start_date`, each fund's `op
 (`source = opening`, `balance_forward`) and opening credits. Dated: the books start date (one entry, `kind`
 `opening`). Lines per fund: Dr `1000` each bank account's opening balance (in its own fund), Dr `1100` each
 owner's open opening charges, Cr `2100` each owner's opening credit, G3 lines for a fund whose opening cash sits
-in another fund's bank account, and Cr `3000` the remainder (the fund's opening balance). The fund's
+in another fund's bank account, Cr `2300` what each bank loan owed at the start (in the loan's fund), and Cr `3000`
+the remainder. The fund's
 `opening_balance` must equal its cash (bank lines plus due from less due to); the writer refuses the entry if it
 does not and books check says which fund.
 
@@ -786,6 +789,11 @@ Example: an owner turns out to have owed OP $500 more at the start.
 | OP | 3000 Fund balance | | 500.00 |
 
 Check: OP 0.
+
+**A bank loan recorded after the books opened** (after `books_openings.opened_at`) also posts here, from `hoa_loans`: Dr
+`3000`, Cr `2300` for what it owed at the start, in the loan's fund. `kind` is `opening` and it is dated the books start
+date, so every open month shows the debt; when that month is signed off, G8 moves it to the earliest open month. A later
+change to what was owed at the start is dated the same way.
 
 ### L30 — A special assessment fund closes with money left (s. 718.116(10) close-out)
 
@@ -953,6 +961,55 @@ Check: OP 0; RS 0. January 12, the roofer is paid from RSB (L18):
 Check: RS 0. In the new year, 5090 nets to 0 for this bill (Cr 3,000 reversal, Dr 3,000 payment); the old year
 carries the $3,000.
 
+### L38 — A bank loan is drawn
+
+Source: a `hoa_loan_entries` row of kind `draw`, dated from the books start. Dated: its day. Lines, in the loan's fund: Dr
+`1000` the account it reached (the entry's, else its bank row's), Cr `2300`; G3 when that account is another fund's. Paid
+straight to a contractor (`direct_expense`): Dr that expense's account, Cr `2300`, in place of the expense's L18. An entry
+with no account, or whose expense differs in fund or amount, is a gap.
+
+Example: SA draws $400,000 into OPB; the lender then pays a roofer $150,000.
+
+| Fund | Account | Dr | Cr |
+|---|---|---|---|
+| OP | 1000 Cash — OPB | 400,000.00 | |
+| OP | 2200 Due to SA | | 400,000.00 |
+| SA | 1200 Due from OP | 400,000.00 | |
+| SA | 2300 Loans payable | | 400,000.00 |
+
+| Fund | Account | Dr | Cr |
+|---|---|---|---|
+| SA | 5090 Reserve projects | 150,000.00 | |
+| SA | 2300 Loans payable | | 150,000.00 |
+
+Check: each fund 0 in each entry.
+
+### L39 — Bank loan principal is repaid
+
+Source: a `hoa_loan_entries` row of kind `payment` or `early_paydown` with principal. Lines, in the loan's fund: Dr `2300`,
+Cr `1000`; G3 when the account is another fund's. Its interest and any fee are expenses and post by L18.
+
+Example: a $6,245.14 payment from SA's own bank account, $2,979.17 of it interest (that part is L18's).
+
+| Fund | Account | Dr | Cr |
+|---|---|---|---|
+| SA | 2300 Loans payable | 3,265.97 | |
+| SA | 1000 Cash — SAB | | 3,265.97 |
+
+Check: SA 0.
+
+### L40 — The lender adds a fee or interest to what is owed
+
+Source: a `hoa_loan_entries` row of kind `added`. Lines, in the loan's fund: Dr `5080` the fee, Dr `5120` the interest, Cr
+`2300`. No cash moves. An expense the entry made posts no L18.
+
+| Fund | Account | Dr | Cr |
+|---|---|---|---|
+| SA | 5080 Bank and processing fees | 2,500.00 | |
+| SA | 2300 Loans payable | | 2,500.00 |
+
+Check: SA 0.
+
 ## 5. Events that post nothing, and why
 
 | Event | Why nothing |
@@ -1007,7 +1064,7 @@ twice.
 
 ## 7. Rules versions
 
-- The posting table is code (`core/shared/ledger/rules.ts`) with `RULES_VERSION = 1`. Every entry stores the
+- The posting table is code (`core/shared/ledger/rules.ts`) with `RULES_VERSION = 2`. Every entry stores the
   version that wrote it.
 - A change to any rule's lines raises the version and needs a line in this spec's §13 change log, and a test per
   changed row.
@@ -1064,6 +1121,8 @@ package L.2).
 | R-L7 | Each fund's `opening_balance` equals its cash in the opening entry |
 | R-L8 | No `1060` balance older than 10 days without a payout; no `1050` balance older than 10 days without a deposit |
 | R-L9 | Trial balance by fund sums to zero, and all funds together sum to zero |
+| R-L10 | Every number in spec-one-set-of-books equals its ledger figure |
+| R-L11 | `2300` by loan equals what the loan's own record says is owed (`docs/plan-loan-tracking.md` §5.1). Adjusting entries that name no loan are listed apart. A month cannot be marked checked while it fails |
 
 ## 11. Every write site in the survey, and its rule
 
@@ -1169,3 +1228,6 @@ and stops L.2 until this table has a row for it. "Nothing" rows cite §5 or say 
 - Version 1 (2026-12-22): this draft.
 - Version 1, revised (2026-12-22): L37 added (board's unpaid bills at year end); L33 and §9 follow the oversight
   grants (spec-month-close §7). No existing rule's lines changed, so the version number stays 1 (nothing is built).
+- Version 2 (2026-12-31): bank loans. L38, L39 and L40 added; L28 carries what each loan owed at the start, and L29 a
+  loan recorded later; `2300` is posted by the app; `5120` Loan interest added; R-L11 added. Run `pnpm ledger:rebuild`
+  for every community that keeps a ledger; one with no loan keeps the same lines.

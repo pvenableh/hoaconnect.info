@@ -16,6 +16,7 @@ import { loanRowsOf, splitLoanOf } from "#core/server/utils/loan-split";
 import { createAs } from "#core/server/utils/create-as";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
 import { requireFinancesModule, requireFinancesViewer } from "#core/server/utils/finances-viewer";
+import { postLedgerSafely } from "#core/server/utils/ledger-post";
 import { withKeyedLock } from "#core/server/utils/keyed-lock";
 import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
 import { booksStartFrom, booksStartSpecs } from "#core/shared/bank/past-rows";
@@ -312,6 +313,23 @@ export async function listLoans(event: H3Event, orgId: unknown) {
 
 export type LoanList = Awaited<ReturnType<typeof listLoans>>;
 
+/**
+ * An accountant may already have entered the loan in the fund ledger by hand
+ * (account 2300, no loan named). Recording it again would count the debt twice.
+ */
+async function stopIfEnteredByHand(orgId: string) {
+  const rows = await read({ lines: { collection: "ledger_lines", fields: ["id", "fund.id", "fund.name", "amount_cents"], filter: inOrg(orgId, { account: { _eq: "2300" }, loan: { _null: true } }), limit: -1 } });
+  const owed = new Map<string, number>();
+  for (const l of rows.lines ?? []) {
+    const fund = String(l.fund?.name ?? "a fund");
+    owed.set(fund, (owed.get(fund) ?? 0) - Number(l.amount_cents));
+  }
+  const found = [...owed].filter(([, cents]) => cents).map(([fund, cents]) => ({ fund, cents }));
+  if (!found.length) return;
+  const said = found.map((f) => `${(f.cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" })} in ${f.fund}`).join(" and ");
+  refuse(409, `The books already show bank loan money entered by hand: ${said}. Reverse that entry first, then add the loan here, so it is not counted twice.`, { code: "loan_entered_by_hand", found });
+}
+
 // ── Writing ──────────────────────────────────────────────────────────────────
 
 /** Step 1 is required; a rate and draws given with it are checked before anything is written. */
@@ -330,9 +348,11 @@ export async function addLoan(event: H3Event, body: Record<string, any>) {
   return withKeyedLock(`loan:${actor.orgId}`, async () => {
     const had = await byKey(actor.orgId, LOANS, key);
     if (had) return { id: had };
+    await stopIfEnteredByHand(actor.orgId);
     const loan = await guardBank(() => createAs<{ id: string }>(LOANS, { ...values, organization: actor.orgId, client_key: key }, actor.userId));
     if (terms) await guardBank(() => createAs(TERMS, { ...terms, organization: actor.orgId, loan: loan.id }, actor.userId));
     for (const draw of draws) await guardBank(() => createAs(ENTRIES, { ...draw, organization: actor.orgId, loan: loan.id }, actor.userId));
+    await postLedgerSafely(actor.orgId);
     return { id: loan.id };
   });
 }
@@ -342,7 +362,10 @@ export async function changeLoan(event: H3Event, id: unknown, body: Record<strin
   const loan = await loanRow(actor.orgId, id);
   const values = await loanValues(actor.orgId, body);
   bothOrNeither({ opening_owed: loan.opening_owed, opening_owed_on: loan.opening_owed_on, ...values });
-  if (Object.keys(values).length) await request(patch(LOANS, loan.id, { ...values, user_updated: actor.userId }));
+  if (Object.keys(values).length) {
+    await request(patch(LOANS, loan.id, { ...values, user_updated: actor.userId }));
+    await postLedgerSafely(actor.orgId);
+  }
   return { id: loan.id };
 }
 
@@ -355,6 +378,7 @@ export async function removeLoan(event: H3Event, orgId: unknown, id: unknown) {
     if (rows.entries?.length || rows.lines?.length) refuse(409, "This loan has payments or other history, so it can't be deleted.");
     if (rows.files?.length) refuse(409, "Remove its documents first.");
     await request(drop(LOANS, loan.id));
+    await postLedgerSafely(actor.orgId);
     return { id: loan.id };
   });
 }
@@ -386,6 +410,7 @@ export async function addEntry(event: H3Event, id: unknown, body: Record<string,
     if (had) return { id: had };
     await askIfInBank(actor, values, account, body.confirmed === true);
     const row = await guardBank(() => createAs<{ id: string }>(ENTRIES, { ...values, organization: actor.orgId, loan: loan.id, bank_account: account, client_key: key }, actor.userId));
+    await postLedgerSafely(actor.orgId);
     return { id: row.id };
   });
 }
@@ -400,6 +425,7 @@ export async function voidEntry(event: H3Event, id: unknown, entryId: unknown, b
   if (!entry.voided_at) {
     const why = textOf(body.reason, 500, "Reason");
     await request(patch(ENTRIES, entry.id, { voided_at: new Date().toISOString(), voided_by: actor.userId, void_reason: why }));
+    await postLedgerSafely(actor.orgId);
   }
   return { id: entry.id as string };
 }

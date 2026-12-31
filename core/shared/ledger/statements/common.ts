@@ -125,7 +125,7 @@ export const INTERFUND = new Set(["1200", "1210", "2200", "2210"]);
 export const CASH = new Set(["1000", "1050", "1060"]);
 
 export const isRevenue = (a: string) => a >= "4000" && a <= "4900";
-export const isExpense = (a: string) => a >= "5000" && a <= "5110";
+export const isExpense = (a: string) => a >= "5000" && a <= "5120";
 /** The accounts whose balance, sign turned, is the fund balance (spec §6.4). */
 export const isFundBalance = (a: string) => a === "3000" || a === "3100" || a === "3200" || isRevenue(a) || isExpense(a);
 

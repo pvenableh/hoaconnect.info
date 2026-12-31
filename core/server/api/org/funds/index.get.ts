@@ -145,7 +145,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const balances = new Map(
-    fundBalances({ funds: all as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers, coveredFees: read.coveredFees }).map((b) => [b.fundId, b])
+    fundBalances({ funds: all as FundRow[], allocations: read.allocations, expenses: read.expenses, transfers: read.transfers, coveredFees: read.coveredFees, loans: read.loans }).map((b) => [b.fundId, b])
   );
 
   if (viewer.view === "owner") {
@@ -175,7 +175,7 @@ export default defineEventHandler(async (event) => {
   const operating = operatingFundOf(funds as FundRow[]);
   const nameOf = new Map(all.map((f) => [f.id, f.name]));
   const due = (operatingFundId: string) => {
-    const phase1 = { allocations: read.allocations, transfers: read.transfers, expenses: read.expenses, operatingFundId, funds: all as FundRow[] };
+    const phase1 = { allocations: read.allocations, transfers: read.transfers, expenses: read.expenses, loans: read.loans, operatingFundId, funds: all as FundRow[] };
     return holdings
       ? dueBetweenFunds({
           ...phase1,

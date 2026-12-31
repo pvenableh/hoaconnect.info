@@ -72,14 +72,14 @@ export interface CheckInput {
   /** Every bank account agrees (a community with no account counts as agreeing, §2.3). */
   bankAgrees: boolean;
   toLookAtCount: number;
-  /** The books check results; R-L1 to R-L9 must pass. */
+  /** The books check results; R-L1 to R-L9 and R-L11 must pass. */
   booksCheck: ReadonlyArray<{ rule: string; ok: boolean; title?: string }>;
   actor: CloseActor;
   /** The fiscal year the month falls in is closed. */
   yearClosed?: boolean;
 }
 
-const CHECKED_RULES = new Set(["R-L1", "R-L2", "R-L3", "R-L4", "R-L5", "R-L6", "R-L7", "R-L8", "R-L9"]);
+const CHECKED_RULES = new Set(["R-L1", "R-L2", "R-L3", "R-L4", "R-L5", "R-L6", "R-L7", "R-L8", "R-L9", "R-L11"]);
 
 export function canCheck(input: CheckInput): Answer {
   const { period, actor } = input;

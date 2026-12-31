@@ -231,7 +231,9 @@ Cash here is `1000` + `1050` + `1060` (money the association holds, including mo
 | Receipts — late fees, interest, fines, collection costs and processing fees | Cash income mapped to `4100`, `4110`, `4120`, `4130`, plus Mvt(`4150`) |
 | Receipts — interest earned | Mvt(`4200`) |
 | Receipts — other | Mvt(`4300`) |
-| Expenditures, one line per statutory class | Mvt of the 5000-series accounts grouped by the chart's "cash class" (ledger §3): insurance (5000); lawn care (5010); refuse and utilities (5020); building maintenance (5030); professional and management fees (5040, 5050); administration and salaries (5060, 5080); taxes (5070); reserves for capital expenditures and deferred maintenance (5090); recreation (5100); other (5110). Security has no account and shows as nil |
+| Expenditures, one line per statutory class | Mvt of the 5000-series accounts grouped by the chart's "cash class" (ledger §3): insurance (5000); lawn care (5010); refuse and utilities (5020); building maintenance (5030); professional and management fees (5040, 5050); administration and salaries (5060, 5080); taxes (5070); reserves for capital expenditures and deferred maintenance (5090); recreation (5100); other (5110, 5120). Security has no account and shows as nil |
+| Loan money received | −Mvt(`2300`) in entries that move cash, but L39. Shown only when there was a loan, as is the next line |
+| Loan principal repaid | Mvt(`2300`) in L39 entries |
 | Transfers between funds | Mvt(`3100`) |
 | Surplus returned to owners | Mvt(`3200`) |
 | Other money in and out | Mvt of `2110`, `1150`, `1200`, `1210`, `2200`, `2210`, and the cash side of L29 corrections: what moved cash without being a receipt or an expenditure |
@@ -260,7 +262,7 @@ administration; no security class is kept (the twelve categories have none).
 | Loans payable | Bal(`2300`) |
 | Reserve assessments received in advance | Bal(`2400`) |
 | **Total liabilities** | sum of the above |
-| **Fund balance** | Bal(`3000`, `3100`, `3200`, `4000`–`4900`, `5000`–`5110`), sign turned; equals the ending line of §6.6 |
+| **Fund balance** | Bal(`3000`, `3100`, `3200`, `4000`–`4900`, `5000`–`5120`), sign turned; equals the ending line of §6.6 |
 | **Total liabilities and fund balance** | equals total assets in every column (a test in Y.1) |
 
 In the total column, due to / due from and loans between funds net to zero and are left out. **CPA to confirm

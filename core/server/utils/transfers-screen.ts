@@ -45,6 +45,7 @@ function wrongAccounts(state: SweepState): Line[] {
     accounts: state.accounts,
     allocations: input.allocations.filter((a) => moneyInBank(a, input.deposits)) as unknown as Parameters<typeof wrongAccountLines>[0]["allocations"],
     expenses: input.expenses,
+    loans: input.loans,
     transfers: input.transfers as BetweenTransferRow[],
     funds: input.funds,
   }).lines.map((l) => ({ from: l.holder, to: l.owner, amountCents: l.amountCents, coveredCents: l.coveredCents, uncoveredCents: l.uncoveredCents }));
@@ -70,7 +71,7 @@ async function sharedFloor(orgId: string, state: SweepState) {
     readItems("bank_accounts" as never, { filter: { organization: { _eq: orgId }, id: { _eq: account.id } } as never, fields: ["id", "balance_current"] as never, limit: 1 })
   )) ?? []) as any[];
   const rows = await readFundRows(orgId);
-  const balances = fundBalances({ funds: rows.funds as FundRow[], allocations: rows.allocations, expenses: rows.expenses, transfers: rows.transfers, coveredFees: rows.coveredFees });
+  const balances = fundBalances({ funds: rows.funds as FundRow[], allocations: rows.allocations, expenses: rows.expenses, transfers: rows.transfers, coveredFees: rows.coveredFees, loans: rows.loans });
   const short = sharedShortfall(
     row?.balance_current == null ? null : cents(row.balance_current),
     balances.filter((b) => state.shared.has(b.fundId)).map((b) => cents(b.balance))

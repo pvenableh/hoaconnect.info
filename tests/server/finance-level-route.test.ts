@@ -27,7 +27,7 @@ beforeAll(async () => {
     return { isAdmin: true, userId: "uA" };
   });
   vi.stubGlobal("readFundRows", async () => ({
-    funds: state.funds, allocations: state.allocations, expenses: [], transfers: [],
+    funds: state.funds, allocations: state.allocations, expenses: [], transfers: [], coveredFees: [], loans: [],
     org: state.org ? [state.org] : [], open: state.open, schedules: state.schedules,
   }));
   vi.stubGlobal("getTypedDirectus", () => ({ request: async (op: any) => (op.cmd === "read" ? state.paused : (state.writes.push(op), {})) }));

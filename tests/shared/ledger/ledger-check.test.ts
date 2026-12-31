@@ -28,7 +28,7 @@ function run(mutate?: (stored: StoredEntry[]) => StoredEntry[]) {
   const derived = deriveLedger(i);
   let stored: StoredEntry[] = planPosting(derived.entries, [], { today: i.today }).write.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, lines: e.lines }));
   if (mutate) stored = mutate(stored);
-  return checkLedger({
+  return checkLedger({ loans: [],
     derived,
     stored,
     today: i.today,
@@ -72,7 +72,7 @@ describe("checkLedger", () => {
     i.charges[1]!.amount_remaining = 100;
     const derived = deriveLedger(i);
     const stored = planPosting(derived.entries, [], { today: i.today }).write.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, lines: e.lines }));
-    const r = checkLedger({ derived, stored, today: i.today, charges: i.charges, allocations: [], funds, expenses: [], transfers: [], oneSet: { today: i.today, mode: "test", operatingFund: "OP", charges: i.charges, allocations: [], funds } });
+    const r = checkLedger({ loans: [], derived, stored, today: i.today, charges: i.charges, allocations: [], funds, expenses: [], transfers: [], oneSet: { today: i.today, mode: "test", operatingFund: "OP", charges: i.charges, allocations: [], funds } });
     expect(r.find((x) => x.rule === "R-L10")!.failures.map((f) => f.message)).toEqual(expect.arrayContaining([expect.stringContaining("Dues owed")]));
   });
 
@@ -94,7 +94,7 @@ describe("checkLedger", () => {
     i.charges[1]!.amount_remaining = 100;
     const derived = deriveLedger(i);
     const stored = planPosting(derived.entries, [], { today: i.today }).write.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, lines: e.lines }));
-    const r = checkLedger({ derived, stored, today: i.today, charges: i.charges, allocations: [], funds, expenses: [], transfers: [] });
+    const r = checkLedger({ loans: [], derived, stored, today: i.today, charges: i.charges, allocations: [], funds, expenses: [], transfers: [] });
     expect(failing(r)).toContain("R-L2");
   });
 
@@ -110,7 +110,7 @@ describe("R-L6 and R-L8", () => {
     i.charges[0]!.fund = "RS";
     const derived = deriveLedger(i);
     const stored = planPosting(derived.entries, [], { today: i.today }).write.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, entry_date: e.entry_date, lines: e.lines }));
-    const r = checkLedger({ derived, stored, today: i.today, operatingFund: "OP", charges: i.charges, allocations: i.allocations, funds, expenses: [], transfers: [] });
+    const r = checkLedger({ loans: [], derived, stored, today: i.today, operatingFund: "OP", charges: i.charges, allocations: i.allocations, funds, expenses: [], transfers: [] });
     expect(r.find((x) => x.rule === "R-L6")!.failures).toHaveLength(1);
   });
 
@@ -120,9 +120,9 @@ describe("R-L6 and R-L8", () => {
     i.allocations = [{ id: "ac", kind: "payment", amount: 340, date: "2026-05-10", transaction: "tc", payment_request: "c1", fund: "OP", member: "m1" }];
     const derived = deriveLedger(i);
     const stored = planPosting(derived.entries, [], { today: i.today }).write.map((e, n) => ({ id: `s${n}`, source_key: e.source_key, kind: e.kind, period: e.period, entry_date: e.entry_date, lines: e.lines }));
-    const r = checkLedger({ derived, stored, today: i.today, charges: i.charges, allocations: [], funds, expenses: [], transfers: [] });
+    const r = checkLedger({ loans: [], derived, stored, today: i.today, charges: i.charges, allocations: [], funds, expenses: [], transfers: [] });
     expect(r.find((x) => x.rule === "R-L8")!.failures).toHaveLength(1);
-    const fresh = checkLedger({ derived, stored, today: "2026-05-15", charges: i.charges, allocations: [], funds, expenses: [], transfers: [] });
+    const fresh = checkLedger({ loans: [], derived, stored, today: "2026-05-15", charges: i.charges, allocations: [], funds, expenses: [], transfers: [] });
     expect(fresh.find((x) => x.rule === "R-L8")!.failures).toHaveLength(0);
   });
 });

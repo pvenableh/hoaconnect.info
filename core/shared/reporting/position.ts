@@ -14,6 +14,7 @@
  *   unpaid bills the expenses page lists.
  * - Leaves: cash + dues owed − bills to pay.
  */
+import type { LoanMoneyRow } from "../loans/money";
 import { cents, fromCents } from "../money/charge-corrections";
 import { fundBalances, fundCommitted, type AllocRow, type CoveredFeeRow, type ExpenseRow, type FundRow, type TransferRow } from "../funds/balances";
 import { isCountedMoney, summariseMoney, type SummaryCharge } from "../money/summary";
@@ -36,6 +37,7 @@ export function moneyPosition(input: {
   expenses: ExpenseRow[];
   transfers: TransferRow[];
   coveredFees: readonly CoveredFeeRow[];
+  loans: readonly LoanMoneyRow[];
   charges: readonly SummaryCharge[];
   mode: "test" | "live" | null;
   leads: boolean;
@@ -43,7 +45,7 @@ export function moneyPosition(input: {
   bankCash?: number | null;
 }): MoneyPosition {
   const allocations = input.allocations.filter((a) => isCountedMoney(a, input.mode));
-  const bookCash = fundBalances({ funds: input.funds, allocations, expenses: input.expenses, transfers: input.transfers, coveredFees: input.coveredFees }).reduce((s, b) => s + cents(b.balance), 0);
+  const bookCash = fundBalances({ funds: input.funds, allocations, expenses: input.expenses, transfers: input.transfers, coveredFees: input.coveredFees, loans: input.loans }).reduce((s, b) => s + cents(b.balance), 0);
   const fromBank = input.bankCash != null;
   const cash = fromBank ? cents(input.bankCash!) : bookCash;
   const duesOwed = cents(summariseMoney({ today: input.today, allocations: [], charges: input.charges, funds: input.funds, mode: input.mode, leads: input.leads }).outstanding.amount);

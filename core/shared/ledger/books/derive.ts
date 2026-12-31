@@ -185,12 +185,14 @@ export function makeDeriveBase(input: DeriveInput) {
    * charges, not from the day it was received. Filled by `deriveAll` before the core pass (`namedLaterDays`).
    */
   const namedLater = new Map<string, string>();
-  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, landedStore, chargeById, allocsByTx, paymentEntries, namedLater };
+  /** Expenses the lender paid or added to a loan: L38 and L40 post them, never L18. Filled by `deriveAll` before the core pass. */
+  const lenderPaid = new Set<string>();
+  return { input, ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, landedStore, chargeById, allocsByTx, paymentEntries, namedLater, lenderPaid };
 }
 export type DeriveBase = ReturnType<typeof makeDeriveBase>;
 
 export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBase(input)): DeriveResult {
-  const { ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries, namedLater } = base;
+  const { ctx, entries, gaps, skipped, skip, guarded, bankRef, ownBank, landedBank, chargeById, allocsByTx, paymentEntries, namedLater, lenderPaid } = base;
 
   /** Counted payment/credit allocations of a transaction. */
   const countedAllocs = (t: SrcTransaction) =>
@@ -335,7 +337,7 @@ export function deriveLedger(input: DeriveInput, base: DeriveBase = makeDeriveBa
 
   // L18
   for (const e of input.expenses) {
-    if (e.status !== "paid" || !e.paid_date) continue;
+    if (e.status !== "paid" || !e.paid_date || lenderPaid.has(e.id)) continue;
     const fund = idOf(e.fund) ?? input.operatingFund;
     guarded("L18", `payment_expenses/${e.id}`, () => {
       const bank = bankRef(idOf(e.paid_at_bank) ?? null) ?? ownBank(fund);
@@ -384,13 +386,13 @@ export interface StoredEntry {
   /** `entry_date`, for the clearing-age rule (R-L8). */
   entry_date?: string | null;
   reverses?: string | null;
-  lines: Array<Pick<DraftLine, "account" | "fund" | "amount_cents" | "bank_account" | "counter_fund" | "charge" | "member">>;
+  lines: Array<Pick<DraftLine, "account" | "fund" | "amount_cents" | "bank_account" | "counter_fund" | "charge" | "member" | "loan">>;
 }
 
 /** The lines of an entry as one comparable string (order-free). */
-export function lineSignature(lines: readonly Pick<DraftLine, "account" | "fund" | "amount_cents" | "bank_account" | "counter_fund" | "charge" | "member">[]): string {
+export function lineSignature(lines: readonly Pick<DraftLine, "account" | "fund" | "amount_cents" | "bank_account" | "counter_fund" | "charge" | "member" | "loan">[]): string {
   return lines
-    .map((l) => [l.fund, l.account, l.amount_cents, l.bank_account ?? "", l.counter_fund ?? "", l.charge ?? "", l.member ?? ""].join("|"))
+    .map((l) => [l.fund, l.account, l.amount_cents, l.bank_account ?? "", l.counter_fund ?? "", l.charge ?? "", l.member ?? "", l.loan ?? ""].join("|"))
     .sort()
     .join("\n");
 }

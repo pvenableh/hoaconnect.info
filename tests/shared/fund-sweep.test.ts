@@ -27,7 +27,7 @@ const transfer = (from: string, to: string, amount: number, extra: Partial<Sweep
   id: `x${++n}`, from_fund: from, to_fund: to, amount, status: "done", date: "2026-12-02", source: "manual", kind: "bank_move", ...extra,
 });
 const run = (over: Partial<SweepInput>) =>
-  sweepSuggestions({ operatingFundId: "op", funds, accounts, allocations: [], transfers: [], deposits: true, ...over });
+  sweepSuggestions({ loans: [], operatingFundId: "op", funds, accounts, allocations: [], transfers: [], deposits: true, ...over });
 
 describe("moneyInBank: only money already in the bank", () => {
   it("an online payment counts once its payout is paid; a check once its deposit is closed", () => {
@@ -177,7 +177,7 @@ describe("openTransferForPair: which recorded move the bank's rows are", () => {
 });
 
 describe("likelyPairKind: what an unrecorded pair probably was (K-1)", () => {
-  const input = (over: Partial<SweepInput> = {}): SweepInput => ({ operatingFundId: "op", funds, accounts, allocations: [alloc("res", 640)], transfers: [], deposits: true, ...over });
+  const input = (over: Partial<SweepInput> = {}): SweepInput => ({ loans: [], operatingFundId: "op", funds, accounts, allocations: [alloc("res", 640)], transfers: [], deposits: true, ...over });
   const pair = (amountCents: number, fromFundId = "op", toFundId = "res") => ({ fromFundId, toFundId, amountCents });
 
   it("Reserve's own money while Operating holds that much for it, else new money", () => {

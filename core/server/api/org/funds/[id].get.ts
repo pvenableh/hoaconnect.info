@@ -44,6 +44,7 @@ export default defineEventHandler(async (event) => {
     transfers: read.transfers.filter((t) => (refId(t.from_fund) === id || refId(t.to_fund) === id) && !isBankMove(t)),
     // Online payment fees the community covered (D-4): Operating's money out.
     coveredFees: isOperating ? read.coveredFees : [],
+    loans: read.loans.filter((l) => (l.fund ?? (isOperating ? id : null)) === id),
   };
   const b = fundBalances({ funds: funds as FundRow[], ...mine }).find((x) => x.fundId === id)!;
 
@@ -89,6 +90,10 @@ export default defineEventHandler(async (event) => {
     feesByMonth.set(m, Math.round(((feesByMonth.get(m) ?? 0) + num(c.amount)) * 100) / 100);
   }
   for (const [date, amount] of feesByMonth) rows.push({ type: "expense", id: null, date, amount, title: COVERED_FEE_TITLE, vendor: null });
+  // Loan money, so the list adds up: no lender and no loan name, which an owner may not see here.
+  for (const l of mine.loans) {
+    if (l.amount && inside(l.date)) rows.push({ type: l.amount > 0 ? "loan_received" : "loan_repaid", date: l.date, amount: Math.abs(l.amount) });
+  }
   for (const t of mine.transfers) {
     const out = refId(t.from_fund) === id;
     const other = nameOf.get(refId(out ? t.to_fund : t.from_fund));

@@ -18,6 +18,7 @@ import { OPEN_CHARGE_STATUSES } from "#core/shared/money/member-balance";
 import { searchTerms } from "#core/shared/search/terms";
 import type { ReadSpec } from "./directus-graphql";
 import { leadFilter } from "./quickbooks";
+import { loanMoneySpec } from "#core/shared/loans/money";
 import { coveredFeeTxSpec } from "#core/shared/reporting/covered-fees";
 
 /** Ledger entries scored per visibility tier, newest first (the Ask fallback's window). */
@@ -211,6 +212,8 @@ export function searchSpecs(orgId: string, userId: string, q: string, now = new 
     },
     // Covered online payment fees (D-4), the read fund balances and Finances take.
     fundFeeTransactions: coveredFeeTxSpec(orgId),
+    fundLoanEntries: loanMoneySpec(orgId),
+    fundBooksStart: { collection: "hoa_organizations", filter: { id: { _eq: orgId } }, fields: ["id", "books_start_date"], limit: 1 },
     // Money in this month: the Money hub's allocation rows and the charges due this month.
     monthAllocations: {
       collection: "payment_allocations",
