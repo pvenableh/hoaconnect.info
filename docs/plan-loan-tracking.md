@@ -662,3 +662,7 @@ with a ledger needs `pnpm ledger:rebuild`.
 
 **Waiting:** S7 (LN.6, LN.9) starts when Peter sends a message to the conductor's session.
 
+**S4's fix (2026-12-31):** `43b4e456` adds the two loan pages to the navigation test's fixture and is merged;
+it passes on `main`. Owners can open the pages' addresses, as with other Finances subpages, but the server
+refuses their reads and writes.
+
