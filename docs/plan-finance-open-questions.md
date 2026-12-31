@@ -339,6 +339,10 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
   again. Accepted: on two servers within milliseconds, a pass could still land just after an answer.
 - Writing an answer down from an old screen is 409 with the question as it is, before 403.
 
+**Design approved (Peter, 2026-12-31), as drawn in the mockup and §14.5.** Where they differ from §3
+above, they win: "Give Access Again" replaces Renew Access, a helper keeps a "Questions You Answered"
+link, and an asker may tick rows in a closed year, only to ask about them.
+
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 
 **Useful early:** after OQ.4 a question with no row can be asked, answered and closed. The former
