@@ -929,6 +929,291 @@ the answer in and shows the same preview; nothing is saved until Label N Rows.
 - Gates and cost as `POST review`: `requireAiAccess` (spends), the community's credits, one line of
   AI history without the sentence. Model: the standard tier.
 
+### 14.5 Open questions
+
+A question put to a named person about the old finances (`docs/plan-finance-open-questions.md`; routes
+and rules are OQ.2). Mockup: `docs/mockup-finance-open-questions.html`. OQ.4 builds everything here not
+marked **OQ.5**. Words in quotes are the exact copy. `{name}` is the person asked.
+
+**Two rules for the whole feature.** It fails on its own: a question read that is loading or fails never
+holds up or replaces Past Years. And typed words are never lost to a refusal.
+
+#### Parts
+
+All in `app/components/PastBooks/`. Nothing in `components/ui` changes.
+
+| File | What it is | Built from |
+|---|---|---|
+| `open-questions.ts` | Types of the route's answer; the pure words and grouping below | — |
+| `use-open-questions.ts` | One store, made in `Worksheet.vue` and passed as `:store`: `answer`, `failed`, `load()`, `replace(question)`, `drafts`, `kept` | — |
+| `QuestionsWaiting.vue` | "Waiting for you" | `ios-card p-4 space-y-3`, as `Questions.vue` |
+| `QuestionList.vue` | "Open questions" | `ios-card p-4 sm:p-6 space-y-4`, as `Helpers.vue` |
+| `QuestionCard.vue` | One question, its buttons and its forms. The same card in both lists and in a row's Notes panel (`compact`) | `AppButton`, `AppTextarea`, `Label`, native `<select>`, `useSaving` |
+| `QuestionKept.vue` | Words that could not be saved | `ios-card card-attention p-4` |
+| `AskForm.vue` | Ask a Question, and a follow-up | `AppBottomSheet`, `:detents="['large']"` |
+
+`Questions.vue` (§14.4) stays. Its title becomes "Help label these rows" (D9) and its count
+"{n} left · most money first".
+
+#### Reading
+
+- `GET questions?orgId&closed=1`, started with the years list and not awaited by it. One read holds
+  everything; the screen filters. It is read again, quietly, after each write here and after Helpers
+  grants, renews or takes back.
+- **Loading:** nothing is drawn, no spinner. **`ready: false`:** nothing is drawn, ever.
+- **Failed:** one line under the header, `role="alert"`, `text-sm text-destructive`: "Questions could not
+  be loaded." and a link button "Try Again". If an earlier answer is on screen, it stays.
+- Changing community empties the store, drafts included.
+
+#### Order on the page
+
+Header → helper banner → failed line → kept words → **Waiting for you** → **Open questions** → Helpers →
+start line and the rest, as today. While Open questions is open, Waiting for you is not drawn: its
+questions are in that list, so none shows twice there. These sections also show when there is no start date or
+no past year yet.
+
+#### Header button
+
+"Open Questions · 5", just before **Helpers**: `variant="ghost" size="sm"`, `aria-expanded`,
+`data-testid="questions-toggle"`. The number is every question not closed; at zero it reads "Open
+Questions". Shown when `ready` and the viewer is not a helper (`!helperView`). It opens the section in
+the page, as Helpers does. Opening moves focus to the section's heading (`tabindex="-1"`).
+
+#### Waiting for you
+
+Drawn only when `waiting` is not empty. Heading (`h2 type-card`) "Waiting for you", count beside it in
+`type-meta`: "2". Cards in the order `waiting` gives, divided by `divide-y`, no card inside a card.
+
+**A helper** has no Open questions list, so what they answered earlier is one line below the card (or
+alone, when nothing waits): a link button "Questions You Answered · 2", `aria-expanded`, opening the
+same cards, answered then closed, newest first. Not drawn at zero.
+
+#### One question (`QuestionCard`)
+
+From top to bottom:
+
+1. The question: `text-sm font-medium t-text whitespace-pre-line break-words`, `tabindex="-1"`. Over 6
+   lines it is clamped, with a link button "Show All" / "Show Less".
+2. Who and when, `text-xs t-text-muted`: "Pat Lee asked · Dec 31 · 3 days ago". Days are whole days from
+   `askedAt`: "today", "yesterday", "{n} days ago". In `compact` it starts "Pat Lee asked {name}".
+3. What it is about, `text-sm t-text-muted tabular-nums`, one line each, only what is set, never in
+   `compact` for the rows:
+   - year and account, on one line: "About 2024 · Operating checking ••4417", or either alone;
+   - statement: "Statement, Mar 1 to Mar 31, 2024" with a link "Download CSV" (`rowsCsvUrl` with
+     `{ statement }`, `accountId` from the statement); removed: "Statement, Mar 1 to Mar 31, 2024. It was
+     removed." and no link;
+   - rows: the first 3, each its `text`, or the route's `note` when it has no text. A removed row is its
+     text, then "This row was removed with its statement." More than 3: link button "Show All {n} Rows".
+4. A follow-up: "Follows up: {first 80 characters of the first question}…". Only when `follows` is among
+   the questions read.
+5. The answer, when there is one: a block with `border-l-2 pl-3`, first "{name} answered · Jan 2", "You
+   answered · Jan 2" for the person themselves, or "Written down by Pat Lee, for {name} · Jan 2"; then
+   the answer, `whitespace-pre-line`, clamped as 1.
+6. When closed: "Closed by Pat Lee · Jan 4", then the closing note on its own line.
+7. Access, only when `state` is `open`, `access` is set and `access.open` is false: `text-sm
+   text-warning`, "{name}'s access ended Dec 12." or, with no date, "{name} can no longer open Past
+   Years." Under it, "Give Access Again" (needs `canGrant` and `askedFor.memberId`) and "Ask Someone
+   Else".
+8. The buttons, in one wrapping row, then the form that is open.
+
+| Shown when | Button | Variant |
+|---|---|---|
+| `can.answer`, open | Answer | default |
+| `can.answer`, answered | Change My Answer | outline |
+| `can.close`, answered | Close Question | default |
+| `can.writeDown`, open | Write Down an Answer | outline |
+| `can.writeDown`, answered | Change the Answer | outline |
+| `canAsk`, answered or closed | Ask a Follow-up | ghost |
+| `can.pass`, and 7 is not shown | Ask Someone Else | ghost |
+| `can.close`, open | Close Question | ghost |
+| a row is `here`, not `compact` (**OQ.5**) | See the Row / See the {n} Rows | ghost |
+
+In that order. `size="sm"`, `min-h-11 sm:min-h-0`. While a form is open the row of buttons is hidden, so
+the form's own button is the only filled one. One form open per card.
+
+#### The forms in a card
+
+Each opens in place, at both widths. `:ref="saving.root"`, `Label` over the field, the message line
+(`text-sm text-destructive`, `role="alert"`), then Cancel (ghost) and the save button (default) on the
+right. The save button is disabled while the needed field is empty, or unchanged when changing an answer.
+
+| Form | Label | Placeholder | Line under the field | Save button | Toast |
+|---|---|---|---|---|---|
+| Answer | Your answer | What you remember, even if you are not sure | The board, admins and the bookkeeper can read it. You can change it until the question is closed. | Save Answer | Answer saved |
+| Change my answer | Your answer | — (filled in) | Same | Save Answer | Answer saved |
+| Write down | What {name} said | What they told you, by phone or in person | It shows as written down by you, for {name}. | Save Answer | Answer written down |
+| Change the answer | What {name} said | — (filled in) | Same | Save Answer | Answer saved |
+| Ask someone else | Who to ask instead | the people list | It will no longer wait for {name}. | Ask This Person | Now waiting for {new name} |
+| Close, answered | Closing note (optional) | — | {name} can read this note. A closed question is kept, but does not open again. | Close Question | Question closed |
+| Close, open | Why close it without an answer? | We found the invoice | Same | Close Question | Question closed |
+
+Answers are `rows="4"`, notes `rows="2"`. `maxlength` is 4,000 and 2,000; from 200 left the line under
+the field ends "{n} characters left". After a save the route's `question` replaces the one on screen.
+
+#### Open questions
+
+Heading "Open questions". Under it, `text-sm t-text-muted`: "Questions about the old finances, and who
+each one waits for. They never show on owners' pages." On the right, for askers (`canAsk`): **Ask a
+Question** (default, `size="sm"`).
+
+Groups, each an `h3 type-micro` with its count, questions inside oldest first, `divide-y`:
+
+1. "Waiting for you · 1": open, `askedFor.isMe`;
+2. "Waiting for {name} · 2": open, one group per person asked, by name;
+3. "Answered, to read and close · 1";
+4. "Closed · 8", newest first, only with the switch on.
+
+At the foot, `AppSwitch` "Show closed questions", as the Helpers switch is laid out; not drawn when none
+is closed. **Empty**, nothing open: `AppEmptyState` icon `lucide:message-circle-question`, title "No open
+questions", description "Ask someone who knows the old books, such as a former treasurer." for askers,
+"Questions the board asks about the old finances show here." for others.
+
+#### Ask a Question
+
+`AppBottomSheet`, a sheet on a phone and a dialog on the desk. Title "Ask a question"; "Ask about 4 rows"
+from rows; "Ask a follow-up".
+
+| Field | Detail |
+|---|---|
+| **Who to ask** | `<select>`, first option "Choose a person". An `<optgroup>` per group from `GET questions/people`, read when the sheet opens; helpers read "Sam Ortiz · until Mar 1". While loading: disabled, "Loading people…". Failed: "The list of people could not be loaded." and "Try Again" in its place. Under it, a link button "Not listed? Give Them Access First" |
+| **Question** | `AppTextarea rows="4"`, 2,000. Placeholder "What was this payment for?" |
+| **About** | From rows: the first 3 rows' words and "and {n} more", no fields. Otherwise three selects, "Year (optional)", "Account (optional)" and, once an account with imported statements is chosen, "Statement (optional)" ("Mar 1 to Mar 31, 2024"). First options "Any year", "Any account", "Any statement". Accounts and statements come from `past` (`canUpload` only); without it, accounts are the shown year's and there is no statement. Changing the account clears the statement |
+| Line at the end | "The board, admins and the bookkeeper can read this too. It never shows on owners' pages." |
+
+Footer: Cancel, **Ask**. Disabled until there is a person and a question. It sends `rowIds` only when
+asked from rows, and then no year, account or statement. Toast: "Question saved. {name} sees it in Past
+Years." (OQ.6 adds the bell and changes nothing here.) On success the sheet closes and its draft is
+cleared.
+
+**A follow-up** shows the first question and its answer above the fields, clamped to 3 lines. The same
+person is chosen if they are still in the list, else nobody. No About fields: "About the same rows, year
+and account as the first question." It sends `follows` and the first question's year, account and
+statement (left out when removed), never `rowIds`; the server takes the rows.
+
+**Give them access first.** The sheet closes with its draft kept. Helpers opens, scrolled to, with its
+Add a Helper sheet open. Helpers shows a line at its top while a question is parked: "Your question is
+kept." with a link button "Go Back to Your Question". When access is granted, the person is chosen in the
+draft and the question's sheet opens again. The same link under **Ask someone else** returns to that
+form. "Give Access Again" opens Add a Helper with the person chosen; if they are not in its list, no one
+is chosen and the sheet says "{name} is not an active member with a login. Invite them first."
+`Helpers.vue` gains props `start?: { memberId?: string; name?: string }` and `parked?: boolean`, and
+emits `granted(memberId)`, `changed` and `back`.
+
+#### `seen`, refusals and typed words
+
+- `seen` is the `version` of the question **as the card draws it when the button is pressed**.
+- What is typed is kept in `store.drafts`, by `"{question id}:{form}"`; the ask sheet's by `"new"` and
+  `"follow:{id}"`. So closing a section, changing year or a reread loses nothing. A draft is cleared when
+  it is saved, or on Cancel. Cancel with words typed asks through `useConfirm`: "Discard what you typed?",
+  "Discard", "Keep Writing". While any draft has words, `useUnsavedWork().guardUnsaved` holds app updates
+  back. A page reload does lose them.
+- **Every refusal** leaves the form open with its words, and shows the route's own sentence (`errorOf`) on
+  the message line. That covers QuickBooks leading, the demo community, a person who cannot be asked, a
+  row now after the start and a failed connection; the screen has no flag for these and hides nothing.
+- **409 with `data.question`** also replaces the question on screen. If the same action is still in the
+  new `can`, the form stays and the next press sends the new `version`. The route says: "This question
+  changed since you opened it. Read it as it is now, then try again."
+- **The action is gone** (closed, passed on, `their_answer`, `not_yours`, 404, access ended): the form
+  closes and its words move to `QuestionKept`, under the header. It takes focus and scrolls into view.
+
+| Reason | `QuestionKept` says |
+|---|---|
+| `closed` | "This question was closed while you were writing. Your words were not saved." |
+| `their_answer`, or `answered` on Ask Someone Else | "{name} answered while you were writing. Your words were not saved." |
+| `not_found`, `not_yours` | "This question is no longer waiting for you. Your words were not saved." |
+| any other 403 | The route's sentence, then "Your words were not saved." |
+
+Below it the question in `t-text-muted`, the words in a read-only `AppTextarea` labelled "What you wrote",
+and the buttons **Copy** (outline; reads "Copied" for 2 seconds), **Ask a Follow-up** (askers, when the
+question is still readable) and **Done** (ghost, clears it). With no words typed (Ask Someone Else, or an
+empty note) it is a `toast.error` of the same first sentence instead. A reread that removes the action
+from an open form does the same.
+
+- **Access ended while on the page.** The next read or write is refused as above. On a reload, Past Years
+  shows its own "Past Years isn't available". Kept words stay until the page is left.
+
+#### On a row (OQ.5)
+
+- **Ask**: `AppButton size="sm" variant="ghost"`, just before **Notes**, `min-h-11` on a phone,
+  `aria-label="Ask about {date}, {name}"`. Shown when `ready`, `canAsk` and the year is not earlier
+  records (`source !== 'reference_ledger'`). It works in a closed year and on a locked row.
+- **Mark**, beside "2 notes", same style: "Question for Sam Ortiz", "Question for you", or "Sam Ortiz
+  answered". Two or more not closed: "2 open questions". Closed ones leave no mark.
+- **Notes panel**: above the notes, `p type-micro` "Questions" and this row's questions as `compact`
+  cards, closed ones too, newest first; then `p type-micro` "Notes". Neither heading when the row has no
+  question. The panel opens for anyone who can note, as today.
+- **`PastRow.questions?: { id, state, forName, forMe }[]`**, not-closed ones, is written onto the year's
+  rows by a watcher on the store and the year. Never copy the rows: labelling changes them in place.
+
+**Ticked rows.** In the bar, after Label: **Ask About 4 Rows** (outline, `size="sm"`). Over 100 ticked it
+is disabled and the bar adds "Ask about 100 rows or fewer." After the question is saved the ticks are
+cleared. An open year ticks as today. In a **closed year** an asker on the desk may now tick, every row,
+and the bar shows only Select all shown, the count, Ask About N Rows and Clear Selection: no labelling,
+no Split by Fund, no Tick by amount, and the label form never docks. No ticking on a phone.
+
+**See the Rows.** Goes to Rows, view All, clears the filters and sets `only` to the `here` rows. Rows in
+several years open the first year; a line above the list says "2 more rows are in 2023." with "Show
+2023" per year. For this `rowOut` adds each `here` row's `year` (`fiscalYearOf`, with the start month the
+gate already reads): the one route change in OQ.5, with its test. Changing year this way keeps the filter.
+
+**The `only` chip** takes its words from what set it, in `onlyText`: labelling "Rows you just labelled";
+a question "Question: {first 40 characters}", with "…" when cut. Clearing `only` clears `onlyText`.
+
+**View** `question`, "Has an open question", after `notes` in `VIEWS` and in `VIEWS_WHEN_ANY`. Keeps a row
+whose `questions` is not empty.
+
+#### A link to one question
+
+`?question=<id>` (the bell, OQ.6): after the read, open the place that holds it (Waiting for you; else
+Open questions, with closed ones shown if it is closed; for a helper, Questions You Answered), scroll to
+it and focus its words. Not found: `role="status"` line where the failed line goes, "That question can't
+be shown. It may have been put to someone else." Then take `question` out of the address.
+
+#### Finances (OQ.6)
+
+Under `MonthCheckLine`, same card and shape, icon `lucide:message-circle-question`, chevron, a link to
+Past Years: "1 finance question waits for you" / "{n} finance questions wait for you" (`waiting.length`).
+Board view only. Nothing while loading, at zero or on a failed read.
+
+#### Focus and keyboard
+
+| When | Focus goes to |
+|---|---|
+| A form opens | Its first field |
+| Saved, the card stays | The question's words |
+| Saved, the card leaves the section | The next card's words, else the section's heading, else the page's heading |
+| Cancel | The button that opened the form |
+| The ask sheet closes | The button that opened it (the sheet does this) |
+
+Escape in a form is Cancel. ⌘↩ or Ctrl+↩ in a text field saves. The desk keys of the row list (`h`, `c`,
+Space, Enter, arrows) do nothing inside a question, a form or a button: `onKeydown` returns early when the
+target is in `[data-question-card]`. Targets are 44 px on a phone. No state is said by colour alone.
+
+#### Widths
+
+- **375:** one column. Card buttons wrap; the form's buttons sit on the right. The header's buttons wrap as
+  today. Ask is a full-height sheet. No ticking.
+- **1280:** the same sections across the page; text columns and forms are at most `max-w-2xl`. In the ask
+  dialog Year and Account share a row. Nothing is docked beside the rows.
+
+#### What each person sees
+
+| | Asker | Rest of the board, bookkeeper, admitted manager | Helper |
+|---|---|---|---|
+| Open Questions button and list | Yes | Yes, no Ask, Close or Ask Someone Else | No |
+| Waiting for you | Put to them, and answers to theirs | Put to them | Put to them |
+| Ask on rows | Yes | No | No |
+| Row mark, Notes panel | Every question | Every question | Only their own |
+
+#### Tests
+
+OQ.4: loading, not ready and failed draw no section and never hide the years; card absent when nothing
+waits; the list grouped by person; ended access shows both ways on; a helper sees no button and no
+people read is made; each refusal reason keeps the words (form or `QuestionKept`) and the next save sends
+the new `version`; parking a question for Helpers brings it back with the person chosen.
+OQ.5: `VIEWS` keeps open and answered, not closed; ticked rows send those ids; a closed year ticks but
+never docks the label form; the chip names what set it; a removed row shows its words; rows in two years.
+
 ---
 
 ## 15. Build order (replaces the plan's PB.1–PB.9 rows)

@@ -1,7 +1,7 @@
 # Plan — Open questions about past finances
 
 Written 2026-12-31. The schema (OQ.1) was applied and the rules and routes (OQ.2) were built the same
-day; there are no screens yet. Builds on
+day, and reviewed with the screens designed (OQ.3, `spec-past-books.md` §14.5); no screen is built yet. Builds on
 `spec-past-books.md` (§11 who and gates, §15 PB.11 helpers) and `plan-past-years-questions.md`.
 
 **Aim:** an admin, the President, the Treasurer or the Secretary asks a named person a question about
@@ -309,7 +309,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | **OQ.0** ✓ built 2026-12-31 | Sonnet | "Has a note" view (§8). No schema, so it can go first or alone | `VIEWS` unit test: a row with and without notes, combined with a month and a search. Worksheet test: the tab is hidden at zero and stays while chosen |
 | **OQ.1** ✓ applied 2026-12-31 | Sonnet | The schema script, types and export entries. (`questionsReady()` moves to OQ.2, its first user.) | Script against a fake client: a dry run makes only GETs, a second run changes nothing, a field of another type stops it, a policy on either collection stops it. Export completeness test names both collections |
 | **OQ.2** ✓ built 2026-12-31 | Sonnet | `open-questions.ts` (states, who may do what, who waits, who can be picked), `canAsk`, and the routes except files | Pure: every allowed and refused state change. Access: each role against each action, including a switched-on manager who may not ask. Routes: a helper gets only their own and 404 for others; an expired, taken-back or inactive helper gets nothing; a live row or another community's row, year, account or statement is refused; 409 on a stale answer or close; QuickBooks and demo refusals; a helper's answer is logged |
-| **OQ.3** | Opus | Review of OQ.2 for leaks, then the screen design at 375 and 1280, written into `spec-past-books.md` §14.5 | A test for each leak found. My account's Earlier History answer is identical with and without questions. The design is shown to Peter before OQ.4 |
+| **OQ.3** ✓ done 2026-12-31 | Opus | Review of OQ.2 for leaks, then the screen design at 375 and 1280, written into `spec-past-books.md` §14.5, with `docs/mockup-finance-open-questions.html` | A test for each leak found. My account's Earlier History answer is identical with and without questions. The design is shown to Peter before OQ.4 |
 | **OQ.4** | Sonnet | "Waiting for you", Open Questions, the ask form, answer, close, pass on, write down, follow up. The D9 rename | Component tests: card absent when nothing waits; list grouped by person; ended access shows its two ways on; a helper sees no Open Questions button; a refusal shows in the form and keeps what was typed |
 | **OQ.5** | Sonnet | On rows: Ask on one row or many, the row's mark, questions in the Notes panel, See the Rows, the "Has an open question" view | `VIEWS`: open and answered kept, closed not. Worksheet: asking about ticked rows sends those ids; the chip names what set it; a removed row shows its `row_text` |
 | **OQ.6** | Sonnet | Bell notices with their link, and the Finances line | Notice test: `push: false`, no `email`, no question text, name of a home or amount in it; asking yourself sends nothing. Bell test: the row opens the question. Finances: absent for owners, at zero and when the read fails |
