@@ -244,6 +244,24 @@ describe("retrieveLedgerContext — the visibility boundary", () => {
   });
 });
 
+describe("retrieveLedgerContext — a past books helper's work", () => {
+  const note = { ...entry("e-note", "board", "2026-11-21T00:00:00Z", "Dana Ruiz (past books helper) noted Mar 3, 2026 ZELLE FROM J SMITH (+$1,280.00)."), event_type: "past_helper_noted", payload: { row_ids: ["t1"], note: "Paid the elevator loan" } };
+  const MANAGER: LedgerViewer = { ...NO_ACCESS, isMember: true, isManager: true };
+
+  it.each(["vector", "lexical"])("%s: gives a manager who cannot open Past Years no note and no bank row", async (mode) => {
+    ragConfigured = mode === "vector";
+    ledger = [note];
+    chunks = [chunk("e-note", "board", 0)];
+    const question = "What was noted by the past books helper?";
+    const seen = await ask(MANAGER, question);
+    expect(seen.mode).toBe(mode);
+    expect(seen.entries.map((e) => e.summary)).toEqual(["Dana Ruiz (past books helper) noted a past bank row."]);
+    expect(JSON.stringify(seen)).not.toMatch(/smith|1,280|elevator/i);
+    const full = await ask({ ...MANAGER, readsPastBooks: true }, question);
+    expect(full.entries.map((e) => e.summary)).toEqual([note.summary]);
+  });
+});
+
 // ── Retrieval: vector path details ───────────────────────────────────────────
 
 describe("retrieveLedgerContext — the vector path", () => {

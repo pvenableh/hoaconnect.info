@@ -145,6 +145,7 @@ export default defineEventHandler(async (event) => {
     isMember: membership.isMember === true,
     isBoard: boardTitle !== null,
     isManager: grants !== null,
+    readsPastBooks: found.viewer.ledger.readsPastBooks,
   };
 
   // A stranger who guesses a slug gets a closed door, not an empty answer.

@@ -18,8 +18,11 @@ export type AiSurfaceKey = "ask" | "assistant";
 
 /** The visibility a cached answer is shared within. */
 export function viewerTiers(viewer: SearchViewer): string {
+  const ledgerTiers = visibleTiersFor(viewer.ledger);
   return tiersKey({
-    ledgerTiers: visibleTiersFor(viewer.ledger),
+    ledgerTiers,
+    // Their own copies: an answer worded from a helper's note must not reach a manager who cannot open Past Years.
+    pastWithheld: ledgerTiers.includes("board") && viewer.ledger.readsPastBooks !== true,
     governing: readsGoverning(viewer),
     staff: viewer.admin || viewer.ledger.isBoard || viewer.ledger.isManager,
   });

@@ -158,6 +158,19 @@ describe("Guided search — member-safe results", () => {
     expect(found("jane doe", viewer(["member", "board_member"]))).toEqual(["o"]);
   });
 
+  it("a helper's note and its bank row are found by whoever opens Past Years, never by a manager who cannot", () => {
+    const ledger = [{ id: "n", visibility: "board", event_type: "past_helper_noted", occurred_at: "2026-12-01T00:00:00Z", actor_name: "Sam Ray", summary: "Sam Ray (past books helper) noted Mar 3, 2026 ZELLE FROM J SMITH (+$1,280.00).", payload: { row_ids: ["t1"], note: "Paid the elevator loan" } }];
+    const found = (q: string, v: typeof owner) => buildPassages(q, { ledger }, v, {}, now);
+    const manager = (grants: Record<string, boolean>, modules?: unknown) => viewer(["member"], { grants, modules });
+    for (const v of [viewer(["admin"]), viewer(["member", "board_member"]), manager({ bookkeeper: true }), manager({}, { managers_may_grant_past_helpers: true })]) {
+      expect(found("zelle smith", v)[0]?.text).toContain("SMITH");
+      expect(found("elevator loan", v)).toHaveLength(1);
+    }
+    expect(found("zelle smith", manager({}))).toEqual([]);
+    expect(found("elevator loan", manager({}))).toEqual([]);
+    expect(found("sam ray noted", manager({}))[0]?.text).toBe("Sam Ray (past books helper) noted a past bank row.");
+  });
+
   it("with every money surface off, residents get no ledger passage and the board keeps the record", () => {
     const ledger = [{ id: "open", visibility: "owners", event_type: "payment_recorded", occurred_at: "2026-12-01T00:00:00Z", summary: "Delinquency plan agreed" }];
     // Reports are every level's floor and have no switch: only HOA Connect's lock closes them.

@@ -179,6 +179,10 @@ describe("the answer cache", () => {
     expect(tiersKey({ ledgerTiers: ["owners", "board"], governing: true, staff: true })).toBe(
       tiersKey({ ledgerTiers: ["board", "owners"], governing: true, staff: true }),
     );
+    // A manager who cannot open Past Years never shares an answer with the board.
+    expect(tiersKey({ ledgerTiers: ["owners", "board"], governing: true, staff: true, pastWithheld: true })).not.toBe(
+      tiersKey({ ledgerTiers: ["owners", "board"], governing: true, staff: true }),
+    );
     expect(tiersKey({ ledgerTiers: ["owners"], governing: false, staff: false })).not.toBe(
       tiersKey({ ledgerTiers: ["owners", "board"], governing: false, staff: false }),
     );

@@ -62,7 +62,7 @@ function ownerEntry<T extends Entry>(entry: T, people: RegExp | null): T {
  * the answer, the note and the bank row the summary names (payer and amount)
  * go. The summary is written afresh, never cut, so no stored wording gets by.
  */
-export const withoutPastWork = <T extends Entry>(entries: readonly T[]): T[] =>
+const withoutPastWork = <T extends Entry>(entries: readonly T[]): T[] =>
   entries.map((e) => {
     const { answer: _answer, note: _note, ...payload } = (e.payload ?? {}) as Record<string, unknown>;
     const who = `${e.actor_name || "Someone"} (past books helper)`;
@@ -73,9 +73,13 @@ export const withoutPastWork = <T extends Entry>(entries: readonly T[]): T[] =>
     return { ...e, summary: `${who} suggested labels for ${n === 1 ? "a past bank row" : n ? `${n} past bank rows` : "past bank rows"}.`, payload };
   });
 
-/** Entries as this viewer reads them: unchanged for anyone who sees the board's tier. `members` is everyone in the community. */
+/**
+ * Entries as this viewer reads them, the one rule for the Ledger page, search and
+ * the Assistant. Unchanged for the board's tier, but for a helper's work when they
+ * cannot open Past Years. `members` is everyone in the community.
+ */
 export function entriesForViewer<T extends Entry>(entries: readonly T[], viewer: LedgerViewer, members: readonly MemberName[] | null | undefined): T[] {
-  if (visibleTiersFor(viewer).includes("board")) return [...entries];
+  if (visibleTiersFor(viewer).includes("board")) return viewer.readsPastBooks === true ? [...entries] : withoutPastWork(entries);
   const people = peoplePattern((members ?? []).map((m) => [m.first_name, m.last_name].filter(Boolean).join(" ")));
   return entries.map((e) => ownerEntry(e, people));
 }

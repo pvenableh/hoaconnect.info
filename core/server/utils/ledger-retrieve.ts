@@ -111,7 +111,7 @@ type ViewerCopy = (entries: readonly AskableEntry[]) => AskableEntry[];
 
 /** The entries as this viewer may read them (owner-view.ts). The members' names are read only for someone who sees owners' entries alone. */
 async function viewerCopy(orgId: string, viewer: LedgerViewer): Promise<ViewerCopy> {
-  if (visibleTiersFor(viewer).includes("board")) return (entries) => [...entries];
+  if (visibleTiersFor(viewer).includes("board")) return (entries) => entriesForViewer(entries, viewer, null);
   const members = ((await getTypedDirectus().request(
     readItems("hoa_members", { filter: { organization: { _eq: orgId } }, fields: ["first_name", "last_name"], limit: -1 } as any)
   )) ?? []) as any[];

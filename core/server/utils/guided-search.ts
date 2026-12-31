@@ -84,6 +84,7 @@ export async function runGuidedSearch(
     helps,
     sentToMe: (read.delivered ?? []).map((r) => String(r.email?.id ?? r.email)),
     directory,
+    modules: read.org?.[0]?.modules,
   });
   if (!q) return { q: q ?? "", viewer, actors, org: read.org?.[0] ?? null, answers: [], passages: [], groups: [], extra };
 

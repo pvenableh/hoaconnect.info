@@ -45,6 +45,12 @@ export interface LedgerViewer {
   readonly isManager: boolean;
   /** Org administrator. */
   readonly isAdmin: boolean;
+  /**
+   * May open Past Years (`pastBooksAccess().canRead`). Changes no tier: without
+   * it a past books helper's lines lose the note, the answer and the bank row
+   * (owner-view.ts). Absent is no.
+   */
+  readonly readsPastBooks?: boolean;
 }
 
 export const NO_ACCESS: LedgerViewer = {
