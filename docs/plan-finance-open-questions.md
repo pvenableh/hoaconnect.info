@@ -9,11 +9,11 @@ list, with who it waits on.
 
 ---
 
-## 1. Design calls for Peter
+## 1. Design calls (all settled, Peter, 2026-12-31)
 
-Each has a recommendation, and the rest of the plan is written as if it were taken.
+Peter took every recommendation. The rest of the plan is written to them.
 
-| # | Question | Recommendation |
+| # | Question | Decided |
 |---|---|---|
 | **D1** | **Schema:** add two collections, `past_questions` and `past_question_rows` (§5)? | **Yes (Peter, 2026-12-31); applied.** Neither existing notes collection can hold a question (§4) |
 | **D2** | Which questions does a past books helper see? | Only the ones put to them. The board, admins and the bookkeeper see all of them |
@@ -163,7 +163,7 @@ and `FULL_ONLY` in the community's export, like `past_helpers`.
 | `statement` | M2O `bank_statement_imports`, SET NULL | A statement already uploaded |
 | `file` | M2O `directus_files`, SET NULL | A file the asker attached |
 | `answer` | text, null | |
-| `answer_file` | M2O `directus_files`, SET NULL | Only if D5 is yes |
+| `answer_file` | M2O `directus_files`, SET NULL | A file attached to the answer (D5) |
 | `answered_by` | M2O `directus_users`, SET NULL | Who typed it. Not the person asked means "Written down by" |
 | `answered_at` | timestamp, null | |
 | `helper` | M2O `past_helpers`, SET NULL | The grant it was answered under, if any |
@@ -248,7 +248,7 @@ questions and answers are kept on the question, not logged, as with board notes.
   `notifyUsers` turns off Directus's own notification email.
 - Someone who has muted Requests gets no bell. "Waiting for you" does not depend on it.
 
-**Email, only if D8 is yes:** `modules.past_question_emails`, off unless set, changed by an admin
+**Email, not built until a community asks (D8).** Then: `modules.past_question_emails`, off unless set, changed by an admin
 only and logged. It sends the bell's words and a link, never the question. It respects each person's
 email settings. 1033 Lenox stays off, and no script, seed or walk sets it there.
 
@@ -314,7 +314,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | **OQ.6** | Sonnet | Bell notices with their link, and the Finances line | Notice test: `push: false`, no `email`, no question text, name of a home or amount in it; asking yourself sends nothing. Bell test: the row opens the question. Finances: absent for owners, at zero and when the read fails |
 | **OQ.7** | Sonnet | Files on the question and the answer | Wrong kind and over 4 MB refused; storage counted; a helper opens only their own question's files; nothing opens after access ends; the asset proxy refuses the file |
 | **OQ.8** | Opus | Review of the whole, the full test suite, and a walk as asker, helper, director, bookkeeper and owner | Everything passes. The owner finds no trace. Guides and release notes are updated |
-| OQ.9 | Sonnet | The optional email, only if D8 is yes | Off unless set; only an admin changes it; the email holds no question text; a muted person gets none; no test or script sets it for 1033 Lenox |
+| OQ.9 (held, D8) | Sonnet | The optional email, only once a community asks | Off unless set; only an admin changes it; the email holds no question text; a muted person gets none; no test or script sets it for 1033 Lenox |
 
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 
