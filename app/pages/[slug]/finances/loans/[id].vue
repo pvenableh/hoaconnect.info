@@ -99,6 +99,16 @@ async function remove() {
 
       <LoanCard :loan="loan" />
 
+      <section v-if="loan.warnings.length" class="ios-card space-y-3 p-4" aria-labelledby="loan-attention" data-testid="loan-warnings">
+        <h2 id="loan-attention" class="type-card">Needs attention <span class="tabular-nums t-text-muted">{{ loan.warnings.length }}</span></h2>
+        <ul class="divide-y">
+          <li v-for="(w, i) in loan.warnings" :key="i" class="py-2 text-sm">
+            <p class="font-medium">{{ w.title }}</p>
+            <p>{{ w.words }}</p>
+          </li>
+        </ul>
+      </section>
+
       <section v-if="data.canManage && loan.waiting.length" class="ios-card space-y-2 p-4" data-testid="loan-waiting">
         <p v-if="oldCount" class="text-sm">{{ oldCount === 1 ? "1 payment is" : `${oldCount} payments are` }} labelled as other spending.</p>
         <p v-if="loan.waiting.length > oldCount" class="text-sm">{{ loan.waiting.length - oldCount === 1 ? "1 payment is" : `${loan.waiting.length - oldCount} payments are` }} not yet labelled.</p>

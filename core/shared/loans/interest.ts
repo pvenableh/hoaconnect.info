@@ -10,7 +10,7 @@ import type { DayCount, LoanBalanceFacts, LoanTerms, Movement, ScheduleLine } fr
 /** How far a figure may be from the worked-out one and still be the same: a dollar. */
 export const PAYMENT_TOLERANCE = 100;
 /** How far from a due date a bank row may be and still be that payment. */
-const DUE_WINDOW_DAYS = 15;
+export const DUE_WINDOW_DAYS = 15;
 
 /** A twelfth of the yearly rate on one balance. */
 export const monthlyInterest = (balance: number, rate: number) => Math.round((balance * rate) / 1200);

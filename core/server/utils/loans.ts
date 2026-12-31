@@ -22,7 +22,8 @@ import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-u
 import { booksStartFrom, booksStartSpecs } from "#core/shared/bank/past-rows";
 import { addDays } from "#core/shared/loans/days";
 import { planLoanRows } from "#core/shared/loans/split-rows";
-import { loanFigures, toCents, type ViewLine } from "#core/shared/loans/view";
+import { loanFigures, termsFrom, toCents, type ViewLine } from "#core/shared/loans/view";
+import { loanWarnings, type WarningAccount } from "#core/shared/loans/warnings";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
 import { capabilitiesFor } from "#core/shared/permissions";
 import { isUuid } from "#core/shared/uuid";
@@ -236,12 +237,26 @@ async function loansWith(actor: LoanActor, loans: any[]) {
     terms: of(TERMS, ["id", "loan", "from_date", "rate", "pays", "payment", "first_due", "last_due", "final_payment", "day_count", "schedule", "reason"], ["from_date"]),
     entries: of(ENTRIES, ["id", "loan", "date", "kind", "principal", "interest", "fee", "lender_owed", "lender_interest_ytd", "bank_row", "note", "voided_at"], ["date"]),
     files: of(FILES, ["id", "loan", "entry", "kind", "title", "dated"], ["dated"]),
+    accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "balance_current", "balance_at"], filter: inOrg(actor.orgId), limit: -1 },
     // Every line and row: a payment not yet split names no loan.
     lines: { collection: "bank_row_lines", fields: ["id", "loan", "row", "amount", "kind", "category", "vendor", "note", "confirmed_by", "suggested_reason"], sort: ["id"], filter: inOrg(actor.orgId), limit: -1 },
-    rows: { collection: "bank_transactions", fields: ["id", "date", "amount", "name", "merchant", "source", "vendor", "pending", "removed_at", "payee_key"], filter: inOrg(actor.orgId), limit: -1 },
+    rows: { collection: "bank_transactions", fields: ["id", "account", "date", "amount", "name", "merchant", "source", "vendor", "pending", "removed_at", "payee_key"], filter: inOrg(actor.orgId), limit: -1 },
   });
   const dateOf = new Map((rows.rows ?? []).map((r) => [String(r.id), String(r.date).slice(0, 10)]));
   const bankRows = loanRowsOf(rows.rows ?? [], rows.lines ?? [], actor.booksStart);
+  const accountOf = new Map((rows.rows ?? []).map((r) => [String(r.id), idOf(r.account)]));
+  const lastRow = new Map<string, string>();
+  for (const r of rows.rows ?? []) {
+    const account = idOf(r.account);
+    const date = String(r.date).slice(0, 10);
+    if (account && !r.removed_at && !r.pending && date > (lastRow.get(account) ?? "")) lastRow.set(account, date);
+  }
+  const accounts = new Map<string, WarningAccount>(
+    (rows.accounts ?? []).map((a) => [
+      String(a.id),
+      { name: [a.name, a.mask ? `••${a.mask}` : ""].filter(Boolean).join(" "), balance: toCents(a.balance_current), asOf: a.balance_at ? String(a.balance_at).slice(0, 10) : null, lastRow: lastRow.get(String(a.id)) ?? null },
+    ]),
+  );
 
   return loans.map((loan) => {
     const mine = (list: any[] | undefined) => (list ?? []).filter((r) => idOf(r.loan) === loan.id);
@@ -252,6 +267,33 @@ async function loansWith(actor: LoanActor, loans: any[]) {
     const terms = mine(rows.terms);
     const plan = planLoanRows({ loan: splitLoanOf(loan, terms, mine(rows.entries)), onlyLoan: loans.length === 1, rows: bankRows });
     const waiting = plan.rows.map((p) => ({ date: p.row.date, cents: -p.row.cents, name: p.row.name, needsInterest: p.left === "not_known", old: p.old }));
+    const entries = mine(rows.entries);
+    const figures = loanFigures({ loan, terms, entries, lines, today: actor.today, waiting });
+    const entryAccount = new Map(entries.map((e) => [String(e.id), idOf(e.bank_account) ?? accountOf.get(idOf(e.bank_row) ?? "") ?? null]));
+    const warnings =
+      loan.status === "active"
+        ? loanWarnings({
+            today: actor.today,
+            lenderName: loan.lender?.name ?? null,
+            startDate: String(loan.start_date).slice(0, 10),
+            openingOwedOn: loan.opening_owed_on ? String(loan.opening_owed_on).slice(0, 10) : null,
+            owed: figures.owed,
+            payFrom: idOf(loan.pay_from),
+            autopayRequired: !!loan.autopay_required,
+            drawUntil: loan.draw_until ? String(loan.draw_until).slice(0, 10) : null,
+            depositRequired: toCents(loan.deposit_required),
+            depositAccounts: Array.isArray(loan.deposit_accounts) ? loan.deposit_accounts.map(String) : [],
+            depositNote: loan.deposit_note ?? null,
+            rateIfBroken: loan.rate_if_broken ?? null,
+            terms: terms.map(termsFrom).sort((a, b) => a.from.localeCompare(b.from)),
+            accounts,
+            payments: figures.happened.flatMap((h) => (h.kind === "payment" || h.kind === "early_paydown" ? [{ date: h.date, accountId: h.from === "bank" ? (accountOf.get(h.id) ?? null) : (entryAccount.get(h.id) ?? null) }] : [])),
+            waiting,
+            next: figures.next,
+            paidOffBy: figures.paidOffBy,
+            check: figures.check,
+          })
+        : [];
     return {
       id: loan.id as string,
       title: loan.title as string,
@@ -279,7 +321,9 @@ async function loansWith(actor: LoanActor, loans: any[]) {
       files: mine(rows.files).map((f) => ({ id: f.id as string, kind: f.kind as string, title: (f.title ?? "Document") as string, dated: f.dated ? String(f.dated).slice(0, 10) : null, entry: idOf(f.entry) })),
       /** Payments to this lender still to be split, oldest first. */
       waiting,
-      ...loanFigures({ loan, terms, entries: mine(rows.entries), lines, today: actor.today, waiting }),
+      ...figures,
+      /** Worst first; the board's alone, as this whole answer is. */
+      warnings,
     };
   });
 }

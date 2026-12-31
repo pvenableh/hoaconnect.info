@@ -20,6 +20,7 @@ import SpendingGlance from "~/components/Finances/SpendingGlance.vue";
 import WhereItWent from "~/components/Finances/WhereItWent.vue";
 import YearCompare from "~/components/Finances/YearCompare.vue";
 import LoanCard from "~/components/Finances/Loan/LoanCard.vue";
+import LoanWarningLine from "~/components/Finances/Loan/LoanWarningLine.vue";
 import type { LoanCardData } from "#core/server/utils/finance-loans";
 import { money } from "~/components/Finances/money";
 
@@ -207,6 +208,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 
         <MonthCheckLine v-if="board && selectedOrgId" :org-id="selectedOrgId" />
         <QuestionsLine v-if="selectedOrgId" :org-id="selectedOrgId" :board="board" />
+        <LoanWarningLine v-if="board && data.loans && selectedOrgId" :org-id="selectedOrgId" />
 
         <section v-if="data.position" class="ios-card p-4 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Where things stand today" data-testid="finances-position">
           <div>
