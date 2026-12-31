@@ -315,7 +315,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | **OQ.5** ✓ built 2026-12-31 | Sonnet | On rows: Ask on one row or many, the row's mark, questions in the Notes panel, See the Rows, the "Has an open question" view | `VIEWS`: open and answered kept, closed not. Worksheet: asking about ticked rows sends those ids; the chip names what set it; a removed row shows its `row_text` |
 | **OQ.6** ✓ built 2026-12-31 | Sonnet | Bell notices with their link, and the Finances line | Notice test: `push: false`, no `email`, no question text, name of a home or amount in it; asking yourself sends nothing. Bell test: the row opens the question. Finances: absent for owners, at zero and when the read fails |
 | **OQ.7** ✓ built 2026-12-31 | Sonnet | Files on the question and the answer | Wrong kind and over 4 MB refused; storage counted; a helper opens only their own question's files; nothing opens after access ends; the asset proxy refuses the file |
-| **OQ.8** reviewed 2026-12-31; walk still to do | Opus | Review of the whole, the full test suite, and a walk as asker, helper, director, bookkeeper and owner | Everything passes. The owner finds no trace. Guides and release notes are updated |
+| **OQ.8** reviewed 2026-12-31; walked as asker, helper and owner; director and bookkeeper still to walk | Opus | Review of the whole, the full test suite, and a walk as asker, helper, director, bookkeeper and owner | Everything passes. The owner finds no trace. Guides and release notes are updated |
 | OQ.9 (held, D8) | Sonnet | The optional email, only once a community asks | Off unless set; only an admin changes it; the email holds no question text; a muted person gets none; no test or script sets it for 1033 Lenox |
 
 **Settled while building OQ.2** (check in OQ.3):
@@ -388,6 +388,18 @@ their own answer. The test questions, files and notices were removed.
 
 Left as they are: an answer whose asker has gone waits only under "Answered, to read and close", in nobody's
 "Waiting for you"; the export's full copy has the questions and not their files, and does not say so.
+
+**Walked in OQ.8** (2026-12-31, `payments-test`). As asker: ask with a file and about a row, write down an
+answer, change it and remove its file, close with and without an answer, the closed list and a link. As
+helper (Olive Owner, access given and taken back): the bell and its link, answering with a file, taking over
+a written-down answer ("Added by"), earlier questions, another person's question refused, and access taken
+back while typing (nothing saved, the words kept to copy). As that owner afterwards: no trace on Finances,
+My account, the Ledger or search. Not walked: a director with no officer role, and a bookkeeper, since
+`payments-test` has neither.
+
+Seen on the walk and left: after access is taken back, the old bell notices stay (they hold no question
+text) and their link leads to Documents with no word why; a page already open keeps what it had loaded
+until it is reloaded.
 
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 
