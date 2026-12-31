@@ -5,6 +5,11 @@ Written 2026-12-31. A plan only: nothing is built and no schema has changed. Bui
 `2300`, L18, L28) and `spec-finance-dashboard.md`. It replaces "a loan payment is an expense, category
 Other" (`spec-bank-history-import.md` F18). Every name and figure here is made up.
 
+**Run by a Sonnet conductor that hands each package to a nested session** (§12). Never Fable. Start with the
+first sentence in [prompts/loan-tracking-conductor.md](prompts/loan-tracking-conductor.md).
+
+**Status:** not started.
+
 **Aim:** a board records a bank loan once, says which bank rows belong to it, and can always see what
 is owed, what it costs and when it ends. Principal is never counted as spending. Interest and fees are.
 
@@ -12,7 +17,8 @@ is owed, what it costs and when it ends. Principal is never counted as spending.
 
 ## 1. Open design calls (Peter)
 
-The plan is written to the recommendations. D1 to D3 are needed before anything is built.
+The plan is written to the recommendations. They are answered at gate A (§12.2),
+before the schema is applied and before run 2.
 
 | # | Question | Recommendation |
 |---|---|---|
@@ -477,30 +483,112 @@ before LN.8 is used by a community that signs off its months.** F10 and F11 stop
 
 ---
 
-## 11. Phases
+## 11. Packages
 
-One session each, in order. Each ends with its tests, typecheck and a commit on local `main`; no push.
-Walks use made-up loans in `payments-test`, where nobody is emailed. LN.1 to LN.6 are useful on their own.
+Each package is one commit on local `main`; nothing is pushed. The Id order is not the build order: §12
+says which session builds what, and when. "Read" is all of the specs a session needs besides this plan's
+named sections. The two big specs are about 40,000 tokens together, so nobody reads them whole.
 
-| Id | Model | What | Tests that prove it |
-|---|---|---|---|
-| **LN.0** | Opus | Peter's answers to §1, then the design at 375 and 1280: the card, the loan's page, the four steps, the split preview. A mockup in `docs/`. **Stop for Peter** | None; the design is approved |
-| **LN.1** | Sonnet | The schema script (§3), dry run, export entries, the private file mark. **Stop for Peter to apply**, then the layout snapshot and types | Against a fake client: a dry run only reads; a second run changes nothing; a field of another type stops it; a policy on a new collection stops it. The export completeness test names all four |
-| **LN.2** | Sonnet | `core/shared/loans/` (pure): what is owed, interest by each way of counting, the split, next payment, paid off by, the lender check with its reasons | §2's table to the cent, every row. The parts always add to the payment. The last payment ends at exactly 0. Actual/360 over a leap February. Missing facts give "not known", never 0. An opening balance ignores earlier rows |
-| **LN.3** | Sonnet | The Loan interest category, the two line kinds, and every reader of lines and categories (§4.1, §5.4). No screen beyond the line editor | A draw changes neither money in nor money out; a payment adds only its interest. The same in both datings, the year summary, the CSV and owners' totals. Fund figures equal the bank after a draw, also when paid from another fund's account. Wrong sign or no loan is refused. All twelve old categories keep their ledger codes. A year with no loan gives an identical answer |
-| **LN.4** | Sonnet | Routes and screens for the loan: add, change the terms, entries, lender statements, files | Each role against each action. Another community's loan, account, fund or file is 404. A double press makes one loan. A loan with entries cannot be deleted. The file does not open for an owner |
-| **LN.5** | Sonnet | "It's a loan" in both the card and "say it in a sentence", the split preview, and relabelling old payments (§4.3, §4.4) | Schedule before worked out before nothing. An unlabelled earlier payment stops later splits. An odd amount is not split. Confirm All skips loan rows. Shared months and closed years are untouched and named. The Assistant is sent no loan figures |
-| **LN.6** | Sonnet | The Finances card and the not-counted line, board and owner | The owner answer has no promise, warning, file, account or id. Absent when the switch, the fund or Finances is hidden. Interest stops at shared months. No loan: the page is unchanged. The board card reads the same as the loan's page |
-| **LN.7** | Sonnet | Record for a Loan on feed rows and by hand, with undo (§4.5) | One entry, its expenses and the match are written together or not at all. A replay makes nothing. Undo leaves no expense. A row before the start is refused. A row already matched is refused |
-| **LN.8** | Opus | Fund balances and the ledger: L38 to L40, `5120`, the opening entry, the cash report, R-L10, rules version 2 (§5.5) | A worked example per rule, zero in every fund. Rebuild twice gives the same ledger. Fund balance equals bank after draw, payment and paydown, also across funds. The cash report ties to cash. A loan already entered by hand stops the save. A community with no loan rebuilds to the same lines |
-| **LN.9** | Sonnet | Warnings and the Finances line (§7) | Each warning just before, on and after its limit. An old balance says "can't check", never fine. Owners get none |
-| **LN.10** | Sonnet | Upload the lender's list of payments as a CSV; the pledged-assessments reminder; the guide and release notes | A list that does not add up is refused with the row. Uploading a new list keeps confirmed splits. No em dash or accounting word from §6.3's list on screen |
-| **LN.11** | Opus | Review of the whole for leaks and double counting, the full test suite, `check:books`, and a walk as admin, Treasurer, director, bookkeeper, helper and owner through §2's example | Everything passes, the example ends at $430,136.89, and the owner finds nothing they should not |
+| Id | Model | What | Read | Tests that prove it | Status |
+|---|---|---|---|---|---|
+| **LN.0** | Opus | The design at 375 and 1280, on §1's recommendations: the card, the loan's page, the four steps, the split preview. One mockup, `docs/mockup-loan-tracking.html`, and its words | §2, §4.3, §6, §7 | None. Peter approves it at gate A | |
+| **LN.1** | Sonnet | The schema script (§3), dry run, export entries, the private file mark. After Peter's apply: the layout snapshot and types | §3; `scripts/lib/past-questions-fields.ts` as the pattern | Against a fake client: a dry run only reads; a second run changes nothing; a field of another type stops it; a policy on a new collection stops it. The export completeness test names all four | |
+| **LN.2** | Sonnet | `core/shared/loans/` (pure): what is owed, interest by each way of counting, the split, next payment, paid off by, the lender check with its reasons | §2, §5.1 to §5.3 | §2's table to the cent, every row. The parts always add to the payment. The last payment ends at exactly 0. Actual/360 over a leap February. Missing facts give "not known", never 0. An opening balance ignores earlier rows | |
+| **LN.3** | Sonnet | The Loan interest category, the two line kinds, and every reader of lines and categories. No screen beyond the line editor | §4.1, §4.2, §5.4; `spec-past-books.md` §4, §7.4, §7.5 | A draw changes neither money in nor money out; a payment adds only its interest. The same in both datings, the year summary, the CSV and owners' totals. Fund figures equal the bank after a draw, also when paid from another fund's account. Wrong sign or no loan is refused. All twelve old categories keep their ledger codes. A year with no loan gives an identical answer | |
+| **LN.4** | Sonnet | Routes and screens for the loan: add, change the terms, entries, lender statements, files. Money entries dated on or after the books start are refused until LN.7 | §3, §5.2, §6.2, §6.3, the mockup | Each role against each action. Another community's loan, account, fund or file is 404. A double press makes one loan. A loan with entries cannot be deleted. The file does not open for an owner | |
+| **LN.5** | Sonnet | "It's a loan" in both the card and "say it in a sentence", the split preview, and relabelling old payments | §4.3, §4.4, the mockup; `spec-past-books.md` §14.4; `spec-finance-year-parts.md` §4.2 | Schedule before worked out before nothing. An unlabelled earlier payment stops later splits. An odd amount is not split. Confirm All skips loan rows. Shared months and closed years are untouched and named. The Assistant is sent no loan figures | |
+| **LN.6** | Sonnet | The Finances card and the not-counted line, board and owner | §6, the mockup; `spec-finance-year-parts.md` §2.7 | The owner answer has no promise, warning, file, account or id. Absent when the switch, the fund or Finances is hidden. Interest stops at shared months. No loan: the page is unchanged. The board card reads the same as the loan's page | |
+| **LN.7** | Sonnet | Record for a Loan on feed rows and by hand, with undo. Lifts LN.4's refusal | §4.5 | One entry, its expenses and the match are written together or not at all. A replay makes nothing. Undo leaves no expense. A row before the start is refused. A row already matched is refused | |
+| **LN.8** | Opus | Fund balances and the ledger: L38 to L40, `5120`, the opening entry, the cash report, R-L10, rules version 2 | §5.5; `spec-fund-ledger.md` §2, §4.0, L18, L28, L29, §7, §8; `spec-month-close.md` §6.3 | A worked example per rule, zero in every fund. Rebuild twice gives the same ledger. Fund balance equals bank after draw, payment and paydown, also across funds. The cash report ties to cash. A loan already entered by hand stops the save. A community with no loan rebuilds to the same lines | |
+| **LN.9** | Sonnet | Warnings and the Finances line | §7 | Each warning just before, on and after its limit. An old balance says "can't check", never fine. Owners get none | |
+| **LN.10** | Sonnet | Upload the lender's list of payments as a CSV; the pledged-assessments reminder; the budget page's principal note (D9); the loan page's assessments comparison (§9); the guide and release notes | §4.3, §7, §9 | A list that does not add up is refused with the row. Uploading a new list keeps confirmed splits. No em dash or accounting word from §6.3's list on screen | |
+| **LN.11** | Opus | Review of the whole for leaks and double counting, the full test suite and typecheck, `check:books`, and a walk as admin, Treasurer, director, bookkeeper, helper and owner through §2's example | §2, §4, §5, §6.2 | Everything passes, the example ends at $430,136.89, and the owner finds nothing they should not | |
 
-**Between LN.6 and LN.8,** a community whose books have started must not record a loan payment from
-the feed: fund balances would miss it. LN.7's button therefore stays off until LN.8 is in.
+**Why LN.8 comes before LN.7.** Without LN.8, fund balances would miss loan money recorded after the books
+start. Building it first means no button has to be hidden, and LN.4's refusal covers the gap.
 
 **The riskiest piece is LN.3.** Many readers treat a line as income or spending by leaving out named kinds,
-so a new kind is counted by default. The session starts by listing every reader of `bank_row_lines`
-(among them `past-lines`, `past-report`, `vendors`, `month-check`, `earlier-history` and
-`finances.get`) and adds a test that fails when a line kind is in no reader's list.
+so a new kind is counted by default. It starts by listing every reader of `bank_row_lines` (among them
+`past-lines`, `past-report`, `vendors`, `month-check`, `earlier-history` and `finances.get`) and adds a
+test that fails when a line kind is in no reader's list.
+
+---
+
+## 12. How a conductor runs it
+
+The prompts are in [prompts/loan-tracking-conductor.md](prompts/loan-tracking-conductor.md). A
+**Sonnet** conductor starts one fresh nested session per row below. **Fable is used nowhere.**
+
+### 12.1 Sessions
+
+| Session | Model | Packages, in order | Starts when | Where | Cap |
+|---|---|---|---|---|---|
+| **S1** | Opus | LN.0 | Run 1 | Shared checkout | 100k |
+| **S2** | Sonnet | LN.1 (script and dry run), LN.2, then the apply | With S1 | Shared checkout | 150k |
+| | | **Gate A: Peter** | S1 and S2 are in | | |
+| **S3** | Sonnet | LN.3 | Run 2 | Shared checkout | 200k |
+| **S4** | Sonnet | LN.4 | With S3 | Own worktree | 200k |
+| **S5** | Sonnet | LN.5 | S3 and S4 merged | Shared checkout | 150k |
+| **S6** | Opus | LN.8 | With S5 | Own worktree | 250k |
+| **S7** | Sonnet | LN.6, LN.9 | S5 and S6 merged | Shared checkout | 200k |
+| **S8** | Sonnet | LN.7, LN.10 | S7 is in | Shared checkout | 200k |
+| **S9** | Opus | LN.11 | S8 is in | Shared checkout | 250k |
+
+Nine sessions, three of them on Opus: the design, the ledger and the last review, where a mistake costs the
+most to find later. The caps are limits to stop at, not forecasts. Together they allow 1.7M tokens.
+
+Packages share a session only when they work on the same files (LN.6 and LN.9 both build on Finances and
+the loan's page). Sessions run side by side only when their files are apart: S3 has the lines and
+categories, S4 the new routes and pages; S5 has Past Years questions, S6 the ledger and funds.
+
+### 12.2 Gate A: everything Peter must do, in one place
+
+1. Answer §1. "Take the recommendations" is enough.
+2. Approve or change the mockup.
+3. Say yes to the schema apply **in S2's own session**. A nested session does not accept a yes passed on
+   by the conductor.
+
+After that, run 2 needs nothing from him. The CPA's answers (F5 to F8) do not hold up the build. They are
+needed before a community that signs off its months uses it.
+
+### 12.3 Spending few tokens
+
+- **The conductor stays small.** It reads this plan's §1, §11, §12 and §13, reports, `git log --oneline` and
+  `git show --stat`. It reads no code, no diffs and no other spec, and writes no code.
+- **Fresh sessions, never forks.** A brief names the package, its "Read" column and what done means. It
+  repeats nothing the plan already says.
+- **Search, then read by range.** `grep -n` for the heading or function, then only those lines.
+- **Haiku for sweeps.** LN.3's list of readers and LN.8's list of callers of `fundBalances` and
+  `dueBetweenFunds` each go to one read-only Haiku subagent, which returns `file:line` and one phrase each.
+  The session checks the list against its own `grep` count. No other subagents.
+- **Checks sized to the change.** Per package: its own tests, and eslint on touched files. Typecheck runs in
+  S3 (a new line kind can break a file nobody touched), S6 and S9. The full suite runs once, in S9.
+- **Browser walks only in S9.** Earlier screens are proved by component tests, plus one look at 375 and
+  1280 by the session that built them.
+- **Short reports.** Eight lines at most. Anything longer goes in §13.
+- **At its cap** a session commits what passes, says what is left, and stops. The conductor starts one fresh
+  session for the rest.
+- **One retry.** A failed Sonnet package gets one fresh try on Opus. A failed Opus package gets one fix
+  message, then is marked failed, and the run goes on with what does not depend on it.
+
+### 12.4 Rules for every session
+
+- Commit to local `main` only, one commit per package. Never push or deploy.
+- Other sessions may be editing the shared checkout. Commit only your own files, by name. Never stash, reset
+  or switch its branch. Before a worktree branch is merged, check that no uncommitted file there is one the
+  merge would touch. If one is, wait and say so.
+- Nothing sends email. Real communities' rows are never read or written. Walks use made-up loans in
+  `payments-test` only.
+- Only LN.1's apply changes the schema. If another field is needed, stop that package and report it.
+- A design question that §1, §6 or the mockup does not answer takes the simplest choice that hides nothing,
+  written in §13 as "taken by the run". A posting rule is never made up.
+- Never edit `app/components/ui`. Never read `node_modules`, `.nuxt`, `.output`, `dist` or lockfiles.
+
+---
+
+## 13. Run log
+
+The conductor writes here: session, commits, checks and results, calls taken by the run, what is left.
+
+| Session | Date | Commits | Result |
+|---|---|---|---|
