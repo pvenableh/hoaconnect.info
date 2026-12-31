@@ -18,6 +18,8 @@
  *   suggestion               a director, or the bookkeeper grant alone, labels but
  *                            does not confirm it. The assistant's suggestions are
  *                            labelling's own rule.
+ *   ask a question           admin, the President, `records:keep`: never a manager
+ *                            through the board's switch (open-questions.ts)
  *
  * A helper's `canRead` stays false: each read route opts in to helpers
  * (`pastBooksGate`'s `helper`), so a route added later never shows them more.
@@ -33,6 +35,8 @@ export interface PastBooksAccess {
   canSuggest: boolean;
   canGrant: boolean;
   canConfirmHelper: boolean;
+  /** Ask a person a question, close it, pass it on, write an answer down. */
+  canAsk: boolean;
 }
 
 export function pastBooksAccess(input: {
@@ -45,6 +49,8 @@ export function pastBooksAccess(input: {
   helper?: HelperLevel | null;
   /** canGrantHelpers' answer (past-helpers.ts). */
   canGrant?: boolean;
+  /** canGrantHelpers' answer with `manager: false` (open-questions.ts, D10). */
+  canAsk?: boolean;
 }): PastBooksAccess {
   const { isAdmin, caps, bookkeeper } = input;
   const canGrant = input.canGrant === true;
@@ -59,5 +65,6 @@ export function pastBooksAccess(input: {
     canSuggest: input.helper === "suggest",
     canGrant,
     canConfirmHelper: canGrant,
+    canAsk: input.canAsk === true,
   };
 }

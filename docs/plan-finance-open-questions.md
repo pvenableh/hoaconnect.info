@@ -1,6 +1,7 @@
 # Plan — Open questions about past finances
 
-Written 2026-12-31. The schema (OQ.1) was applied the same day; nothing else is built. Builds on
+Written 2026-12-31. The schema (OQ.1) was applied and the rules and routes (OQ.2) were built the same
+day; there are no screens yet. Builds on
 `spec-past-books.md` (§11 who and gates, §15 PB.11 helpers) and `plan-past-years-questions.md`.
 
 **Aim:** an admin, the President, the Treasurer or the Secretary asks a named person a question about
@@ -307,7 +308,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 |---|---|---|---|
 | **OQ.0** ✓ built 2026-12-31 | Sonnet | "Has a note" view (§8). No schema, so it can go first or alone | `VIEWS` unit test: a row with and without notes, combined with a month and a search. Worksheet test: the tab is hidden at zero and stays while chosen |
 | **OQ.1** ✓ applied 2026-12-31 | Sonnet | The schema script, types and export entries. (`questionsReady()` moves to OQ.2, its first user.) | Script against a fake client: a dry run makes only GETs, a second run changes nothing, a field of another type stops it, a policy on either collection stops it. Export completeness test names both collections |
-| **OQ.2** | Sonnet | `open-questions.ts` (states, who may do what, who waits, who can be picked), `canAsk`, and the routes except files | Pure: every allowed and refused state change. Access: each role against each action, including a switched-on manager who may not ask. Routes: a helper gets only their own and 404 for others; an expired, taken-back or inactive helper gets nothing; a live row or another community's row, year, account or statement is refused; 409 on a stale answer or close; QuickBooks and demo refusals; a helper's answer is logged |
+| **OQ.2** ✓ built 2026-12-31 | Sonnet | `open-questions.ts` (states, who may do what, who waits, who can be picked), `canAsk`, and the routes except files | Pure: every allowed and refused state change. Access: each role against each action, including a switched-on manager who may not ask. Routes: a helper gets only their own and 404 for others; an expired, taken-back or inactive helper gets nothing; a live row or another community's row, year, account or statement is refused; 409 on a stale answer or close; QuickBooks and demo refusals; a helper's answer is logged |
 | **OQ.3** | Opus | Review of OQ.2 for leaks, then the screen design at 375 and 1280, written into `spec-past-books.md` §14.5 | A test for each leak found. My account's Earlier History answer is identical with and without questions. The design is shown to Peter before OQ.4 |
 | **OQ.4** | Sonnet | "Waiting for you", Open Questions, the ask form, answer, close, pass on, write down, follow up. The D9 rename | Component tests: card absent when nothing waits; list grouped by person; ended access shows its two ways on; a helper sees no Open Questions button; a refusal shows in the form and keeps what was typed |
 | **OQ.5** | Sonnet | On rows: Ask on one row or many, the row's mark, questions in the Notes panel, See the Rows, the "Has an open question" view | `VIEWS`: open and answered kept, closed not. Worksheet: asking about ticked rows sends those ids; the chip names what set it; a removed row shows its `row_text` |
@@ -315,6 +316,18 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | **OQ.7** | Sonnet | Files on the question and the answer | Wrong kind and over 4 MB refused; storage counted; a helper opens only their own question's files; nothing opens after access ends; the asset proxy refuses the file |
 | **OQ.8** | Opus | Review of the whole, the full test suite, and a walk as asker, helper, director, bookkeeper and owner | Everything passes. The owner finds no trace. Guides and release notes are updated |
 | OQ.9 (held, D8) | Sonnet | The optional email, only once a community asks | Off unless set; only an admin changes it; the email holds no question text; a muted person gets none; no test or script sets it for 1033 Lenox |
+
+**Settled while building OQ.2** (check in OQ.3):
+
+- An asker writes an answer down on an open question, or changes one that was written down. They
+  cannot write over an answer the person typed themselves (403).
+- Every change sends `seen`, the question's `version` as the screen showed it. The write is also
+  conditional on the state, person and answer read.
+- A closing note is up to 2,000 characters.
+- A follow-up sent with no `rowIds` takes the first question's rows.
+- A row now on or after the books' start is listed with no date, amount, name or saved words, for
+  everyone.
+- The helper's answer stays on its Ledger line, and is left out of what the Assistant and search read.
 
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 

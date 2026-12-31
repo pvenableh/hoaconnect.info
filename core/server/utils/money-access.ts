@@ -58,26 +58,33 @@ export interface OrgHats {
 }
 
 /**
- * The caller's hats from the community's memberships (orgMembersSpec: `role`,
+ * One login's hats from the community's memberships (orgMembersSpec: `role`,
  * `manager_permissions`, board terms, any status) and its current seats
- * (seatsOfMembers): the same questions checkAdminAccess, checkMembership,
- * getBoardPosition and getManagerGrants ask, with no reads of their own.
+ * (seatsOfMembers). The app administrator hat is a session's, so it is not here.
  */
-export async function orgHatsFrom(event: H3Event, members: readonly any[], seats: readonly Seat[]): Promise<OrgHats> {
-  const session = await requireUserSession(event);
-  const userId = String((session.user as { id?: unknown } | undefined)?.id ?? "");
+export function hatsOfUser(userId: string, members: readonly any[], seats: readonly Seat[]): OrgHats {
   const own = members.filter((m) => String(m?.user?.id ?? m?.user ?? "") === userId);
   const ownSeats = seats.filter((s) => s.userId === userId && !!s.office);
   const manager = own.find((m) => m.status === "active" && isPropertyManagerRole(m.role));
   const mp = manager?.manager_permissions;
   return {
     userId,
-    isAdmin: isAppAdminSession(session) || own.some((m) => ["active", "pending"].includes(m.status) && isHoaAdminRole(m.role)),
+    isAdmin: own.some((m) => ["active", "pending"].includes(m.status) && isHoaAdminRole(m.role)),
     isMember: own.some((m) => m.status === "active"),
     offices: ownSeats.map((s) => boardTitleToActor(s.office)).filter((a): a is Actor => !!a),
     isBoard: ownSeats.length > 0,
     managerGrants: manager ? (mp && typeof mp === "object" ? (mp as Record<string, unknown>) : {}) : null,
   };
+}
+
+/**
+ * The caller's hats: the same questions checkAdminAccess, checkMembership,
+ * getBoardPosition and getManagerGrants ask, with no reads of their own.
+ */
+export async function orgHatsFrom(event: H3Event, members: readonly any[], seats: readonly Seat[]): Promise<OrgHats> {
+  const session = await requireUserSession(event);
+  const hats = hatsOfUser(String((session.user as { id?: unknown } | undefined)?.id ?? ""), members, seats);
+  return isAppAdminSession(session) ? { ...hats, isAdmin: true } : hats;
 }
 
 /**

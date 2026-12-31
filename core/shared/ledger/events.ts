@@ -589,6 +589,14 @@ const CATALOGUE = [
     note: "A past books helper left a note on a bank row in Past Years. Notes change no figure.",
   },
   {
+    key: "past_helper_answered",
+    label: "Past books helper answered a question",
+    icon: "message-circle",
+    category: "money",
+    defaultVisibility: "board",
+    note: "A past books helper answered a question about past finances, or changed their answer. Answers change no figure (docs/plan-finance-open-questions.md).",
+  },
+  {
     key: "past_helper_suggested",
     label: "Past books helper suggested labels",
     icon: "lightbulb",

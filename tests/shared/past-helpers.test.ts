@@ -66,7 +66,7 @@ describe("what a helper may do", () => {
   const helper = (level: "read_note" | "suggest") => pastBooksAccess({ isAdmin: false, caps: [], bookkeeper: false, helper: level });
 
   it("notes, and suggests at the suggest level; never reads by default, uploads, labels or grants", () => {
-    expect(helper("read_note")).toEqual({ canRead: false, canUpload: false, canLabel: false, canReopen: false, canNote: true, canSuggest: false, canGrant: false, canConfirmHelper: false });
+    expect(helper("read_note")).toEqual({ canRead: false, canUpload: false, canLabel: false, canReopen: false, canNote: true, canSuggest: false, canGrant: false, canConfirmHelper: false, canAsk: false });
     expect(helper("suggest")).toMatchObject({ canRead: false, canNote: true, canSuggest: true, canLabel: false });
     expect(pastBooksAccess({ isAdmin: false, caps: [], bookkeeper: false }).canNote).toBe(false);
   });

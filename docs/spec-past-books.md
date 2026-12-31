@@ -589,6 +589,12 @@ The board's preview as an owner shows the same.
   never the requester.
 - Guards on every write, in order: role → `requireAnyModule(payments, funds)` (W3, not `bank_feed`)
   → `requireNoAccountingLead` → demo read only → year not closed (labels, rates, grid).
+- **Ask a question** (`canAsk`, `plan-finance-open-questions.md` §6): admin, the President and
+  `records:keep`. Never a property manager through the helpers switch (`canGrantHelpers` with
+  `manager: false`). Whoever reads Past Years reads every question; anyone else (a helper) only
+  those put to them, and another's id is 404. The person asked answers while their membership is
+  active with that login and they can open Past Years; they must be able to when asked or passed on
+  to. Questions take the same write guards, and a closed year takes them.
 - The party route call from labelling (§4.1) is made by the worksheet route on the server with the
   worksheet's own access check, not by the client calling `party.post.ts` (whose gate is `bank_feed`).
 
@@ -629,7 +635,9 @@ The board's preview as an owner shows the same.
   Back ends it at once (a taken-back grant is granted again, not renewed).
 - **Logged** (board-only ledger lines): `past_helper_granted`, `_renewed`, `_revoked` under the
   granter's name; `past_helper_noted` (the note in the payload) and `past_helper_suggested` under
-  the helper's. Notes by the board are kept on the row, not logged.
+  the helper's. Notes by the board are kept on the row, not logged. A helper's answer to a question
+  writes `past_helper_answered` under their name, the answer in the payload, each time they change
+  it; the Assistant and search never read that answer (`core/shared/ai/ask.ts`).
 - **Warning** before every grant, acknowledged in the request: "A helper sees every past year's bank
   rows, including other owners' payments and the homes they paid for."
 - **Nav**: role context answers `pastHelper`; the member layout gains `past-years-helper` while a
@@ -790,6 +798,12 @@ snapshot:layout`.
 | `POST review` | PB.8a | The assistant's suggestions |
 | `POST say` `{ orgId, year, sentence, questions }` | Q3 | Reads a sentence against the open questions; writes nothing |
 | `GET /api/org/my-account/earlier-history?unit=` | PB.7a | The owner's reader |
+| `GET questions[?closed=1]` | OQ.2 | Questions the caller may see, their rows' facts (past rows only), `waiting`, `canAsk`; a helper only their own |
+| `GET questions/people` | OQ.2 | Who can be asked: board and admins, property managers, helpers with their end date. Askers only |
+| `POST questions` `{ question, askedMemberId, rowIds?, year?, accountId?, statementId?, follows? }` | OQ.2 | Ask; every id checked to be this community's, rows past |
+| `POST questions/[id]/answer` `{ answer, seen }` | OQ.2 | Answer, change it, or (an asker) write it down |
+| `POST questions/[id]/pass` `{ askedMemberId, seen }` | OQ.2 | Ask someone else; open questions only |
+| `POST questions/[id]/close` `{ note?, seen }` | OQ.2 | Close; the note is required with no answer. Never reopens. A stale `seen` is 409 with the question as it is |
 
 ---
 

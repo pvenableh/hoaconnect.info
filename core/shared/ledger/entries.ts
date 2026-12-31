@@ -3398,22 +3398,28 @@ const helperRowText = (r: { date: string; name: string; amount: number }) =>
 /**
  *   "Sam Ray (past books helper) noted Mar 3, 2026 ZELLE FROM J SMITH (+$1,280.00)."
  *   "Sam Ray (past books helper) suggested labels for 3 past bank rows."
+ *   "Sam Ray (past books helper) answered a question about past finances."
  * Under the helper's own name. Board-only.
  */
 export function buildPastHelperWorkEntry(input: {
   readonly organizationId: string;
   readonly organizationName: string | null;
-  readonly work: "noted" | "suggested";
+  readonly work: "noted" | "suggested" | "answered";
   readonly grantId: string;
   readonly rows: ReadonlyArray<{ id: string; date: string; name: string; amount: number }>;
   readonly note?: string | null;
+  /** `answered`: the question and the answer as it now stands. */
+  readonly questionId?: string;
+  readonly answer?: string | null;
   readonly actor: LedgerActor;
   readonly occurredAt: string;
 }): LedgerEntry {
   const eventType = `past_helper_${input.work}` as const;
   const first = input.rows[0];
   const summary =
-    input.work === "noted"
+    input.work === "answered"
+      ? `${input.actor.name} (past books helper) answered a question about past finances.`
+      : input.work === "noted"
       ? `${input.actor.name} (past books helper) noted ${first ? helperRowText(first) : "a past bank row"}.`
       : input.rows.length === 1 && first
         ? `${input.actor.name} (past books helper) suggested labels for ${helperRowText(first)}.`
@@ -3433,6 +3439,7 @@ export function buildPastHelperWorkEntry(input: {
       grant_id: input.grantId,
       row_ids: input.rows.map((r) => r.id),
       ...(input.work === "noted" ? { note: input.note ?? null } : {}),
+      ...(input.work === "answered" ? { question_id: input.questionId ?? null, answer: input.answer ?? null } : {}),
     },
   };
 }

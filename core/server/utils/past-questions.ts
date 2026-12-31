@@ -1,0 +1,541 @@
+/**
+ * Questions about past finances (docs/plan-finance-open-questions.md §9).
+ *
+ *   - `listQuestions`: the questions the caller may see, with their rows'
+ *     facts, what waits for them and whether they may ask. Someone who does not
+ *     read Past Years (a helper) gets only the ones put to them.
+ *   - `listAskable`: who can be asked, for askers only.
+ *   - `askQuestion`, `answerQuestion`, `passQuestion`, `closeQuestion`: each
+ *     checked against what the screen showed (`seen`), and written only while
+ *     the question is still as it was read.
+ *
+ * Nothing here runs until OQ.1's schema is there (`questionsReady`): the writes
+ * answer 409 `not_ready`, the lists answer `ready: false`.
+ */
+import type { H3Event } from "h3";
+import { deleteItem, updateItems } from "@directus/sdk";
+import {
+  answerAs, askGroupOf, askGroups, mayAnswer, mayRead, MAX_ANSWER, MAX_CLOSED_NOTE, MAX_QUESTION, MAX_QUESTION_ROWS, questionRowText, questionVersion,
+  STATE_REFUSAL_TEXT, stateOf, stateRefusal, waitsForMe, waitsOn, type AskCandidate, type QuestionAction,
+} from "#core/shared/bank/open-questions";
+import { activeHelperGrant } from "#core/shared/bank/past-helpers";
+import { isPastRow } from "#core/shared/bank/row-lines";
+import { fiscalYearRange } from "#core/shared/finance/reports";
+import { buildPastHelperWorkEntry } from "#core/shared/ledger/entries";
+import { ORG_GATE_KEY } from "#core/server/utils/addons";
+import { bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
+import { createAs, createManyAs } from "#core/server/utils/create-as";
+import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
+import { startMonthOf } from "#core/server/utils/financial-reports";
+import { hatsOfUser } from "#core/server/utils/money-access";
+import { seatsOfMembers } from "#core/server/utils/money-approvals";
+import { orgName } from "#core/server/utils/org-name";
+import { HELPER_FIELDS, helperLevelOf, helpersReady, pastAccessFor, pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
+import { memberNameByUser } from "#core/server/utils/past-helpers";
+import { yearSpecs } from "#core/server/utils/past-year-rules";
+
+/** OQ.1's collections are there (the layout knows them). */
+export const questionsReady = (): boolean => liveFieldsOf("past_questions", ["id"]).length > 0 && liveFieldsOf("past_question_rows", ["id"]).length > 0;
+
+const notReady = (): never => refusePast(409, "not_ready", "Questions about past finances are not set up yet.");
+
+const QUESTION_FIELDS = [
+  "id", "organization", "question", "asked_member", "asked_user", "asked_by", "state", "year", "account", "statement", "answer", "answered_by",
+  "answered_at", "helper", "closed_by", "closed_at", "closed_note", "follows", "date_created",
+] as const;
+
+/** A question's rows, each with the facts of its bank row. */
+const LINK_FIELDS = [
+  "id", "question", "row_text", "date_created", "row.id", "row.organization", "row.date", "row.amount", "row.name", "row.merchant", "row.source",
+  "row.removed_at",
+] as const;
+
+// ── Reads ───────────────────────────────────────────────────────────────────
+
+/** Everything a question is shown from, beside the gate's memberships. `id` narrows the rows to one question's. */
+function questionSpecs(orgId: string, id?: string): Record<string, any> {
+  const org = { organization: { _eq: orgId } };
+  return {
+    // The books' start: a row is shown only while it is past.
+    ...yearSpecs(orgId),
+    questions: { collection: "past_questions", fields: [...QUESTION_FIELDS], filter: org, sort: ["date_created", "id"], limit: -1 },
+    questionRows: {
+      collection: "past_question_rows",
+      fields: [...LINK_FIELDS],
+      filter: id ? { ...org, question: { _eq: id } } : org,
+      sort: ["date_created", "id"],
+      limit: -1,
+    },
+    questionAccounts: { collection: "bank_accounts", fields: ["id", "name", "mask"], filter: org, limit: -1 },
+    statements: { collection: "bank_statement_imports", fields: ["id", "account", "period_start", "period_end", "state"], filter: org, limit: -1 },
+    // Every grant: who can still open Past Years, and when a helper's access ended.
+    ...(helpersReady() ? { grants: { collection: "past_helpers", fields: [...HELPER_FIELDS], filter: org, limit: -1 } } : {}),
+  };
+}
+
+const personName = (m: any) => [m?.first_name, m?.last_name].filter(Boolean).join(" ") || null;
+
+/**
+ * Everyone who can open Past Years today, one per login, decided by the
+ * functions the gate uses. An active membership with a login only.
+ */
+function askCandidates(orgId: string, read: Record<string, any[]>): AskCandidate[] {
+  const members = (read.members ?? []) as any[];
+  const seats = seatsOfMembers(members, orgId);
+  const modules = (read[ORG_GATE_KEY]?.[0] as any)?.modules;
+  const now = new Date();
+  const byUser = new Map<string, any[]>();
+  for (const m of members) {
+    const userId = bankRefId(m.user);
+    if (m.status !== "active" || !userId) continue;
+    byUser.set(userId, [...(byUser.get(userId) ?? []), m]);
+  }
+  return [...byUser].map(([userId, own]) => {
+    const hats = hatsOfUser(userId, members, seats);
+    const grant = activeHelperGrant((read.grants ?? []) as any[], userId, members, now);
+    const member = own.find((m) => String(m.id) === bankRefId(grant?.member)) ?? own[0];
+    return {
+      memberId: String(member.id),
+      userId,
+      name: personName(member) ?? "Member",
+      access: pastAccessFor(hats, helperLevelOf(grant), modules),
+      boardOrAdmin: hats.isAdmin || hats.isBoard,
+      manager: hats.managerGrants !== null,
+      helperUntil: (grant?.expires_at ?? null) as string | null,
+    };
+  });
+}
+
+/** The person picked, when they can open Past Years today. */
+function askableOr(orgId: string, read: Record<string, any[]>, memberId: string): AskCandidate {
+  const person = askCandidates(orgId, read).find((c) => c.memberId === memberId && askGroupOf(c) !== null);
+  if (!person) {
+    refusePast(422, "cannot_be_asked", "That person cannot open Past Years now. Give them access first, or ask someone else.");
+  }
+  return person!;
+}
+
+// ── What a question looks like ──────────────────────────────────────────────
+
+function rowOut(link: Record<string, any>, orgId: string, start: string | null) {
+  const row = link.row && typeof link.row === "object" && bankRefId(link.row.organization) === orgId ? link.row : null;
+  const text = (link.row_text ?? null) as string | null;
+  const none = { rowId: null as string | null, date: null as string | null, amount: null as number | null, name: null as string | null, text: null as string | null, note: null as string | null };
+  // The start can move: a row on or after it is live money, so nothing of it is said.
+  if (row && !isPastRow({ date: String(row.date), source: row.source }, start)) {
+    return { ...none, status: "not_past" as const, note: "This row is on or after the day your books start, so it is not shown here." };
+  }
+  if (!row || row.removed_at) return { ...none, status: "removed" as const, text, note: "This row was removed with its statement." };
+  return {
+    ...none,
+    status: "here" as const,
+    rowId: String(row.id),
+    date: String(row.date).slice(0, 10),
+    amount: Number(row.amount),
+    name: String(row.name || row.merchant || "Bank row"),
+    text,
+  };
+}
+
+/** When someone's access ended, from their latest helper grant; null when they never had one. */
+function accessEndedAt(memberId: string | null, grants: readonly any[]): string | null {
+  const now = Date.now();
+  const ends = grants.filter((g) => bankRefId(g.member) === memberId).map((g) => String(g.revoked_at ?? g.expires_at ?? ""));
+  return ends.filter((e) => e && new Date(e).getTime() <= now).sort().at(-1) ?? null;
+}
+
+function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>) {
+  const members = (read.members ?? []) as any[];
+  const nameOf = memberNameByUser(members);
+  const start = booksStartFrom(read);
+  const canAsk = viewer.access.canAsk;
+  const seesAll = viewer.access.canRead;
+  const askable = new Set(askCandidates(orgId, read).filter((c) => askGroupOf(c) !== null).map((c) => c.userId));
+  const all = (read.questions ?? []) as any[];
+  const visible = all.filter((q) => mayRead({ canRead: seesAll, userId: viewer.userId, askedUser: bankRefId(q.asked_user) }));
+  const visibleIds = new Set(visible.map((q) => String(q.id)));
+  const linksOf = new Map<string, any[]>();
+  for (const l of read.questionRows ?? []) {
+    const q = String(bankRefId(l.question));
+    if (visibleIds.has(q)) linksOf.set(q, [...(linksOf.get(q) ?? []), l]);
+  }
+
+  const isAsked = (q: any) => {
+    const member = members.find((m) => String(m.id) === bankRefId(q.asked_member));
+    return mayAnswer({
+      userId: viewer.userId,
+      askedUser: bankRefId(q.asked_user),
+      askedMember: member ? { status: member.status, user: bankRefId(member.user) } : null,
+      canNote: viewer.access.canNote,
+    });
+  };
+
+  const view = (q: Record<string, any>) => {
+    const state = stateOf(q.state);
+    const askedMember = bankRefId(q.asked_member);
+    const askedUser = bankRefId(q.asked_user);
+    const answeredBy = bankRefId(q.answered_by);
+    const member = members.find((m) => String(m.id) === askedMember);
+    const asked = isAsked(q);
+    const account = (read.questionAccounts ?? []).find((a) => String(a.id) === bankRefId(q.account));
+    const statement = (read.statements ?? []).find((s) => String(s.id) === bankRefId(q.statement));
+    const follows = bankRefId(q.follows);
+    const askedName = personName(member) ?? "A former member";
+    const how = answerAs({ state, isAsked: asked, canAsk, askedUser, answeredBy });
+    const canOpen = !!askedUser && askable.has(askedUser) && member?.status === "active" && bankRefId(member.user) === askedUser;
+    return {
+      id: String(q.id),
+      version: questionVersion({ state, askedMember, answeredAt: q.answered_at ?? null }),
+      question: String(q.question ?? ""),
+      state,
+      askedFor: { memberId: askedMember, name: askedName, isMe: askedUser === viewer.userId },
+      askedBy: nameOf(bankRefId(q.asked_by)) ?? "Someone",
+      askedAt: (q.date_created ?? null) as string | null,
+      year: q.year == null ? null : Number(q.year),
+      account: account ? { id: String(account.id), name: (account.name ?? null) as string | null, mask: (account.mask ?? null) as string | null } : null,
+      // The account and dates, never the file: an original can carry full account numbers.
+      statement: statement
+        ? {
+            id: String(statement.id),
+            accountId: bankRefId(statement.account),
+            periodStart: statement.period_start ? String(statement.period_start).slice(0, 10) : null,
+            periodEnd: statement.period_end ? String(statement.period_end).slice(0, 10) : null,
+            removed: statement.state === "removed",
+          }
+        : null,
+      rows: (linksOf.get(String(q.id)) ?? []).map((l) => rowOut(l, orgId, start)),
+      answer: (q.answer ?? null) as string | null,
+      answeredBy: q.answer ? (nameOf(answeredBy) ?? "Someone") : null,
+      writtenDown: !!q.answer && answeredBy !== askedUser,
+      answeredAt: (q.answered_at ?? null) as string | null,
+      closedBy: state === "closed" ? (nameOf(bankRefId(q.closed_by)) ?? "Someone") : null,
+      closedAt: (q.closed_at ?? null) as string | null,
+      closedNote: (q.closed_note ?? null) as string | null,
+      // Named only when the caller may read that one too.
+      follows: follows && visibleIds.has(follows) ? follows : null,
+      waitsOn: waitsOn(state),
+      // Whether the person asked can still open Past Years: the list's readers only.
+      access: seesAll ? { open: canOpen, endedAt: canOpen ? null : accessEndedAt(askedMember, read.grants ?? []) } : null,
+      can: {
+        answer: state !== "closed" && how === "self",
+        writeDown: state !== "closed" && how === "written",
+        pass: canAsk && !stateRefusal(state, "pass"),
+        close: canAsk && state !== "closed",
+      },
+    };
+  };
+
+  return {
+    visible,
+    view,
+    waiting: visible
+      .filter((q) => waitsForMe({ state: stateOf(q.state), isAsked: isAsked(q), askedByMe: bankRefId(q.asked_by) === viewer.userId, canAsk }))
+      .map((q) => String(q.id)),
+  };
+}
+
+// ── Lists ───────────────────────────────────────────────────────────────────
+
+export async function listQuestions(event: H3Event, orgId: string, opts: { closed: boolean }) {
+  const ready = questionsReady();
+  const { viewer, read } = await pastBooksGate(event, orgId, "canRead", "Questions about past finances", {
+    write: false,
+    helper: true,
+    specs: ready ? questionSpecs(orgId) : {},
+  });
+  if (!ready) return { ready, canAsk: false, questions: [], waiting: [] };
+  const { visible, view, waiting } = questionViews(orgId, viewer, read);
+  return {
+    ready,
+    canAsk: viewer.access.canAsk,
+    questions: visible.filter((q) => opts.closed || stateOf(q.state) !== "closed").map(view),
+    /** Ids, oldest first. */
+    waiting,
+  };
+}
+
+export async function listAskable(event: H3Event, orgId: string) {
+  const ready = questionsReady();
+  const { read } = await pastBooksGate(event, orgId, "canAsk", "Asking a question about past finances", {
+    write: false,
+    specs: ready && helpersReady() ? { grants: questionSpecs(orgId).grants } : {},
+  });
+  return { ready, groups: ready ? askGroups(askCandidates(orgId, read)) : [] };
+}
+
+// ── Ask ─────────────────────────────────────────────────────────────────────
+
+export interface AskBody {
+  question?: unknown;
+  askedMemberId?: unknown;
+  rowIds?: unknown;
+  year?: unknown;
+  accountId?: unknown;
+  statementId?: unknown;
+  follows?: unknown;
+}
+
+const textOf = (raw: unknown): string => (typeof raw === "string" ? raw.trim() : "");
+
+const tooLong = (text: string, max: number, what: string) => {
+  if (text.length > max) refusePast(400, "too_long", `Keep ${what} under ${max.toLocaleString("en-US")} characters.`);
+};
+
+/** The row ids sent, once each; null when none were sent at all. */
+function rowIdsOf(raw: unknown): string[] | null {
+  if (raw == null) return null;
+  if (!Array.isArray(raw) || raw.some((v) => typeof v !== "string" || !v.trim())) refusePast(400, "bad_rows", "Choose the rows again.");
+  const ids = [...new Set((raw as string[]).map((v) => v.trim()))];
+  if (ids.length > MAX_QUESTION_ROWS) refusePast(400, "too_many_rows", `Choose ${MAX_QUESTION_ROWS} rows or fewer.`);
+  return ids;
+}
+
+export async function askQuestion(event: H3Event, orgId: string, body: AskBody) {
+  if (!questionsReady()) notReady();
+  const question = textOf(body.question);
+  if (!question) refusePast(400, "question_required", "Write the question.");
+  tooLong(question, MAX_QUESTION, "a question");
+  const askedMemberId = textOf(body.askedMemberId);
+  if (!askedMemberId) refusePast(400, "person_required", "Choose who to ask.");
+  const rowIds = rowIdsOf(body.rowIds);
+  const year = body.year == null || body.year === "" ? null : Number(body.year);
+  if (year != null && (!Number.isInteger(year) || year < 1990 || year > 2100)) refusePast(400, "bad_year", "Choose a year.");
+  const accountId = textOf(body.accountId) || null;
+  const statementId = textOf(body.statementId) || null;
+  const followsId = textOf(body.follows) || null;
+
+  const { viewer, read } = await pastBooksGate(event, orgId, "canAsk", "Asking a question about past finances", {
+    write: true,
+    specs: {
+      ...questionSpecs(orgId, followsId ?? undefined),
+      ...(rowIds?.length
+        ? {
+            askedRows: {
+              collection: "bank_transactions",
+              fields: ["id", "date", "amount", "name", "merchant", "source", "pending", "removed_at"],
+              filter: { organization: { _eq: orgId }, id: { _in: rowIds } },
+              limit: -1,
+            },
+          }
+        : {}),
+    },
+  });
+  const person = askableOr(orgId, read, askedMemberId);
+  const start = booksStartFrom(read);
+
+  const parent = followsId ? (read.questions ?? []).find((q) => String(q.id) === followsId) : null;
+  if (followsId && !parent) refusePast(404, "not_found", "That question is not in this community.");
+
+  if (year != null) {
+    const had = (read.years ?? []).some((y) => Number(y.year) === year);
+    const before = !!start && fiscalYearRange(year, startMonthOf(read.fiscalOrg?.[0])).start < start;
+    if (!had && !before) refusePast(422, "bad_year", `${year} is not a past year of this community.`);
+  }
+  if (accountId && !(read.questionAccounts ?? []).some((a) => String(a.id) === accountId)) {
+    refusePast(404, "not_found", "That account is not in this community.");
+  }
+  if (statementId) {
+    const statement = (read.statements ?? []).find((s) => String(s.id) === statementId && s.state !== "removed");
+    if (!statement) refusePast(404, "not_found", "That statement is not in this community.");
+    if (accountId && bankRefId(statement!.account) !== accountId) refusePast(422, "other_account", "That statement is for another account.");
+  }
+
+  let links: Array<{ row: string | null; row_text: string | null }> = [];
+  if (rowIds) {
+    links = rowIds.map((id) => {
+      const row = (read.askedRows ?? []).find((r) => String(r.id) === id);
+      if (!row || row.removed_at || row.pending) refusePast(404, "not_found", "One of those rows is not in this community's past bank rows.");
+      if (!isPastRow({ date: String(row!.date), source: row!.source }, start)) refusePast(409, "after_start", "That row is not before your books start.");
+      return {
+        row: String(row!.id),
+        row_text: questionRowText({ date: String(row!.date), name: String(row!.name || row!.merchant || "Bank row"), amount: Number(row!.amount) }),
+      };
+    });
+  } else if (parent) {
+    // A follow-up with no rows named is about the same ones: those still past, and those removed since.
+    links = (read.questionRows ?? []).flatMap((l) => {
+      const out = rowOut(l, orgId, start);
+      return out.status === "not_past" ? [] : [{ row: out.rowId, row_text: (l.row_text ?? null) as string | null }];
+    });
+  }
+
+  const made = await guardBank(() =>
+    createAs<Record<string, any>>(
+      "past_questions",
+      {
+        organization: orgId,
+        question,
+        asked_member: person.memberId,
+        asked_user: person.userId,
+        asked_by: viewer.userId,
+        state: "open",
+        year,
+        account: accountId,
+        statement: statementId,
+        follows: parent ? String(parent.id) : null,
+      },
+      viewer.userId,
+      { query: { fields: [...QUESTION_FIELDS] } },
+    ),
+  );
+  if (links.length) {
+    try {
+      await guardBank(() =>
+        createManyAs(
+          "past_question_rows",
+          links.map((l) => ({ organization: orgId, question: String(made.id), ...l })),
+          viewer.userId,
+          { query: { fields: ["id"] } },
+        ),
+      );
+    } catch (e) {
+      // A question about rows without them would mislead: take it out again.
+      await getTypedDirectus().request(deleteItem("past_questions" as never, String(made.id) as never)).catch(() => undefined);
+      throw e;
+    }
+  }
+  return { question: await oneQuestion(orgId, viewer, read, String(made.id)) };
+}
+
+// ── Answer, pass on, close ──────────────────────────────────────────────────
+
+/** One question read again after a write, with what the gate read. */
+async function oneQuestion(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>, id: string) {
+  const fresh = (await guardBank(() => readItemsBatch(questionSpecs(orgId, id)))) as Record<string, any[]>;
+  const { visible, view } = questionViews(orgId, viewer, { ...read, ...fresh });
+  const q = visible.find((x) => String(x.id) === id);
+  return q ? view(q) : null;
+}
+
+/** The gate, then the question: one the caller may not read is not there. */
+async function questionFor(event: H3Event, orgId: string, id: string, need: "canAsk" | "canNote", doing: string) {
+  if (!questionsReady()) notReady();
+  const { viewer, read } = await pastBooksGate(event, orgId, need, doing, { write: true, specs: questionSpecs(orgId, id) });
+  const views = questionViews(orgId, viewer, read);
+  const q = views.visible.find((x) => String(x.id) === id);
+  if (!q) refusePast(404, "not_found", "That question was not found.");
+  return { viewer, read, q: q as Record<string, any>, shown: views.view(q!) };
+}
+
+const changed = (question: unknown): never =>
+  refusePast(409, "changed", "This question changed since you opened it. Read it as it is now, then try again.", { question });
+
+/** A state that takes no such change, or a screen that shows an older question. */
+function checkStill(shown: { state: "open" | "answered" | "closed"; version: string }, action: QuestionAction, seen: unknown, note?: string) {
+  if (shown.state === "closed") refusePast(409, "closed", STATE_REFUSAL_TEXT.closed, { question: shown });
+  if (seen !== shown.version) changed(shown);
+  const refusal = stateRefusal(shown.state, action, note);
+  if (refusal) refusePast(refusal === "note_required" ? 400 : 409, refusal, STATE_REFUSAL_TEXT[refusal], { question: shown });
+}
+
+/**
+ * Writes only while the question is still in the state read, with the same
+ * person and answer; otherwise 409 with what it is now.
+ */
+async function writeIfStill(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>, q: Record<string, any>, patch: Record<string, unknown>) {
+  const asked = bankRefId(q.asked_member);
+  const written = (await guardBank(() =>
+    getTypedDirectus().request(
+      updateItems(
+        "past_questions" as never,
+        {
+          filter: {
+            _and: [
+              { id: { _eq: String(q.id) } },
+              { organization: { _eq: orgId } },
+              { state: { _eq: stateOf(q.state) } },
+              { asked_member: asked ? { _eq: asked } : { _null: true } },
+              { answered_at: q.answered_at ? { _eq: q.answered_at } : { _null: true } },
+            ],
+          },
+          limit: 1,
+        } as never,
+        patch as never,
+        { fields: ["id"] } as never,
+      ),
+    ),
+  )) as unknown[] | null;
+  const now = await oneQuestion(orgId, viewer, read, String(q.id));
+  if (!written?.length) {
+    if (!now) refusePast(404, "not_found", "That question was not found.");
+    changed(now);
+  }
+  return { question: now };
+}
+
+export async function answerQuestion(event: H3Event, orgId: string, id: string, body: { answer?: unknown; seen?: unknown }) {
+  if (!questionsReady()) notReady();
+  const answer = textOf(body.answer);
+  if (!answer) refusePast(400, "answer_required", "Write the answer.");
+  tooLong(answer, MAX_ANSWER, "an answer");
+  const { viewer, read, q, shown } = await questionFor(event, orgId, id, "canNote", "Answering a question about past finances");
+  const members = (read.members ?? []) as any[];
+  const member = members.find((m) => String(m.id) === bankRefId(q.asked_member));
+  const askedUser = bankRefId(q.asked_user);
+  const how = answerAs({
+    state: shown.state,
+    isAsked: mayAnswer({
+      userId: viewer.userId,
+      askedUser,
+      askedMember: member ? { status: member.status, user: bankRefId(member.user) } : null,
+      canNote: viewer.access.canNote,
+    }),
+    canAsk: viewer.access.canAsk,
+    askedUser,
+    answeredBy: bankRefId(q.answered_by),
+  });
+  if (how === null) refusePast(403, "not_yours", `Only ${shown.askedFor.name} can answer this. An admin, the President, the Treasurer or the Secretary can write an answer down.`);
+  if (how === "their_answer") refusePast(403, "their_answer", `${shown.askedFor.name} answered this, so only they can change the answer. Ask a follow-up instead.`);
+  checkStill(shown, "answer", body.seen);
+  // Under the grant only when that is why they are here.
+  const asHelper = how === "self" && viewer.helper && !viewer.access.canRead ? viewer.helper : null;
+  const now = new Date().toISOString();
+  const done = await writeIfStill(orgId, viewer, read, q, {
+    state: "answered",
+    answer,
+    answered_by: viewer.userId,
+    answered_at: now,
+    helper: asHelper?.id ?? null,
+  });
+  if (asHelper) {
+    const own = members.find((m) => bankRefId(m.user) === viewer.userId);
+    try {
+      await writeAuditEntry(
+        buildPastHelperWorkEntry({
+          organizationId: orgId,
+          organizationName: await orgName(orgId),
+          work: "answered",
+          grantId: asHelper.id,
+          rows: [],
+          questionId: id,
+          answer,
+          actor: { userId: viewer.userId, name: personName(own) ?? "Someone", email: (own?.email ?? null) as string | null },
+          occurredAt: now,
+        }),
+      );
+    } catch (e) {
+      console.error("[past-questions] ledger write failed:", e);
+    }
+  }
+  return done;
+}
+
+export async function passQuestion(event: H3Event, orgId: string, id: string, body: { askedMemberId?: unknown; seen?: unknown }) {
+  if (!questionsReady()) notReady();
+  const askedMemberId = textOf(body.askedMemberId);
+  if (!askedMemberId) refusePast(400, "person_required", "Choose who to ask.");
+  const { viewer, read, q, shown } = await questionFor(event, orgId, id, "canAsk", "Asking someone else");
+  checkStill(shown, "pass", body.seen);
+  const person = askableOr(orgId, read, askedMemberId);
+  if (person.userId === bankRefId(q.asked_user)) refusePast(409, "already_theirs", "That question is already with them.");
+  return writeIfStill(orgId, viewer, read, q, { asked_member: person.memberId, asked_user: person.userId });
+}
+
+export async function closeQuestion(event: H3Event, orgId: string, id: string, body: { note?: unknown; seen?: unknown }) {
+  if (!questionsReady()) notReady();
+  const note = textOf(body.note);
+  tooLong(note, MAX_CLOSED_NOTE, "a note");
+  const { viewer, read, q, shown } = await questionFor(event, orgId, id, "canAsk", "Closing a question");
+  checkStill(shown, "close", body.seen, note);
+  return writeIfStill(orgId, viewer, read, q, { state: "closed", closed_by: viewer.userId, closed_at: new Date().toISOString(), closed_note: note || null });
+}

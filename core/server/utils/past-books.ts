@@ -25,7 +25,7 @@ import {
 import { last4sFromFileName, layoutFor } from "#core/shared/bank/bank-layouts";
 import { daysInDoubt, pdfStatementFrom, readPdfStatement, rowsInDoubt, type DayInDoubt, type PdfStatement, type RowInDoubt } from "#core/shared/bank/statement-pdf";
 import { cents } from "#core/shared/money/charge-corrections";
-import { orgHatsFrom } from "#core/server/utils/money-access";
+import { orgHatsFrom, type OrgHats } from "#core/server/utils/money-access";
 import { orgMembersSpec, seatsOfMembers } from "#core/server/utils/money-approvals";
 import { ORG_GATE_KEY, orgGateSpecs, rememberOrgGate, requireAnyModule } from "#core/server/utils/addons";
 import { readBatchWithOwners, refuseNotOurs } from "#core/server/utils/quickbooks";
@@ -65,6 +65,7 @@ const NEED_TEXT: Record<keyof PastBooksAccess, string> = {
   canSuggest: "past books helpers who may suggest labels",
   canGrant: "admins, the President, the Treasurer and the Secretary",
   canConfirmHelper: "admins, the President, the Treasurer and the Secretary",
+  canAsk: "admins, the President, the Treasurer and the Secretary",
 };
 
 /** What a helper grant's reads name (PB.11). */
@@ -78,6 +79,29 @@ export const helpersReady = (): boolean => liveFieldsOf("past_helpers", ["id"]).
 
 /** `bank_row_lines.suggested_by`, once it exists. */
 export const suggestedByFields = (): string[] => liveFieldsOf("bank_row_lines", ["suggested_by"]);
+
+/**
+ * What someone may do in Past Years, from their hats, their helper grant's
+ * level and the community's switches: the gate's answer for the caller, and the
+ * question routes' answer for the person asked.
+ */
+export function pastAccessFor(hats: Pick<OrgHats, "isAdmin" | "offices" | "managerGrants">, level: HelperLevel | null, modules: unknown): PastBooksAccess {
+  const caps = capabilitiesFor(hats.offices);
+  const who = { isAdmin: hats.isAdmin, offices: hats.offices, caps, modules };
+  return pastBooksAccess({
+    isAdmin: hats.isAdmin,
+    caps,
+    bookkeeper: hats.managerGrants?.bookkeeper === true,
+    helper: level,
+    canGrant: canGrantHelpers({ ...who, manager: hats.managerGrants !== null }),
+    // Never through the board's switch for property managers (D10).
+    canAsk: canGrantHelpers({ ...who, manager: false }),
+  });
+}
+
+/** The level of a grant that holds, as stored. */
+export const helperLevelOf = (grant: { level?: unknown } | null | undefined): HelperLevel | null =>
+  grant ? ((HELPER_LEVELS as readonly string[]).includes(grant.level as string) ? (grant.level as HelperLevel) : "read_note") : null;
 
 /**
  * Who is asking, then the module, then (for a write) the QuickBooks lock and
@@ -111,16 +135,9 @@ export async function pastBooksGate(
   const org = rememberOrgGate(event, orgId, read as Record<string, any[]>);
   const members = (read.members ?? []) as any[];
   const hats = await orgHatsFrom(event, members, seatsOfMembers(members, orgId));
-  const caps = capabilitiesFor(hats.offices);
   const grant = activeHelperGrant((read.pastHelpersOwn ?? []) as any[], hats.userId, members, new Date());
-  const level = grant ? ((HELPER_LEVELS as readonly string[]).includes(grant.level) ? (grant.level as HelperLevel) : "read_note") : null;
-  const access = pastBooksAccess({
-    isAdmin: hats.isAdmin,
-    caps,
-    bookkeeper: hats.managerGrants?.bookkeeper === true,
-    helper: level,
-    canGrant: canGrantHelpers({ isAdmin: hats.isAdmin, offices: hats.offices, caps, manager: hats.managerGrants !== null, modules: (read[ORG_GATE_KEY]?.[0] as any)?.modules }),
-  });
+  const level = helperLevelOf(grant);
+  const access = pastAccessFor(hats, level, (read[ORG_GATE_KEY]?.[0] as any)?.modules);
   const admitted = access[need] || (need === "canRead" && opts.helper === true && !!level);
   if (!admitted) throw createError({ statusCode: 403, statusMessage: `${doing} is for ${NEED_TEXT[need]}.` });
   await requireAnyModule(event, orgId, ["payments", "funds"]);

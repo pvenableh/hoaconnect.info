@@ -65,6 +65,18 @@ const SKIP_KEY = /^id$|_id$|[a-z]Id$|^previous_|^previous[A-Z]/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * Payload words the Assistant and search never get: a question about past
+ * finances and its answer stay with the Ledger line itself
+ * (docs/plan-finance-open-questions.md §2).
+ */
+const WITHHELD: Readonly<Record<string, readonly string[]>> = { past_helper_answered: ["answer"] };
+
+function askablePayload(entry: Pick<AskableEntry, "event_type" | "payload">): Record<string, unknown> {
+  const hide = WITHHELD[entry.event_type] ?? [];
+  return Object.fromEntries(Object.entries(entry.payload ?? {}).filter(([k]) => !hide.includes(k)));
+}
+
+/**
  * Payload values worth matching on, flattened one level and stringified.
  *
  * Ids and prior states are left out (`SKIP_KEY`, and any UUID). Nobody asks
@@ -113,7 +125,7 @@ export function embeddableLedgerText(entry: AskableEntry, maxChars = 1200): stri
     label,
     entry.summary?.trim() || "",
     entry.actor_name?.trim() || "",
-    ...payloadTerms(entry.payload),
+    ...payloadTerms(askablePayload(entry)),
   ].filter(Boolean);
 
   // De-duplicated in order: `organization_name` repeats on every payload, and a
@@ -335,7 +347,7 @@ export function buildLedgerBlock(entries: readonly AskableEntry[]): string | nul
   if (!entries.length) return null;
   const lines = entries.map((e) => {
     const label = descriptorFor(e.event_type).label;
-    const payload = JSON.stringify(e.payload ?? {});
+    const payload = JSON.stringify(askablePayload(e));
     return [
       `[${ledgerCitation(e)}] ${label}`,
       e.summary?.trim() || "",

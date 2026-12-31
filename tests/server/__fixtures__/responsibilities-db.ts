@@ -103,6 +103,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   bank_transactions: { vendor: "hoa_vendors" },
   past_year_notes: { member: "hoa_members", answered_by: "directus_users" },
   past_years: { shared_by: "directus_users", closed_by: "directus_users" },
+  // tests/server/past-books-open-questions.test.ts: a question's rows are read with their facts.
+  past_question_rows: { row: "bank_transactions" },
 };
 
 /** One-to-many aliases: collection.alias → [the many collection, its key back to the one]. */
