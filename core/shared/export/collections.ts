@@ -470,6 +470,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("oversight_group_members", "Oversight group members", FULL_ONLY),
   direct("oversight_grants", "Oversight grants", FULL_ONLY),
   direct("past_row_notes", "Notes on past bank rows", FULL_ONLY),
+  // Questions about past finances put to a named person, and the rows they are about.
+  direct("past_questions", "Questions about past finances", FULL_ONLY),
+  direct("past_question_rows", "Bank rows a question is about", FULL_ONLY),
   // Switching onto HOA Connect (docs/spec-payments-onboarding.md §9): what was
   // imported, with the old values of anything changed, and the launch letter
   // kits. The board's own record of its setup.

@@ -4216,6 +4216,70 @@ export interface PastHelper {
 	date_updated?: string | null;
 }
 
+export interface PastQuestion {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description What is asked. @required */
+	question: string;
+	/** @description The person asked. */
+	asked_member?: HoaMember | string | null;
+	/** @description Their login when asked. */
+	asked_user?: DirectusUser | string | null;
+	/** @description Who asked. */
+	asked_by?: DirectusUser | string | null;
+	/** @description Open until answered; closed once someone has read the answer. */
+	state?: 'open' | 'answered' | 'closed';
+	/** @description The past fiscal year it is about, if any. */
+	year?: number | null;
+	/** @description The bank account it is about, if any. */
+	account?: BankAccount | string | null;
+	/** @description The uploaded statement it is about, if any. */
+	statement?: BankStatementImport | string | null;
+	/** @description A file the asker attached. */
+	file?: DirectusFile | string | null;
+	/** @description The answer. */
+	answer?: string | null;
+	/** @description A file attached to the answer. */
+	answer_file?: DirectusFile | string | null;
+	/** @description Who typed the answer: the person asked, or whoever wrote it down for them. */
+	answered_by?: DirectusUser | string | null;
+	/** @description When it was answered. */
+	answered_at?: string | null;
+	/** @description The helper grant it was answered under, if any. */
+	helper?: PastHelper | string | null;
+	/** @description Who closed it. */
+	closed_by?: DirectusUser | string | null;
+	/** @description When it was closed. */
+	closed_at?: string | null;
+	/** @description Why it was closed; needed when there is no answer. */
+	closed_note?: string | null;
+	/** @description The question this follows up, if any. */
+	follows?: PastQuestion | string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface PastQuestionRow {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The question. @required */
+	question: PastQuestion | string;
+	/** @description The past bank row; empty once its statement is removed. */
+	row?: BankTransaction | string | null;
+	/** @description The row's date, name and amount when asked. */
+	row_text?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface PastRate {
 	/** @primaryKey */
 	id: string;
@@ -6151,6 +6215,8 @@ export interface Schema {
 	oversight_group_members: OversightGroupMember[];
 	oversight_groups: OversightGroup[];
 	past_helpers: PastHelper[];
+	past_question_rows: PastQuestionRow[];
+	past_questions: PastQuestion[];
 	past_rates: PastRate[];
 	past_reference_rows: PastReferenceRow[];
 	past_row_notes: PastRowNote[];
@@ -6380,6 +6446,8 @@ export enum CollectionNames {
 	oversight_group_members = 'oversight_group_members',
 	oversight_groups = 'oversight_groups',
 	past_helpers = 'past_helpers',
+	past_question_rows = 'past_question_rows',
+	past_questions = 'past_questions',
 	past_rates = 'past_rates',
 	past_reference_rows = 'past_reference_rows',
 	past_row_notes = 'past_row_notes',

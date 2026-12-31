@@ -165,6 +165,7 @@
     "seed:jurisdiction-rules": "dotenv -- tsx scripts/seed-jurisdiction-rules.ts",
     "add:installment-fields": "dotenv -- tsx scripts/add-installment-fields.ts",
     "add:past-helpers": "dotenv -- tsx scripts/add-past-helpers.ts",
+    "add:past-questions": "dotenv -- tsx scripts/add-past-questions.ts",
     "add:replay-keys": "dotenv -- tsx scripts/add-replay-keys.ts",
     "add:finance-dashboard": "dotenv -- tsx scripts/add-finance-dashboard.ts",
     "add:month-totals": "dotenv -- tsx scripts/add-month-totals.ts",
