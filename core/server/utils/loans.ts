@@ -1,0 +1,457 @@
+/**
+ * Bank loans, the board's side (docs/plan-loan-tracking.md §3, §6.2, LN.4).
+ *
+ * Read: a board seat, an admin or a manager with the bookkeeper grant. Add,
+ * change, record and void: an admin or the Treasurer. Owners get nothing here;
+ * their card is Finances' own (LN.6). Every id a caller sends is looked up
+ * inside their community, so another community's is 404.
+ *
+ * Money dated on or after the books start is refused until LN.7.
+ */
+import type { H3Event } from "h3";
+import { deleteItem, readFile, updateItem } from "@directus/sdk";
+import { streamDirectusFile } from "#core/server/utils/asset-stream";
+import { guardBank } from "#core/server/utils/bank";
+import { createAs } from "#core/server/utils/create-as";
+import { readItemsBatch } from "#core/server/utils/directus-graphql";
+import { requireFinancesModule, requireFinancesViewer } from "#core/server/utils/finances-viewer";
+import { withKeyedLock } from "#core/server/utils/keyed-lock";
+import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
+import { booksStartFrom, booksStartSpecs } from "#core/shared/bank/past-rows";
+import { addDays } from "#core/shared/loans/days";
+import { loanFigures, toCents, type ViewLine } from "#core/shared/loans/view";
+import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
+import { capabilitiesFor } from "#core/shared/permissions";
+import { isUuid } from "#core/shared/uuid";
+
+const MAX_FILE_BYTES = 4 * 1024 * 1024;
+const LOANS = "hoa_loans";
+const TERMS = "hoa_loan_terms";
+const ENTRIES = "hoa_loan_entries";
+const FILES = "hoa_loan_files";
+const LOAN_FIELDS = [
+  "id", "title", "purpose", "lender.id", "lender.name", "loan_mask", "fund.id", "fund.name", "credit_limit", "draw_until", "start_date", "opening_owed", "opening_owed_on",
+  "pay_from.id", "autopay_required", "deposit_required", "deposit_accounts", "deposit_note", "rate_if_broken", "early_note", "assessments_pledged", "owner_visible", "status",
+];
+
+const refuse = (statusCode: number, message: string, data?: Record<string, unknown>): never => {
+  throw createError({ statusCode, message, ...(data ? { data } : {}) });
+};
+const notFound = (what = "loan"): never => refuse(404, `That ${what} was not found.`);
+// The collection is a runtime name, so the builders are used untyped, as in create-as.ts.
+const patch = (collection: string, id: string, data: Record<string, unknown>) => (updateItem as any)(collection, id, data);
+const drop = (collection: string, id: string) => (deleteItem as any)(collection, id);
+const idOf = (v: any): string | null => (v == null ? null : typeof v === "object" ? String(v.id) : String(v));
+const request = <T = any>(op: any) => guardBank(() => getTypedDirectus().request(op)) as Promise<T>;
+const read = (specs: Record<string, any>) => guardBank(() => readItemsBatch<string>(specs)) as Promise<Record<string, any[]>>;
+const inOrg = (orgId: string, extra: Record<string, unknown> = {}) => ({ organization: { _eq: orgId }, ...extra });
+
+export interface LoanActor {
+  orgId: string;
+  userId: string;
+  canManage: boolean;
+  today: string;
+  booksStart: string | null;
+}
+
+export async function loanActor(event: H3Event, given: unknown, write = false): Promise<LoanActor> {
+  await requireUserSession(event);
+  const orgId = String(given ?? "").trim();
+  if (!isUuid(orgId)) refuse(400, "orgId is required");
+  const rows = await read({
+    members: { ...orgMembersSpec(orgId), fields: [...orgMembersSpec(orgId).fields!, "member_type"] },
+    org: { collection: "hoa_organizations", fields: ["id", "timezone", "owners_see_finances", "month_totals_on"], filter: { id: { _eq: orgId } }, limit: 1 },
+    ...booksStartSpecs(orgId),
+  });
+  const org = rows.org?.[0] ?? null;
+  const viewer = await requireFinancesViewer(event, orgId, rows.members!, org);
+  if (viewer !== "board") refuse(403, "Bank loans are for the board.");
+  await requireFinancesModule(event, orgId, viewer, org);
+  const hats = await orgHatsFrom(event, rows.members!, seatsOfMembers(rows.members as any[], orgId));
+  const canManage = hats.isAdmin || capabilitiesFor(hats.offices).includes("money:bill");
+  if (write && !canManage) refuse(403, "Only an admin or the Treasurer can change a loan.");
+  return { orgId, userId: hats.userId, canManage, today: localIsoDate(orgTimeZone(org), new Date()), booksStart: booksStartFrom(rows) };
+}
+
+// ── Input ────────────────────────────────────────────────────────────────────
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const blank = (v: unknown) => v == null || v === "";
+function textOf(v: unknown, max: number, name: string, required = false): string | null {
+  const s = String(v ?? "").trim();
+  if (!s) return required ? refuse(400, `${name} is required.`) : null;
+  if (s.length > max) refuse(400, `${name} is too long.`);
+  return s;
+}
+function dayOf(v: unknown, name: string, required = false): string | null {
+  if (blank(v)) return required ? refuse(400, `${name} is required.`) : null;
+  const s = String(v);
+  if (!DAY.test(s) || addDays(s, 0) !== s) refuse(400, `${name} is not a date.`);
+  return s;
+}
+/** Dollars as typed, never negative, to the cent. */
+function moneyOf(v: unknown, name: string, required = false): number | null {
+  if (blank(v)) return required ? refuse(400, `${name} is required.`) : null;
+  const n = Number(v);
+  if (!Number.isFinite(n) || n < 0 || n >= 1e10) refuse(400, `${name} is not an amount.`);
+  return Math.round(n * 100) / 100;
+}
+
+async function ownedId(orgId: string, collection: string, v: unknown, what: string): Promise<string | null> {
+  if (blank(v)) return null;
+  const id = String(v);
+  if (!isUuid(id)) notFound(what);
+  const rows = await read({ it: { collection, fields: ["id"], filter: inOrg(orgId, { id: { _eq: id } }), limit: 1 } });
+  return rows.it?.[0] ? id : notFound(what);
+}
+
+/** The record's fields that `body` names, checked. */
+async function loanValues(orgId: string, body: Record<string, any>) {
+  const out: Record<string, unknown> = {};
+  const has = (k: string) => body[k] !== undefined;
+  const texts: Array<[string, number, string]> = [["purpose", 2000, "What it paid for"], ["deposit_note", 500, "How the lender measures it"], ["rate_if_broken", 500, "What happens"], ["early_note", 2000, "Rules on paying early"]];
+  for (const [k, max, name] of texts) if (has(k)) out[k] = textOf(body[k], max, name);
+  if (has("title")) out.title = textOf(body.title, 200, "Name", true);
+  if (has("loan_mask")) {
+    const mask = textOf(body.loan_mask, 4, "Last 4 of the loan number");
+    if (mask && !/^[0-9A-Za-z]{1,4}$/.test(mask)) refuse(400, "Give only the last 4 of the loan number.");
+    out.loan_mask = mask;
+  }
+  if (has("start_date")) out.start_date = dayOf(body.start_date, "Day the loan was signed", true);
+  for (const k of ["draw_until", "opening_owed_on"]) if (has(k)) out[k] = dayOf(body[k], "Date");
+  for (const k of ["credit_limit", "opening_owed", "deposit_required"]) if (has(k)) out[k] = moneyOf(body[k], "Amount");
+  for (const k of ["autopay_required", "assessments_pledged", "owner_visible"]) if (has(k)) out[k] = body[k] === true;
+  if (has("status")) {
+    if (!["active", "paid_off"].includes(body.status)) refuse(400, "That is not a status.");
+    out.status = body.status;
+  }
+  if (has("lender")) out.lender = await ownedId(orgId, "hoa_vendors", body.lender, "lender");
+  if (has("fund")) out.fund = await ownedId(orgId, "finance_funds", body.fund, "fund");
+  if (has("pay_from")) out.pay_from = await ownedId(orgId, "bank_accounts", body.pay_from, "account");
+  if (has("deposit_accounts")) {
+    const ids = Array.isArray(body.deposit_accounts) ? body.deposit_accounts.slice(0, 20) : [];
+    for (const id of ids) await ownedId(orgId, "bank_accounts", id, "account");
+    out.deposit_accounts = ids.map(String);
+  }
+  return out;
+}
+
+const bothOrNeither = (r: Record<string, any>) => {
+  if ((r.opening_owed == null) !== (r.opening_owed_on == null)) refuse(400, "Give both what was owed and the day, or neither.");
+};
+
+function termsValues(body: Record<string, any>) {
+  const rate = Number(body.rate);
+  if (blank(body.rate) || !Number.isFinite(rate) || rate < 0 || rate > 100) refuse(400, "Give the yearly rate.");
+  if (!["interest_only", "equal", "none"].includes(body.pays)) refuse(400, "Say what is paid.");
+  const dayCount = body.day_count || "month";
+  if (!["month", "actual_360", "actual_365"].includes(dayCount)) refuse(400, "Say how the lender works out interest.");
+  const reason = body.reason || "start";
+  if (!["start", "rate_change", "new_stage", "early_paydown", "other"].includes(reason)) refuse(400, "That is not a reason.");
+  const first = dayOf(body.first_due, "First payment");
+  const last = dayOf(body.last_due, "Last payment");
+  if (first && last && last < first) refuse(400, "The last payment is before the first.");
+  return {
+    from_date: dayOf(body.from_date, "Since", true),
+    rate: Math.round(rate * 10000) / 10000,
+    pays: body.pays,
+    payment: moneyOf(body.payment, "Each payment"),
+    first_due: first,
+    last_due: last,
+    final_payment: moneyOf(body.final_payment, "Large last payment"),
+    day_count: dayCount,
+    reason,
+  };
+}
+
+// ── Money entries ────────────────────────────────────────────────────────────
+
+const KINDS = ["draw", "payment", "early_paydown", "added", "statement"];
+
+function entryValues(actor: LoanActor, body: Record<string, any>) {
+  const kind = String(body.kind ?? "");
+  if (!KINDS.includes(kind)) refuse(400, "Say what happened.");
+  const date = dayOf(body.date, "Date", true)!;
+  if (date > actor.today) refuse(400, "That day has not come yet.");
+  const note = textOf(body.note, 500, "Note");
+  if (kind === "statement") {
+    return { kind, date, note, lender_owed: moneyOf(body.lender_owed, "What the lender says is owed", true), lender_interest_ytd: moneyOf(body.lender_interest_ytd, "Interest paid this year") };
+  }
+  if (actor.booksStart && date >= actor.booksStart) {
+    refuse(409, `Loan money dated ${actor.booksStart} or later is recorded from the bank, which HOA Connect can't do yet.`, { code: "books_started" });
+  }
+  const principal = moneyOf(body.principal, "Principal") ?? 0;
+  const paying = kind === "payment" || kind === "early_paydown";
+  const interest = paying || kind === "added" ? (moneyOf(body.interest, "Interest") ?? 0) : 0;
+  const fee = paying || kind === "added" ? (moneyOf(body.fee, "Fee") ?? 0) : 0;
+  if (principal + interest + fee <= 0) refuse(400, "Give the amount.");
+  return { kind, date, note, principal, interest, fee };
+}
+
+/** §5.1: a bank row of the same amount within 5 days may be this one. Asks until `confirmed`. */
+async function askIfInBank(actor: LoanActor, values: Record<string, any>, account: string | null, confirmed: boolean) {
+  if (confirmed || values.kind === "statement" || values.kind === "added") return;
+  const total = values.principal + values.interest + values.fee;
+  const amount = values.kind === "draw" ? total : -total;
+  const rows = await read({
+    near: {
+      collection: "bank_transactions",
+      fields: ["id", "date", "amount"],
+      filter: inOrg(actor.orgId, { amount: { _eq: amount.toFixed(2) }, date: { _between: [addDays(values.date, -5), addDays(values.date, 5)] }, ...(account ? { account: { _eq: account } } : {}) }),
+      limit: 1,
+    },
+  });
+  const row = rows.near?.[0];
+  if (row) refuse(409, `The bank shows the same amount on ${String(row.date).slice(0, 10)}. Is it this one?`, { code: "maybe_bank_row", row: row.id });
+}
+
+const keyOf = (orgId: string, v: unknown) => {
+  const key = textOf(v, 36, "Key");
+  return key ? `${orgId}:${key}` : null;
+};
+
+async function byKey(orgId: string, collection: string, key: string | null): Promise<string | null> {
+  if (!key) return null;
+  const rows = await read({ it: { collection, fields: ["id"], filter: inOrg(orgId, { client_key: { _eq: key } }), limit: 1 } });
+  return rows.it?.[0]?.id ?? null;
+}
+
+// ── Reading ──────────────────────────────────────────────────────────────────
+
+async function loanRow(orgId: string, id: unknown) {
+  if (!isUuid(String(id))) notFound();
+  const rows = await read({ loan: { collection: LOANS, fields: LOAN_FIELDS, filter: inOrg(orgId, { id: { _eq: String(id) }, status: { _neq: "removed" } }), limit: 1 } });
+  return rows.loan?.[0] ?? notFound();
+}
+
+/** The loans with their rows: two reads however many loans there are. */
+async function loansWith(actor: LoanActor, loans: any[]) {
+  if (!loans.length) return [];
+  const ids = loans.map((l) => l.id);
+  const of = (collection: string, fields: string[], sort: string[]) => ({ collection, fields, sort, filter: inOrg(actor.orgId, { loan: { _in: ids } }), limit: -1 });
+  const rows = await read({
+    terms: of(TERMS, ["id", "loan", "from_date", "rate", "pays", "payment", "first_due", "last_due", "final_payment", "day_count", "schedule", "reason"], ["from_date"]),
+    entries: of(ENTRIES, ["id", "loan", "date", "kind", "principal", "interest", "fee", "lender_owed", "lender_interest_ytd", "bank_row", "note", "voided_at"], ["date"]),
+    files: of(FILES, ["id", "loan", "entry", "kind", "title", "dated"], ["dated"]),
+    lines: of("bank_row_lines", ["id", "loan", "row", "amount", "kind", "category", "confirmed_by"], ["id"]),
+  });
+  const rowIds = [...new Set((rows.lines ?? []).map((l) => idOf(l.row)!))];
+  const dates = rowIds.length
+    ? await read({ rows: { collection: "bank_transactions", fields: ["id", "date"], filter: inOrg(actor.orgId, { id: { _in: rowIds } }), limit: -1 } })
+    : { rows: [] };
+  const dateOf = new Map((dates.rows ?? []).map((r) => [String(r.id), String(r.date).slice(0, 10)]));
+
+  return loans.map((loan) => {
+    const mine = (list: any[] | undefined) => (list ?? []).filter((r) => idOf(r.loan) === loan.id);
+    const lines: ViewLine[] = mine(rows.lines).flatMap((l) => {
+      const date = dateOf.get(idOf(l.row)!);
+      return date ? [{ ...l, row: idOf(l.row)!, date }] : [];
+    });
+    const terms = mine(rows.terms);
+    return {
+      id: loan.id as string,
+      title: loan.title as string,
+      purpose: (loan.purpose ?? null) as string | null,
+      lender: loan.lender ? { id: idOf(loan.lender)!, name: loan.lender.name as string } : null,
+      fund: loan.fund ? { id: idOf(loan.fund)!, name: loan.fund.name as string } : null,
+      payFrom: idOf(loan.pay_from),
+      loanMask: (loan.loan_mask ?? null) as string | null,
+      startDate: String(loan.start_date).slice(0, 10),
+      drawUntil: loan.draw_until ? String(loan.draw_until).slice(0, 10) : null,
+      openingOwed: toCents(loan.opening_owed),
+      openingOwedOn: loan.opening_owed_on ? String(loan.opening_owed_on).slice(0, 10) : null,
+      creditLimit: toCents(loan.credit_limit),
+      autopayRequired: !!loan.autopay_required,
+      depositRequired: toCents(loan.deposit_required),
+      depositAccounts: (Array.isArray(loan.deposit_accounts) ? loan.deposit_accounts : []) as string[],
+      depositNote: (loan.deposit_note ?? null) as string | null,
+      rateIfBroken: (loan.rate_if_broken ?? null) as string | null,
+      earlyNote: (loan.early_note ?? null) as string | null,
+      assessmentsPledged: !!loan.assessments_pledged,
+      ownerVisible: !!loan.owner_visible,
+      status: loan.status as string,
+      terms: terms.map((t) => ({ id: t.id as string, from: String(t.from_date).slice(0, 10), rate: Number(t.rate), pays: t.pays as string, payment: toCents(t.payment), reason: t.reason as string })).reverse(),
+      // The file's own id is never sent out.
+      files: mine(rows.files).map((f) => ({ id: f.id as string, kind: f.kind as string, title: (f.title ?? "Document") as string, dated: f.dated ? String(f.dated).slice(0, 10) : null, entry: idOf(f.entry) })),
+      ...loanFigures({ loan, terms, entries: mine(rows.entries), lines, today: actor.today }),
+    };
+  });
+}
+
+export type LoanView = Awaited<ReturnType<typeof loansWith>>[number];
+
+export async function listLoans(event: H3Event, orgId: unknown) {
+  const actor = await loanActor(event, orgId);
+  const rows = await read({
+    loans: { collection: LOANS, fields: LOAN_FIELDS, filter: inOrg(actor.orgId, { status: { _neq: "removed" } }), sort: ["status", "start_date"], limit: -1 },
+    ...(actor.canManage
+      ? {
+          vendors: { collection: "hoa_vendors", fields: ["id", "name"], filter: inOrg(actor.orgId), sort: ["name"], limit: -1 },
+          funds: { collection: "finance_funds", fields: ["id", "name"], filter: inOrg(actor.orgId), sort: ["name"], limit: -1 },
+          accounts: { collection: "bank_accounts", fields: ["id", "name", "mask"], filter: inOrg(actor.orgId), sort: ["name"], limit: -1 },
+        }
+      : {}),
+  });
+  return {
+    canManage: actor.canManage,
+    today: actor.today,
+    booksStart: actor.booksStart,
+    loans: await loansWith(actor, rows.loans ?? []),
+    options: {
+      vendors: (rows.vendors ?? []).map((v) => ({ id: v.id as string, name: v.name as string })),
+      funds: (rows.funds ?? []).map((f) => ({ id: f.id as string, name: f.name as string })),
+      accounts: (rows.accounts ?? []).map((a) => ({ id: a.id as string, name: [a.name, a.mask ? `••${a.mask}` : ""].filter(Boolean).join(" ") })),
+    },
+  };
+}
+
+export type LoanList = Awaited<ReturnType<typeof listLoans>>;
+
+// ── Writing ──────────────────────────────────────────────────────────────────
+
+/** Step 1 is required; a rate and draws given with it are checked before anything is written. */
+export async function addLoan(event: H3Event, body: Record<string, any>) {
+  const actor = await loanActor(event, body.orgId, true);
+  const values = await loanValues(actor.orgId, body);
+  if (!values.title) refuse(400, "Name is required.");
+  if (!values.start_date) refuse(400, "Day the loan was signed is required.");
+  bothOrNeither(values);
+  delete values.owner_visible;
+  delete values.status;
+  const terms = body.terms ? termsValues(body.terms) : null;
+  const draws = (Array.isArray(body.draws) ? body.draws.slice(0, 20) : []).map((d: any) => entryValues(actor, { ...d, kind: "draw" }));
+  const key = keyOf(actor.orgId, body.clientKey);
+
+  return withKeyedLock(`loan:${actor.orgId}`, async () => {
+    const had = await byKey(actor.orgId, LOANS, key);
+    if (had) return { id: had };
+    const loan = await guardBank(() => createAs<{ id: string }>(LOANS, { ...values, organization: actor.orgId, client_key: key }, actor.userId));
+    if (terms) await guardBank(() => createAs(TERMS, { ...terms, organization: actor.orgId, loan: loan.id }, actor.userId));
+    for (const draw of draws) await guardBank(() => createAs(ENTRIES, { ...draw, organization: actor.orgId, loan: loan.id }, actor.userId));
+    return { id: loan.id };
+  });
+}
+
+export async function changeLoan(event: H3Event, id: unknown, body: Record<string, any>) {
+  const actor = await loanActor(event, body.orgId, true);
+  const loan = await loanRow(actor.orgId, id);
+  const values = await loanValues(actor.orgId, body);
+  bothOrNeither({ opening_owed: loan.opening_owed, opening_owed_on: loan.opening_owed_on, ...values });
+  if (Object.keys(values).length) await request(patch(LOANS, loan.id, { ...values, user_updated: actor.userId }));
+  return { id: loan.id };
+}
+
+export async function removeLoan(event: H3Event, orgId: unknown, id: unknown) {
+  const actor = await loanActor(event, orgId, true);
+  const loan = await loanRow(actor.orgId, id);
+  return withKeyedLock(`loan:${actor.orgId}`, async () => {
+    const mine = (collection: string) => ({ collection, fields: ["id"], filter: inOrg(actor.orgId, { loan: { _eq: loan.id } }), limit: 1 });
+    const rows = await read({ entries: mine(ENTRIES), lines: mine("bank_row_lines"), files: mine(FILES) });
+    if (rows.entries?.length || rows.lines?.length) refuse(409, "This loan has payments or other history, so it can't be deleted.");
+    if (rows.files?.length) refuse(409, "Remove its documents first.");
+    await request(drop(LOANS, loan.id));
+    return { id: loan.id };
+  });
+}
+
+export async function addTerms(event: H3Event, id: unknown, body: Record<string, any>) {
+  const actor = await loanActor(event, body.orgId, true);
+  const loan = await loanRow(actor.orgId, id);
+  const values = termsValues(body);
+  return withKeyedLock(`loan:${actor.orgId}`, async () => {
+    // The same terms sent twice are one row.
+    const rows = await read({ same: { collection: TERMS, fields: ["id", "rate", "pays", "payment", "first_due", "last_due"], filter: inOrg(actor.orgId, { loan: { _eq: loan.id }, from_date: { _eq: values.from_date } }), limit: -1 } });
+    const same = (rows.same ?? []).find(
+      (t) => Number(t.rate) === values.rate && t.pays === values.pays && toCents(t.payment) === toCents(values.payment) && (t.first_due ?? null) === values.first_due && (t.last_due ?? null) === values.last_due,
+    );
+    if (same) return { id: same.id as string };
+    const row = await guardBank(() => createAs<{ id: string }>(TERMS, { ...values, organization: actor.orgId, loan: loan.id }, actor.userId));
+    return { id: row.id };
+  });
+}
+
+export async function addEntry(event: H3Event, id: unknown, body: Record<string, any>) {
+  const actor = await loanActor(event, body.orgId, true);
+  const loan = await loanRow(actor.orgId, id);
+  const values = entryValues(actor, body);
+  const account = await ownedId(actor.orgId, "bank_accounts", body.bank_account, "account");
+  const key = keyOf(actor.orgId, body.clientKey);
+  return withKeyedLock(`loan:${actor.orgId}`, async () => {
+    const had = await byKey(actor.orgId, ENTRIES, key);
+    if (had) return { id: had };
+    await askIfInBank(actor, values, account, body.confirmed === true);
+    const row = await guardBank(() => createAs<{ id: string }>(ENTRIES, { ...values, organization: actor.orgId, loan: loan.id, bank_account: account, client_key: key }, actor.userId));
+    return { id: row.id };
+  });
+}
+
+/** Undone, never deleted. */
+export async function voidEntry(event: H3Event, id: unknown, entryId: unknown, body: Record<string, any>) {
+  const actor = await loanActor(event, body.orgId, true);
+  const loan = await loanRow(actor.orgId, id);
+  if (!isUuid(String(entryId))) notFound("entry");
+  const rows = await read({ entry: { collection: ENTRIES, fields: ["id", "voided_at"], filter: inOrg(actor.orgId, { id: { _eq: String(entryId) }, loan: { _eq: loan.id } }), limit: 1 } });
+  const entry = rows.entry?.[0] ?? notFound("entry");
+  if (!entry.voided_at) {
+    const why = textOf(body.reason, 500, "Reason");
+    await request(patch(ENTRIES, entry.id, { voided_at: new Date().toISOString(), voided_by: actor.userId, void_reason: why }));
+  }
+  return { id: entry.id as string };
+}
+
+// ── Documents ────────────────────────────────────────────────────────────────
+
+const FILE_KINDS = ["agreement", "change", "statement", "schedule", "board_vote", "other"];
+
+export async function addLoanFile(event: H3Event, id: unknown, body: Record<string, any>, part: UploadPart | undefined) {
+  const actor = await loanActor(event, body.orgId, true);
+  const loan = await loanRow(actor.orgId, id);
+  const kind = String(body.kind || "other");
+  if (!FILE_KINDS.includes(kind)) refuse(400, "Say what the document is.");
+  const title = textOf(body.title, 200, "Title");
+  const dated = dayOf(body.dated, "Date");
+  let entry: string | null = null;
+  if (!blank(body.entry)) {
+    entry = await ownedId(actor.orgId, ENTRIES, body.entry, "entry");
+    const rows = await read({ it: { collection: ENTRIES, fields: ["id"], filter: inOrg(actor.orgId, { id: { _eq: entry }, loan: { _eq: loan.id } }), limit: 1 } });
+    if (!rows.it?.length) notFound("entry");
+  }
+  const file = await storeRecordUpload(actor.orgId, actor.userId, part, {
+    record: "loan",
+    accept: ["jpeg", "png", "webp", "pdf"],
+    maxBytes: MAX_FILE_BYTES,
+    missing: "Choose a file.",
+    wrongKind: "Attach a PDF or a photo (JPEG, PNG or WebP).",
+    tooBig: "That file is over 4 MB.",
+    fallbackName: "loan",
+  });
+  await addOrgStorageUsage(actor.orgId, part!.data.length);
+  const row = await guardBank(() =>
+    createAs<{ id: string }>(FILES, { organization: actor.orgId, loan: loan.id, entry, file: file.id, kind, title: title ?? file.filename.replace(/\.[a-z0-9]+$/i, ""), dated }, actor.userId),
+  );
+  return { id: row.id };
+}
+
+async function loanFileRow(orgId: string, loanId: string, fileId: unknown) {
+  if (!isUuid(String(fileId))) notFound("document");
+  const rows = await read({ it: { collection: FILES, fields: ["id", "file"], filter: inOrg(orgId, { id: { _eq: String(fileId) }, loan: { _eq: loanId } }), limit: 1 } });
+  return rows.it?.[0] ?? notFound("document");
+}
+
+export async function streamLoanFile(event: H3Event, orgId: unknown, id: unknown, fileId: unknown) {
+  const actor = await loanActor(event, orgId);
+  const loan = await loanRow(actor.orgId, id);
+  const row = await loanFileRow(actor.orgId, loan.id, fileId);
+  const file = await request<{ id: string; type?: string | null; filename_download?: string | null }>(readFile(idOf(row.file)!, { fields: ["id", "type", "filename_download"] }));
+  return streamDirectusFile(event, file, { transforms: false });
+}
+
+/** Takes a document off the loan. The stored file stays: the records hold it. */
+export async function removeLoanFile(event: H3Event, orgId: unknown, id: unknown, fileId: unknown) {
+  const actor = await loanActor(event, orgId, true);
+  const loan = await loanRow(actor.orgId, id);
+  const row = await loanFileRow(actor.orgId, loan.id, fileId);
+  await request(drop(FILES, row.id));
+  return { id: row.id as string };
+}
+
