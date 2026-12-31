@@ -10,10 +10,10 @@ import type { OpenQuestionsStore } from "./use-open-questions";
 const props = defineProps<{ store: OpenQuestionsStore; orgId: string; helper?: boolean; canGrant?: boolean }>();
 
 const questions = computed(() => props.store.answer?.questions ?? []);
-const waiting = computed(() =>
-  (props.store.answer?.waiting ?? []).map((id) => props.store.byId(id)).filter((q): q is OpenQuestion => !!q),
-);
-const mine = computed(() => (props.helper ? answeredByMe(questions.value, props.store.answer?.waiting ?? []) : []));
+/** An answer whose file did not attach stays here until the file is tried again or left. */
+const ids = computed(() => [...new Set([...(props.store.answer?.waiting ?? []), ...Object.keys(props.store.fileFailed)])]);
+const waiting = computed(() => ids.value.map((id) => props.store.byId(id)).filter((q): q is OpenQuestion => !!q));
+const mine = computed(() => (props.helper ? answeredByMe(questions.value, ids.value) : []));
 const shown = ref(false);
 /** A helper's linked question may be among the answered ones. */
 watch(() => props.store.linked, (id) => {

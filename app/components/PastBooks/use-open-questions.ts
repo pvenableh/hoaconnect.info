@@ -36,6 +36,10 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
   const open = reactive<Record<string, CardForm>>({});
   /** The refusal shown on a card's open form. */
   const messages = reactive<Record<string, string>>({});
+  /** A chosen file, by the key of the words it goes with ("{question id}:{form}"). */
+  const files = reactive<Record<string, File>>({});
+  /** Cards whose words are saved and whose file is not. */
+  const fileFailed = reactive<Record<string, true>>({});
   /** Cards with a save running: a reread leaves them alone. */
   const busy = new Set<string>();
   const kept = ref<KeptWords[]>([]);
@@ -61,7 +65,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
     reading++;
     answer.value = null;
     failed.value = false;
-    for (const map of [drafts, open, messages] as Array<Record<string, unknown>>) for (const key of Object.keys(map)) delete map[key];
+    for (const map of [drafts, open, messages, files, fileFailed] as Array<Record<string, unknown>>) for (const key of Object.keys(map)) delete map[key];
     busy.clear();
     kept.value = [];
     asking.value = null;
@@ -125,18 +129,29 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
 
   function closeForm(id: string) {
     const form = open[id];
-    if (form) delete drafts[draftKey(id, form)];
+    if (form) {
+      delete drafts[draftKey(id, form)];
+      delete files[draftKey(id, form)];
+    }
+    delete fileFailed[id];
     delete open[id];
     delete messages[id];
   }
 
   /** The words, to the top of the page; with none typed, only the sentence. */
   function lose(id: string, form: CardForm, reason: string, routeText: string | undefined, q: OpenQuestion | null | undefined, was?: OpenQuestion) {
+    // The words are saved: only the file is left behind.
+    if (fileFailed[id]) {
+      closeForm(id);
+      toast.error("The file was not attached.");
+      return;
+    }
     const words = typed(id, form);
+    const file = files[draftKey(id, form)];
     const shown = q ?? was ?? null;
     const text = lostText(reason, shown?.askedFor.name ?? "They", routeText);
     closeForm(id);
-    if (words) kept.value.push({ key: ++keptKey, questionId: id, message: `${text.first} ${text.second}`, question: shown?.question ?? "", words });
+    if (words) kept.value.push({ key: ++keptKey, questionId: id, message: `${text.first} ${text.second}${file ? ` ${file.name} was not attached.` : ""}`, question: shown?.question ?? "", words });
     else toast.error(text.first);
   }
 
@@ -159,12 +174,15 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
   }
 
   const hasWords = computed(() =>
-    Object.entries(drafts).some(([key, value]) => (typeof value === "string" ? !key.endsWith(":pass") && !!value.trim() : !!value.question.trim())),
+    Object.keys(files).length > 0 ||
+    Object.entries(drafts).some(([key, value]) =>
+      typeof value === "string" ? !key.endsWith(":pass") && !!value.trim() : value.saved ? !!value.file : !!value.question.trim(),
+    ),
   );
   useUnsavedWork().guardUnsaved(hasWords);
 
   return reactive({
-    answer, failed, drafts, open, messages, busy, kept, asking, parked, helperStart, seeing, linked,
+    answer, failed, drafts, files, fileFailed, open, messages, busy, kept, asking, parked, helperStart, seeing, linked,
     load, replace, byId, closeForm, refused,
     dismissKept: (key: number) => (kept.value = kept.value.filter((k) => k.key !== key)),
     /** Give Them Access First: the form waits while Helpers is used. */
@@ -177,7 +195,7 @@ export function useOpenQuestions(orgId: Ref<string | null | undefined>) {
     askAbout(rows: Array<{ id: string; text: string }>) {
       const key = `rows:${rows.map((r) => r.id).sort().join(",")}`;
       const had = drafts[key];
-      drafts[key] = { ...(typeof had === "object" ? had : { question: "", memberId: "", year: "", accountId: "", statementId: "" }), rows };
+      drafts[key] = { ...(typeof had === "object" && !had.saved ? had : { question: "", memberId: "", year: "", accountId: "", statementId: "" }), rows };
       asking.value = key;
     },
     giveAccess(q: OpenQuestion) {

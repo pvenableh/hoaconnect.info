@@ -44,6 +44,8 @@ export const RECORD_FILE_MARKS = {
   phonePrompt: "record-phone-prompt",
   /** The Zelle code image a community's bank issued (docs/spec-payment-options.md §2.1). */
   zelleQr: "record-zelle-qr",
+  /** A file on a question about past finances, or on its answer (core/server/utils/past-question-files.ts). Only that route opens it. */
+  pastQuestion: "record-past-question",
 } as const;
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
@@ -71,6 +73,16 @@ export const RECORD_FOLDER_KEYS: Record<
   phonePrompt: "records/phone",
   zelleQr: "records/launch",
   project: "records/projects",
+  // Beside the owners' notes on past years, which carry the same kind of file.
+  pastQuestion: "records/opening",
+};
+
+/**
+ * A file on a question about past finances is read by whoever may read the
+ * question, which the library cannot know: every file list leaves it out.
+ */
+export const NOT_PAST_QUESTION_FILE = {
+  _or: [{ description: { _null: true } }, { description: { _neq: RECORD_FILE_MARKS.pastQuestion } }],
 };
 
 /** Why the file routes refuse to change or delete one. */

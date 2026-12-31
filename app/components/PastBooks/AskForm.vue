@@ -9,7 +9,7 @@ import { toast } from "vue-sonner";
 import { MAX_QUESTION } from "#core/shared/bank/open-questions";
 import { accountLabel, errorOf, fdate } from "~/components/Bank/bank";
 import type { PastAccount } from "./past-books";
-import { answeredLine, shortDay, type AskDraft, type OpenQuestion } from "./open-questions";
+import { answeredLine, fileProblem, sendQuestionFile, shortDay, type AskDraft, type OpenQuestion } from "./open-questions";
 import { useAskable, type OpenQuestionsStore } from "./use-open-questions";
 
 const props = defineProps<{
@@ -62,12 +62,19 @@ const statements = computed(() =>
 const period = (from: string | null, to: string | null) => `${fdate(from)} to ${fdate(to)}`;
 
 const fromRows = computed(() => draft.value?.rows);
+/** The question is in; only its file is left to attach. */
+const saved = computed(() => draft.value?.saved);
+const badFile = computed(() => !!draft.value?.file && !!fileProblem(draft.value.file));
+const fileNote = computed(() => (draft.value?.memberId && people.groups ? `${people.nameOf(draft.value.memberId)} will be able to open this file.` : ""));
 const title = computed(() => {
+  if (saved.value) return "Attach the file";
   const n = fromRows.value?.length;
   if (n) return `Ask about ${n} ${n === 1 ? "row" : "rows"}`;
   return followsId.value ? "Ask a follow-up" : "Ask a question";
 });
-const ready = computed(() => !!draft.value?.memberId && !!draft.value.question.trim());
+const ready = computed(() =>
+  saved.value ? !!draft.value?.file && !badFile.value : !!draft.value?.memberId && !!draft.value.question.trim() && !badFile.value,
+);
 
 function close() {
   store.asking = null;
@@ -76,7 +83,7 @@ function close() {
 async function cancel() {
   const k = key.value;
   if (!k) return;
-  if (draft.value?.question.trim() && !(await confirm({ title: "Discard what you typed?", confirmLabel: "Discard", cancelLabel: "Keep Writing" }))) return;
+  if (!saved.value && draft.value?.question.trim() && !(await confirm({ title: "Discard what you typed?", confirmLabel: "Discard", cancelLabel: "Keep Writing" }))) return;
   close();
   delete store.drafts[k];
 }
@@ -89,12 +96,35 @@ const carried = (q: OpenQuestion) => ({
   statementId: q.statement && !q.statement.removed ? q.statement.id : null,
 });
 
+/** The question stands whatever happens here: a refusal keeps the sheet and the chosen file. */
+async function attach(k: string, d: AskDraft) {
+  try {
+    const question = await sendQuestionFile(props.orgId, d.saved!.id, "question", d.file!, d.saved!.version);
+    toast.success("File attached");
+    close();
+    delete store.drafts[k];
+    store.replace(question);
+  } catch (e) {
+    const now = (e as { data?: { data?: { question?: OpenQuestion } } })?.data?.data?.question;
+    if (now) {
+      d.saved = { id: now.id, version: now.version };
+      store.replace(now);
+    }
+    failed.value = errorOf(e);
+  }
+}
+
 async function ask() {
   const k = key.value;
   const d = draft.value;
   if (!k || !d || !ready.value) return;
   await saving.run(async () => {
     failed.value = "";
+    if (d.saved) {
+      await attach(k, d);
+      await store.load();
+      return;
+    }
     const rowIds = d.rows?.map((r) => r.id);
     const about = first.value
       ? carried(first.value)
@@ -107,10 +137,15 @@ async function ask() {
         body: { orgId: props.orgId, question: d.question.trim(), askedMemberId: d.memberId, ...about },
       });
       toast.success(`Question saved. ${people.nameOf(d.memberId)} sees it in Past Years.`);
-      close();
-      delete store.drafts[k];
       store.replace(r.question);
       if (rowIds) emit("asked", rowIds);
+      if (d.file && r.question) {
+        d.saved = { id: r.question.id, version: r.question.version };
+        await attach(k, d);
+      } else {
+        close();
+        delete store.drafts[k];
+      }
       await store.load();
     } catch (e) {
       failed.value = errorOf(e);
@@ -124,7 +159,13 @@ const id = useId();
 
 <template>
   <AppBottomSheet :open="!!key" :title="title" :detents="['large']" :confirm-discard="false" @update:open="(v: boolean) => !v && close()">
-    <form v-if="draft" :ref="saving.root" class="space-y-4" data-testid="ask-form" @submit.prevent="ask">
+    <form v-if="draft && saved" :ref="saving.root" class="space-y-4" data-testid="ask-file-again" @submit.prevent="ask">
+      <p class="text-sm t-text">The question is saved, and {{ people.nameOf(draft.memberId) }} can see it. The file is not attached yet.</p>
+      <p class="text-sm t-text-muted line-clamp-6 whitespace-pre-line break-words border-l-2 pl-3">{{ draft.question }}</p>
+      <PastBooksQuestionFileInput :model-value="draft.file ?? null" :note="fileNote" @update:model-value="(f: File | null) => (draft!.file = f)" />
+      <p v-if="failed" class="text-sm text-destructive" role="alert">{{ failed }}</p>
+    </form>
+    <form v-else-if="draft" :ref="saving.root" class="space-y-4" data-testid="ask-form" @submit.prevent="ask">
       <div v-if="first" class="border-l-2 pl-3 space-y-0.5 text-sm" data-testid="ask-follows">
         <p class="t-text line-clamp-3 whitespace-pre-line break-words">{{ first.question }}</p>
         <template v-if="first.answer">
@@ -150,6 +191,8 @@ const id = useId();
         <AppTextarea :id="`${id}-question`" v-model="draft.question" rows="4" :maxlength="MAX_QUESTION" placeholder="What was this payment for?" data-testid="ask-words" />
         <p v-if="MAX_QUESTION - draft.question.length <= 200" class="text-xs t-text-muted">{{ MAX_QUESTION - draft.question.length }} characters left</p>
       </div>
+
+      <PastBooksQuestionFileInput :model-value="draft.file ?? null" :note="fileNote" @update:model-value="(f: File | null) => (draft!.file = f)" />
 
       <p v-if="followsId" class="text-sm t-text-muted">About the same rows, year and account as the first question.</p>
       <div v-else-if="fromRows" class="space-y-1" data-testid="ask-rows">
@@ -190,8 +233,8 @@ const id = useId();
     </form>
     <template #footer>
       <div class="flex justify-end gap-2">
-        <AppButton type="button" variant="ghost" data-testid="ask-cancel" @click="cancel">Cancel</AppButton>
-        <AppButton type="button" :saving="saving.is()" :disabled="!ready" data-testid="ask-send" @click="ask">Ask</AppButton>
+        <AppButton type="button" variant="ghost" data-testid="ask-cancel" @click="cancel">{{ saved ? "Close Without the File" : "Cancel" }}</AppButton>
+        <AppButton type="button" :saving="saving.is()" :disabled="!ready" data-testid="ask-send" @click="ask">{{ saved ? "Try the File Again" : "Ask" }}</AppButton>
       </div>
     </template>
   </AppBottomSheet>

@@ -74,6 +74,7 @@ import { exportFields, omittedFields, redactRows, redactedFields } from "../core
 import { csvCell, readPath, toCsv } from "../core/shared/export/csv";
 import { runWithHeartbeat } from "./lib/job-heartbeat";
 import { exportReadyNotice } from "../core/shared/export/ready-notice";
+import { NOT_PAST_QUESTION_FILE } from "../core/shared/records/files";
 import {
   entriesSinceFundOpenings,
   expenseEntriesFromExpenses,
@@ -518,7 +519,8 @@ async function collectFiles(rootId: string): Promise<StoredFile[]> {
       // collection served from /files, and /items/directus_files does not exist.
       const files = (await directus.request(
         readFiles({
-          filter: { folder: { _in: ids } },
+          // A file on a question about past finances opens only through its question.
+          filter: { _and: [{ folder: { _in: ids } }, NOT_PAST_QUESTION_FILE] },
           fields: ["id", "filename_download", "filesize", "folder"],
           sort: ["id"],
           limit: PAGE_SIZE,

@@ -53,6 +53,10 @@
  *     (core/shared/meetings/files.ts). An unmarked meeting PDF still reaches
  *     the same rule below.
  *
+ *   - **A file on a question about past finances** (`record-past-question`) is
+ *     never served here: it opens only from
+ *     `/api/org/past-books/questions/:id/file` (past-question-files.ts).
+ *
  *   - **A project's file** (`record-project`) is decided by
  *     `mayOpenProjectFile` (project-files.ts): whoever works on projects in its
  *     community, never a resident. One no project names is served to no one.
@@ -125,6 +129,12 @@ export default defineEventHandler(async (event) => {
       statusCode: 403,
       statusMessage: "Support attachments download from /api/support/attachments/:messageId/:fileId.",
     });
+  }
+
+  // A file on a question about past finances, image or not: only its own route
+  // opens it, by who may read the question (past-question-files.ts).
+  if (file.description === RECORD_FILE_MARKS.pastQuestion) {
+    throw createError({ statusCode: 403, statusMessage: "This file opens from Past Years." });
   }
 
   // A slide image: file → slide → deck → who may work or view it. Until a

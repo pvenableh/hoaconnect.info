@@ -45,7 +45,7 @@ const notReady = (): never => refusePast(409, "not_ready", "Questions about past
 
 const QUESTION_FIELDS = [
   "id", "organization", "question", "asked_member", "asked_user", "asked_by", "state", "year", "account", "statement", "answer", "answered_by",
-  "answered_at", "helper", "closed_by", "closed_at", "closed_note", "follows", "date_created",
+  "answered_at", "helper", "closed_by", "closed_at", "closed_note", "follows", "date_created", "file", "answer_file",
 ] as const;
 
 /** A question's rows, each with the facts of its bank row. */
@@ -220,6 +220,9 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
       closedBy: state === "closed" ? (nameOf(bankRefId(q.closed_by)) ?? "Someone") : null,
       closedAt: (q.closed_at ?? null) as string | null,
       closedNote: (q.closed_note ?? null) as string | null,
+      // Whether there is one, never its id: it opens only through the question's file route.
+      hasFile: !!bankRefId(q.file),
+      hasAnswerFile: !!bankRefId(q.answer_file),
       // Named only when the caller may read that one too.
       follows: follows && visibleIds.has(follows) ? follows : null,
       waitsOn: waitsOn(state),
@@ -302,6 +305,15 @@ export async function listAskable(event: H3Event, orgId: string) {
     specs: ready && helpersReady() ? { grants: questionSpecs(orgId).grants } : {},
   });
   return { ready, groups: ready ? askGroups(askCandidates(orgId, read)) : [] };
+}
+
+/** The question for a read, a helper's included: one the caller may not read is not there. */
+export async function questionToRead(event: H3Event, orgId: string, id: string, doing: string): Promise<Record<string, any>> {
+  if (!questionsReady()) notReady();
+  const { viewer, read } = await pastBooksGate(event, orgId, "canRead", doing, { write: false, helper: true, specs: questionSpecs(orgId, id) });
+  const q = questionViews(orgId, viewer, read).visible.find((x) => String(x.id) === id);
+  if (!q) refusePast(404, "not_found", "That question was not found.");
+  return q as Record<string, any>;
 }
 
 // ── Ask ─────────────────────────────────────────────────────────────────────
@@ -450,7 +462,7 @@ async function oneQuestion(orgId: string, viewer: PastBooksViewer, read: Record<
 }
 
 /** The gate, then the question: one the caller may not read is not there. */
-async function questionFor(event: H3Event, orgId: string, id: string, need: "canAsk" | "canNote", doing: string) {
+export async function questionFor(event: H3Event, orgId: string, id: string, need: "canAsk" | "canNote", doing: string) {
   if (!questionsReady()) notReady();
   const { viewer, read } = await pastBooksGate(event, orgId, need, doing, { write: true, specs: questionSpecs(orgId, id) });
   const views = questionViews(orgId, viewer, read);
@@ -459,11 +471,11 @@ async function questionFor(event: H3Event, orgId: string, id: string, need: "can
   return { viewer, read, q: q as Record<string, any>, shown: views.view(q!) };
 }
 
-const changed = (question: unknown): never =>
+export const changed = (question: unknown): never =>
   refusePast(409, "changed", "This question changed since you opened it. Read it as it is now, then try again.", { question });
 
 /** A state that takes no such change, or a screen that shows an older question. */
-function checkStill(shown: { state: "open" | "answered" | "closed"; version: string }, action: QuestionAction, seen: unknown, note?: string) {
+export function checkStill(shown: { state: "open" | "answered" | "closed"; version: string }, action: QuestionAction, seen: unknown, note?: string) {
   if (shown.state === "closed") refusePast(409, "closed", STATE_REFUSAL_TEXT.closed, { question: shown });
   if (seen !== shown.version) changed(shown);
   const refusal = stateRefusal(shown.state, action, note);
@@ -476,7 +488,15 @@ function checkStill(shown: { state: "open" | "answered" | "closed"; version: str
  * for a question: Directus selects the rows a filter matches and then updates
  * them, so two at once would both pass it.
  */
-async function writeIfStill(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>, q: Record<string, any>, patch: Record<string, unknown>) {
+export async function writeIfStill(
+  orgId: string,
+  viewer: PastBooksViewer,
+  read: Record<string, any[]>,
+  q: Record<string, any>,
+  patch: Record<string, unknown>,
+  /** More the question must still read as: the file a new one replaces. */
+  also: Record<string, unknown>[] = [],
+) {
   const asked = bankRefId(q.asked_member);
   const written = (await inTurn(`past-question:${q.id}`, () => guardBank(() =>
     getTypedDirectus().request(
@@ -490,6 +510,7 @@ async function writeIfStill(orgId: string, viewer: PastBooksViewer, read: Record
               { state: { _eq: stateOf(q.state) } },
               { asked_member: asked ? { _eq: asked } : { _null: true } },
               { answered_at: q.answered_at ? { _eq: q.answered_at } : { _null: true } },
+              ...also,
             ],
           },
           limit: 1,
@@ -507,14 +528,19 @@ async function writeIfStill(orgId: string, viewer: PastBooksViewer, read: Record
   return { question: now };
 }
 
-export async function answerQuestion(event: H3Event, orgId: string, id: string, body: { answer?: unknown; seen?: unknown }) {
-  if (!questionsReady()) notReady();
-  const answer = textOf(body.answer);
-  if (!answer) refusePast(400, "answer_required", "Write the answer.");
-  tooLong(answer, MAX_ANSWER, "an answer");
-  const { viewer, read, q, shown } = await questionFor(event, orgId, id, "canNote", "Answering a question about past finances");
-  const members = (read.members ?? []) as any[];
-  const member = members.find((m) => String(m.id) === bankRefId(q.asked_member));
+/**
+ * How the caller may write or change this question's answer, and so its file:
+ * as the person asked, or writing it down. Anyone else, a closed question and
+ * an old screen are refused.
+ */
+export function answeringAs(
+  viewer: PastBooksViewer,
+  read: Record<string, any[]>,
+  q: Record<string, any>,
+  shown: { state: "open" | "answered" | "closed"; version: string; askedFor: { name: string } },
+  seen: unknown,
+): "self" | "written" {
+  const member = ((read.members ?? []) as any[]).find((m) => String(m.id) === bankRefId(q.asked_member));
   const askedUser = bankRefId(q.asked_user);
   const how = answerAs({
     state: shown.state,
@@ -530,8 +556,20 @@ export async function answerQuestion(event: H3Event, orgId: string, id: string, 
   });
   if (how === null) refusePast(403, "not_yours", `Only ${shown.askedFor.name} can answer this. An admin, the President, the Treasurer or the Secretary can write an answer down.`);
   // Before whose answer it is: an old screen is told what the question is now.
-  checkStill(shown, "answer", body.seen);
+  checkStill(shown, "answer", seen);
   if (how === "their_answer") refusePast(403, "their_answer", `${shown.askedFor.name} answered this, so only they can change the answer. Ask a follow-up instead.`);
+  return how as "self" | "written";
+}
+
+export async function answerQuestion(event: H3Event, orgId: string, id: string, body: { answer?: unknown; seen?: unknown }) {
+  if (!questionsReady()) notReady();
+  const answer = textOf(body.answer);
+  if (!answer) refusePast(400, "answer_required", "Write the answer.");
+  tooLong(answer, MAX_ANSWER, "an answer");
+  const { viewer, read, q, shown } = await questionFor(event, orgId, id, "canNote", "Answering a question about past finances");
+  const members = (read.members ?? []) as any[];
+  const askedUser = bankRefId(q.asked_user);
+  const how = answeringAs(viewer, read, q, shown, body.seen);
   // Under the grant only when that is why they are here.
   const asHelper = how === "self" && viewer.helper && !viewer.access.canRead ? viewer.helper : null;
   const now = new Date().toISOString();

@@ -35,6 +35,9 @@ export interface OpenQuestion {
   answeredBy: string | null;
   writtenDown: boolean;
   answeredAt: string | null;
+  /** A file on the question, and one on the answer: opened by `fileHref`. */
+  hasFile?: boolean;
+  hasAnswerFile?: boolean;
   closedBy: string | null;
   closedAt: string | null;
   closedNote: string | null;
@@ -69,6 +72,31 @@ export interface AskDraft {
   statementId: string;
   /** Asked from rows: theirs, and then no year, account or statement. */
   rows?: Array<{ id: string; text: string }>;
+  file?: File | null;
+  /** The question is saved and only its file is not: what to attach it to. */
+  saved?: { id: string; version: string };
+}
+
+export const QUESTION_FILE_ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+
+/** Why a chosen file would be refused, or "". The server checks its bytes again. */
+export function fileProblem(file: File): string {
+  if (file.type && !QUESTION_FILE_ACCEPT.split(",").includes(file.type)) return "Attach a photo (JPEG, PNG or WebP) or a PDF.";
+  if (file.size > 4 * 1024 * 1024) return "That file is over 4 MB. Take a smaller photo and try again.";
+  return "";
+}
+
+export const fileHref = (orgId: string, questionId: string, which: "question" | "answer") =>
+  `/api/org/past-books/questions/${encodeURIComponent(questionId)}/file?orgId=${encodeURIComponent(orgId)}&which=${which}`;
+
+export async function sendQuestionFile(orgId: string, questionId: string, which: "question" | "answer", file: File, seen: string) {
+  const form = new FormData();
+  form.append("orgId", orgId);
+  form.append("which", which);
+  form.append("seen", seen);
+  form.append("file", file, file.name);
+  const r = await $fetch<{ question: OpenQuestion | null }>(`/api/org/past-books/questions/${encodeURIComponent(questionId)}/file`, { method: "POST", body: form });
+  return r.question;
 }
 
 /** "Dec 31", with the year when it is not this one. */

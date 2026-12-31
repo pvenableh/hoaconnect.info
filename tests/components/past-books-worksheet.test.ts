@@ -13,7 +13,7 @@ import { layoutFor } from "#core/shared/bank/bank-layouts";
 import { payeeKey } from "#core/shared/bank/payee-key";
 import { csvHeaders, readCsvStatement } from "#core/shared/bank/statement-import";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { defineComponent, h, onBeforeUnmount, onMounted, ref, resolveComponent, shallowRef, Suspense, useId } from "vue";
+import { defineComponent, h, markRaw, onBeforeUnmount, onMounted, ref, resolveComponent, shallowRef, Suspense, useId } from "vue";
 import { EmptyStandIn } from "../helpers/stand-ins";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
@@ -31,6 +31,7 @@ const confirm = vi.fn(async (_o: unknown) => true);
 vi.stubGlobal("resolveComponent", resolveComponent);
 vi.stubGlobal("shallowRef", shallowRef);
 vi.stubGlobal("useId", useId);
+vi.stubGlobal("markRaw", markRaw);
 vi.stubGlobal("onBeforeUnmount", onBeforeUnmount);
 vi.stubGlobal("onMounted", onMounted);
 vi.stubGlobal("usePhoneLayout", () => phone);
@@ -182,6 +183,7 @@ const { default: QuestionList } = await import("../../app/components/PastBooks/Q
 const { default: QuestionsWaiting } = await import("../../app/components/PastBooks/QuestionsWaiting.vue");
 const { default: QuestionKept } = await import("../../app/components/PastBooks/QuestionKept.vue");
 const { default: AskForm } = await import("../../app/components/PastBooks/AskForm.vue");
+const { default: QuestionFileInput } = await import("../../app/components/PastBooks/QuestionFileInput.vue");
 const { default: Helpers } = await import("../../app/components/PastBooks/Helpers.vue");
 const { default: RowNotes } = await import("../../app/components/PastBooks/RowNotes.vue");
 
@@ -241,7 +243,7 @@ async function open() {
     global: {
       components: {
         PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
-        PastBooksQuestionCard: QuestionCard, PastBooksQuestionList: QuestionList, PastBooksQuestionsWaiting: QuestionsWaiting, PastBooksQuestionKept: QuestionKept, PastBooksAskForm: AskForm, PastBooksHelpers: Helpers, PastBooksRowNotes: RowNotes, AppTextarea, AppSwitch,
+        PastBooksQuestionCard: QuestionCard, PastBooksQuestionList: QuestionList, PastBooksQuestionsWaiting: QuestionsWaiting, PastBooksQuestionKept: QuestionKept, PastBooksAskForm: AskForm, PastBooksQuestionFileInput: QuestionFileInput, PastBooksHelpers: Helpers, PastBooksRowNotes: RowNotes, AppTextarea, AppSwitch,
         PageContainer: pass(), AppPageHeader, AppHeaderMore, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
       },
@@ -1377,6 +1379,117 @@ describe("questions about past finances (§14.5)", () => {
     const w = await open();
     await list(w);
     expect(w.findAll('[data-testid="questions-group"] h3').map((x) => x.text())).toEqual(["Waiting for Sam Ortiz · 1", "Waiting for Sam Ortiz · 1"]);
+  });
+});
+
+describe("files on a question and its answer (§14.5, OQ.7)", () => {
+  const press = async (w: VueWrapper, selector: string) => {
+    await w.get(selector).trigger("click");
+    await flushPromises();
+  };
+  const choose = async (w: VueWrapper, within: string, file: File) => {
+    const input = w.get(`[data-testid="${within}"] [data-testid="question-file"]`);
+    Object.defineProperty(input.element, "files", { value: [file], configurable: true });
+    await input.trigger("change");
+  };
+  const pdf = (name = "scan.pdf") => new File(["%PDF-1.4"], name, { type: "application/pdf" });
+  const submit = async (w: VueWrapper, form = "question-form") => {
+    await w.get(`[data-testid="${form}"]`).trigger("submit");
+    await flushPromises();
+  };
+  const real = globalThis.$fetch;
+  /** The file route's next answers: true stores it, a string refuses it. */
+  let next: Array<true | string> = [];
+  let posts: Array<{ url: string; body: any }> = [];
+  const serve = (saved: () => ReturnType<typeof question>) =>
+    vi.stubGlobal("$fetch", async (url: string, o: any = {}) => {
+      if (o.method !== "POST" || !url.startsWith("/api/org/past-books/questions")) return (real as any)(url, o);
+      posts.push({ url, body: o.body });
+      const now = saved();
+      if (url.endsWith("/file")) {
+        const answer = next.shift() ?? true;
+        if (answer !== true) throw Object.assign(new Error(answer), { statusCode: 400, data: { message: answer } });
+        const stored = { ...now, ...(o.body.get("which") === "answer" ? { hasAnswerFile: true } : { hasFile: true }) };
+        asked.questions = [stored];
+        return { question: stored };
+      }
+      asked.questions = [now];
+      asked.waiting = [];
+      return { question: now };
+    });
+  beforeEach(() => {
+    next = [];
+    posts = [];
+  });
+  afterEach(() => void vi.stubGlobal("$fetch", real));
+  const answered = () => mine("a", { state: "answered", version: "v2", answer: "Two did", answeredBy: "Dana Cole", askedFor: { memberId: "m-dana", name: "Dana Cole", isMe: true } });
+
+  it("saves the words, then the file; a refused file leaves them saved and tries the file alone", async () => {
+    Object.assign(asked, { ready: true, waiting: ["a"], questions: [mine("a")] });
+    serve(answered);
+    next = ["Attach a photo (JPEG, PNG or WebP) or a PDF."];
+    const w = await open();
+    await press(w, '[data-action="answer"]');
+    await w.get('[data-testid="question-form"] textarea').setValue("Two did");
+    await choose(w, "question-form", pdf());
+    await submit(w);
+    expect(posts.map((p) => p.url.split("/").at(-1))).toEqual(["answer", "file"]);
+    expect(posts[1]!.body.get("seen")).toBe("v2");
+    // It no longer waits for them, but stays until the file is settled.
+    const form = w.get('[data-testid="questions-waiting"] [data-testid="question-form"]');
+    expect(form.text()).toContain("Your answer is saved. The file was not attached.");
+    expect(form.text()).toContain("Chosen: scan.pdf");
+    expect((form.get("textarea").element as HTMLTextAreaElement).value).toBe("Two did");
+    expect(form.get('[data-testid="question-save"]').text()).toBe("Try the File Again");
+    await submit(w);
+    expect(posts.map((p) => p.url.split("/").at(-1))).toEqual(["answer", "file", "file"]);
+    expect(w.find('[data-testid="question-form"]').exists()).toBe(false);
+  });
+
+  it("sends nothing while the chosen file is the wrong kind or over 4 MB", async () => {
+    Object.assign(asked, { ready: true, waiting: ["a"], questions: [mine("a")] });
+    const w = await open();
+    await press(w, '[data-action="answer"]');
+    await w.get('[data-testid="question-form"] textarea').setValue("Two did");
+    for (const [file, said] of [
+      [new File(["x"], "a.txt", { type: "text/plain" }), "Attach a photo (JPEG, PNG or WebP) or a PDF."],
+      [new File([new Uint8Array(4 * 1024 * 1024 + 1)], "big.pdf", { type: "application/pdf" }), "That file is over 4 MB."],
+    ] as const) {
+      await choose(w, "question-form", file);
+      expect(w.get('[data-testid="question-form"]').text()).toContain(said);
+      expect(w.get('[data-testid="question-save"]').attributes("disabled")).toBeDefined();
+      await submit(w);
+    }
+    expect(writes().filter((c) => c.url.includes("/questions"))).toEqual([]);
+  });
+
+  it("in the Ask sheet, says who will open it and keeps the sheet when only the file fails", async () => {
+    Object.assign(asked, { ready: true, questions: [] });
+    serve(() => question("n", { askedFor: { memberId: "m-pat", name: "Pat Lee", isMe: false } }));
+    next = ["Your association has run out of file storage."];
+    const w = await open();
+    await press(w, '[data-testid="questions-toggle"]');
+    await press(w, '[data-testid="ask-question"]');
+    expect(w.find('[data-testid="question-file-note"]').exists()).toBe(false);
+    await w.get('[data-testid="ask-who"]').setValue("m-pat");
+    expect(w.get('[data-testid="question-file-note"]').text()).toBe("Pat Lee will be able to open this file.");
+    await w.get('[data-testid="ask-words"]').setValue("What was this?");
+    await choose(w, "ask-form", pdf());
+    await press(w, '[data-testid="ask-send"]');
+    const again = w.get('[data-testid="ask-file-again"]');
+    expect(again.text()).toContain("The question is saved, and Pat Lee can see it.");
+    expect(again.text()).toContain("run out of file storage");
+    expect(again.text()).toContain("What was this?");
+    await press(w, '[data-testid="ask-send"]');
+    expect(posts.map((p) => p.url.split("/").at(-1))).toEqual(["questions", "file", "file"]);
+    expect(w.find('[data-testid="ask-file-again"]').exists()).toBe(false);
+  });
+
+  it("links each file under what it belongs to, through the question's route", async () => {
+    Object.assign(asked, { ready: true, waiting: ["a"], questions: [mine("a", { state: "answered", answer: "Yes", answeredBy: "Sam Ortiz", hasFile: true, hasAnswerFile: true })] });
+    const w = await open();
+    expect(w.get('[data-testid="question-file-link"]').attributes("href")).toBe("/api/org/past-books/questions/a/file?orgId=org-1&which=question");
+    expect(w.get('[data-testid="question-answer"] [data-testid="answer-file-link"]').attributes("href")).toContain("which=answer");
   });
 });
 

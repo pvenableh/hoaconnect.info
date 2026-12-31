@@ -1207,8 +1207,41 @@ target is in `[data-question-card]`. Targets are 44 px on a phone. No state is s
 | Ask on rows | Yes | No | No |
 | Row mark, Notes panel | Every question | Every question | Only their own |
 
+#### Files (OQ.7, built 2026-12-31)
+
+Not in the mockup. One photo or PDF (JPEG, PNG, WebP or PDF, 4 MB) on a question, and one on its answer.
+The control, label and refusals are Something Looks Wrong's (`QuestionFileInput.vue`): "A photo of a
+check or a bank confirmation (optional)". A chosen file of the wrong kind or over 4 MB is said under the
+control at once and nothing is sent; the server checks the bytes again.
+
+- **Where.** In the Ask sheet under the question, with "{name} will be able to open this file." once a
+  person is chosen. In Answer, Change My Answer, Write Down an Answer and Change the Answer under the text.
+  Ask Someone Else says "{name} will be able to open the file on this question." when it has one.
+- **On the card,** "Open the File" under the question and under the answer, 44 px on a phone, opening in a
+  new tab. The card never has the file's id.
+- **Words first.** The question or answer is saved, then the file. If only the file fails, the words stand.
+  The sheet becomes "Attach the file" with "Try the File Again" and "Close Without the File". A card's form
+  stays open with "Your answer is saved. The file was not attached." and the same two buttons; the card
+  stays in Waiting for you until one is pressed.
+- A new file takes the old one's place and the old one is deleted. A changed answer with no new file keeps
+  its file. There is no removing a file without putting another there, and a question's file is chosen only
+  when asking. A follow-up carries none.
+
+**Routes.** `POST questions/[id]/file` (multipart `orgId`, `which` = `question` or `answer`, `seen`, `file`)
+and `GET questions/[id]/file?orgId&which` (`core/server/utils/past-question-files.ts`). On a question:
+askers, while open. On an answer: `answerAs`'s rules, and the person asked only once the words are theirs.
+Opening: whoever `mayRead`s the question; a helper's own only, nothing after access ends or a pass.
+
+**Kept from every other way in.** Filed in Records › Opening balances, marked `record-past-question`. The
+asset proxy, the file routes, the library's lists, email attachments and the data export's files (both
+copies) leave it out. Storage counts it.
+
 #### Tests
 
+OQ.7: wrong kind and over 4 MB refused; storage counted and given back; a replaced file deleted; a helper
+opens only their own question's files; nothing opens after access ends, a pass or for another community;
+a closed question and an old `seen` refused; the words stand when the file fails; the asset proxy and
+email refuse the file.
 OQ.4: loading, not ready and failed draw no section and never hide the years; card absent when nothing
 waits; the list grouped by person; ended access shows both ways on; a helper sees no button and no
 people read is made; each refusal reason keeps the words (form or `QuestionKept`) and the next save sends

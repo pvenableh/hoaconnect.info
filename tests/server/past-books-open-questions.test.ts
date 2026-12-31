@@ -74,6 +74,11 @@ function db(): Db {
   };
 }
 
+/** Bytes counted against the community's storage, and what was served. */
+const used = { bytes: 0 };
+vi.mock("#core/server/utils/file-tone", () => ({ writeFileTone: async () => undefined }));
+vi.mock("#core/server/utils/asset-stream", () => ({ streamDirectusFile: async (_e: unknown, file: { id: string }) => ({ streamed: file.id }) }));
+
 const state: { who: Who; db: Db; notReady: boolean } = { who: WHO.admin, db: db(), notReady: false };
 let fake: ReturnType<typeof stubGlobals>;
 let cap: MoneyCapture;
@@ -89,6 +94,8 @@ const ROUTES = {
   answer: `${PB}/questions/[id]/answer.post`,
   pass: `${PB}/questions/[id]/pass.post`,
   close: `${PB}/questions/[id]/close.post`,
+  attach: `${PB}/questions/[id]/file.post`,
+  open: `${PB}/questions/[id]/file.get`,
 };
 
 const as = (who: Who) => (state.who = who);
@@ -127,6 +134,9 @@ beforeAll(async () => {
   vi.stubGlobal("requireAnyModule", async () => undefined);
   vi.stubGlobal("loadFeatureOrg", async (orgId: string) => state.db.hoa_organizations!.find((o) => o.id === orgId) ?? {});
   vi.stubGlobal("inOrgModulesQueue", async (_orgId: string, run: () => Promise<unknown>) => run());
+  vi.stubGlobal("readMultipartFormData", async (e: any) => e?.__parts);
+  vi.stubGlobal("enforceStorageLimit", async () => undefined);
+  vi.stubGlobal("addOrgStorageUsage", async (_org: string, bytes: number) => void (used.bytes += bytes));
   for (const [name, path] of Object.entries(ROUTES)) h[name] = (await import(/* @vite-ignore */ path)).default;
 });
 
@@ -137,6 +147,7 @@ beforeEach(() => {
   fake.reset();
   cap.notices.length = 0;
   cap.ledger.length = 0;
+  used.bytes = 0;
 });
 
 describe("asking", () => {
@@ -623,5 +634,166 @@ describe("gates", () => {
     expect((await refused(list())).status).toBe(403);
     as(PERSONAS.nobody);
     expect((await refused(list())).status).toBe(401);
+  });
+});
+
+// ── Files (OQ.7) ────────────────────────────────────────────────────────────
+
+const PDF = Buffer.from("%PDF-1.4 made up");
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from("made up")]);
+const attach = (q: any, which: "question" | "answer", data: Buffer = PDF, over: Record<string, string> = {}) =>
+  h.attach!({
+    ...ev({ params: { id: q.id } }),
+    __parts: [
+      ...Object.entries({ orgId: ORG, which, seen: q.version, ...over }).map(([name, v]) => ({ name, data: Buffer.from(v) })),
+      { name: "file", filename: "scan.pdf", type: "application/pdf", data },
+    ],
+  });
+const open = (q: any, which: "question" | "answer") => h.open!(ev({ params: { id: q.id }, query: { orgId: ORG, which } }));
+const files = () => state.db.directus_files!.filter((f) => f.description === "record-past-question");
+
+/** Ann asks Bob, who is a helper, with a file. */
+async function askedBob() {
+  await helper(ID.memberBob);
+  as(WHO.ann);
+  const q = (await ask(ID.memberBob)).question;
+  return (await attach(q, "question")).question;
+}
+
+describe("a file on a question", () => {
+  it("is stored as a marked record file, counted, and its id never sent", async () => {
+    const q = await askedBob();
+    expect(q).toMatchObject({ hasFile: true, hasAnswerFile: false });
+    const [file] = files();
+    expect(file).toMatchObject({ folder: `opening-${ORG}`, uploaded_by: ID.userAnn, type: "application/pdf" });
+    expect(stored(q.id).file).toBe(file!.id);
+    expect(used.bytes).toBe(PDF.length);
+    expect(JSON.stringify([q, await list()])).not.toContain(file!.id);
+    expect(await open(q, "question")).toEqual({ streamed: file!.id });
+    expect((await refused(open(q, "answer"))).reason).toBe("no_file");
+  });
+
+  it("refuses a wrong kind and one over 4 MB: the question stands and nothing is stored", async () => {
+    await helper(ID.memberBob);
+    as(WHO.ann);
+    const q = (await ask(ID.memberBob)).question;
+    expect(await refused(attach(q, "question", Buffer.from("just some text")))).toMatchObject({ status: 400, message: "Attach a photo (JPEG, PNG or WebP) or a PDF." });
+    expect(await refused(attach(q, "question", Buffer.concat([PDF, Buffer.alloc(4 * 1024 * 1024)])))).toMatchObject({ status: 413 });
+    expect(await refused(attach(q, "question", PDF, { which: "both" }))).toMatchObject({ reason: "bad_which" });
+    expect([files().length, used.bytes, stored(q.id).file]).toEqual([0, 0, undefined]);
+    expect((await list()).questions).toHaveLength(1);
+  });
+
+  it("is attached by an asker only, while open, from the question as it now reads", async () => {
+    const q = await askedBob();
+    for (const who of [WHO.bob, WHO.di]) {
+      as(who);
+      expect((await refused(attach(q, "question"))).status).toBe(403);
+    }
+    as(WHO.ann);
+    expect((await refused(attach(q, "question", PDF, { seen: "old" }))).reason).toBe("changed");
+    as(WHO.bob);
+    const answered = (await answer(q)).question;
+    as(WHO.ann);
+    expect((await refused(attach(answered, "question"))).reason).toBe("answered");
+    const closed = (await close(answered)).question;
+    for (const which of ["question", "answer"] as const) expect((await refused(attach(closed, which))).reason).toBe("closed");
+    expect(files()).toHaveLength(1);
+  });
+
+  it("puts a new file in place of the old one, which is deleted and its bytes given back", async () => {
+    const q = await askedBob();
+    const before = stored(q.id).file;
+    const next = (await attach(q, "question", PNG)).question;
+    expect(files()).toHaveLength(1);
+    expect(files()[0]).toMatchObject({ type: "image/png", id: stored(next.id).file });
+    expect(stored(next.id).file).not.toBe(before);
+    expect(used.bytes).toBe(PNG.length);
+  });
+
+  it("stays when the question is passed on, and only the new person opens it", async () => {
+    const q = await askedBob();
+    await helper(CY.memberId);
+    as(WHO.cy);
+    expect((await refused(open(q, "question"))).status).toBe(404);
+    as(WHO.ann);
+    await pass(q, CY.memberId);
+    as(WHO.bob);
+    expect((await refused(open(q, "question"))).status).toBe(404);
+    as(WHO.cy);
+    expect(await open(q, "question")).toHaveProperty("streamed");
+  });
+
+  it("is not carried to a follow-up", async () => {
+    const q = await askedBob();
+    as(WHO.ann);
+    expect((await ask(ID.memberBob, { follows: q.id })).question).toMatchObject({ hasFile: false, hasAnswerFile: false });
+    expect(files()).toHaveLength(1);
+  });
+});
+
+describe("a file on an answer", () => {
+  it("is added after the words by the person asked, who keeps it through a changed answer", async () => {
+    const q = await askedBob();
+    as(WHO.bob);
+    expect((await refused(attach(q, "answer"))).reason).toBe("answer_first");
+    const answered = (await answer(q)).question;
+    const done = (await attach(answered, "answer", PNG)).question;
+    expect(done.hasAnswerFile).toBe(true);
+    expect((await answer(done, "A wire to the plumber")).question.hasAnswerFile).toBe(true);
+    expect(files()).toHaveLength(2);
+    // An asker never changes the file of an answer the person typed.
+    as(WHO.ann);
+    expect((await refused(attach((await list()).questions[0], "answer"))).reason).toBe("their_answer");
+  });
+
+  it("is added to a written-down answer by an asker, and not by the person under someone else's words", async () => {
+    const q = await askedBob();
+    as(WHO.ann);
+    const written = (await answer(q, "They said it was the roof")).question;
+    const done = (await attach(written, "answer")).question;
+    expect(done).toMatchObject({ writtenDown: true, hasAnswerFile: true });
+    as(WHO.bob);
+    expect((await refused(attach(done, "answer"))).reason).toBe("answer_first");
+    as(WHO.di);
+    expect((await refused(attach(done, "answer"))).status).toBe(403);
+  });
+
+  it("leaves the words saved when the file is refused", async () => {
+    const q = await askedBob();
+    as(WHO.bob);
+    const answered = (await answer(q)).question;
+    expect((await refused(attach(answered, "answer", Buffer.from("text")))).status).toBe(400);
+    expect(stored(q.id)).toMatchObject({ state: "answered", answer: "A wire to the roofer" });
+  });
+});
+
+describe("who opens a question's files", () => {
+  it("is whoever reads the question: a helper only their own, and nothing once access ends", async () => {
+    const q = await askedBob();
+    as(WHO.ann);
+    const other = (await attach((await ask(DI.memberId)).question, "question")).question;
+    for (const who of [WHO.ann, WHO.admin, WHO.di]) {
+      as(who);
+      expect(await open(q, "question")).toHaveProperty("streamed");
+    }
+    as(WHO.bob);
+    expect(await open(q, "question")).toHaveProperty("streamed");
+    expect((await refused(open(other, "question"))).status).toBe(404);
+    for (const who of [WHO.cy, WHO.max]) {
+      as(who);
+      expect((await refused(open(q, "question"))).status).toBe(403);
+    }
+    for (const end of [{ expires_at: "2026-01-01T00:00:00Z" }, { expires_at: "2099-01-01T00:00:00Z", revoked_at: "2026-02-01T00:00:00Z" }]) {
+      Object.assign(grantOf(ID.memberBob), end);
+      as(WHO.bob);
+      expect((await refused(open(q, "question"))).status).toBe(403);
+      expect((await refused(attach(q, "answer"))).status).toBe(403);
+    }
+  });
+
+  it("is no one for another community's question", async () => {
+    as(WHO.admin);
+    expect((await refused(open({ id: "farq" }, "question"))).status).toBe(404);
   });
 });

@@ -8,10 +8,11 @@
 import { useResizeObserver } from "@vueuse/core";
 import { toast } from "vue-sonner";
 import { MAX_ANSWER, MAX_CLOSED_NOTE } from "#core/shared/bank/open-questions";
-import { accountLabel } from "~/components/Bank/bank";
+import { accountLabel, errorOf } from "~/components/Bank/bank";
 import { rowsCsvUrl } from "./past-books";
 import {
-  accessLine, accessLost, answeredLine, askedLine, closedLine, followsLine, shortDay, statementLine, type CardForm, type OpenQuestion,
+  accessLine, accessLost, answeredLine, askedLine, closedLine, fileHref, fileProblem, followsLine, sendQuestionFile, shortDay, statementLine,
+  type CardForm, type OpenQuestion,
 } from "./open-questions";
 import { useAskable, type OpenQuestionsStore } from "./use-open-questions";
 
@@ -72,13 +73,23 @@ const value = computed({
   set: (v: string) => (store.drafts[draftKey.value] = v),
 });
 const changing = computed(() => (form.value === "answer" || form.value === "write") && q.value.state === "answered");
+const withFile = computed(() => form.value === "answer" || form.value === "write");
+const file = computed({
+  get: () => store.files[draftKey.value] ?? null,
+  set: (f: File | null) => (f ? (store.files[draftKey.value] = f) : delete store.files[draftKey.value]),
+});
+/** Only the file is left to do: the words as saved, and a file to try again. */
+const fileOnly = computed(() => !!store.fileFailed[q.value.id] && value.value.trim() === (q.value.answer ?? "").trim());
+/** Who is being passed to will open the question's file. */
+const passNote = computed(() => (form.value === "pass" && q.value.hasFile && value.value && people.groups ? `${people.nameOf(value.value)} will be able to open the file on this question.` : ""));
 const max = computed(() => (form.value === "close" ? MAX_CLOSED_NOTE : MAX_ANSWER));
 const left = computed(() => max.value - value.value.length);
 const blocked = computed(() => {
   const text = value.value.trim();
   if (form.value === "pass") return !text;
   if (form.value === "close") return q.value.state === "open" && !text;
-  return !text || (changing.value && text === (q.value.answer ?? "").trim());
+  if (withFile.value && file.value && fileProblem(file.value)) return true;
+  return !text || (changing.value && text === (q.value.answer ?? "").trim() && !file.value);
 });
 const copy = computed(() => {
   if (form.value === "answer") {
@@ -121,7 +132,7 @@ watch(() => store.drafts[`${q.value.id}:pass`], (memberId) => {
 
 async function cancel() {
   if (saving.active.value) return;
-  const typed = form.value !== "pass" && !!value.value.trim() && value.value !== initial.value;
+  const typed = form.value !== "pass" && ((!!value.value.trim() && value.value !== initial.value) || (!!file.value && !fileOnly.value));
   if (typed && !(await confirm({ title: "Discard what you typed?", confirmLabel: "Discard", cancelLabel: "Keep Writing" }))) return;
   store.closeForm(q.value.id);
   await nextTick();
@@ -162,24 +173,51 @@ async function save() {
           ? (["close", { note: sent }, "Question closed"] as const)
           : (["answer", { answer: sent }, kind === "write" && was.state === "open" ? "Answer written down" : "Answer saved"] as const);
     const store = props.store;
+    const chosen = withFile.value ? file.value : null;
+    const only = !!chosen && fileOnly.value;
     store.busy.add(was.id);
     delete store.messages[was.id];
+    let question: OpenQuestion | null;
     try {
-      const r = await $fetch<{ question: OpenQuestion | null }>(`/api/org/past-books/questions/${encodeURIComponent(was.id)}/${route}`, {
-        method: "POST",
-        body: { orgId: props.orgId, ...body, seen: was.version },
-      });
-      store.closeForm(was.id);
-      store.busy.delete(was.id);
-      toast.success(done);
-      store.replace(r.question);
-      await store.load();
-      await after();
+      // The words first. A file that failed last time goes alone: they are saved.
+      question = only
+        ? was
+        : (
+            await $fetch<{ question: OpenQuestion | null }>(`/api/org/past-books/questions/${encodeURIComponent(was.id)}/${route}`, {
+              method: "POST",
+              body: { orgId: props.orgId, ...body, seen: was.version },
+            })
+          ).question;
     } catch (e) {
       store.busy.delete(was.id);
       store.refused(was.id, kind, e, was);
+      return;
     }
+    if (chosen && question) {
+      try {
+        question = await sendQuestionFile(props.orgId, was.id, "answer", chosen, question.version);
+      } catch (e) {
+        fileFailed(was.id, kind, sent, (e as { data?: { data?: { question?: OpenQuestion } } })?.data?.data?.question ?? question, e);
+        return;
+      }
+    }
+    store.closeForm(was.id);
+    store.busy.delete(was.id);
+    toast.success(done);
+    store.replace(question);
+    await store.load();
+    await after();
   });
+}
+
+/** The words stand; the form stays with the chosen file, to try it again. */
+function fileFailed(id: string, kind: CardForm, sent: string, question: OpenQuestion | null, error: unknown) {
+  store.fileFailed[id] = true;
+  store.drafts[`${id}:${kind}`] = sent;
+  store.messages[id] = `Your answer is saved. The file was not attached. ${errorOf(error)}`;
+  store.busy.delete(id);
+  store.replace(question);
+  void store.load();
 }
 
 function onKeydown(e: KeyboardEvent) {
@@ -194,6 +232,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 
 const tall = "min-h-11 sm:min-h-0";
+const fileLink = "inline-flex items-center min-h-[44px] sm:min-h-0 text-sm t-text-accent hover:underline";
 const clamp = "line-clamp-6";
 const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 const id = useId();
@@ -209,6 +248,9 @@ const id = useId();
       data-question-words
     >{{ q.question }}</p>
     <AppButton v-if="long.question" variant="link" size="sm" class="h-auto p-0" :aria-expanded="shown.question" @click="shown.question = !shown.question">{{ shown.question ? "Show Less" : "Show All" }}</AppButton>
+    <p v-if="q.hasFile">
+      <a :href="fileHref(orgId, q.id, 'question')" target="_blank" rel="noopener" :class="fileLink" data-testid="question-file-link" aria-label="Open the file on this question">Open the File</a>
+    </p>
     <p class="text-xs t-text-muted" data-testid="question-asked">{{ askedLine(q, new Date(), compact) }}</p>
 
     <div v-if="q.year != null || q.account || q.statement || rows.length" class="space-y-0.5 text-sm t-text-muted tabular-nums" data-testid="question-about">
@@ -230,6 +272,9 @@ const id = useId();
       <p class="text-xs t-text-muted">{{ answeredLine(q) }}</p>
       <p ref="answerWords" class="text-sm t-text whitespace-pre-line break-words" :class="shown.answer ? '' : clamp">{{ q.answer }}</p>
       <AppButton v-if="long.answer" variant="link" size="sm" class="h-auto p-0" :aria-expanded="shown.answer" @click="shown.answer = !shown.answer">{{ shown.answer ? "Show Less" : "Show All" }}</AppButton>
+      <p v-if="q.hasAnswerFile">
+        <a :href="fileHref(orgId, q.id, 'answer')" target="_blank" rel="noopener" :class="fileLink" data-testid="answer-file-link" aria-label="Open the file on this answer">Open the File</a>
+      </p>
     </div>
 
     <div v-if="q.state === 'closed'" class="text-xs t-text-muted" data-testid="question-closed">
@@ -273,10 +318,12 @@ const id = useId();
         <AppTextarea v-else :id="`${id}-field`" v-model="value" :rows="form === 'close' ? 2 : 4" :maxlength="max" :placeholder="changing ? undefined : copy.placeholder" />
       </div>
       <p class="text-xs t-text-muted">{{ copy.line }}<template v-if="form !== 'pass' && left <= 200"> {{ left }} characters left</template></p>
+      <PastBooksQuestionFileInput v-if="withFile" v-model="file" :replaces="q.hasAnswerFile" />
+      <p v-if="passNote" class="text-xs t-text-muted">{{ passNote }}</p>
       <p v-if="store.messages[q.id]" class="text-sm text-destructive" role="alert">{{ store.messages[q.id] }}</p>
       <div class="flex justify-end gap-2">
-        <AppButton type="button" size="sm" variant="ghost" :class="tall" data-testid="question-cancel" @click="cancel">Cancel</AppButton>
-        <AppButton type="submit" size="sm" :class="tall" :saving="saving.is()" :disabled="blocked" data-testid="question-save">{{ copy.save }}</AppButton>
+        <AppButton type="button" size="sm" variant="ghost" :class="tall" data-testid="question-cancel" @click="cancel">{{ store.fileFailed[q.id] ? "Close Without the File" : "Cancel" }}</AppButton>
+        <AppButton type="submit" size="sm" :class="tall" :saving="saving.is()" :disabled="blocked" data-testid="question-save">{{ fileOnly ? "Try the File Again" : copy.save }}</AppButton>
       </div>
     </form>
   </article>

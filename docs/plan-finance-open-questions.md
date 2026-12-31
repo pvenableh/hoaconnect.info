@@ -314,7 +314,7 @@ Walks are in `payments-test`, as an asker and as a helper, at 375 and 1280.
 | **OQ.4** ✓ built 2026-12-31 | Sonnet | "Waiting for you", Open Questions, the ask form, answer, close, pass on, write down, follow up. The D9 rename | Component tests: card absent when nothing waits; list grouped by person; ended access shows its two ways on; a helper sees no Open Questions button; a refusal shows in the form and keeps what was typed |
 | **OQ.5** ✓ built 2026-12-31 | Sonnet | On rows: Ask on one row or many, the row's mark, questions in the Notes panel, See the Rows, the "Has an open question" view | `VIEWS`: open and answered kept, closed not. Worksheet: asking about ticked rows sends those ids; the chip names what set it; a removed row shows its `row_text` |
 | **OQ.6** ✓ built 2026-12-31 | Sonnet | Bell notices with their link, and the Finances line | Notice test: `push: false`, no `email`, no question text, name of a home or amount in it; asking yourself sends nothing. Bell test: the row opens the question. Finances: absent for owners, at zero and when the read fails |
-| **OQ.7** | Sonnet | Files on the question and the answer | Wrong kind and over 4 MB refused; storage counted; a helper opens only their own question's files; nothing opens after access ends; the asset proxy refuses the file |
+| **OQ.7** ✓ built 2026-12-31 | Sonnet | Files on the question and the answer | Wrong kind and over 4 MB refused; storage counted; a helper opens only their own question's files; nothing opens after access ends; the asset proxy refuses the file |
 | **OQ.8** | Opus | Review of the whole, the full test suite, and a walk as asker, helper, director, bookkeeper and owner | Everything passes. The owner finds no trace. Guides and release notes are updated |
 | OQ.9 (held, D8) | Sonnet | The optional email, only once a community asks | Off unless set; only an admin changes it; the email holds no question text; a muted person gets none; no test or script sets it for 1033 Lenox |
 
@@ -361,6 +361,15 @@ was open (with a notice held only in the browser), and the line on Finances. The
 had the words of §7 and nothing else. Not walked: a notice arriving in a real bell, a helper's link, and
 the Finances line for an owner. A helper's question that was closed without an answer is in no list they
 have, so its link shows the "can't be shown" line (check in OQ.8).
+
+**Built in OQ.7** (screens in `spec-past-books.md` §14.5): a question's file is left out of the export's
+files in both copies, and out of every file list. Open for Peter: a written-down answer's file stays
+under the person's own answer when they change it without attaching one.
+
+**Walked after OQ.7** in `payments-test` as an asker, at 375 and 1280, light and dark: a PDF and a photo
+on a question and on a written-down answer, opened and replaced; the wrong kind, over 4 MB, and a file
+that failed after the words were saved. Not walked: a helper's screens and the person asked attaching to
+their own answer. The test questions, files and notices were removed.
 
 OQ.4 and OQ.5 both change `Worksheet.vue`, so they never run at the same time.
 
