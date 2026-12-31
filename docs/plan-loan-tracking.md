@@ -8,7 +8,7 @@ Other" (`spec-bank-history-import.md` F18). Every name and figure here is made u
 **Run by a Sonnet conductor that hands each package to a nested session** (§12). Never Fable. Start with the
 first sentence in [prompts/loan-tracking-conductor.md](prompts/loan-tracking-conductor.md).
 
-**Status:** not started.
+**Status:** run 1 done and gate A passed on 2026-12-31. The schema is applied. Run 2 not started.
 
 **Aim:** a board records a bank loan once, says which bank rows belong to it, and can always see what
 is owed, what it costs and when it ends. Principal is never counted as spending. Interest and fees are.
@@ -491,9 +491,9 @@ named sections. The two big specs are about 40,000 tokens together, so nobody re
 
 | Id | Model | What | Read | Tests that prove it | Status |
 |---|---|---|---|---|---|
-| **LN.0** | Opus | The design at 375 and 1280, on §1's recommendations: the card, the loan's page, the four steps, the split preview. One mockup, `docs/mockup-loan-tracking.html`, and its words | §2, §4.3, §6, §7 | None. Peter approves it at gate A | |
-| **LN.1** | Sonnet | The schema script (§3), dry run, export entries, the private file mark. After Peter's apply: the layout snapshot and types | §3; `scripts/lib/past-questions-fields.ts` as the pattern | Against a fake client: a dry run only reads; a second run changes nothing; a field of another type stops it; a policy on a new collection stops it. The export completeness test names all four | |
-| **LN.2** | Sonnet | `core/shared/loans/` (pure): what is owed, interest by each way of counting, the split, next payment, paid off by, the lender check with its reasons | §2, §5.1 to §5.3 | §2's table to the cent, every row. The parts always add to the payment. The last payment ends at exactly 0. Actual/360 over a leap February. Missing facts give "not known", never 0. An opening balance ignores earlier rows | |
+| **LN.0** | Opus | The design at 375 and 1280, on §1's recommendations: the card, the loan's page, the four steps, the split preview. One mockup, `docs/mockup-loan-tracking.html`, and its words | §2, §4.3, §6, §7 | None. Peter approves it at gate A | Done `ceea397d`, `259a2a74`. Approved |
+| **LN.1** | Sonnet | The schema script (§3), dry run, export entries, the private file mark. After Peter's apply: the layout snapshot and types | §3; `scripts/lib/past-questions-fields.ts` as the pattern | Against a fake client: a dry run only reads; a second run changes nothing; a field of another type stops it; a policy on a new collection stops it. The export completeness test names all four | Done `729ba388`, `d68c2483`. Applied |
+| **LN.2** | Sonnet | `core/shared/loans/` (pure): what is owed, interest by each way of counting, the split, next payment, paid off by, the lender check with its reasons | §2, §5.1 to §5.3 | §2's table to the cent, every row. The parts always add to the payment. The last payment ends at exactly 0. Actual/360 over a leap February. Missing facts give "not known", never 0. An opening balance ignores earlier rows | Done `c55d3543` |
 | **LN.3** | Sonnet | The Loan interest category, the two line kinds, and every reader of lines and categories. No screen beyond the line editor | §4.1, §4.2, §5.4; `spec-past-books.md` §4, §7.4, §7.5 | A draw changes neither money in nor money out; a payment adds only its interest. The same in both datings, the year summary, the CSV and owners' totals. Fund figures equal the bank after a draw, also when paid from another fund's account. Wrong sign or no loan is refused. All twelve old categories keep their ledger codes. A year with no loan gives an identical answer | |
 | **LN.4** | Sonnet | Routes and screens for the loan: add, change the terms, entries, lender statements, files. Money entries dated on or after the books start are refused until LN.7 | §3, §5.2, §6.2, §6.3, the mockup | Each role against each action. Another community's loan, account, fund or file is 404. A double press makes one loan. A loan with entries cannot be deleted. The file does not open for an owner | |
 | **LN.5** | Sonnet | "It's a loan" in both the card and "say it in a sentence", the split preview, and relabelling old payments | §4.3, §4.4, the mockup; `spec-past-books.md` §14.4; `spec-finance-year-parts.md` §4.2 | Schedule before worked out before nothing. An unlabelled earlier payment stops later splits. An odd amount is not split. Confirm All skips loan rows. Shared months and closed years are untouched and named. The Assistant is sent no loan figures | |
@@ -592,3 +592,12 @@ The conductor writes here: session, commits, checks and results, calls taken by 
 
 | Session | Date | Commits | Result |
 |---|---|---|---|
+| S1 | 2026-12-31 | `ceea397d`, `259a2a74` | LN.0 done, approved by Peter with its seven small calls. Built on Sonnet (the app would not start it above the conductor), then reviewed and fixed on Opus |
+| S2 | 2026-12-31 | `729ba388`, `c55d3543`, `d68c2483` | LN.1 and LN.2 done. **The schema is applied** after Peter's yes: 115 changes, a second dry run finds 0, all 28 new links have their foreign keys. The first apply stopped partway on a 503 and a second run finished it. Loan, schema-script and export tests and eslint pass. Typecheck not run (S3 runs it). Loan documents are left out of the shareable export |
+
+**Taken by the run (S2):** with monthly counting, interest is worked out on what was owed the day before
+the due date. New terms apply only from their first payment date. An interest-only stage with no later
+terms and no final payment shows no "paid off by" date.
+
+**For run 2:** a conductor on Sonnet could not start a session on Opus. S6 and S9 need their model set to
+Opus before their first turn does any work, or the conductor itself needs to run on Opus.
