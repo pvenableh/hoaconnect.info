@@ -17,8 +17,8 @@ is owed, what it costs and when it ends. Principal is never counted as spending.
 
 ## 1. Open design calls (Peter)
 
-The plan is written to the recommendations. They are answered at gate A (§12.2),
-before the schema is applied and before run 2.
+**Answered by Peter on 2026-12-31: every recommendation is taken (D1 to D11), and the mockup is
+approved.** The schema apply is a separate yes, given in S2's session (§12.2).
 
 | # | Question | Recommendation |
 |---|---|---|
