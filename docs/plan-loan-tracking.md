@@ -604,4 +604,6 @@ Opus before their first turn does any work, or the conductor itself needs to run
 
 **Run 2, 2026-12-31:** not started. The app refused both starts (S3 and S4): the conductor's turn came
 from another session's task, and it starts sessions only on Peter's own words in the conductor's session.
-Nothing was built. Next: S3 and S4 together.
+Peter then said start, on Opus, and both were refused again: over Remote Control, a conductor that another
+session started cannot start sessions. Nothing was built. Next: S3 and S4 together, from a conductor Peter
+opens himself on Opus, or from this one in the desktop app.
