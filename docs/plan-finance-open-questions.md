@@ -386,8 +386,8 @@ their own answer. The test questions, files and notices were removed.
   the new person can open it, as after any pass.
 - A helper's question closed without an answer was in no list. "Your Earlier Questions" holds it.
 
-Left as they are: an answer whose asker has gone waits only under "Answered, to read and close", in nobody's
-"Waiting for you".
+**Peter, 2026-12-31:** an answer whose asker can no longer ask (off the board, or gone) waits in "Waiting for
+you", and counts on Finances, for everyone who can close it. The bell tells nobody new.
 
 **Peter, 2026-12-31:** the export's full copy holds the questions' files as well as the questions. The
 shareable copy holds neither, and says the files are left out.

@@ -118,12 +118,29 @@ function askCandidates(orgId: string, read: Record<string, any[]>): AskCandidate
  */
 async function readsNow(orgId: string, read: Record<string, any[]>, userId: string): Promise<boolean> {
   if (askCandidates(orgId, read).some((c) => c.userId === userId && c.access.canRead)) return true;
+  return (await isAppAdminLogin(userId)) === true;
+}
+
+/** Null when the login could not be read. */
+async function isAppAdminLogin(userId: string): Promise<boolean | null> {
   try {
     const user = (await getTypedDirectus().request(readUser(userId, { fields: ["id", "role"] } as never))) as { role?: unknown } | null;
     return isAppAdminSession({ user });
   } catch {
-    return false;
+    return null;
   }
+}
+
+/**
+ * The askers of answered questions who can no longer close them: off the board,
+ * or gone from the community. A login that cannot be read counts as still here.
+ */
+async function askersGone(orgId: string, read: Record<string, any[]>): Promise<Set<string>> {
+  const can = new Set(askCandidates(orgId, read).filter((c) => c.access.canAsk).map((c) => c.userId));
+  const askers = ((read.questions ?? []) as any[]).filter((q) => stateOf(q.state) === "answered").map((q) => bankRefId(q.asked_by));
+  const unsure = [...new Set(askers)].filter((id): id is string => !!id && !can.has(id));
+  const admins = await Promise.all(unsure.map(isAppAdminLogin));
+  return new Set(unsure.filter((_, i) => admins[i] === false));
 }
 
 /** The person picked, when they can open Past Years today. */
@@ -171,7 +188,7 @@ function accessEndedAt(memberId: string | null, grants: readonly any[]): string 
 /** Which file it is, for `version`, without its id: a file changed since the screen was read is never removed or replaced unseen. */
 const fileMark = (id: string | null) => (id ? createHash("sha256").update(id).digest("hex").slice(0, 8) : null);
 
-function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>) {
+function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<string, any[]>, gone: ReadonlySet<string> = new Set()) {
   const members = (read.members ?? []) as any[];
   const nameOf = memberNameByUser(members);
   const start = booksStartFrom(read);
@@ -272,7 +289,11 @@ function questionViews(orgId: string, viewer: PastBooksViewer, read: Record<stri
     visible,
     view,
     waiting: visible
-      .filter((q) => waitsForMe({ state: stateOf(q.state), isAsked: isAsked(q), askedByMe: bankRefId(q.asked_by) === viewer.userId, canAsk }))
+      .filter((q) => {
+        const asker = bankRefId(q.asked_by);
+        // No asker at all: their login was deleted.
+        return waitsForMe({ state: stateOf(q.state), isAsked: isAsked(q), askedByMe: asker === viewer.userId, askerGone: !asker || gone.has(asker), canAsk });
+      })
       .map((q) => String(q.id)),
   };
 }
@@ -351,7 +372,8 @@ export async function listQuestions(event: H3Event, orgId: string, opts: { close
     specs: ready ? questionSpecs(orgId) : {},
   });
   if (!ready) return { ready, canAsk: false, questions: [], waiting: [] };
-  const { visible, view, waiting } = questionViews(orgId, viewer, await withAnswerFiles(read));
+  const [withFiles, gone] = await Promise.all([withAnswerFiles(read), viewer.access.canAsk ? askersGone(orgId, read) : new Set<string>()]);
+  const { visible, view, waiting } = questionViews(orgId, viewer, withFiles, gone);
   return {
     ready,
     canAsk: viewer.access.canAsk,

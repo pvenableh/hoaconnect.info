@@ -1206,7 +1206,7 @@ target is in `[data-question-card]`. Targets are 44 px on a phone. No state is s
 | | Asker | Rest of the board, bookkeeper, admitted manager | Helper |
 |---|---|---|---|
 | Open Questions button and list | Yes | Yes, no Ask, Close or Ask Someone Else | No |
-| Waiting for you | Put to them, and answers to theirs | Put to them | Put to them |
+| Waiting for you | Put to them, answers to theirs, and answers whose asker can no longer ask | Put to them | Put to them |
 | Ask on rows | Yes | No | No |
 | Row mark, Notes panel | Every question | Every question | Only their own |
 

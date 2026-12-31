@@ -986,3 +986,57 @@ describe("what the OQ.8 review found", () => {
     expect(ledger()).toContain("past_helper_answered");
   });
 });
+
+describe("an answer whose asker has gone (Peter, 2026-12-31)", () => {
+  const annLeaves = () => {
+    const seat = state.db.hoa_board_members!.find((b) => b.hoa_member === PERSONAS.board.memberId)!;
+    seat.term_end = "2026-01-02";
+    seat.status = "archived";
+  };
+  const waitingFor = async (who: Who) => (as(who), (await list()).waiting);
+
+  it("waits for everyone who can close it, and nobody else", async () => {
+    const { mine, other } = await twoQuestions();
+    as(WHO.bob);
+    await answer(mine);
+    expect(await waitingFor(WHO.admin)).toEqual([]);
+    annLeaves();
+    // Only the answered one: the other still waits for Di.
+    expect(await waitingFor(WHO.admin)).toEqual([mine.id]);
+    expect(await waitingFor(WHO.di)).toEqual([other.id]);
+    expect(await waitingFor(WHO.bob)).toEqual([]);
+    as(WHO.admin);
+    const shown = (await list()).questions.find((q: any) => q.id === mine.id);
+    await close(shown);
+    expect(await waitingFor(WHO.admin)).toEqual([]);
+  });
+
+  it("also when the asker's login was deleted", async () => {
+    const { mine } = await twoQuestions();
+    as(WHO.bob);
+    await answer(mine);
+    stored(mine.id).asked_by = null;
+    expect(await waitingFor(WHO.admin)).toEqual([mine.id]);
+  });
+
+  it("an app administrator is still here, and so is an asker whose login cannot be read", async () => {
+    const { mine } = await twoQuestions();
+    as(WHO.bob);
+    await answer(mine);
+    annLeaves();
+    state.db.directus_users = [...(state.db.directus_users ?? []).filter((u) => u.id !== ID.userAnn), { id: ID.userAnn, role: "app-admin" }];
+    const real = (globalThis as any).isAppAdminSession;
+    vi.stubGlobal("isAppAdminSession", (s: any) => (s?.user?.role?.id ?? s?.user?.role) === "app-admin" || real(s));
+    try {
+      expect(await waitingFor(WHO.admin)).toEqual([]);
+    } finally {
+      vi.stubGlobal("isAppAdminSession", real);
+    }
+    expect(await waitingFor(WHO.admin)).toEqual([mine.id]);
+    const down = (op: any) => {
+      if (op.op === "readItem" && op.collection === "directus_users") throw new Error("down");
+    };
+    as(WHO.admin);
+    expect((await withRequests(down, () => list())).waiting).toEqual([]);
+  });
+});

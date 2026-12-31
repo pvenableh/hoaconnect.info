@@ -48,6 +48,10 @@ describe("state changes", () => {
     expect(waitsForMe({ state: "open", isAsked: false, askedByMe: true, canAsk: true })).toBe(false);
     expect(waitsForMe({ state: "answered", isAsked: true, askedByMe: false, canAsk: true })).toBe(false);
     expect(waitsForMe({ state: "answered", isAsked: false, askedByMe: true, canAsk: false })).toBe(false);
+    // Whoever asked has gone: it waits for all who can close it, and only once answered.
+    const gone = { isAsked: false, askedByMe: false, askerGone: true, canAsk: true };
+    expect(QUESTION_STATES.map((state) => waitsForMe({ ...gone, state }))).toEqual([false, true, false]);
+    expect(waitsForMe({ ...gone, state: "answered", canAsk: false })).toBe(false);
   });
 
   it("the version changes with the state, the person and the answer", () => {

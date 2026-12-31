@@ -82,9 +82,13 @@ export type WaitsOn = "person" | "askers" | null;
 
 export const waitsOn = (state: QuestionState): WaitsOn => (state === "open" ? "person" : state === "answered" ? "askers" : null);
 
-/** In "Waiting for you": open and put to me, or answered and I asked it (and can still close it). */
-export function waitsForMe(input: { state: QuestionState; isAsked: boolean; askedByMe: boolean; canAsk: boolean }): boolean {
-  return input.state === "open" ? input.isAsked : input.state === "answered" && input.askedByMe && input.canAsk;
+/**
+ * In "Waiting for you": open and put to me, or answered and I asked it (and can
+ * still close it). When whoever asked can no longer close it (`askerGone`), the
+ * answer waits for everyone who can.
+ */
+export function waitsForMe(input: { state: QuestionState; isAsked: boolean; askedByMe: boolean; askerGone?: boolean; canAsk: boolean }): boolean {
+  return input.state === "open" ? input.isAsked : input.state === "answered" && (input.askedByMe || !!input.askerGone) && input.canAsk;
 }
 
 /** Who reads a question: everyone who reads Past Years sees all; anyone else only their own. */
