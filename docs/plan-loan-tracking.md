@@ -601,3 +601,7 @@ terms and no final payment shows no "paid off by" date.
 
 **For run 2:** a conductor on Sonnet could not start a session on Opus. S6 and S9 need their model set to
 Opus before their first turn does any work, or the conductor itself needs to run on Opus.
+
+**Run 2, 2026-12-31:** not started. The app refused both starts (S3 and S4): the conductor's turn came
+from another session's task, and it starts sessions only on Peter's own words in the conductor's session.
+Nothing was built. Next: S3 and S4 together.
