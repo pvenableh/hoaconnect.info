@@ -1,6 +1,6 @@
 /** The figures and charts of one project (core/shared/projects/figures.ts). Made-up data. */
 import { describe, expect, it } from "vitest";
-import { eventsByKind, moneyTicks, paidByVendor, spanWords, spendOverTime, webLink } from "#core/shared/projects/figures";
+import { eventsByKind, moneyTicks, paidByVendor, smoothPath, spanWords, spendOverTime, webLink } from "#core/shared/projects/figures";
 
 describe("spendOverTime", () => {
   it("adds up by day, in date order, to the cent", () => {
@@ -52,5 +52,20 @@ describe("webLink", () => {
     expect(webLink("example.com")).toBe("https://example.com/");
     expect(webLink("javascript:alert(1)")).toBeNull();
     expect(webLink("")).toBeNull();
+  });
+});
+
+describe("smoothPath", () => {
+  it("passes through every point and never leaves the range between two of them", () => {
+    const pts = [{ x: 0, y: 100 }, { x: 10, y: 90 }, { x: 11, y: 20 }, { x: 60, y: 20 }, { x: 80, y: 0 }];
+    const curves = smoothPath(pts).split("C").slice(1).map((c) => c.split(/[ ,]/).map(Number));
+    expect(curves.map((c) => [c[4], c[5]])).toEqual(pts.slice(1).map((p) => [p.x, p.y]));
+    curves.forEach((c, i) => {
+      for (const y of [c[1]!, c[3]!]) {
+        expect(y).toBeLessThanOrEqual(Math.max(pts[i]!.y, pts[i + 1]!.y));
+        expect(y).toBeGreaterThanOrEqual(Math.min(pts[i]!.y, pts[i + 1]!.y));
+      }
+    });
+    expect(smoothPath([])).toBe("");
   });
 });

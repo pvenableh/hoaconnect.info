@@ -12,6 +12,7 @@ const confirm = vi.fn(async () => true);
 const fetched = vi.fn(async () => ({}));
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("ref", ref);
+vi.stubGlobal("useCookie", (_: string, o: { default: () => unknown }) => ref(o.default()));
 vi.stubGlobal("useConfirm", () => ({ confirm }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useSaving", () => ({ root: ref(null), is: () => false, run: (_: string, f: () => unknown) => f() }));

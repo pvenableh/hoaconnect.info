@@ -81,3 +81,26 @@ export function webLink(v: string | null | undefined): string | null {
     return null;
   }
 }
+
+/**
+ * A smooth line through every point (monotone cubic, Fritsch-Carlson): it never
+ * rises above or dips below the points it joins, so a running total never
+ * appears to fall, or to pass the budget before it did. `x` must increase.
+ */
+export function smoothPath(pts: readonly { x: number; y: number }[]): string {
+  if (!pts.length) return "";
+  const r = (n: number) => Math.round(n * 100) / 100;
+  const slope = pts.slice(1).map((p, i) => (p.y - pts[i]!.y) / Math.max(1e-6, p.x - pts[i]!.x));
+  const tan = pts.map((_, i) => {
+    const a = slope[i - 1];
+    const b = slope[i];
+    if (a == null || b == null) return a ?? b ?? 0;
+    if (a * b <= 0) return 0;
+    return Math.sign(a) * Math.min(Math.abs(a + b) / 2, 3 * Math.abs(a), 3 * Math.abs(b));
+  });
+  return pts.slice(1).reduce((d, p, i) => {
+    const q = pts[i]!;
+    const third = (p.x - q.x) / 3;
+    return `${d}C${r(q.x + third)},${r(q.y + tan[i]! * third)} ${r(p.x - third)},${r(p.y - tan[i + 1]! * third)} ${r(p.x)},${r(p.y)}`;
+  }, `M${r(pts[0]!.x)},${r(pts[0]!.y)}`);
+}

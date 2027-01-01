@@ -58,4 +58,10 @@ Until both exist, `payments_ready` is false and the page offers no Connect.
 - **Vendors**: what they did, contact, phone, email, website, and what each was paid. A payment belongs
   to the vendor its bank row is labelled with in Past Years; anything else is stated as one amount, so
   the list adds up. Residents never receive the contact details.
-- One colour for every mark; red only for over budget. No forecasts, no second axis.
+- Budget colours are green within and red past it on every project, never the community colour: 1033
+  Lenox's is red, which made the two parts look the same. What the money went on is grey beside them.
+  Other marks use the community colour. No forecasts, no second axis.
+- The spending line is smooth (Peter, 2027-01-01) and turns from green to red past the budget. A dot
+  marks each day something was paid, because a smooth line alone would suggest spending between them.
+- **What Happened** reads as a list or across the page, newest or oldest first. A list starts newest
+  first; across starts at the beginning. Each reader's choices are kept in a cookie.

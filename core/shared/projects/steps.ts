@@ -136,6 +136,11 @@ export function projectSteps<E extends StepEventLike>(events: readonly E[], toda
   });
 }
 
+/** The same steps with the latest at the top; those with no date stay last. */
+export function newestFirst<S extends Pick<Step, "start">>(steps: readonly S[]): S[] {
+  return [...steps.filter((s) => s.start).reverse(), ...steps.filter((s) => !s.start)];
+}
+
 /** The steps `id` may come after: never itself or a step already waiting on it. */
 export function possiblePredecessors<E extends StepEventLike>(events: readonly E[], id: string | null): E[] {
   const open = events.filter((e) => e.status !== "archived");

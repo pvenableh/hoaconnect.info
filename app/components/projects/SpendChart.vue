@@ -1,37 +1,53 @@
 <!--
   SpendChart — everything paid on a project so far, day by day, with the budget
   as a line (docs/spec-project-story.md §6). The days are a real time scale: a
-  quiet two months is drawn as two months. Pointing at it, or the arrow keys,
+  quiet two months is drawn as two months. The line is smooth, so a dot marks each
+  day something was really paid. It is green up to the budget and turns red past it
+  (never the community colour, which may itself be red). It fills its card's height. Pointing at it, or the arrow keys,
   reads one payment day; the same figures are in a table for a screen reader.
 -->
 <script setup lang="ts">
 import { useElementSize } from "@vueuse/core";
 import { formatCalendarDay } from "#core/shared/calendar-day";
-import { moneyTicks, type SpendPoint } from "#core/shared/projects/figures";
+import { moneyTicks, smoothPath, type SpendPoint } from "#core/shared/projects/figures";
 import { dollars } from "./dollars";
 
 const props = defineProps<{ points: SpendPoint[]; budget: number | null }>();
 
-const H = 220;
+const MIN_H = 220;
 const PAD = { top: 20, right: 12, bottom: 24, left: 44 };
-/** The last payment stops short of the edge, so what it came to is a level and not just a rise. */
-const RUN_ON = 0.95;
+/** Room before the first payment, to rise from nothing, and after the last, to show what it came to. */
+const RUN = { in: 0.05, on: 0.05 };
 const box = ref<HTMLElement | null>(null);
-const { width } = useElementSize(box);
+const { width, height } = useElementSize(box);
+const H = computed(() => Math.max(MIN_H, height.value));
+const fade = useId();
 
 const at = (d: string) => Date.parse(d);
 const last = computed(() => props.points[props.points.length - 1]!);
 const ticks = computed(() => moneyTicks(Math.max(last.value.total, props.budget ?? 0)));
-const plot = computed(() => ({ w: Math.max(1, width.value - PAD.left - PAD.right), h: H - PAD.top - PAD.bottom }));
+const plot = computed(() => ({ w: Math.max(1, width.value - PAD.left - PAD.right), h: H.value - PAD.top - PAD.bottom }));
 const x = (d: string) => {
   const from = at(props.points[0]!.date);
-  return PAD.left + ((at(d) - from) / Math.max(1, at(last.value.date) - from)) * plot.value.w * RUN_ON;
+  return PAD.left + (RUN.in + ((at(d) - from) / Math.max(1, at(last.value.date) - from)) * (1 - RUN.in - RUN.on)) * plot.value.w;
 };
 const y = (v: number) => PAD.top + plot.value.h * (1 - v / ticks.value[ticks.value.length - 1]!);
 
-/** Flat until the next payment, then up: money is spent on a day, not between days. */
-const line = computed(() => props.points.map((p, i) => (i ? `H${x(p.date)}V${y(p.total)}` : `M${x(p.date)},${y(0)}V${y(p.total)}`)).join("") + `H${PAD.left + plot.value.w}`);
-const area = computed(() => `${line.value}V${y(0)}H${x(props.points[0]!.date)}Z`);
+const line = computed(() =>
+  smoothPath([{ x: PAD.left, y: y(0) }, ...props.points.map((p) => ({ x: x(p.date), y: y(p.total) })), { x: PAD.left + plot.value.w, y: y(last.value.total) }])
+);
+const area = computed(() => `${line.value}V${y(0)}H${PAD.left}Z`);
+
+const past = (total: number) => !!props.budget && total > props.budget;
+const ink = (total: number) => (past(total) ? "var(--destructive)" : props.budget ? "var(--success)" : "var(--theme-accent-primary)");
+/** Green to the budget, then through amber to red: fully red a tenth past it, or at the top of the line when that is nearer. */
+const shade = computed(() => {
+  const b = props.budget;
+  if (!b || !past(last.value.total)) return null;
+  const red = Math.min(last.value.total, b * 1.1);
+  return { from: y(0), to: y(red), budget: b / red, half: (b / red + 1) / 2 };
+});
+const stroke = computed(() => (shade.value ? `url(#${fade})` : ink(last.value.total)));
 
 const short = (v: number) => (v >= 1000 ? `$${Math.round(v / 100) / 10}K` : `$${v}`);
 /** The first and last month, and those between that have room. */
@@ -65,11 +81,11 @@ const name = computed(() => `Paid over time: ${dollars(last.value.total)} by ${f
 </script>
 
 <template>
-  <div>
+  <div class="min-h-0">
     <div
       ref="box"
-      class="relative rounded t-focus-ring"
-      :style="{ height: `${H}px` }"
+      class="relative h-full rounded t-focus-ring"
+      :style="{ minHeight: `${MIN_H}px` }"
       tabindex="0"
       role="group"
       :aria-label="name"
@@ -83,20 +99,29 @@ const name = computed(() => `Paid over time: ${dollars(last.value.total)} by ${f
     >
       <!-- Out of the flow: its drawn width must not hold the column open when the window narrows. -->
       <svg v-if="width" :width="width" :height="H" aria-hidden="true" class="absolute left-0 top-0">
+        <defs v-if="shade">
+          <linearGradient :id="fade" gradientUnits="userSpaceOnUse" x1="0" x2="0" :y1="shade.from" :y2="shade.to">
+            <stop offset="0" stop-color="var(--success)" />
+            <stop :offset="shade.budget" stop-color="var(--success)" />
+            <stop :offset="shade.half" stop-color="var(--warning)" />
+            <stop offset="1" stop-color="var(--destructive)" />
+          </linearGradient>
+        </defs>
         <g v-for="t in ticks" :key="t">
           <line :x1="PAD.left" :x2="width - PAD.right" :y1="y(t)" :y2="y(t)" stroke="var(--theme-border-light)" />
           <text :x="PAD.left - 8" :y="y(t) + 4" text-anchor="end" class="spend-text">{{ short(t) }}</text>
         </g>
         <text v-for="m in months" :key="m.text" :x="m.x" :y="H - 6" text-anchor="middle" class="spend-text">{{ m.text }}</text>
-        <path :d="area" fill="var(--theme-accent-primary)" opacity="0.1" />
+        <path :d="area" :fill="stroke" opacity="0.14" />
         <g v-if="budget">
           <line :x1="PAD.left" :x2="width - PAD.right" :y1="y(budget)" :y2="y(budget)" stroke="var(--theme-text-secondary)" stroke-width="1.5" stroke-dasharray="6 4" />
           <text :x="PAD.left + 4" :y="y(budget) - 6" class="spend-text spend-text--strong">Budget {{ dollars(budget) }}</text>
         </g>
-        <path :d="line" fill="none" stroke="var(--theme-accent-primary)" stroke-width="2" stroke-linejoin="round" />
+        <path :d="line" fill="none" :stroke="stroke" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" />
+        <circle v-for="p in points" :key="p.date" :cx="x(p.date)" :cy="y(p.total)" r="3.5" :fill="ink(p.total)" stroke="var(--theme-bg-elevated)" stroke-width="1.5" />
         <template v-if="picked">
           <line :x1="x(picked.date)" :x2="x(picked.date)" :y1="PAD.top" :y2="H - PAD.bottom" stroke="var(--theme-text-muted)" />
-          <circle :cx="x(picked.date)" :cy="y(picked.total)" r="5" fill="var(--theme-accent-primary)" stroke="var(--theme-bg-elevated)" stroke-width="2" />
+          <circle :cx="x(picked.date)" :cy="y(picked.total)" r="6" :fill="ink(picked.total)" stroke="var(--theme-bg-elevated)" stroke-width="2" />
         </template>
       </svg>
       <div v-if="picked" class="pointer-events-none absolute top-8 z-10 whitespace-nowrap rounded-lg border border-[var(--theme-border-primary)] bg-[var(--theme-bg-elevated)] px-3 py-2 text-xs shadow-sm" :style="tipStyle" role="status" data-testid="spend-tip">

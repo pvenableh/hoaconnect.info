@@ -22,6 +22,10 @@ const { confirm } = useConfirm();
 const saving = useSaving();
 
 const cost = computed(() => projectCost(props.project));
+/** What Happened as a list beside the cards, or across the page with the cards under it. */
+const layout = useCookie<"list" | "across">("project-story-layout", { maxAge: 31536000, sameSite: "lax", default: () => "list" });
+const across = computed(() => layout.value === "across" && !!props.project.events?.length);
+const under = computed(() => (spend.value.length > 1 ? "lg:row-start-3" : "lg:row-start-2"));
 /** The bar: the budget, and what went past it, as shares of whichever is more. */
 const bar = computed(() => {
   const { paid, budget } = cost.value;
@@ -83,11 +87,11 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
         Paid<template v-if="against"> · <span :class="(cost.over ?? 0) > 0 ? 'text-destructive' : ''">{{ against }}</span></template>
       </p>
       <div v-if="bar" class="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full t-bg-subtle" aria-hidden="true" data-testid="cost-bar">
-        <span v-if="bar.within" class="block h-full bg-[var(--theme-accent-primary)]" :style="{ width: `${bar.within}%` }" />
+        <span v-if="bar.within" class="block h-full bg-success" :style="{ width: `${bar.within}%` }" />
         <span v-if="bar.over" class="block h-full bg-destructive" :style="{ width: `${bar.over}%` }" />
       </div>
       <p v-if="bar?.over" class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs t-text-secondary" aria-hidden="true">
-        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-[var(--theme-accent-primary)]" />Within budget</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-success" />Within budget</span>
         <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-destructive" />Over budget</span>
       </p>
       <p v-if="project.payments === null" class="mt-2 text-sm t-text-muted">The connected payments didn't load, so this may be low.</p>
@@ -99,20 +103,20 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
             <span class="shrink-0 tabular-nums t-text">{{ dollars(g.amount) }}</span>
           </p>
           <span aria-hidden="true" class="mt-1 block h-1.5 overflow-hidden rounded-full t-bg-subtle">
-            <span class="block h-full min-w-1 rounded-full bg-[var(--theme-accent-primary)]" :style="{ width: `${g.pct}%` }" />
+            <span class="block h-full min-w-1 rounded-full bg-[var(--theme-text-muted)]" :style="{ width: `${g.pct}%` }" />
           </span>
         </li>
       </ul>
     </section>
 
-    <section v-if="spend.length > 1" class="ios-card p-4 lg:col-start-1 lg:row-start-2 lg:self-stretch lg:p-5" aria-labelledby="project-spend" data-testid="project-spend">
+    <section v-if="spend.length > 1" class="ios-card p-4 lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:self-stretch lg:p-5" aria-labelledby="project-spend" data-testid="project-spend">
       <h2 id="project-spend" class="type-card mb-3">Paid Over Time</h2>
-      <ProjectsSpendChart :points="spend" :budget="cost.budget" />
+      <ProjectsSpendChart :points="spend" :budget="cost.budget" class="lg:flex-1" />
     </section>
 
-    <ProjectsProjectStory :project="project" class="lg:col-start-1" :class="spend.length > 1 ? 'lg:row-start-3' : 'lg:row-span-2 lg:row-start-2'" @open="emit('open-step', $event)" />
+    <ProjectsProjectStory :project="project" v-model:layout="layout" :class="across ? 'min-w-0 lg:col-span-2 lg:row-start-3' : ['min-w-0 lg:col-start-1', under, spend.length > 1 ? '' : 'lg:row-span-2']" @open="emit('open-step', $event)" />
 
-    <div class="space-y-3 lg:col-start-2 lg:row-start-3 lg:space-y-4">
+    <div :class="across ? 'gap-4 space-y-3 lg:col-span-2 lg:row-start-4 lg:columns-2 lg:space-y-4 [&>*]:break-inside-avoid' : 'space-y-3 lg:col-start-2 lg:row-start-3 lg:space-y-4'">
       <section v-if="kinds.length" class="ios-card p-4 lg:p-5" aria-labelledby="project-kinds" data-testid="project-kinds">
         <h2 id="project-kinds" class="type-card">Events</h2>
         <ul class="mt-3 space-y-2">
