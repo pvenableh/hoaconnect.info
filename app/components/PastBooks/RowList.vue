@@ -6,12 +6,15 @@
   editor go under a row through the `under` slot, and `above` sits between the
   search and the list.
 
+  On a phone the search and Filter share a line, the views are inside Filter,
+  and a view other than All shows as a chip (change 8).
+
   The tick tools show once the list is searched, narrowed to one payee or
   ticked (docs/plan-past-years-simpler.md, change 7): an untouched list is the
   search, Filter and the rows.
 -->
 <script setup lang="ts">
-import { useIntersectionObserver } from "@vueuse/core";
+import { createReusableTemplate, useIntersectionObserver } from "@vueuse/core";
 import { accountLabel, money } from "~/components/Bank/bank";
 import { groupByPayee, groupIdOf, isStillToExplain } from "#core/shared/bank/past-payees";
 import { MAX_QUESTION_ROWS } from "#core/shared/bank/open-questions";
@@ -90,10 +93,23 @@ const chips = computed(() => {
     { key: "explain", label: f.explain ? "Still to explain" : "" },
   ].filter((c) => f[c.key as keyof RowFilters]);
 });
+/** A phone has no view tabs, so the view is a filter there. */
+const phoneChips = computed(() => {
+  const tab = props.phone && view.value !== "all" ? VIEWS.find((v) => v.key === view.value) : undefined;
+  return tab ? [{ key: "view", label: tab.label }, ...chips.value] : chips.value;
+});
 // The Worksheet's own reactive object: other panels narrow the list through it.
 const filter = computed(() => props.filters);
-const clearFilter = (key: string) => (filter.value[key as keyof RowFilters] = "");
-const clearFilters = () => Object.assign(filter.value, emptyFilters());
+const clearFilter = (key: string) => {
+  if (key === "view") view.value = "all";
+  else filter.value[key as keyof RowFilters] = "";
+};
+const clearFilters = () => {
+  if (props.phone) view.value = "all";
+  Object.assign(filter.value, emptyFilters());
+};
+/** The one Filter sheet, on its own line or beside the search. */
+const [DefineFilters, Filters] = createReusableTemplate();
 
 // ── Selection ───────────────────────────────────────────────────────────────
 
@@ -177,70 +193,89 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 
 <template>
   <div class="min-w-0 space-y-4">
-    <div ref="top" class="scroll-mt-[calc(var(--app-chrome-h,4rem)+0.5rem)]">
-      <AppTabLine v-model="view" :items="tabs" label="Rows" />
-    </div>
-    <AppFilterSheet :chips="chips" @remove="clearFilter" @clear="clearFilters">
-      <div class="space-y-1">
-        <Label for="py-account">Account</Label>
-        <select id="py-account" v-model="filter.account" :class="selectClass">
-          <option value="">All accounts</option>
-          <option v-for="a in data.accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
-        </select>
-      </div>
-      <div class="space-y-1">
-        <Label for="py-unit">Home</Label>
-        <select id="py-unit" v-model="filter.unit" :class="selectClass">
-          <option value="">All homes</option>
-          <option v-for="u in data.units" :key="u.id" :value="u.id">{{ u.label }}</option>
-        </select>
-      </div>
-      <div v-if="data.fundsOn" class="space-y-1">
-        <Label for="py-fund">Fund</Label>
-        <select id="py-fund" v-model="filter.fund" :class="selectClass">
-          <option value="">All funds</option>
-          <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
-        </select>
-      </div>
-      <div class="space-y-1">
-        <Label for="py-month">Month</Label>
-        <select id="py-month" v-model="filter.month" :class="selectClass">
-          <option value="">All months</option>
-          <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
-        </select>
-      </div>
-      <div class="space-y-1">
-        <Label for="py-show">Show only</Label>
-        <select id="py-show" v-model="filter.show" :class="selectClass">
-          <option value="">Every row</option>
-          <option v-for="s in shows" :key="s.key" :value="s.key">{{ s.label }} · {{ s.count.toLocaleString("en-US") }}</option>
-        </select>
-      </div>
-    </AppFilterSheet>
+    <DefineFilters>
+      <AppFilterSheet :chips="phoneChips" @remove="clearFilter" @clear="clearFilters">
+        <fieldset v-if="phone" data-testid="phone-views">
+          <legend class="text-sm font-medium">Show</legend>
+          <label v-for="t in tabs" :key="t.value" class="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm">
+            <input v-model="view" type="radio" name="py-view" :value="t.value" class="!h-4 !min-h-0 !w-4 shrink-0">
+            <span class="flex-1">{{ t.label }}</span>
+            <span class="t-text-muted tabular-nums">{{ t.count.toLocaleString("en-US") }}</span>
+          </label>
+        </fieldset>
+        <div class="space-y-1">
+          <Label for="py-account">Account</Label>
+          <select id="py-account" v-model="filter.account" :class="selectClass">
+            <option value="">All accounts</option>
+            <option v-for="a in data.accounts" :key="a.id" :value="a.id">{{ accountLabel(a) }}</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <Label for="py-unit">Home</Label>
+          <select id="py-unit" v-model="filter.unit" :class="selectClass">
+            <option value="">All homes</option>
+            <option v-for="u in data.units" :key="u.id" :value="u.id">{{ u.label }}</option>
+          </select>
+        </div>
+        <div v-if="data.fundsOn" class="space-y-1">
+          <Label for="py-fund">Fund</Label>
+          <select id="py-fund" v-model="filter.fund" :class="selectClass">
+            <option value="">All funds</option>
+            <option v-for="f in data.funds" :key="f.id" :value="f.id">{{ f.name }}</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <Label for="py-month">Month</Label>
+          <select id="py-month" v-model="filter.month" :class="selectClass">
+            <option value="">All months</option>
+            <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
+          </select>
+        </div>
+        <div class="space-y-1">
+          <Label for="py-show">Show only</Label>
+          <select id="py-show" v-model="filter.show" :class="selectClass">
+            <option value="">Every row</option>
+            <option v-for="s in shows" :key="s.key" :value="s.key">{{ s.label }} · {{ s.count.toLocaleString("en-US") }}</option>
+          </select>
+        </div>
+      </AppFilterSheet>
+    </DefineFilters>
 
-    <!-- Search and the tick buttons stay in reach, however far down the list is. -->
-    <div class="space-y-2" :class="phone ? '' : 'sticky top-[var(--app-chrome-h,0px)] z-10 t-bg py-2'">
-      <AppInput v-model="filter.search" type="search" placeholder="Search by name, amount or date" aria-label="Search rows" data-testid="row-search" />
-      <div v-if="selectable && visible.length && inUse" class="flex flex-wrap items-center gap-3 text-sm" data-testid="selection-bar">
-        <label class="flex items-center gap-2">
-          <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
-          Select all shown
-        </label>
-        <AppButton v-if="editable && (visible.length > shown.length || filters.search)" size="sm" :variant="filters.search && !selected.length ? 'outline' : 'ghost'" data-testid="select-every" @click="selectEvery">Select All {{ visible.length.toLocaleString("en-US") }}{{ filters.search ? (visible.length === 1 ? " Match" : " Matches") : "" }}</AppButton>
-        <template v-if="selected.length">
-          <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
-          <AppButton v-if="editable && !side && !bulkOpen" size="sm" data-testid="bulk-open" @click="emit('bulk')">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
-          <AppButton v-if="canAsk" size="sm" variant="outline" :disabled="selected.length > MAX_QUESTION_ROWS" data-testid="ask-rows-open" @click="emit('ask', selectedRows)">Ask About {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
-          <span v-if="canAsk && selected.length > MAX_QUESTION_ROWS" class="t-text-muted" data-testid="ask-too-many">Ask about {{ MAX_QUESTION_ROWS }} rows or fewer.</span>
-          <AppButton v-if="editable" size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="emit('split')">Split by Fund</AppButton>
-          <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
-        </template>
-      </div>
-      <div v-if="amountPicks.length" class="flex flex-wrap items-center gap-2 text-sm" data-testid="amount-picks">
-        <span class="t-text-muted">Tick by amount:</span>
-        <AppButton v-for="a in amountPicks" :key="a.cents" size="sm" :variant="picked(a.ids) ? 'default' : 'outline'" :aria-pressed="picked(a.ids)" class="tabular-nums" :data-amount="a.cents" @click="pickAmount(a.ids)">{{ money(Math.abs(a.cents) / 100) }} × {{ a.ids.length }}</AppButton>
-      </div>
+    <!-- A phone: one line, its chips under it. -->
+    <div v-if="phone" ref="top" class="flex flex-wrap items-center gap-2 scroll-mt-[calc(var(--app-chrome-h,4rem)+0.5rem)]" data-testid="phone-find">
+      <AppInput v-model="filter.search" type="search" class="min-h-[44px] min-w-0 flex-1" placeholder="Name, amount or date" aria-label="Search rows" data-testid="row-search" />
+      <Filters />
     </div>
+    <template v-else>
+      <div ref="top" class="scroll-mt-[calc(var(--app-chrome-h,4rem)+0.5rem)]">
+        <AppTabLine v-model="view" :items="tabs" label="Rows" />
+      </div>
+      <Filters />
+
+      <!-- Search and the tick buttons stay in reach, however far down the list is. -->
+      <div class="space-y-2 sticky top-[var(--app-chrome-h,0px)] z-10 t-bg py-2">
+        <AppInput v-model="filter.search" type="search" placeholder="Search by name, amount or date" aria-label="Search rows" data-testid="row-search" />
+        <div v-if="selectable && visible.length && inUse" class="flex flex-wrap items-center gap-3 text-sm" data-testid="selection-bar">
+          <label class="flex items-center gap-2">
+            <input type="checkbox" :checked="allSelected" data-testid="select-all" @change="toggleAll">
+            Select all shown
+          </label>
+          <AppButton v-if="editable && (visible.length > shown.length || filters.search)" size="sm" :variant="filters.search && !selected.length ? 'outline' : 'ghost'" data-testid="select-every" @click="selectEvery">Select All {{ visible.length.toLocaleString("en-US") }}{{ filters.search ? (visible.length === 1 ? " Match" : " Matches") : "" }}</AppButton>
+          <template v-if="selected.length">
+            <span class="tabular-nums" aria-live="polite">{{ selected.length }} selected</span>
+            <AppButton v-if="editable && !side && !bulkOpen" size="sm" data-testid="bulk-open" @click="emit('bulk')">Label {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
+            <AppButton v-if="canAsk" size="sm" variant="outline" :disabled="selected.length > MAX_QUESTION_ROWS" data-testid="ask-rows-open" @click="emit('ask', selectedRows)">Ask About {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
+            <span v-if="canAsk && selected.length > MAX_QUESTION_ROWS" class="t-text-muted" data-testid="ask-too-many">Ask about {{ MAX_QUESTION_ROWS }} rows or fewer.</span>
+            <AppButton v-if="editable" size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="emit('split')">Split by Fund</AppButton>
+            <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
+          </template>
+        </div>
+        <div v-if="amountPicks.length" class="flex flex-wrap items-center gap-2 text-sm" data-testid="amount-picks">
+          <span class="t-text-muted">Tick by amount:</span>
+          <AppButton v-for="a in amountPicks" :key="a.cents" size="sm" :variant="picked(a.ids) ? 'default' : 'outline'" :aria-pressed="picked(a.ids)" class="tabular-nums" :data-amount="a.cents" @click="pickAmount(a.ids)">{{ money(Math.abs(a.cents) / 100) }} × {{ a.ids.length }}</AppButton>
+        </div>
+      </div>
+    </template>
 
     <p v-for="y in otherYears" :key="y.year" class="text-sm t-text-muted" data-testid="only-other-year">
       {{ y.n }} more {{ y.n === 1 ? "row is" : "rows are" }} in {{ y.year }}.

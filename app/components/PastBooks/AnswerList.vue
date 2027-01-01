@@ -3,7 +3,8 @@
   (docs/spec-past-years-answer-list.md): each payee, amount, assessment, the
   transfers and the accounts that are not here, once, the most money first. The
   list keeps the order, which item is open and where focus goes; the worksheet
-  does the writing and the asking.
+  does the writing and the asking. On a phone it is one line that opens the card
+  (`collapsed`, spec §10); the card is only hidden, so nothing in it is lost.
 -->
 <script setup lang="ts">
 import { onBeforeUnmount } from "vue";
@@ -29,7 +30,7 @@ const props = defineProps<{
   serverError?: string;
   /** May add an account. */
   canAddAccount?: boolean;
-  /** Only the heading and how many are left (for the phone's one line). */
+  /** One line, how many are left, with Open: the phone's card (spec §10). */
   collapsed?: boolean;
   /** "Owners already see …" for these rows, or null. */
   once: (rowIds: string[]) => string | null;
@@ -70,7 +71,37 @@ const ordered = computed(() => inOrder(built.value.items, order.value));
 const every = ref(false);
 const shown = computed(() => (every.value ? ordered.value : ordered.value.slice(0, FIRST)));
 const count = computed(() => ordered.value.length);
-defineExpose({ count });
+
+// ── The phone's one line ──
+
+const opened = ref(false);
+const lineButton = ref<HTMLElement | null>(null);
+/** What the line says; empty when the card has nothing to say, and no line shows. */
+const line = computed(() => {
+  const n = (x: number) => x.toLocaleString("en-US");
+  const { away, nameless, waiting } = built.value;
+  if (count.value) return `${n(count.value)} to answer`;
+  if (done.value) return `Labelled ${rowsWord(done.value.ids.length)}`;
+  if (away) return `${n(away)} put away for now`;
+  if (nameless) return nameless === 1 ? "1 row has no name from the bank" : `${n(nameless)} rows have no name from the bank`;
+  const pairs = waiting.reduce((sum, w) => sum + w.count, 0);
+  return pairs ? `${transfersWord(pairs)} ${pairs === 1 ? "is" : "are"} waiting for a statement` : "";
+});
+const silent = computed(() => !!props.collapsed && !opened.value && !line.value);
+/** Open goes into the card; Close comes back to the line. */
+async function toggleCard() {
+  opened.value = !opened.value;
+  const into = opened.value;
+  await nextTick();
+  (into ? heading.value : lineButton.value)?.focus();
+}
+/** Put away for the rows to be seen. True when it was open. */
+function close() {
+  const was = !!props.collapsed && opened.value;
+  opened.value = false;
+  return was;
+}
+defineExpose({ count, close });
 
 // ── Which is open ──
 
@@ -256,13 +287,19 @@ const id = useId();
 </script>
 
 <template>
-  <section ref="root" class="ios-card p-4 space-y-3" :aria-labelledby="`${id}-title`" data-testid="answer-list">
+  <section v-show="!silent" ref="root" class="ios-card" :class="collapsed ? 'px-4 py-1' : 'space-y-3 p-4'" :aria-labelledby="`${id}-title`" :data-silent="silent || undefined" data-testid="answer-list">
+    <!-- allow-raw-button: the card closed is this whole row, not a pill. -->
+    <button v-if="collapsed" ref="lineButton" type="button" class="flex min-h-[44px] w-full items-center justify-between gap-3 text-left text-sm" :aria-expanded="opened" :aria-controls="`${id}-card`" data-testid="answers-line" @click="toggleCard">
+      <span class="min-w-0 font-medium t-text tabular-nums">{{ line || "Nothing to answer" }}</span>
+      <span class="shrink-0 font-medium text-primary">{{ opened ? "Close" : "Open" }}</span>
+    </button>
+
+    <div v-show="!collapsed || opened" :id="`${id}-card`" class="space-y-3" :class="collapsed ? 'pb-3' : ''" data-testid="answers-card">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 :id="`${id}-title`" ref="heading" tabindex="-1" class="type-card t-text">Help label these rows</h2>
-      <span v-if="count" class="type-meta t-text-muted tabular-nums" data-testid="question-count">{{ count.toLocaleString("en-US") }} to answer · most money first</span>
+      <span v-if="count" class="type-meta t-text-muted tabular-nums" data-testid="question-count">{{ collapsed ? "Most money first" : `${count.toLocaleString("en-US")} to answer · most money first` }}</span>
     </div>
 
-    <template v-if="!collapsed">
       <p class="min-h-10 text-sm tabular-nums">
         <span v-if="done" class="t-text" data-testid="question-done">
           Labelled {{ rowsWord(done.ids.length) }}.<template v-if="!done.shared"> To undo one, open it and choose Clear Label.</template>
@@ -353,6 +390,6 @@ const id = useId();
         {{ built.away.toLocaleString("en-US") }} put away for now.
         <AppButton size="sm" variant="ghost" @click="bringBack">Bring Them Back</AppButton>
       </p>
-    </template>
+    </div>
   </section>
 </template>

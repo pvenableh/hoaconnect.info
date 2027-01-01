@@ -2807,20 +2807,198 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     await flushPromises();
     expect(ids(w)).toEqual(["i"]);
   });
+});
 
-  it("collapsed draws the heading and the count only, and gives the count (24)", () => {
-    const w = mount(AnswerList, {
-      props: {
-        year: { year: 2026, rows: jane(), units: [], funds: [], vendors: [], accounts: [] } as any,
-        orgId: "org-1", putAway: new Set<string>(), collapsed: true, once: () => null,
-        label: async () => ({ ids: [], all: true }), confirmPairs: async () => ({ ids: [], all: true }), leaveOut: async () => ({ ids: [], all: true }),
-      },
-      global: { components: { PastBooksAnswerItem: AnswerItem, AppButton, AppInput, Label: pass("label"), AiSpendMark: stub("ai-mark") } },
-    });
-    expect(w.text()).toContain("Help label these rows");
-    expect(w.get('[data-testid="question-count"]').text()).toBe("1 to answer · most money first");
-    expect(w.find("ul").exists()).toBe(false);
-    expect((w.vm as unknown as { count: number }).count).toBe(1);
-    w.unmount();
+describe("the phone's rows on the first screen (docs/plan-past-years-simpler.md, change 8)", () => {
+  const paid = (id: string, amount: number, name: string, extra: Record<string, unknown> = {}) =>
+    row(id, "2026-03-03", amount, name, { payeeKey: payeeKey({ name }), uploaded: true, ...extra });
+  const JANE = "ZELLE FROM JANE DOE";
+  const jane = `in|${payeeKey({ name: JANE })}`;
+  const line1 = (w: VueWrapper) => w.get('[data-testid="answers-line"]');
+  const box = (w: VueWrapper) => w.get('[data-testid="answers-card"]').element as HTMLElement;
+  const isOpen = (w: VueWrapper) => box(w).style.display !== "none";
+  const section = (w: VueWrapper) => w.get('[data-testid="answer-list"]').element as HTMLElement;
+  const tap = async (w: VueWrapper, selector: string) => {
+    await w.get(selector).trigger("click");
+    await flushPromises();
+  };
+  const openCard = (w: VueWrapper) => tap(w, '[data-testid="answers-line"]');
+  const chip = (w: VueWrapper, key: string) => w.find(`[data-chip="${key}"]`);
+  const labelJane = async (w: VueWrapper) => {
+    await openItem(w, jane);
+    await w.get('[data-testid="question-home"]').setValue("u4b");
+    await tap(w, '[data-testid="question-preview"]');
+    await tap(w, '[data-testid="question-confirm"]');
+  };
+
+  beforeEach(() => {
+    phone.value = true;
+    world.rows = [paid("q1", 500, JANE), paid("q2", 500, JANE), paid("p1", -2400, "COASTAL ROOFING")] as ReturnType<typeof freshRows>;
+  });
+  afterEach(() => {
+    delete query.question;
+    delete query.year;
+    asked.ready = false;
+    asked.questions = [];
+    asked.waiting = [];
+  });
+
+  it("is one line with the count and Open on one button", async () => {
+    const w = await open();
+    expect(line1(w).element.tagName).toBe("BUTTON");
+    expect(line1(w).text()).toContain("2 to answer");
+    expect(line1(w).text()).toContain("Open");
+    expect(line1(w).attributes("aria-expanded")).toBe("false");
+    expect(isOpen(w)).toBe(false);
+  });
+
+  it("opens the whole card and puts it away, with focus going in and back", async () => {
+    const w = await open();
+    await openCard(w);
+    expect(isOpen(w)).toBe(true);
+    expect(line1(w).attributes("aria-expanded")).toBe("true");
+    expect(line1(w).text()).toContain("Close");
+    expect(document.activeElement?.textContent).toBe("Help label these rows");
+    await openCard(w);
+    expect(isOpen(w)).toBe(false);
+    expect(document.activeElement).toBe(line1(w).element);
+  });
+
+  it("keeps the open item, a half-made answer and what was put away", async () => {
+    const w = await open();
+    await openCard(w);
+    await openItem(w, `out|${payeeKey({ name: "COASTAL ROOFING" })}`);
+    await tap(w, '[data-testid="question-later"]');
+    // The next one opens by itself.
+    await w.get('[data-testid="question-home"]').setValue("u5a");
+    await openCard(w);
+    await openCard(w);
+    expect((w.get('[data-testid="question-home"]').element as HTMLSelectElement).value).toBe("u5a");
+    expect(w.get('[data-testid="answers-away"]').text()).toContain("1 put away for now.");
+    expect(line1(w).text()).toContain("1 to answer");
+  });
+
+  it("shows no line when there is nothing to answer and nothing to say", async () => {
+    world.rows = [row("r3", "2026-03-05", -80, "FPL", { lines: [line({ amount: -80, category: "utilities", fund: "f-op" })] })] as ReturnType<typeof freshRows>;
+    const w = await open();
+    expect(section(w).style.display).toBe("none");
+    expect(section(w).dataset.silent).toBe("true");
+  });
+
+  it("says the rows with no name from the bank when that is all that is left", async () => {
+    world.rows = [row("d1", "2026-03-02", 300, "DEPOSIT")] as ReturnType<typeof freshRows>;
+    expect(isStillToExplain(world.rows[0] as never)).toBe(true);
+    const w = await open();
+    expect(line1(w).text()).toContain("1 row has no name from the bank");
+    await openCard(w);
+    await tap(w, '[data-testid="payees-explain"]');
+    expect(isOpen(w)).toBe(false);
+    expect(chip(w, "explain").exists()).toBe(true);
+    expect(ids(w)).toEqual(["d1"]);
+    expect(document.activeElement).toBe(w.get('[data-row="d1"]').element);
+  });
+
+  it("says what was put away, and what was just labelled", async () => {
+    world.rows = [paid("q1", 500, JANE)] as ReturnType<typeof freshRows>;
+    let w = await open();
+    await openCard(w);
+    await openItem(w, jane);
+    await tap(w, '[data-testid="question-later"]');
+    await openCard(w);
+    expect(line1(w).text()).toContain("1 put away for now");
+    w = await open();
+    await openCard(w);
+    await labelJane(w);
+    await openCard(w);
+    expect(line1(w).text()).toContain("Labelled 1 row");
+  });
+
+  it("holds the card's place on the page after an answer", async () => {
+    const scroll = vi.spyOn(window, "scrollBy").mockImplementation(() => {});
+    let top = 100;
+    const w = await open();
+    await openCard(w);
+    const rect = vi.spyOn(section(w), "getBoundingClientRect").mockImplementation(() => ({ top: (top -= 20) }) as DOMRect);
+    await labelJane(w);
+    expect(scroll).toHaveBeenCalledWith({ top: -20, behavior: "instant" });
+    rect.mockRestore();
+    scroll.mockRestore();
+  });
+
+  it("puts the four views inside Filter with their counts, and a chip for all but All", async () => {
+    const w = await open();
+    expect(w.find('[data-tab="todo"]').exists()).toBe(false);
+    const choices = w.get('[data-testid="phone-views"]');
+    expect(choices.findAll("label").map((l) => l.text().replace(/\s+/g, " "))).toEqual(["All3", "To do3", "Money in2", "Money out1"]);
+    expect(chip(w, "view").exists()).toBe(false);
+    await choices.get('input[value="out"]').setValue();
+    await flushPromises();
+    expect(ids(w)).toEqual(["p1"]);
+    expect(chip(w, "view").text()).toBe("Money out");
+    await tap(w, '[data-chip="view"]');
+    expect(ids(w)).toHaveLength(3);
+    expect(chip(w, "view").exists()).toBe(false);
+  });
+
+  it("puts search and Filter on one line, and keeps the tabs at 768 and wider", async () => {
+    let w = await open();
+    expect(w.get('[data-testid="phone-find"]').find('[data-testid="row-search"]').exists()).toBe(true);
+    phone.value = false;
+    w = await open();
+    expect(w.find('[data-testid="phone-find"]').exists()).toBe(false);
+    expect(w.find('[data-testid="phone-views"]').exists()).toBe(false);
+    expect(w.find('[data-testid="answers-line"]').exists()).toBe(false);
+    expect(w.find('[data-tab="todo"]').exists()).toBe(true);
+    expect(box(w).style.display).toBe("");
+  });
+
+  it("Show Them and See the Rows put the card away and bring up their rows, with the chip", async () => {
+    world.rows.push(paid("i", 2, "INTEREST PAYMENT") as never);
+    const w = await open();
+    await openCard(w);
+    await labelJane(w);
+    await tap(w, '[data-testid="question-show"]');
+    expect(isOpen(w)).toBe(false);
+    expect(chip(w, "only").text()).toBe("Rows you just labelled");
+    expect(ids(w)).toEqual(["q1", "q2"]);
+    await openCard(w);
+    await tap(w, '[data-item="bank|interest"] [data-testid="payee-see"]');
+    expect(isOpen(w)).toBe(false);
+    expect(chip(w, "payee").exists()).toBe(true);
+    expect(ids(w)).toEqual(["i"]);
+  });
+
+  it("a month from Owners lands on the rows with its chip, the card a closed line", async () => {
+    const w = await open();
+    await openCard(w);
+    await tap(w, '[data-tab="setup"]');
+    await tap(w, '[data-testid="owners-month"]');
+    expect(isOpen(w)).toBe(false);
+    expect(chip(w, "month").exists()).toBe(true);
+  });
+
+  it("See the Row puts an open card away", async () => {
+    asked.ready = true;
+    asked.questions = [question("a", { rows: [{ status: "here", rowId: "p1", year: 2026, date: "2026-03-03", amount: -2400, name: "Roofer", text: "Roofer", note: null }] })];
+    const w = await open();
+    await openCard(w);
+    await tap(w, '[data-testid="questions-toggle"]');
+    await tap(w, '[data-action="see"]');
+    expect(isOpen(w)).toBe(false);
+    expect(chip(w, "only").exists()).toBe(true);
+    expect(ids(w)).toEqual(["p1"]);
+  });
+
+  it("?year= and ?question= land as before, the card a closed line", async () => {
+    asked.ready = true;
+    asked.questions = [mine("w1")];
+    asked.waiting = ["w1"];
+    query.year = "2026";
+    query.question = "w1";
+    const w = await open();
+    await flushPromises();
+    expect(w.find('[data-question-section] [data-question-card="w1"]').exists()).toBe(true);
+    expect(isOpen(w)).toBe(false);
+    expect(ids(w)).toHaveLength(3);
   });
 });
