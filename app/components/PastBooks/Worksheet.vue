@@ -446,16 +446,16 @@ const tickable = (r: PastRow) => askOnly.value || !rowLocked(r);
 /** The form sits beside the rows. */
 const side = computed(() => wide.value && !phone.value && (editable.value || suggestMode.value));
 
-/** Rows whose money moved through another fund's account, with their mark. */
+/** Rows whose money moved through another fund's account, with the note each shows. */
 const marks = computed(() => {
   const year = data.value;
   return new Map(year ? year.rows.flatMap((r) => { const mark = throughMark(r, year, accountLabel); return mark ? [[r.id, mark] as const] : []; }) : []);
 });
 const markOf = (r: PastRow) => marks.value.get(r.id) ?? null;
-const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r, markOf(r)) && matchesFilters(r, filters, names.value)).length }))
-  // "No home yet", "Has a note" and "Another fund's account" only while there is one.
+const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters, names.value)).length }))
+  // "No home yet" and "Has a note" only while there is one.
   .filter((t) => !VIEWS_WHEN_ANY.has(t.value) || t.count || view.value === t.value));
-const visible = computed(() => visibleRows(rows.value, view.value, filters, names.value, markOf));
+const visible = computed(() => visibleRows(rows.value, view.value, filters, names.value));
 const shown = computed(() => visible.value.slice(0, limit.value));
 watch([view, filters], () => {
   splitShown.value = null;

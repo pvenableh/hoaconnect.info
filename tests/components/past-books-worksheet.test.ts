@@ -358,35 +358,19 @@ describe("Has a note (docs/plan-finance-open-questions.md §8)", () => {
 });
 
 describe("money through another fund's account", () => {
-  it("marks the rows, lists just them, and leaves transfers out", async () => {
+  const through = (w: VueWrapper) => w.findAll('[data-testid="row-through"]').map((m) => m.text());
+
+  it("says so on the row, and leaves transfers out", async () => {
     world.rows.push(
       row("s1", "2026-05-02", -900, "ROOFER", { lines: [line({ amount: -900, category: "repairs", fund: "f-sa" })] }),
       row("s2", "2026-05-03", 250, "ZELLE FROM KIM", { lines: [line({ amount: 250, kind: "owner_payment", unit: "u4b", fund: "f-sa" })] }),
       row("s3", "2026-05-04", -1000, "TO SAVINGS", { lines: [line({ amount: -1000, kind: "transfer", fund: "f-sa" })] }),
     );
     const w = await open();
-    expect(w.findAll('[data-testid="row-through"]').map((m) => m.text())).toEqual(["Paid from Operating checking ••6789", "Received in Operating checking ••6789"]);
-    expect(w.get('[data-tab="otherFund"]').text()).toBe("Another fund's account 2");
-    await w.get('[data-tab="otherFund"]').trigger("click");
-    expect(ids(w)).toEqual(["s1", "s2"]);
+    expect(through(w)).toEqual(["Paid from Operating checking ••6789", "Received in Operating checking ••6789"]);
   });
 
-  it("searches by name within the view, and keeps its tab while open", async () => {
-    world.rows.push(
-      row("s1", "2026-05-02", -900, "ROOFER", { lines: [line({ amount: -900, category: "repairs", fund: "f-sa" })] }),
-      row("s2", "2026-05-03", 250, "ZELLE FROM KIM", { lines: [line({ amount: 250, kind: "owner_payment", unit: "u4b", fund: "f-sa" })] }),
-    );
-    const w = await open();
-    await w.get('[data-tab="otherFund"]').trigger("click");
-    await w.get('[data-testid="row-search"]').setValue("roofer");
-    expect(ids(w)).toEqual(["s1"]);
-    expect(w.get('[data-tab="otherFund"]').text()).toBe("Another fund's account 1");
-    await w.get('[data-testid="row-search"]').setValue("nothing like this");
-    expect(ids(w)).toEqual([]);
-    expect(w.get('[data-tab="otherFund"]').text()).toBe("Another fund's account 0");
-  });
-
-  it("marks loan money and principal in the loan's fund (docs/plan-loan-tracking.md §4.1)", async () => {
+  it("says so for loan money and principal in the loan's fund (docs/plan-loan-tracking.md §4.1)", async () => {
     world.loans = [{ id: "loan-1", name: "Roof loan", fund: "f-sa", lender: null }];
     world.rows.push(
       row("l1", "2026-05-05", 40000, "LOAN PROCEEDS", { lines: [line({ amount: 40000, kind: "loan_draw", fund: "f-sa", loan: "loan-1" })] }),
@@ -394,14 +378,13 @@ describe("money through another fund's account", () => {
       row("l3", "2026-05-07", 500, "LINE OF CREDIT", { lines: [line({ amount: 500, kind: "loan_draw", fund: "f-op", loan: "loan-1" })] }),
     );
     const w = await open();
-    expect(w.findAll('[data-testid="row-through"]').map((m) => m.text())).toEqual(["Received in Operating checking ••6789", "Paid from Operating checking ••6789"]);
-    await w.get('[data-tab="otherFund"]').trigger("click");
-    expect(ids(w)).toEqual(["l1", "l2"]);
+    expect(through(w)).toEqual(["Received in Operating checking ••6789", "Paid from Operating checking ••6789"]);
   });
 
-  it("has no view when nothing crossed", async () => {
+  it("adds no view of its own", async () => {
+    world.rows.push(row("s1", "2026-05-02", -900, "ROOFER", { lines: [line({ amount: -900, category: "repairs", fund: "f-sa" })] }));
     const w = await open();
-    expect(w.find('[data-tab="otherFund"]').exists()).toBe(false);
+    expect(w.findAll("[data-tab]").map((t) => t.attributes("data-tab"))).not.toContain("otherFund");
   });
 });
 
