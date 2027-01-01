@@ -461,6 +461,24 @@ describe("meetings", () => {
     expect(await generateMeetingNotices(directus, "mt1", ORG, NOW)).toEqual([]);
   });
 
+  it("is satisfied by minutes attached as a file, labelled or named so, and by nothing else attached", async () => {
+    const past = { meeting_date: daysAgo(30), minutes: null };
+    const file = (filename_download: string) => ({ id: "f1", filename_download });
+    for (const link of [{ kind: "minutes", directus_files_id: file("scan-004.pdf") }, { kind: null, directus_files_id: file("2023-01-03-Minutes") }]) {
+      rows.hoa_meetings = meet({ ...past, attachments: [link] });
+      expect(await generateMeetingNotices(directus, "mt1", ORG, NOW)).toEqual([]);
+    }
+    for (const link of [{ kind: null, directus_files_id: file("Agenda.pdf") }, { kind: "other", directus_files_id: file("Minutes.pdf") }]) {
+      rows.hoa_meetings = meet({ ...past, attachments: [link] });
+      expect(ids(await generateMeetingNotices(directus, "mt1", ORG, NOW))).toEqual(["meeting-minutes-mt1"]);
+    }
+  });
+
+  it("stops asking once the minutes are marked not available", async () => {
+    rows.hoa_meetings = meet({ meeting_date: daysAgo(30), minutes: null, minutes_unavailable: true });
+    expect(await generateMeetingNotices(directus, "mt1", ORG, NOW)).toEqual([]);
+  });
+
   it("never chases a meeting that has not happened yet", async () => {
     rows.hoa_meetings = meet({ status: "scheduled", meeting_date: daysAhead(30), minutes: null });
     expect(await generateMeetingNotices(directus, "mt1", ORG, NOW)).toEqual([]);

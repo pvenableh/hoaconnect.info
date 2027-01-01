@@ -26,6 +26,8 @@ export function requireMeetingsWork(event: H3Event, orgId: string) {
 export const MEETING_FIELDS = [
   "id", "title", "type", "status", "meeting_date", "end_date", "location", "virtual_url", "agenda", "minutes",
   "recording_url", "is_published", "target_audience", "date_created", "organization", "quorum",
+  // A paper someone said will not turn up (core/shared/meetings/missing-papers.ts).
+  "agenda_unavailable", "minutes_unavailable",
   "attendees.id", "attendees.hoa_member.id", "attendees.hoa_member.first_name", "attendees.hoa_member.last_name",
   "attendees.role_at_meeting", "attendees.is_board_member", "attendees.attendance", "attendees.board_term.id",
   // The meeting's decks, in order (docs/spec-meeting-presentations.md): the
@@ -36,7 +38,7 @@ export const MEETING_FIELDS = [
   "presentations.hoa_presentations_id.id", "presentations.hoa_presentations_id.title", "presentations.hoa_presentations_id.status",
   // Its attachments (hoa_meetings_files), shown in the editor through the
   // asset proxy (core/shared/meetings/files.ts: meetingAttachmentOut).
-  "attachments.id", "attachments.directus_files_id.id", "attachments.directus_files_id.type",
+  "attachments.id", "attachments.kind", "attachments.directus_files_id.id", "attachments.directus_files_id.type",
   "attachments.directus_files_id.filename_download", "attachments.directus_files_id.filesize",
 ] as const;
 

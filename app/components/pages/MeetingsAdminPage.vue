@@ -6,6 +6,16 @@ import { meetingDecksOf } from "#core/shared/presentations/meeting-decks";
 import { MAX_DECKS_PER_MEETING } from "#core/shared/presentations/slides";
 import { newMeetingAudience } from "#core/shared/meetings/default-audience";
 import { MAX_MEETING_ATTACHMENTS, meetingAttachmentOut, type MeetingAttachment } from "#core/shared/meetings/files";
+import {
+  MEETING_FILE_KINDS,
+  MEETING_FILE_KIND_LABELS,
+  hasPaper,
+  isPaperUnavailable,
+  missingPapers,
+  missingPapersLabel,
+  type MeetingFileKind,
+  type MeetingPaper,
+} from "#core/shared/meetings/missing-papers";
 import { PREPARING_PHOTO, WEB_PHOTO_TYPES, fitForUpload } from "#core/app/utils/photo-upload";
 import { formatBytes } from "#core/shared/support/attachments";
 import { nextMeeting } from "#core/shared/meetings/reminder";
@@ -125,6 +135,20 @@ const past = computed(() =>
     .filter((m: any) => !(m.meeting_date && new Date(m.meeting_date) >= now.value && m.status !== "completed"))
 );
 
+// Past meetings with no agenda or minutes (core/shared/meetings/missing-papers.ts): a tag, and a view of only those.
+const missingTag = (m: any) => missingPapersLabel(missingPapers(m, now.value));
+const missingCount = computed(() => past.value.filter((m: any) => missingTag(m)).length);
+const pastView = ref<string>("all");
+const pastViews = computed(() => [
+  { value: "all", label: "All" },
+  { value: "missing", label: "Missing papers", count: missingCount.value },
+]);
+// The last one fixed puts the whole list back: the switch is gone by then.
+watch(missingCount, (n) => {
+  if (!n) pastView.value = "all";
+});
+const pastShown = computed(() => (pastView.value === "missing" ? past.value.filter((m: any) => missingTag(m)) : past.value));
+
 // A phone row: the date and place as one meta line, status as a dot.
 const rowMeta = (m: any) => [formatDateTime(m.meeting_date), m.location].filter(Boolean).join(" · ");
 const rowStatus = (m: any): { status: "ok" | "warn" | "bad" | "neutral"; label: string } =>
@@ -132,6 +156,8 @@ const rowStatus = (m: any): { status: "ok" | "warn" | "bad" | "neutral"; label: 
     ? { status: "bad", label: "Canceled" }
     : !m.is_published
       ? { status: "neutral", label: "Draft" }
+      : missingTag(m)
+        ? { status: "warn", label: missingTag(m)! }
       : m.status === "completed"
         ? { status: "ok", label: "Completed" }
         : { status: "ok", label: "Published" };
@@ -304,6 +330,44 @@ async function removeAttachment(a: MeetingAttachment) {
       void refreshMeetings();
     } catch (err: any) {
       toast.error(failureReason(err, "Couldn't remove the file"));
+    }
+  });
+}
+
+// What a file is: suggested from its name on upload, changed here.
+async function setAttachmentKind(a: MeetingAttachment, kind: MeetingFileKind) {
+  if (!editingId.value || a.kind === kind) return;
+  const meetingId = editingId.value;
+  await saving.run(`kind-${a.id}`, async () => {
+    try {
+      await $fetch(`/api/org/meetings/${meetingId}/attachments/${a.id}`, { method: "PATCH", body: { orgId: orgId.value, kind } });
+      formAttachments.value = formAttachments.value.map((x) => (x.id === a.id ? { ...x, kind } : x));
+      await refreshMeetings();
+    } catch (err: any) {
+      // A new array, so the select goes back to what is stored.
+      formAttachments.value = formAttachments.value.map((x) => ({ ...x }));
+      toast.error(failureReason(err, "Couldn't change what the file is"));
+    }
+  }, { choice: kind });
+}
+
+// The open meeting as stored: which papers it lacks, and which someone said will not turn up.
+const editingMeeting = computed<any | null>(() => (meetings.value as any[]).find((m) => m.id === editingId.value) ?? null);
+const paperState = (paper: MeetingPaper): "missing" | "unavailable" | null => {
+  const m = editingMeeting.value;
+  if (!m) return null;
+  if (isPaperUnavailable(m, paper) && !hasPaper(m, paper)) return "unavailable";
+  return missingPapers(m, now.value).includes(paper) ? "missing" : null;
+};
+async function setPaperUnavailable(paper: MeetingPaper, unavailable: boolean) {
+  const meetingId = editingId.value;
+  if (!meetingId) return;
+  await saving.run(`paper-${paper}`, async () => {
+    try {
+      await $fetch(`/api/org/meetings/${meetingId}/papers-unavailable`, { method: "PUT", body: { orgId: orgId.value, paper, unavailable } });
+      await refreshMeetings();
+    } catch (err: any) {
+      toast.error(failureReason(err, "Couldn't save that"));
     }
   });
 }
@@ -658,6 +722,15 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
           <template #room><MeetingsRoomControl :rooms="rooms" :meeting="next" startable size="default" /></template>
         </MeetingsNextMeeting>
 
+        <AppSegmentedControl
+          v-if="activeTab === 'past' && missingCount"
+          v-model="pastView"
+          :items="pastViews"
+          size="sm"
+          label="Which past meetings"
+          data-testid="meetings-past-view"
+        />
+
         <!-- Phone: the rest as grouped rows; a row opens the edit sheet. -->
         <template v-if="phone">
           <section v-if="activeTab === 'upcoming' && upcoming.length" class="space-y-2" data-testid="meetings-upcoming-rows">
@@ -679,7 +752,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
           <section v-if="activeTab === 'past' && past.length" class="space-y-2" data-testid="meetings-past-rows">
             <h2 class="type-micro t-text-secondary">Past &amp; other</h2>
             <AppGroupedList as="ul">
-              <li v-for="m in past" :key="m.id">
+              <li v-for="m in pastShown" :key="m.id">
                 <AppGroupedRow
                   button
                   :title="m.title || 'Meeting'"
@@ -751,12 +824,17 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
         <section v-if="activeTab === 'past' && !phone && past.length" class="space-y-3">
           <h2 class="type-micro t-text-secondary">Past &amp; other</h2>
           <div class="grid grid-cols-1 gap-3">
-            <div v-for="m in past" :key="m.id" class="stagger-item ios-card p-4">
+            <div v-for="m in pastShown" :key="m.id" class="stagger-item ios-card p-4">
               <div class="flex items-start justify-between gap-4">
                 <div class="min-w-0">
                   <div class="flex items-center gap-2">
                     <Icon :name="'i-lucide-' + typeInfo(m.type).icon" class="size-4 t-text-muted" />
                     <h3 class="font-semibold t-text truncate">{{ m.title }}</h3>
+                    <span
+                      v-if="missingTag(m)"
+                      class="rounded-md px-2 py-0.5 text-[10px] font-medium bg-warning/15 t-text uppercase tracking-wide"
+                      data-testid="meeting-missing-papers"
+                    >{{ missingTag(m) }}</span>
                     <span
                       v-if="m.status === 'canceled'"
                       class="rounded-md px-2 py-0.5 text-[10px] font-medium bg-destructive/15 text-destructive uppercase tracking-wide"
@@ -771,7 +849,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
                     {{ formatDateTime(m.meeting_date) }}
                   </p>
                   <div class="flex items-center gap-3 mt-1 text-xs t-text-muted">
-                    <span v-if="m.minutes"><Icon name="i-lucide-file-text" class="size-3.5 inline -mt-0.5 mr-0.5" />Minutes</span>
+                    <span v-if="hasPaper(m, 'minutes')"><Icon name="i-lucide-file-text" class="size-3.5 inline -mt-0.5 mr-0.5" />Minutes</span>
                     <span v-if="m.recording_url"><Icon name="i-lucide-video" class="size-3.5 inline -mt-0.5 mr-0.5" />Recording</span>
                     <span v-if="attachmentsOf(m).length"><Icon name="i-lucide-paperclip" class="size-3.5 inline -mt-0.5 mr-0.5" />{{ attachmentsOf(m).length }} {{ attachmentsOf(m).length === 1 ? "file" : "files" }}</span>
                     <span v-if="m.attendees?.length">{{ m.attendees.length }} attended</span>
@@ -905,6 +983,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
                 <Icon name="lucide:list-checks" class="size-4 mr-1.5" aria-hidden="true" />{{ form.agenda ? "Edit the agenda" : "Write the agenda" }}
               </NuxtLink>
             </AppButton>
+            <MeetingsPaperMissing paper="agenda" :state="paperState('agenda')" :saving="saving.is('paper-agenda')" @set="setPaperUnavailable('agenda', $event)" />
           </template>
         </div>
 
@@ -922,6 +1001,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
                 <Icon name="lucide:file-pen-line" class="size-4 mr-1.5" aria-hidden="true" />{{ phone ? "Read the minutes" : form.minutes ? "Edit the minutes" : "Write the minutes" }}
               </NuxtLink>
             </AppButton>
+            <MeetingsPaperMissing paper="minutes" :state="paperState('minutes')" :saving="saving.is('paper-minutes')" @set="setPaperUnavailable('minutes', $event)" />
           </template>
         </div>
 
@@ -1039,7 +1119,7 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
         <div class="rounded-lg border t-border p-3" data-testid="meeting-attachments">
           <p id="meeting-attachments-label" class="text-sm font-medium t-text mb-1">Attachments</p>
           <p class="text-xs t-text-muted mb-2">
-            PDFs and images for this meeting. Only the people this meeting reaches can open them.
+            PDFs and images for this meeting. Only the people this meeting reaches can open them. Label the agenda and the minutes so the meeting counts as having them.
           </p>
           <input
             ref="attachmentInput"
@@ -1070,6 +1150,16 @@ const minutesHref = computed(() => (editingId.value ? buildOrgPath(`${presentati
               <img v-if="a.isImage" :src="`${a.url}?key=thumb-sm`" alt="" class="h-8 w-8 shrink-0 rounded object-cover" />
               <Icon v-else name="lucide:file-text" class="h-5 w-5 shrink-0 t-text-muted" aria-hidden="true" />
               <a :href="a.url" target="_blank" rel="noopener" class="min-w-0 flex-1 truncate hover:underline">{{ a.filename || "File" }}</a>
+              <select
+                :value="saving.choice(`kind-${a.id}`, a.kind)"
+                class="shrink-0 rounded px-1.5 py-1 text-xs t-text"
+                :aria-label="`What ${a.filename || 'this file'} is`"
+                :disabled="saving.is(`kind-${a.id}`)"
+                data-testid="meeting-attachment-kind"
+                @change="setAttachmentKind(a, ($event.target as HTMLSelectElement).value as MeetingFileKind)"
+              >
+                <option v-for="k in MEETING_FILE_KINDS" :key="k" :value="k">{{ MEETING_FILE_KIND_LABELS[k] }}</option>
+              </select>
               <span v-if="a.filesize" class="shrink-0 text-xs t-text-muted">{{ formatBytes(a.filesize) }}</span>
               <AppButton
                 type="button"

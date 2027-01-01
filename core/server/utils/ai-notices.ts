@@ -35,6 +35,7 @@
  */
 
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import { hasPaper, isPaperUnavailable, MINUTES_GRACE_DAYS } from "#core/shared/meetings/missing-papers";
 import { vendorEndsOn } from "#core/shared/vendors/contract-end";
 import { readItems } from "@directus/sdk";
 import { localIsoDate, orgTimeZone } from "#core/shared/org-timezone";
@@ -279,7 +280,7 @@ export const NOTICE_THRESHOLDS = {
   /** Vendor cover/contract inside this window is expiring. */
   VENDOR_EXPIRING_DAYS: 30,
   /** A past meeting without minutes after this long is overdue for them. */
-  MEETING_MINUTES_DAYS: 7,
+  MEETING_MINUTES_DAYS: MINUTES_GRACE_DAYS,
   /** Absolute credit floor below which the assistant is about to stop working. */
   CREDITS_LOW: 50,
   /** …or this fraction of the org's allowance, whichever bites first. */
@@ -679,7 +680,10 @@ export function vendorNoticesOf(vendor: any, vendorId: string, now: Date): AINot
 
 // ── Meetings ─────────────────────────────────────────────────────────────────
 
-const MEETING_FIELDS = ["id", "title", "status", "meeting_date", "minutes", "type"] as const;
+const MEETING_FIELDS = [
+  "id", "title", "status", "meeting_date", "minutes", "minutes_unavailable", "type",
+  "attachments.kind", "attachments.directus_files_id.id", "attachments.directus_files_id.filename_download",
+] as const;
 
 export async function generateMeetingNotices(
   directus: any,
@@ -701,8 +705,8 @@ export function meetingNoticesOf(meeting: any, meetingId: string, now: Date): AI
 
   // A future meeting has an age of 0 through `daysBetween`'s floor, so it can
   // never reach the threshold — no need to test the direction separately.
-  const hasMinutes = typeof meeting.minutes === "string" && meeting.minutes.trim().length > 0;
-  if (hasMinutes) return notices;
+  // Minutes attached as a file count, and "Not available" stops the asking.
+  if (hasPaper(meeting, "minutes") || isPaperUnavailable(meeting, "minutes")) return notices;
 
   const label = meeting.title || "A meeting";
   notices.push(

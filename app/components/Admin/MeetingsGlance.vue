@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasPaper } from "#core/shared/meetings/missing-papers";
 /**
  * The band at the top of Records → Meetings: the community's year on one axis.
  *
@@ -21,6 +22,7 @@ interface MeetingRow {
   meeting_date?: string | null;
   end_date?: string | null;
   minutes?: string | null;
+  attachments?: unknown;
   is_published?: boolean | null;
 }
 
@@ -71,7 +73,7 @@ const items = computed(() =>
     color: STATUS_COLORS[m.status || ""] || "var(--chart-3)",
     detail: [
       m.status ? m.status.replace("_", " ") : null,
-      m.minutes ? "minutes recorded" : null,
+      hasPaper(m, "minutes") ? "minutes recorded" : null,
       m.is_published === false ? "draft" : null,
     ]
       .filter(Boolean)
@@ -100,7 +102,7 @@ const heldLastYear = computed(() => windowed.value.filter((m) => m.status === "c
 // Minutes are the record that outlives everyone on the board, so the gap
 // between "met" and "wrote it down" is worth its own number.
 const minutesPublished = computed(
-  () => windowed.value.filter((m) => m.status === "completed" && !!m.minutes).length,
+  () => windowed.value.filter((m) => m.status === "completed" && hasPaper(m, "minutes")).length,
 );
 
 const legend = [

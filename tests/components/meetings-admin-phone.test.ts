@@ -68,6 +68,7 @@ vi.stubGlobal("refreshNuxtData", vi.fn());
 
 const { default: MeetingsAdminPage } = await import("../../app/components/pages/MeetingsAdminPage.vue");
 const { default: NextMeeting } = await import("../../app/components/Meetings/NextMeeting.vue");
+const { default: PaperMissing } = await import("../../app/components/Meetings/PaperMissing.vue");
 const { default: ReminderSheet } = await import("../../app/components/Meetings/ReminderSheet.vue");
 const { default: AppGroupedRow } = await import("../../app/components/App/GroupedRow.vue");
 
@@ -91,7 +92,7 @@ const AppGroupedField = defineComponent({
 const AppStatusDot = defineComponent({ inheritAttrs: false, props: ["tone", "label"], setup: (p, { attrs }) => () => h("span", attrs, p.label) });
 const RsvpCount = defineComponent({ props: ["meetingId"], setup: (p) => () => h("p", { "data-testid": "meeting-rsvp-count", "data-id": p.meetingId }, "RSVPs") });
 
-async function mountPage() {
+async function mountPage(extra: Record<string, any> = {}) {
   const w = mount(defineComponent({ setup: () => () => h(Suspense, null, { default: () => h(MeetingsAdminPage) }) }), {
     attachTo: document.body,
     global: {
@@ -101,7 +102,7 @@ async function mountPage() {
         MeetingsNextMeeting: NextMeeting, MeetingsReminderSheet: ReminderSheet, MeetingsRsvpCount: RsvpCount,
         AppGroupedList, AppGroupedRow, AppGroupedField, AppStatusDot, AppButton, AppBottomSheet, AppEmptyState: emptyStandIn("aside"), WidgetRowSkeleton: SkeletonStandIn,
         AppSortable: pass(), DateInput: field("input"), AppInput: field("input"), AppTextarea: field("textarea"), Label: pass("label"),
-        Icon: pass("i"), NuxtLink: pass("a"),
+        Icon: pass("i"), NuxtLink: pass("a"), ...extra,
       },
     },
   });
@@ -134,6 +135,67 @@ describe("before the meetings are read", () => {
     expect(none.find("[role=progressbar]").exists()).toBe(false);
     expect(none.find("aside").exists()).toBe(true);
     none.unmount();
+  });
+});
+
+describe("past meetings with papers missing", () => {
+  const attachment = (id: string, name: string, kind: string | null = null) => ({ id: `l-${id}`, kind, directus_files_id: { id, type: "application/pdf", filename_download: name, filesize: 10 } });
+  const old = (id: string, over: object) => ({ id, title: id, type: "board", status: "completed", is_published: true, target_audience: "all", meeting_date: inDays(-60), agenda: null, minutes: null, attendees: [], ...over });
+  const list = () => [
+    old("bare", {}),
+    old("filed", { attachments: [attachment("f1", "2023-01-03-Agenda.pdf"), attachment("f2", "2023-01-03-Minutes")] }),
+    old("half", { attachments: [attachment("f3", "scan.pdf", "minutes")] }),
+    old("gone", { status: "canceled" }),
+  ];
+  const Segmented = defineComponent({
+    props: ["items", "modelValue"],
+    emits: ["update:modelValue"],
+    setup: (p, { emit, attrs }) => () => h("div", attrs, (p.items as any[]).map((i) => h("button", { "data-view": i.value, onClick: () => emit("update:modelValue", i.value) }, `${i.label} ${i.count ?? ""}`))),
+  });
+  const titles = (w: any) => w.findAll(".stagger-item h3").map((x: any) => x.text());
+
+  it("tags each on the desk, filters to them, and leaves filed and canceled ones alone", async () => {
+    phone.value = false;
+    meetingsTab.value = "past";
+    fetchMock.mockImplementationOnce(async () => ({ meetings: list(), members: [], boardTerms: [] }) as any);
+    const w = await mountPage({ AppSegmentedControl: Segmented });
+    expect(w.findAll("[data-testid=meeting-missing-papers]").map((t) => t.text())).toEqual(["No agenda or minutes", "No agenda"]);
+    expect(titles(w)).toEqual(["bare", "filed", "half", "gone"]);
+    expect(w.get("[data-view=missing]").text()).toBe("Missing papers 2");
+    await w.get("[data-view=missing]").trigger("click");
+    expect(titles(w)).toEqual(["bare", "half"]);
+    w.unmount();
+  });
+
+  it("on a phone the row says it, and the sheet marks a paper not available and labels a file", async () => {
+    meetingsTab.value = "past";
+    const served = list();
+    const real = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, o?: any) => {
+      if (url === "/api/org/meetings") return { meetings: JSON.parse(JSON.stringify(served)), members: [], boardTerms: [] } as any;
+      if (url.endsWith("/papers-unavailable")) return void ((served[2] as any)[`${o.body.paper}_unavailable`] = o.body.unavailable) as any;
+      if (url.endsWith("/attachments/f3")) return void ((served[2] as any).attachments[0].kind = o.body.kind) as any;
+      if (url === "/api/org/presentations") return { presentations: [] } as any;
+      return real(url, o);
+    });
+    try {
+      const w = await mountPage({ AppSegmentedControl: Segmented, MeetingsPaperMissing: PaperMissing });
+      const row = w.findAll("[data-testid=meeting-row]")[2]!;
+      expect(row.html()).toContain("No agenda");
+      await row.trigger("click");
+      expect(w.find("[data-testid=meeting-minutes-missing]").exists()).toBe(false);
+      await w.get("[data-testid=meeting-agenda-missing] button").trigger("click");
+      await flushPromises();
+      expect(fetchMock).toHaveBeenCalledWith("/api/org/meetings/half/papers-unavailable", { method: "PUT", body: { orgId: "org1", paper: "agenda", unavailable: true } });
+      expect(w.get("[data-testid=meeting-agenda-missing]").text()).toContain("Marked not available");
+      await w.get("[data-testid=meeting-attachment-kind]").setValue("other");
+      await flushPromises();
+      expect(fetchMock).toHaveBeenCalledWith("/api/org/meetings/half/attachments/f3", { method: "PATCH", body: { orgId: "org1", kind: "other" } });
+      expect(w.get("[data-testid=meeting-minutes-missing]").text()).toContain("This meeting has no minutes");
+      w.unmount();
+    } finally {
+      fetchMock.mockImplementation(real);
+    }
   });
 });
 

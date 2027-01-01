@@ -6,6 +6,8 @@
  *
  * Stored with the app's token in Records › Meetings, marked `record-meeting`
  * (core/server/utils/meeting-files.ts), and linked through hoa_meetings_files.
+ * The link is labelled agenda, minutes or other from the file's name; the editor
+ * can change it ([fileId].patch.ts).
  * So it is served only through the asset proxy, to whoever the meeting reaches
  * (mayOpenMeetingFile), an image included: never by its bare Directus URL.
  */
@@ -13,6 +15,7 @@ import { createItem } from "@directus/sdk";
 import { readForArea, requireOrgId } from "#core/server/utils/area-reads";
 import { removeMeetingFiles, storeMeetingAttachment } from "#core/server/utils/meeting-files";
 import { MAX_MEETING_ATTACHMENTS, meetingAttachmentOut } from "#core/shared/meetings/files";
+import { suggestFileKind } from "#core/shared/meetings/missing-papers";
 
 const idOf = (v: any): string | null => (v == null ? null : typeof v === "string" ? v : (v.id ?? null));
 
@@ -36,10 +39,11 @@ export default defineEventHandler(async (event) => {
   const session = await getUserSession(event);
   const userId = String((session?.user as { id?: unknown } | undefined)?.id ?? "");
   const stored = await storeMeetingAttachment(orgId, userId, parts.find((p) => p.name === "file" && p.filename));
+  const kind = suggestFileKind(stored.filename);
   let link: any;
   try {
     link = await getTypedDirectus().request(
-      createItem("hoa_meetings_files" as never, { hoa_meetings_id: meetingId, directus_files_id: stored.id } as never)
+      createItem("hoa_meetings_files" as never, { hoa_meetings_id: meetingId, directus_files_id: stored.id, kind } as never)
     );
   } catch (e) {
     await removeMeetingFiles(orgId, [stored.id]);
@@ -48,6 +52,7 @@ export default defineEventHandler(async (event) => {
   return {
     attachment: meetingAttachmentOut({
       id: link?.id,
+      kind,
       directus_files_id: { id: stored.id, type: stored.type, filename_download: stored.filename, filesize: stored.bytes },
     }),
   };

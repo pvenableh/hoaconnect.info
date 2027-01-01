@@ -26,6 +26,7 @@
 import { RECORD_FILE_MARKS, RECORD_FILE_PREFIX } from "../records/files";
 import { GOVERNING_FILE_PREFIX } from "../governing/files";
 import { SUPPORT_FILE_PREFIX } from "../support/attachments";
+import { fileKindOf, type MeetingFileKind } from "./missing-papers";
 
 export const MEETING_FILE_MARK = RECORD_FILE_MARKS.meeting;
 
@@ -119,6 +120,8 @@ export interface MeetingAttachment {
   filename: string | null;
   filesize: number | null;
   isImage: boolean;
+  /** Agenda, minutes or other: the stored label, else what the name says. */
+  kind: MeetingFileKind;
   /** Through the asset proxy, never a bare Directus /assets URL. */
   url: string;
 }
@@ -146,6 +149,7 @@ export function meetingAttachmentOut(row: any): MeetingAttachment | null {
     filename: typeof file === "object" ? (file?.filename_download ?? null) : null,
     filesize: Number.isFinite(size) ? size : null,
     isImage: (type ?? "").startsWith("image/"),
+    kind: fileKindOf(row),
     url: `/api/directus/assets/${id}`,
   };
 }

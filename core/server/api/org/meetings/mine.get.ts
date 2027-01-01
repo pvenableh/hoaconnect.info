@@ -30,12 +30,12 @@ import { MEETING_ATTACHMENT_FIELDS, meetingAttachmentOut, type MeetingAttachment
 
 const ATTACHMENT_FIELDS = MEETING_ATTACHMENT_FIELDS.map((f) => `attachments.${f}`);
 
-/** A meeting's attachment links as the page shows them, the link id left out. */
-function attachmentsOf(row: any): Array<Omit<MeetingAttachment, "linkId">> {
+/** A meeting's attachment links as the page shows them; the link id and the label (for whoever works meetings) left out. */
+function attachmentsOf(row: any): Array<Omit<MeetingAttachment, "linkId" | "kind">> {
   return ((row?.attachments ?? []) as any[])
     .map(meetingAttachmentOut)
     .filter((a): a is MeetingAttachment => !!a)
-    .map(({ linkId: _l, ...a }) => a);
+    .map(({ linkId: _l, kind: _k, ...a }) => a);
 }
 
 export default defineEventHandler(async (event) => {

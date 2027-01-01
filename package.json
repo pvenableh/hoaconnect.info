@@ -111,6 +111,7 @@
     "create:decision-questions": "dotenv -- tsx scripts/add-decision-question-fields.ts",
     "create:acknowledgments": "dotenv -- tsx scripts/create-acknowledgments.ts",
     "create:meeting-rsvps": "dotenv -- tsx scripts/create-meeting-rsvps.ts",
+    "add:meeting-paper-fields": "dotenv -- tsx scripts/add-meeting-paper-fields.ts",
     "add:meeting-quorum": "dotenv -- tsx scripts/add-meeting-quorum.ts",
     "create:meeting-papers": "dotenv -- tsx scripts/create-meeting-papers.ts",
     "create:minutes-signatures": "dotenv -- tsx scripts/create-minutes-signatures.ts",

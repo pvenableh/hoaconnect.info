@@ -2503,6 +2503,10 @@ export interface HoaMeeting {
 	date_updated?: string | null;
 	/** @description Whether a quorum was present, as recorded in the minutes. Empty: not recorded. */
 	quorum?: 'met' | 'not_met' | null;
+	/** @description The agenda will not turn up: stop asking for it. */
+	agenda_unavailable?: boolean | null;
+	/** @description The minutes will not turn up: stop asking for them. */
+	minutes_unavailable?: boolean | null;
 	presentations?: HoaMeetingsPresentation[] | string[];
 	attendees?: HoaMeetingAttendee[] | string[];
 	attachments?: HoaMeetingsFile[] | string[];
@@ -2513,6 +2517,8 @@ export interface HoaMeetingsFile {
 	id: string;
 	hoa_meetings_id?: HoaMeeting | string | null;
 	directus_files_id?: DirectusFile | string | null;
+	/** @description What the file is. Empty: read from its name. */
+	kind?: 'agenda' | 'minutes' | 'other' | null;
 }
 
 export interface HoaMeetingsPresentation {
