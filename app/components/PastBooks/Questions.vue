@@ -15,8 +15,7 @@ import type { LoanList } from "#core/server/utils/loans";
 import { pastQuestions, planAnswer, rateDraftFor, type Question, type QuestionAnswer, type RateDraft } from "#core/shared/bank/past-questions";
 import { SAY_MAX_CHARS, SAY_MAX_QUESTIONS } from "#core/shared/bank/past-say";
 import { EXPENSE_CATEGORIES, lineSummary, namesOf, suggestedRowLines, wireLine, type SayResult, type YearAnswer } from "./past-years";
-
-type Choice = "label" | "home" | "vendor" | "loan" | "own" | "income";
+import { QUESTION_CHOICES, startingNote, type ChoiceKey } from "./answer-list";
 
 const props = defineProps<{
   year: YearAnswer;
@@ -52,7 +51,7 @@ const rowsOfCurrent = computed(() => current.value?.rowIds.map((id) => byId.valu
 
 // ── The answer being made ──
 
-const choice = ref<Choice>("home");
+const choice = ref<ChoiceKey>("home");
 const unit = ref("");
 const vendor = ref("");
 const loanId = ref("");
@@ -87,21 +86,13 @@ const saidRate = ref<RateDraft | null>(null);
 /** The rows the last answer labelled. */
 const done = ref<string[]>([]);
 
-const CHOICES: Readonly<Record<Question["kind"], Array<{ key: Choice; label: string }>>> = {
-  amount: [],
-  assessment: [{ key: "label", label: "Label Them" }],
-  home: [{ key: "home", label: "A Home" }, { key: "income", label: "Other Income" }, { key: "loan", label: "A Loan" }, { key: "own", label: "Our Own Account" }],
-  payee: [{ key: "vendor", label: "A Company or Person" }, { key: "loan", label: "A Loan Payment" }, { key: "own", label: "Our Own Account" }],
-  repeat: [{ key: "income", label: "Laundry or Other Income" }, { key: "home", label: "An Owner" }, { key: "loan", label: "A Loan" }, { key: "own", label: "Our Own Account" }],
-};
-
 watch(
   () => current.value?.id,
   () => {
     const q = current.value;
-    choice.value = q ? (CHOICES[q.kind][0]?.key ?? "label") : "home";
+    choice.value = q ? (QUESTION_CHOICES[q.kind][0]?.key ?? "label") : "home";
     unit.value = vendor.value = category.value = loanId.value = "";
-    note.value = q?.kind === "repeat" ? "Laundry" : "";
+    note.value = startingNote(q?.kind);
     previewing.value = rowsShown.value = false;
     sentence.value = sayNote.value = "";
     saidRate.value = null;
@@ -268,8 +259,8 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
       </div>
 
       <template v-else>
-        <div v-if="CHOICES[current.kind].length > 1" class="flex flex-wrap gap-2" role="group" aria-label="What it is">
-          <AppButton v-for="c in CHOICES[current.kind]" :key="c.key" size="sm" :variant="choice === c.key ? 'default' : 'outline'" :aria-pressed="choice === c.key" :data-choice="c.key" @click="choice = c.key">{{ c.label }}</AppButton>
+        <div v-if="QUESTION_CHOICES[current.kind].length > 1" class="flex flex-wrap gap-2" role="group" aria-label="What it is">
+          <AppButton v-for="c in QUESTION_CHOICES[current.kind]" :key="c.key" size="sm" :variant="choice === c.key ? 'default' : 'outline'" :aria-pressed="choice === c.key" :data-choice="c.key" @click="choice = c.key">{{ c.label }}</AppButton>
         </div>
 
         <div v-if="choice === 'home'" class="max-w-sm space-y-1">

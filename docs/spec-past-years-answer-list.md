@@ -1,6 +1,7 @@
 # Spec: one answer list in Past Years
 
-Change 1 of `docs/plan-past-years-simpler.md` (C1: yes). Written 2027-01-01 against `55c781fe`. Not built.
+Change 1 of `docs/plan-past-years-simpler.md` (C1: yes). Written 2027-01-01 against `55c781fe`. Rules and writes built
+(`answer-list.ts`, `use-answer-writes.ts`, tests 1-11); the card is not.
 
 One list takes the place of the question card (`Questions.vue`), "Who the money was with" (`Payees.vue`) and
 the transfers panel (`Transfers.vue`). Each thing to answer shows once. Nothing stored changes: no new route,
@@ -91,7 +92,7 @@ nameless row that has a suggestion but is in no question is reached only in the 
 ## 3. Order
 
 - Most money first (total of absolute cents), then most rows, then id. Transfers and ready payees take their
-  place like the rest. A transfer pair counts once.
+  place like the rest. A transfer pair counts once, in the money and in the rows.
 - The order is set when the list is first drawn for a year. After that an item keeps its place when its total
   or its suggestion changes. New items go last, by money.
 - It is set again on a change of year, on coming back to Rows from Summary or Setup, and on Bring Them Back.
@@ -360,6 +361,7 @@ type AnswerItem = {
   asked: boolean;                     // the question came from pastQuestions
   whole: boolean;                     // holds all of its payee group's rows
   suggestion: PastRow["suggestion"] | null;
+  category: string | null;            // §5: the one category on every row of a `payee` question
   held: string | null; homeChoice: string | null;
   ready: boolean; loan: boolean; bank: boolean;
   pairs?: Pair[]; unknown?: Unknown;
@@ -371,13 +373,23 @@ choicesFor(item, phone): Choice[];  firstChoice(item, phone): { choice, unit, ca
 sayItems(items, openId): Array<{ itemId, kind, rowIds }>
 ```
 
+`category` is on the item because `firstChoice` is given no rows. `question` is null for bank interest and
+fees, transfers and unknown accounts. A `Pair` holds `id` and `otherRow`; the item's `rowIds` are both.
+
+The module also holds what the three old components share with it, so each rule has one version:
+`heldText`, `savesAsItStands` (today's ready, before loans are taken out), `lendersOf`, `looksLikeLoan`,
+`transfersOf`, `transfersWord`, `unknownText`, `leaveOutGroups`, `QUESTION_CHOICES` and `startingNote`.
+`suggestionText` (`Payees.vue`) and which loan is chosen (`Questions.vue`) are still in the components:
+they move with the card.
+
 `away` counts items put away that would still be there. `putAway` keys become `${year}|${item.id}`.
 
 `AnswerList` takes `once: (rowIds: string[]) => string | null`, which is `onceText` over those rows. It asks before a
 write, and keeps whether any row was in a shared month for the status line (§4).
 
 The composable's functions return `{ ids: string[]; all: boolean }`: the rows that took the label (both sides of a
-pair) and whether all did. The toasts stay as they are. `saveBulk` uses the count.
+pair) and whether all did. The toasts stay as they are (`labelMany` has none: `saveBulk` says its own, from
+the count).
 
 Test ids kept: `payee-confirm`, `payee-change` (Answer, Change and See), `payee-see`, `payee-held`,
 `payee-home-choice`, `data-payee`, `payees-review-open`, `payees-confirm-all`, `data-review`, `payees-show-all`,
@@ -408,7 +420,8 @@ New, pure (`tests/components/past-books-answer-list.test.ts`), on small years ma
 4. No merge: an amount and its payers are both there; putting one away leaves the other.
 5. An assessment takes its rows from the payees; put away, they come back; `whole` is false meanwhile.
 6. Every open row that is in a question, a payee group, a pair or an unknown account today is in at least one item, and
-   in two only when one is an amount. Run on the 2023 fixture of the worksheet test.
+   in two only when one is an amount. Run on the statement fixture of the worksheet test
+   (`tests/fixtures/statements/Chase1111_Activity.csv`), with rows added for the kinds it lacks.
 7. Transfers: a pair once; waiting is not an item; unknown accounts by last 4.
 8. Order: by money with transfers and ready mixed in; places kept when a total changes; new ones last.
 9. A loan is never ready. A row with a helper's suggestion is in no item.
