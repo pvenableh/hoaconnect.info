@@ -5,9 +5,9 @@
   that is not here is added, or left out. The worksheet does the writing.
 -->
 <script setup lang="ts">
-import { accountLabel, fdate, money } from "~/components/Bank/bank";
-import { transferTextOf } from "#core/shared/bank/transfer-text";
+import { fdate, money } from "~/components/Bank/bank";
 import { toCents, type PastRow, type YearAnswer } from "./past-years";
+import { leaveOutGroups, transfersOf, transfersWord, unknownText, type Unknown } from "./answer-list";
 
 const props = defineProps<{
   rows: PastRow[];
@@ -24,68 +24,12 @@ const emit = defineEmits<{
   "add-account": [last4: string];
 }>();
 
-const open = computed(() => props.rows.filter((r) => !r.lines.length));
-const byMask = (last4: string) => props.accounts.find((a) => a.mask === last4) ?? null;
-const labelOf = (id: string | null | undefined) => {
-  const a = props.accounts.find((x) => x.id === id);
-  return a ? accountLabel(a) : "Another account";
-};
-
-/** A pair counts once, whichever of its sides are shown here. */
-const pairs = computed(() => {
-  const seen = new Set<string>();
-  return open.value.flatMap((r) => {
-    const other = r.suggestion?.kind === "transfer" ? r.suggestion.otherRow : null;
-    if (!other || seen.has(r.id)) return [];
-    seen.add(r.id).add(other);
-    const partner = props.rows.find((x) => x.id === other);
-    const named = transferTextOf(r.name)?.last4;
-    const there = partner ? labelOf(partner.account) : labelOf(named ? byMask(named)?.id : null);
-    const here = labelOf(r.account);
-    return [{ id: r.id, date: r.date, amount: Math.abs(r.amount), from: r.amount < 0 ? here : there, to: r.amount < 0 ? there : here }];
-  });
-});
+const found = computed(() => transfersOf(props.rows, props.accounts));
+const pairs = computed(() => found.value.pairs);
 const total = computed(() => pairs.value.reduce((s, p) => s + toCents(p.amount), 0) / 100);
-const paired = computed(() => new Set(pairs.value.flatMap((p) => [p.id, props.rows.find((r) => r.id === p.id)?.suggestion?.otherRow ?? ""])));
-
-/** Open rows that name an account and have no partner. */
-const lone = computed(() =>
-  open.value.flatMap((r) => {
-    const t = paired.value.has(r.id) ? null : transferTextOf(r.name);
-    return t ? [{ row: r, last4: t.last4, account: byMask(t.last4) }] : [];
-  }),
-);
-const waiting = computed(() => {
-  const by = new Map<string, { id: string; label: string; count: number }>();
-  for (const l of lone.value) {
-    if (!l.account || l.account.id === l.row.account) continue;
-    const g = by.get(l.account.id) ?? { id: l.account.id, label: accountLabel(l.account), count: 0 };
-    g.count += 1;
-    by.set(l.account.id, g);
-  }
-  return [...by.values()];
-});
-const unknown = computed(() => {
-  const by = new Map<string, { last4: string; into: string[]; out: string[] }>();
-  for (const l of lone.value) {
-    if (l.account) continue;
-    const g = by.get(l.last4) ?? { last4: l.last4, into: [], out: [] };
-    (l.row.amount > 0 ? g.into : g.out).push(l.row.id);
-    by.set(l.last4, g);
-  }
-  return [...by.values()];
-});
-
-const transfersWord = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "transfer" : "transfers"}`;
-const unknownText = (g: { last4: string; into: string[]; out: string[] }) => {
-  const n = g.into.length + g.out.length;
-  const way = !g.out.length ? "came from" : !g.into.length ? "went to" : "came from or went to";
-  return `${transfersWord(n)} ${way} an account ending ${g.last4}, which is not in HOA Connect.`;
-};
-function leaveOut(g: { last4: string; into: string[]; out: string[] }) {
-  const sides = [[g.into, "From"], [g.out, "To"]] as const;
-  emit("leave-out", sides.flatMap(([ids, way]) => (ids.length ? [{ rowIds: [...ids], note: `${way} an account ending ${g.last4}, not in HOA Connect` }] : [])));
-}
+const waiting = computed(() => found.value.waiting);
+const unknown = computed(() => found.value.unknown);
+const leaveOut = (g: Unknown) => emit("leave-out", leaveOutGroups(g));
 const shown = ref(false);
 </script>
 

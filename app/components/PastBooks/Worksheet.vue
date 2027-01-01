@@ -55,6 +55,8 @@ import {
   emptyFilters, namesOf, stateOf, suggestedRowLines, throughMark, toCents, visibleRows,
   type PastRow, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
+import type { Part } from "./answer-list";
+import { useAnswerWrites } from "./use-answer-writes";
 
 type Wire = ReturnType<typeof wireLine>;
 
@@ -809,21 +811,13 @@ async function clear(row: PastRow) {
   });
 }
 
-/** One label on many rows, in as many requests as the route needs; the count that went in. */
-async function labelMany(key: string, rowIds: readonly string[], label: Record<string, unknown>): Promise<number> {
-  let done = 0;
-  for (let i = 0; i < rowIds.length; i += 500) {
-    const chunk = rowIds.slice(i, i + 500);
-    if (!(await send(key, "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds: chunk, label }))) break;
-    done += chunk.length;
-  }
-  return done;
-}
+/** The writes that label many rows at once. */
+const { labelMany, labelPayee, confirmPairs, leaveOut } = useAnswerWrites({ send, rows: () => rows.value, orgId: () => selectedOrgId.value });
 
 async function saveBulk(lines: Wire[]) {
   const { amount: _whole, forMonths: _months, ...label } = lines[0]!;
   const rowIds = [...selected.value];
-  const done = await labelMany("bulk", rowIds, label);
+  const done = (await labelMany("bulk", rowIds, label)).ids.length;
   if (done) toast.success(`${done} ${done === 1 ? "row" : "rows"} labelled`);
   if (done < rowIds.length) {
     selected.value = rowIds.slice(done);
@@ -836,28 +830,7 @@ async function saveBulk(lines: Wire[]) {
 // ── Who the money was with (F6) ──
 
 /** Answers true when every row of the group took the label. */
-async function labelPayee(parts: Array<{ rowIds: string[]; label: Record<string, unknown> } | { rows: Array<{ rowId: string; lines: Array<Record<string, unknown>> }> }>): Promise<boolean> {
-  let done = 0;
-  let all = true;
-  for (const part of parts) {
-    const of = "rows" in part ? part.rows.length : part.rowIds.length;
-    let took = 0;
-    if ("rows" in part) {
-      for (let i = 0; i < of; i += 500) {
-        const chunk = part.rows.slice(i, i + 500);
-        if (!(await send("payee", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rows: chunk }))) break;
-        took += chunk.length;
-      }
-    } else took = await labelMany("payee", part.rowIds, part.label);
-    done += took;
-    if (took < of) {
-      all = false;
-      break;
-    }
-  }
-  if (done) toast.success(`${done} ${done === 1 ? "row" : "rows"} labelled`);
-  return all;
-}
+const labelParts = async (parts: Part[]) => (await labelPayee(parts)).all;
 
 async function seeRows(id: string) {
   view.value = "all";
@@ -910,37 +883,6 @@ function addVendor(vendor: { id: string; name: string }) {
 }
 
 // ── Transfers between the community's own accounts (F10, F11) ──
-
-/** The most pairs in one request: both sides stay within the route's 500 rows. */
-const PAIRS_A_REQUEST = 200;
-
-/** One side of each pair; the route labels the other. */
-async function confirmPairs(ids: string[]) {
-  let done = 0;
-  for (let i = 0; i < ids.length; i += PAIRS_A_REQUEST) {
-    const sent = ids.slice(i, i + PAIRS_A_REQUEST).flatMap((id) => {
-      const r = rows.value.find((x) => x.id === id);
-      const s = r?.suggestion;
-      return r && s ? [{ rowId: id, lines: [{ amount: r.amount, kind: "transfer", otherRow: s.otherRow, suggestedFrom: s.suggestedFrom, suggestedReason: s.suggestedReason ?? null }] }] : [];
-    });
-    if (!(await send("transfers", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rows: sent }))) break;
-    done += sent.length;
-  }
-  if (done) toast.success(`${done.toLocaleString("en-US")} ${done === 1 ? "transfer" : "transfers"} labelled`);
-}
-
-/** A transfer with an account that is not in HOA Connect: still a transfer, with a note saying whose (C11). */
-async function leaveOut(groups: Array<{ rowIds: string[]; note: string }>) {
-  let done = 0;
-  all: for (const { rowIds, note } of groups) {
-    for (let i = 0; i < rowIds.length; i += 500) {
-      const chunk = rowIds.slice(i, i + 500);
-      if (!(await send("transfers", "/api/org/past-books/lines/bulk", "POST", { orgId: selectedOrgId.value, rowIds: chunk, label: { kind: "transfer", note } }))) break all;
-      done += chunk.length;
-    }
-  }
-  if (done) toast.success(`${done.toLocaleString("en-US")} ${done === 1 ? "transfer" : "transfers"} labelled`);
-}
 
 /** The last four to start the add form with. */
 const addMask = ref<string | null>(null);
@@ -1114,7 +1056,7 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
               :put-away="putAway"
               :saving="saving.is('payee')"
               :server-error="openId || docked === 'bulk' ? '' : serverError"
-              :label="labelPayee"
+              :label="labelParts"
               :say="canReview ? sayIt : undefined"
               @put-away="(id) => (putAway = new Set([...putAway, id]))"
               @rate="answerWithRate"
@@ -1146,7 +1088,7 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
                 :narrow="side"
                 :saving="saving.is('payee')"
                 :server-error="openId || docked === 'bulk' ? '' : serverError"
-                :label="labelPayee"
+                :label="labelParts"
                 @see="seeRows"
                 @explain="seeNameless"
                 @vendor-added="addVendor"
