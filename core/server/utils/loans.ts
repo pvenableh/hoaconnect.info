@@ -10,6 +10,7 @@
  * and names the bank account it went through (LN.7, loan-spending.ts). Record
  * for a Loan on a feed row is `recordRowForLoan`; an undo voids all of it.
  */
+import { NOT_REFERENCE } from "#core/shared/vendors/history";
 import type { H3Event } from "h3";
 import { deleteItem, readFile, updateItem } from "@directus/sdk";
 import { streamDirectusFile } from "#core/server/utils/asset-stream";
@@ -426,7 +427,7 @@ export async function listLoans(event: H3Event, orgId: unknown) {
     loans: { collection: LOANS, fields: LOAN_FIELDS, filter: inOrg(actor.orgId, { status: { _neq: "removed" } }), sort: ["status", "start_date"], limit: -1 },
     ...(actor.canManage
       ? {
-          vendors: { collection: "hoa_vendors", fields: ["id", "company", "name"], filter: inOrg(actor.orgId), sort: ["company", "name"], limit: -1 },
+          vendors: { collection: "hoa_vendors", fields: ["id", "company", "name"], filter: inOrg(actor.orgId, NOT_REFERENCE), sort: ["company", "name"], limit: -1 },
           funds: { collection: "finance_funds", fields: ["id", "name"], filter: inOrg(actor.orgId), sort: ["name"], limit: -1 },
           accounts: { collection: "bank_accounts", fields: ["id", "name", "mask"], filter: inOrg(actor.orgId), sort: ["name"], limit: -1 },
         }

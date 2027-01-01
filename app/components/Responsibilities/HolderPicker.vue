@@ -10,6 +10,7 @@
   being an admin sees only the vendors residents see.
 -->
 <script setup lang="ts">
+import { NOT_REFERENCE } from "#core/shared/vendors/history";
 import { OFFICES } from "#core/shared/responsibilities/config";
 import { PICK_KINDS, type HolderPick } from "#core/shared/responsibilities/register-view";
 
@@ -43,7 +44,7 @@ async function load() {
   const where = { organization: { _eq: props.orgId } };
   const [m, v, t] = await Promise.all([
     listMembers({ fields: ["id", "first_name", "last_name", "email"], filter: { ...where, status: { _in: ["active", "inactive"] } }, sort: ["first_name", "last_name"], limit: 500 } as any).catch(() => []),
-    listVendors({ fields: ["id", "company", "name"], filter: where, sort: ["company"], limit: 500 } as any).catch(() => []),
+    listVendors({ fields: ["id", "company", "name"], filter: { ...where, ...NOT_REFERENCE }, sort: ["company"], limit: 500 } as any).catch(() => []),
     listTeams({ fields: ["id", "name"], filter: where, sort: ["name"], limit: 200 } as any).catch(() => []),
   ]);
   members.value = ((m as any[]) || []).map((r) => ({ id: r.id, name: nameOf(r) }));

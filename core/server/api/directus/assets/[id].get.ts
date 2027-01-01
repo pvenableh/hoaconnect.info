@@ -143,6 +143,11 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: "This file opens from its payment." });
   }
 
+  // A vendor's proposal, contract or invoice: only its own route opens it (vendor-history.ts).
+  if (file.description === RECORD_FILE_MARKS.vendor) {
+    throw createError({ statusCode: 403, statusMessage: "This file opens from its vendor." });
+  }
+
   // A slide image: file → slide → deck → who may work or view it. Until a
   // slide names the file it is served to no one, and a draft's to no member.
   if (file.description === RECORD_FILE_MARKS.slide) {

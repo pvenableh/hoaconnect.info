@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
-import { defineComponent, h, ref, resolveComponent, Suspense } from "vue";
+import { defineComponent, h, reactive, ref, resolveComponent, Suspense } from "vue";
 import { TabLineStandIn, EmptyStandIn, StatusDotStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
@@ -33,6 +33,10 @@ vi.stubGlobal("useRuntimeConfig", () => ({ public: { directusRolePropertyManager
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1"), currentOrg: ref({ organization: { name: "Demo" } }) }));
 vi.stubGlobal("useDirectusItems", (c: string) => (c === "hoa_vendors" ? vendorsApi : c === "hoa_members" ? membersApi : orgApi));
 vi.stubGlobal("useTabQuery", () => tab);
+const route = reactive({ query: {} as Record<string, string> });
+const navigateTo = vi.fn();
+vi.stubGlobal("useRoute", () => route);
+vi.stubGlobal("navigateTo", navigateTo);
 vi.stubGlobal("useAiContext", () => ({ setContext: vi.fn(), clearContext: vi.fn() }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useModules", () => ({ isEnabled: () => true }));
@@ -68,6 +72,7 @@ async function mountPage() {
         AppButton, AppGroupedList, AppGroupedRow, AppSwitch, AppBottomSheet, AppStatusDot: StatusDotStandIn, Icon: pass("i"), AppEmptyState: EmptyStandIn,
         Label: pass("label"), AppInput: field, DateInput: field, ManagementTransitionWizard: pass(), NuxtLink: pass("a"),
         PropertyManagementPresetSheet, PropertyManagementRoutingSheet,
+        AppSegmentedControl: defineComponent({ props: ["items", "modelValue"], emits: ["update:modelValue"], setup: (p, { emit }) => () => h("div", { "data-testid": "vendor-show" }, p.items.map((i: any) => h("button", { "data-show": i.value, onClick: () => emit("update:modelValue", i.value) }, `${i.label} ${i.count}`))) }),
       },
     },
   });
@@ -215,6 +220,47 @@ describe("vendors & management around a save", () => {
     expect(w.text()).not.toContain("Loading…");
     done(vendorRows);
     await flushPromises();
+    w.unmount();
+  });
+});
+
+describe("vendors never hired", () => {
+  const bid = { id: "v3", company: "Bid Co", category: "other", services: "Cameras", status: "reference", show_to_members: false };
+  const standings = { ready: true, vendors: { v1: { standing: "hired", people: [], records: 0 }, v2: { standing: "hired", people: [], records: 0 }, v3: { standing: "quoted", people: ["Jo Lee"], records: 2 } } };
+  beforeEach(() => {
+    phone.value = false;
+    vendorsApi.list.mockImplementation(async () => [...vendorRows, bid].map((v) => ({ ...v })) as any);
+    fetchMock.mockImplementation(async () => standings as any);
+  });
+
+  it("have a list of their own, and a search says when the match is in the other one", async () => {
+    const w = await mountPage();
+    const names = () => w.findAll("[data-testid=vendor-page-link]").map((l) => l.text());
+    expect(names()).toEqual(["Acme Mgmt", "Ann Lee"]);
+    await w.get("[data-show=never]").trigger("click");
+    expect(names()).toEqual(["Bid Co"]);
+    expect(w.text()).toContain("Gave a price");
+    w.unmount();
+  });
+
+  it("with documents on file are archived, not deleted", async () => {
+    const w = await mountPage();
+    await w.get("[data-show=never]").trigger("click");
+    await w.get("[title=Delete]").trigger("click");
+    await flushPromises();
+    expect(confirmMock).not.toHaveBeenCalled();
+    expect(vendorsApi.remove).not.toHaveBeenCalled();
+    w.unmount();
+  });
+
+  it("open their form from their own page, and go back there", async () => {
+    route.query = { edit: "v3" };
+    const w = await mountPage();
+    expect(w.get(".sheet").attributes("data-title")).toBe("Edit vendor");
+    await w.findAll(".sheet footer button")[0]!.trigger("click");
+    await flushPromises();
+    expect(navigateTo).toHaveBeenCalledWith("/demo/admin/vendors/v3", { replace: true });
+    route.query = {};
     w.unmount();
   });
 });

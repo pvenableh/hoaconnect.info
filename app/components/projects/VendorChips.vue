@@ -9,6 +9,7 @@ import type { ProjectVendor } from "#core/app/composables/useProjects";
 import { useProjects } from "#core/app/composables/useProjects";
 import { webLink } from "#core/shared/projects/figures";
 import { dollars } from "./dollars";
+import { NOT_REFERENCE } from "#core/shared/vendors/history";
 import { vendorLabel } from "#core/shared/finance/vendors";
 
 const props = defineProps<{
@@ -73,7 +74,7 @@ async function loadDirectory() {
   try {
     directory.value = (await listVendors({
       fields: ["id", "name", "company"],
-      filter: { organization: { _eq: selectedOrgId.value } },
+      filter: { organization: { _eq: selectedOrgId.value }, ...NOT_REFERENCE },
       limit: -1,
     })) as any[];
   } catch {

@@ -14,6 +14,7 @@
  * env var (see the header of `shared/transition/plan.ts`).
  */
 
+import { NOT_REFERENCE } from "#core/shared/vendors/history";
 import { readItems } from "@directus/sdk";
 import type {
   BoardTitle,
@@ -227,6 +228,8 @@ export async function buildTransitionSnapshot(
       filter: {
         organization: { _eq: organizationId },
         category: { _eq: "management" },
+        // A management company only asked for a price never managed here.
+        ...NOT_REFERENCE,
       },
       fields: ["id", "company", "status", "active_until", "user", "hoa_member"] as any,
       limit: -1,

@@ -11,6 +11,7 @@
  * - `mergePlan`: what Merge Vendors moves, so the route and the tests agree.
  */
 import { nameKey } from "../bank/payment-names";
+import { REFERENCE } from "../vendors/history";
 
 export interface DirectoryVendor {
   id: string;
@@ -53,6 +54,8 @@ export function searchVendors(vendors: readonly DirectoryVendor[], names: readon
   for (const v of vendors) {
     if (v.status === "archived" || v.status === "inactive") continue;
     const label = vendorLabel(v);
+    // One on file and never hired is offered only once its name is typed.
+    if (v.status === REFERENCE && !q.length) continue;
     const own = [v.company, v.name].filter(Boolean) as string[];
     let matchedName: string | null = null;
     let rank = 9;

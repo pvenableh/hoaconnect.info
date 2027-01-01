@@ -44,12 +44,13 @@ describe("a question's file", () => {
     expect(await filesOutsideOrg("org-1", [ID])).toEqual([ID]);
   });
 
-  it("is refused the same way on a past payment", async () => {
+  it("is refused the same way on a past payment and on a vendor", async () => {
     const asset = (await import("#core/server/api/directus/assets/[id].get")).default as (e: unknown) => Promise<unknown>;
     const { filesOutsideOrg } = await import("#core/server/utils/org-files");
-    mark = RECORD_FILE_MARKS.transaction;
-    for (type of ["application/pdf", "image/jpeg"]) await expect(asset({})).rejects.toMatchObject({ statusCode: 403 });
-    expect(await filesOutsideOrg("org-1", [ID])).toEqual([ID]);
+    for (mark of [RECORD_FILE_MARKS.transaction, RECORD_FILE_MARKS.vendor]) {
+      for (type of ["application/pdf", "image/jpeg"]) await expect(asset({})).rejects.toMatchObject({ statusCode: 403 });
+      expect(await filesOutsideOrg("org-1", [ID])).toEqual([ID]);
+    }
     mark = RECORD_FILE_MARKS.pastQuestion;
   });
 

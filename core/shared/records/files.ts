@@ -50,6 +50,8 @@ export const RECORD_FILE_MARKS = {
   transaction: "record-transaction-file",
   /** A loan's agreement, lender statements and schedules (docs/plan-loan-tracking.md §3.4). Never a document owners or the assistant read. */
   loan: "record-loan",
+  /** A vendor's proposal, contract or invoice (core/server/utils/vendor-history.ts). Only its own route opens it. */
+  vendor: "record-vendor",
 } as const;
 
 export type RecordFileKind = keyof typeof RECORD_FILE_MARKS;
@@ -60,7 +62,7 @@ export type UploadedRecordKind = RecordFileKind;
 /** The Records subfolder (STORAGE_TREE key) each uploaded kind is filed in. */
 export const RECORD_FOLDER_KEYS: Record<
   UploadedRecordKind,
-  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch" | "records/phone" | "records/projects" | "records/loans"
+  "records/receipts" | "records/leases" | "records/presentations" | "records/decisions" | "records/ideas" | "records/spaces" | "records/pages" | "records/meetings" | "records/financial-reports" | "records/opening" | "records/imports" | "records/launch" | "records/phone" | "records/projects" | "records/loans" | "records/vendors"
 > = {
   receipt: "records/receipts",
   lease: "records/leases",
@@ -80,6 +82,7 @@ export const RECORD_FOLDER_KEYS: Record<
   // Beside the owners' notes on past years, which carry the same kind of file.
   pastQuestion: "records/opening",
   loan: "records/loans",
+  vendor: "records/vendors",
   transaction: "records/receipts",
 };
 
@@ -96,8 +99,13 @@ export const NOT_TRANSACTION_FILE = {
   _or: [{ description: { _null: true } }, { description: { _neq: RECORD_FILE_MARKS.transaction } }],
 };
 
+/** What a vendor quoted and was paid is the board's, and some were never hired: every file list leaves it out. */
+export const NOT_VENDOR_FILE = {
+  _or: [{ description: { _null: true } }, { description: { _neq: RECORD_FILE_MARKS.vendor } }],
+};
+
 /** Files only their own route opens: the asset proxy, the file routes and email attachments refuse them, whoever asks. */
-export const isOwnRouteFile = (description: unknown): boolean => description === RECORD_FILE_MARKS.pastQuestion || description === RECORD_FILE_MARKS.transaction;
+export const isOwnRouteFile = (description: unknown): boolean => description === RECORD_FILE_MARKS.pastQuestion || description === RECORD_FILE_MARKS.transaction || description === RECORD_FILE_MARKS.vendor;
 
 /** A loan's papers are the board's: the shareable export leaves them out. */
 export const NOT_LOAN_FILE = {
@@ -105,7 +113,7 @@ export const NOT_LOAN_FILE = {
 };
 
 /** Why the file routes refuse to change or delete one. */
-export const RECORD_FILE_ELSEWHERE = "This file belongs to an expense, a lease, a presentation, a decision, an idea, a space map, a page, a project or a meeting. Change it there.";
+export const RECORD_FILE_ELSEWHERE = "This file belongs to an expense, a lease, a presentation, a decision, an idea, a space map, a page, a project, a vendor or a meeting. Change it there.";
 
 /** True when a file's description marks it as a record's file. */
 export function isRecordFileMarker(description: unknown): boolean {

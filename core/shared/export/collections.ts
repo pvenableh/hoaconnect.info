@@ -477,6 +477,10 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   direct("transaction_files", "Documents on past payments", FULL_ONLY),
   direct("transaction_file_rows", "Payments each document is for", FULL_ONLY),
   direct("project_payments", "Past payments for projects", FULL_ONLY),
+  // Vendors' people, proposals, contracts and the payments under them (docs/spec-vendor-history.md): some were never hired.
+  direct("vendor_contacts", "People at vendors", FULL_ONLY),
+  direct("vendor_records", "Vendor proposals, contracts and documents", FULL_ONLY, { omit: ["import_key"] }),
+  direct("vendor_record_payments", "Payments under vendor contracts", FULL_ONLY),
   // Bank loans: the record, its terms over time, what happened and its papers.
   // The board's own; owners see only the card the app draws for them.
   direct("hoa_loans", "Bank loans", FULL_ONLY),

@@ -27,6 +27,7 @@ import { requestTypeList } from "#core/app/config/requestWorkflows";
 import { GRANT_PRESETS, matchPreset, presetFor } from "#core/shared/transition/grants";
 import type { HoaVendor } from "#core/types/directus";
 import { failureReason } from "#core/shared/failure-reason";
+import { REFERENCE, STANDING_LABELS, standingOf, vendorMatches, type Standing } from "#core/shared/vendors/history";
 
 const { confirm } = useConfirm();
 // Whole-layout swap after mount, so the server's desk HTML hydrates.
@@ -109,9 +110,8 @@ const categoryLabel = (v: HoaVendor) =>
     : CATEGORY_OPTIONS.find((o) => o.value === v.category)?.label || v.category;
 const roleLabel = (k?: string | null) => MANAGEMENT_ROLE_OPTIONS.find((o) => o.value === k)?.label || k || "—";
 const { buildOrgPath } = useOrgNavigation();
-const { isEnabled } = useModules();
-/** The vendor's page: every expense recorded to it. */
-const vendorPage = (id?: string | null) => (id && isEnabled("expenses") ? `${buildOrgPath(`/finances/vendors/${id}`)}?from=admin` : null);
+/** The vendor's page: its people, papers and payments (docs/spec-vendor-history.md). */
+const vendorPage = (id?: string | null) => (id ? buildOrgPath(`/admin/vendors/${id}`) : null);
 const vendorTitle = (v: HoaVendor) => v.company || v.name || "Unnamed vendor";
 /** A phone row's second line: the category (and a manager's role), then who. */
 const vendorMeta = (v: HoaVendor) =>
@@ -120,7 +120,9 @@ const vendorMeta = (v: HoaVendor) =>
     .join(" · ");
 /** A phone row's dot: only what differs from an active, visible vendor. */
 const vendorDot = (v: HoaVendor): { status: "warn" | "neutral"; label: string } | null =>
-  v.status === "archived"
+  standing(v) !== "hired"
+    ? { status: "neutral", label: STANDING_LABELS[standing(v)] }
+    :   v.status === "archived"
     ? { status: "neutral", label: "Archived" }
     : v.status === "inactive"
       ? { status: "warn", label: "Inactive" }
@@ -151,9 +153,35 @@ const loadVendors = async () => {
   }
 };
 
+/** Each vendor's standing and people; empty until the vendor records are switched on. */
+const history = ref<{ ready: boolean; vendors: Record<string, { standing: Standing; people: string[]; records: number }> }>({ ready: false, vendors: {} });
+const loadHistory = async () => {
+  const org = orgId.value;
+  if (!org) return;
+  try {
+    const read = await $fetch<typeof history.value>("/api/org/vendors/history", { query: { orgId: org } });
+    if (org === orgId.value && read?.vendors) history.value = read;
+  } catch {
+    // The list stands without it: a vendor's status still says where it stands.
+  }
+};
+const standing = (v: HoaVendor): Standing => history.value.vendors[v.id!]?.standing ?? standingOf(v);
+
+const typed = ref("");
+const show = ref<"hired" | "never">("hired");
+const current = computed(() => (vendors.value || []).filter((v) => v.status !== "archived"));
+const neverHired = computed(() => current.value.filter((v) => standing(v) !== "hired"));
+/** What the search found in the other list, so a vendor is never missed for being in it. */
+const inList = (v: HoaVendor, never: boolean) => (standing(v) !== "hired") === never;
+const found = (v: HoaVendor) => vendorMatches({ ...(v as any), category: categoryLabel(v), people: history.value.vendors[v.id!]?.people }, typed.value);
 const visibleVendors = computed(() =>
-  (vendors.value || []).filter((v) => (showArchived.value ? v.status === "archived" : v.status !== "archived"))
+  showArchived.value ? (vendors.value || []).filter((v) => v.status === "archived" && found(v)) : current.value.filter((v) => inList(v, show.value === "never") && found(v))
 );
+const foundElsewhere = computed(() => (typed.value.trim() && !showArchived.value ? current.value.filter((v) => !inList(v, show.value === "never") && found(v)).length : 0));
+const listItems = computed(() => [
+  { value: "hired", label: "Hired", count: current.value.length - neverHired.value.length },
+  { value: "never", label: "Never hired", count: neverHired.value.length },
+]);
 
 const blankVendor = () => ({
   id: undefined as string | undefined,
@@ -166,7 +194,9 @@ const blankVendor = () => ({
   website: "",
   address: "",
   show_to_members: true,
-  status: "active" as "active" | "inactive" | "archived",
+  status: "active" as "active" | "inactive" | "archived" | typeof REFERENCE,
+  services: "",
+  referred_by: "",
   active_since: "",
   active_until: "",
   contract_end: "",
@@ -187,6 +217,8 @@ const isManagement = computed(() => editing.value.category === "management");
 
 const openNew = () => {
   editing.value = blankVendor();
+  // Added from the Never Hired list: on file, and not in the members' directory.
+  if (show.value === "never" && history.value.ready) Object.assign(editing.value, { status: REFERENCE, show_to_members: false, category: "other" });
   dialogOpen.value = true;
 };
 const openEdit = (v: HoaVendor) => {
@@ -202,6 +234,8 @@ const openEdit = (v: HoaVendor) => {
     address: v.address || "",
     show_to_members: v.show_to_members !== false,
     status: (v.status as any) || "active",
+    services: (v as any).services || "",
+    referred_by: (v as any).referred_by || "",
     active_since: (v.active_since || "").slice(0, 10),
     active_until: (v.active_until || "").slice(0, 10),
     contract_end: (v.contract_end || "").slice(0, 10),
@@ -251,6 +285,7 @@ const saveVendor = async () => {
     address: e.address.trim() || null,
     show_to_members: e.show_to_members,
     status: e.status,
+    ...(history.value.ready ? { services: e.services.trim() || null, referred_by: e.referred_by.trim() || null } : {}),
     active_since: e.active_since || null,
     active_until: e.active_until || null,
     contract_end: e.contract_end || null,
@@ -288,8 +323,14 @@ const archiveVendor = async (v: HoaVendor) => {
   }
 };
 
-const askDelete = (v: HoaVendor) =>
-  confirm({ title: `Permanently delete ${vendorTitle(v)}?`, body: "Use Archive to keep history instead.", confirmLabel: "Delete", destructive: true });
+const askDelete = async (v: HoaVendor) => {
+  const papers = history.value.vendors[v.id!]?.records ?? 0;
+  if (papers) {
+    toast.error(`${vendorTitle(v)} has ${papers} ${papers === 1 ? "document" : "documents"} on file. Archive it to keep them.`);
+    return false;
+  }
+  return confirm({ title: `Permanently delete ${vendorTitle(v)}?`, body: "Use Archive to keep history instead.", confirmLabel: "Delete", destructive: true });
+};
 const deleteVendor = async (v: HoaVendor) => {
   if (!v.id) return false;
   try {
@@ -524,8 +565,23 @@ const saveRoutingMap = async (map: Record<string, string>) => {
   return ok;
 };
 
+/** "Edit Details" on a vendor's page opens its form here (`?edit=`) and goes back there when it closes. */
+const route = useRoute();
+const from = ref<string | null>(null);
+watch([vendors, () => route.query.edit], ([list, id]) => {
+  const v = id ? list.find((x) => x.id === id) : null;
+  if (!v || dialogOpen.value || from.value === v.id) return;
+  from.value = v.id!;
+  openEdit(v);
+});
+watch(dialogOpen, (open) => {
+  if (!open && from.value) void navigateTo(vendorPage(from.value)!, { replace: true });
+});
+
 watch(orgId, () => {
+  history.value = { ready: false, vendors: {} };
   loadVendors();
+  loadHistory();
   loadManagers();
   loadRouting();
 }, { immediate: true });
@@ -564,7 +620,11 @@ watch(orgId, () => {
             </AppButton>
           </div>
           <VendorsTidy v-if="orgId" :org-id="orgId" :version="tidyVersion" />
+          <AppSegmentedControl v-if="history.ready && !showArchived" :model-value="show" :items="listItems" fill size="sm" label="Which vendors" data-testid="vendor-show" @update:model-value="(v: string) => (show = v === 'never' ? 'never' : 'hired')" />
+          <AppInput v-model="typed" type="search" placeholder="Search by name, work or person" aria-label="Search vendors" data-testid="vendor-search" />
+          <p v-if="foundElsewhere" class="type-meta px-1"><ActionButton link class="text-sm" @click="show = show === 'never' ? 'hired' : 'never'">{{ foundElsewhere }} more in {{ show === "never" ? "Hired" : "Never hired" }}</ActionButton></p>
           <div v-if="firstVendors" class="py-10 text-center t-text-muted">Loading…</div>
+          <div v-else-if="!visibleVendors.length && typed.trim()" class="ios-card"><AppEmptyState icon="lucide:search" title="No vendor matches" description="Try part of a name, or the kind of work." size="sm" /></div>
           <div v-else-if="!visibleVendors.length" class="ios-card">
             <AppEmptyState
               icon="lucide:contact"
@@ -610,7 +670,13 @@ watch(orgId, () => {
               </div>
             </div>
             <CardContent>
+              <div class="flex flex-wrap items-center gap-3 pb-3">
+                <AppSegmentedControl v-if="history.ready && !showArchived" :model-value="show" :items="listItems" size="sm" label="Which vendors" data-testid="vendor-show" @update:model-value="(v: string) => (show = v === 'never' ? 'never' : 'hired')" />
+                <AppInput v-model="typed" type="search" class="max-w-xs" placeholder="Search by name, work or person" aria-label="Search vendors" data-testid="vendor-search" />
+                <ActionButton link v-if="foundElsewhere" class="text-sm" @click="show = show === 'never' ? 'hired' : 'never'">{{ foundElsewhere }} more in {{ show === "never" ? "Hired" : "Never hired" }}</ActionButton>
+              </div>
               <div v-if="firstVendors" class="py-10 text-center t-text-muted">Loading…</div>
+              <div v-else-if="!visibleVendors.length && typed.trim()" class="py-10 text-center t-text-muted">No vendor matches. Try part of a name, or the kind of work.</div>
               <div v-else-if="!visibleVendors.length" class="py-10 text-center t-text-muted">
                 {{ showArchived ? "No archived vendors." : "No vendors yet. Add your management company, attorney, etc." }}
               </div>
@@ -622,12 +688,13 @@ watch(orgId, () => {
                       <span v-else class="font-medium t-text truncate">{{ vendorTitle(v) }}</span>
                       <span class="type-meta t-text-secondary shrink-0">{{ categoryLabel(v) }}</span>
                       <span v-if="v.category === 'management' && v.management_role" class="type-meta t-text-secondary shrink-0">{{ roleLabel(v.management_role) }}</span>
-                      <AppStatusDot v-if="v.show_to_members === false" tone="neutral" label="Hidden" />
+                      <AppStatusDot v-if="v.show_to_members === false && standing(v) === 'hired'" tone="neutral" label="Hidden" />
+                      <AppStatusDot v-if="standing(v) === 'quoted'" tone="neutral" label="Gave a price" />
                       <AppStatusDot v-if="v.status === 'inactive'" tone="warn" label="Inactive" />
                       <AppStatusDot v-if="v.status === 'archived'" tone="neutral" label="Archived" />
                     </div>
                     <div class="text-sm t-text-muted truncate">
-                      <span v-if="v.company && v.name">{{ v.name }} · </span>{{ v.email || "no email" }}<span v-if="v.phone"> · {{ v.phone }}</span>
+                      <span v-if="(v as any).services">{{ (v as any).services }} · </span><span v-if="v.company && v.name">{{ v.name }} · </span>{{ v.email || "no email" }}<span v-if="v.phone"> · {{ v.phone }}</span>
                     </div>
                   </div>
                   <AppButton variant="ghost" size="icon-sm" @click="openEdit(v)" title="Edit" aria-label="Edit">
@@ -842,7 +909,7 @@ watch(orgId, () => {
       size="md"
     >
         <form id="vendor-form" :ref="savers().vendorSaving.root" class="ui-kit space-y-4" @submit.prevent="saveVendor">
-          <NuxtLink v-if="vendorPage(editing.id)" :to="vendorPage(editing.id)!" class="type-meta underline inline-block" data-testid="vendor-sheet-page-link" @click="dialogOpen = false">See what was paid</NuxtLink>
+          <NuxtLink v-if="vendorPage(editing.id)" :to="vendorPage(editing.id)!" class="type-meta underline inline-block" data-testid="vendor-sheet-page-link" @click="from = null; dialogOpen = false">See its people, documents and payments</NuxtLink>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div class="space-y-1.5">
               <Label>Category</Label>
@@ -864,6 +931,17 @@ watch(orgId, () => {
             <div class="space-y-1.5">
               <Label>Contact person</Label>
               <AppInput v-model="editing.name" placeholder="Jane Smith" />
+            </div>
+          </div>
+
+          <div v-if="history.ready" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="space-y-1.5">
+              <Label>What they do</Label>
+              <AppInput v-model="editing.services" maxlength="255" placeholder="Cameras, gates" />
+            </div>
+            <div class="space-y-1.5">
+              <Label>Suggested by</Label>
+              <AppInput v-model="editing.referred_by" maxlength="160" placeholder="A neighbour, the manager" />
             </div>
           </div>
 
@@ -909,6 +987,7 @@ watch(orgId, () => {
             <Label>Status</Label>
             <select v-model="editing.status" class="flex h-9 w-full rounded-md border bg-transparent px-3 text-sm">
               <option value="active">Active</option>
+              <option v-if="history.ready" :value="REFERENCE">Never hired, kept for reference</option>
               <option value="inactive">Inactive</option>
               <option value="archived">Archived (historical)</option>
             </select>

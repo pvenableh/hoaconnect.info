@@ -14,8 +14,9 @@ vi.mock("@directus/sdk", async (original) => ({
   readFile: (id: string) => ({ op: "file", id }),
 }));
 let store: Record<string, any[]>;
-const matches = (row: any, filter: Record<string, any> = {}) =>
+const matches = (row: any, filter: Record<string, any> = {}): boolean =>
   Object.entries(filter).every(([field, test]) => {
+    if (field === "_or") return test.some((f: any) => matches(row, f));
     const value = row[field] && typeof row[field] === "object" ? row[field].id : (row[field] ?? null);
     if ("_eq" in test) return String(value) === String(test._eq);
     if ("_null" in test) return (value == null) === test._null;

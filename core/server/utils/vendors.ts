@@ -7,6 +7,8 @@
  * money:enter. Merging is the admin's. Each route checks the role, then the
  * module, before it reads or writes anything here.
  */
+import { REFERENCE } from "#core/shared/vendors/history";
+import { vendorHistoryReady } from "#core/server/utils/vendor-history";
 import { deleteItems, readItems, updateItem, updateItems } from "@directus/sdk";
 import { createAs } from "#core/server/utils/create-as";
 import { MAX_PAYMENT_NAME, nameKey } from "#core/shared/bank/payment-names";
@@ -46,8 +48,13 @@ export async function requireDirectoryVendor(orgId: string, vendorId: string): P
   if (!row || row.status === "archived") {
     throw createError({ statusCode: 400, message: "Choose a vendor from this community's directory, or add it as a new vendor.", data: { reason: "vendor_not_in_directory" } });
   }
+  // Recording money to a vendor on file is hiring it.
+  if (row.status === REFERENCE) await markHired(String(row.id));
   return { id: String(row.id), label: vendorLabel(row), default_category: row.default_category ?? null };
 }
+
+/** A vendor on file becomes one the community works with. */
+export const markHired = (vendorId: string) => getTypedDirectus().request(updateItem("hoa_vendors" as never, vendorId as never, { status: "active" } as never));
 
 /** Make a vendor with a name and a category; the rest can wait. Authored as the person who added it. */
 export async function createDirectoryVendor(orgId: string, userId: string, input: { name: string; category: string; default_category?: string | null }): Promise<Record<string, any>> {
@@ -114,6 +121,7 @@ export async function moveVendorRelations(
     ["hoa_channels", "vendor", "other"],
     ["hoa_responsibility_assignees", "vendor", "other"],
     ["hoa_loans", "lender", "other"],
+    ...(vendorHistoryReady() ? ([["vendor_contacts", "vendor", "other"], ["vendor_records", "vendor", "other"]] as const) : []),
   ] as const) {
     const ids = await idsPointingAt(collection, field, drop.id, orgId);
     await updateInChunks(collection, ids, { [field]: keep.id });

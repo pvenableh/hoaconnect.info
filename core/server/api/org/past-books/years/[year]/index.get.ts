@@ -15,6 +15,7 @@
  * may still be labelled, once; one labelled after sharing carries
  * `afterSharing`: when and by whom.
  */
+import { NOT_REFERENCE } from "#core/shared/vendors/history";
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { accountFundOf } from "#core/shared/bank/row-lines";
 import { canEnterMoney } from "#core/server/utils/money-access";
@@ -70,7 +71,7 @@ export default defineEventHandler(async (event) => {
       units: { collection: "hoa_units", fields: [...UNIT_FACT_FIELDS], filter: org, sort: ["unit_number"], limit: -1 },
       rates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
       funds: { collection: "finance_funds", fields: ["id", "name", "kind"], filter: org, limit: -1 },
-      vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
+      vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: { ...org, ...NOT_REFERENCE }, limit: -1 },
       accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "fund"], filter: org, limit: -1 },
       // Past books helpers cannot see loans.
       ...(seesLoans ? { loans: loanSpec(orgId) } : {}),

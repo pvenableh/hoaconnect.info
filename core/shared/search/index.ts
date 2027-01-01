@@ -208,7 +208,7 @@ export const SEARCH_GROUPS: SearchGroupDef[] = [
       id: String(r.id),
       name: r.company || r.name || "Vendor",
       description: join(r.company ? r.name : null, r.category),
-      to: "/admin/vendors",
+      to: `/admin/vendors/${encodeURIComponent(String(r.id))}`,
     }),
   },
   {

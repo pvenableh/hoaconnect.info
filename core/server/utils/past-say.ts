@@ -11,6 +11,7 @@
  *
  * Nothing is written here.
  */
+import { NOT_REFERENCE } from "#core/shared/vendors/history";
 import type { H3Event } from "h3";
 import { MODEL_TIERS } from "#core/shared/ai/credits";
 import { cents } from "#core/shared/money/charge-corrections";
@@ -66,7 +67,7 @@ export function saySpecs(orgId: string, asked: readonly AskedQuestion[]): Record
       limit: -1,
     },
     payerNames: { collection: "payment_names", fields: ["name", "unit", "end_date"], filter: org, limit: -1 },
-    vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: org, limit: -1 },
+    vendors: { collection: "hoa_vendors", fields: ["id", "name", "company"], filter: { ...org, ...NOT_REFERENCE }, limit: -1 },
   };
 }
 

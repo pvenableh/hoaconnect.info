@@ -1449,6 +1449,12 @@
     "admin"
    ]
   },
+  "/admin/vendors/x": {
+   "module": "vendors",
+   "admits": [
+    "admin"
+   ]
+  },
   "/announcements/email/x": {
    "module": null,
    "admits": [

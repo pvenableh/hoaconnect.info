@@ -15,7 +15,7 @@ import {
 } from '@directus/sdk'
 import { assertFileMove } from '#core/server/utils/caller-library'
 import { GOVERNING_FILE_ELSEWHERE, GOVERNING_FILE_PREFIX, NOT_GOVERNING_FILE } from '#core/shared/governing/files'
-import { NOT_PAST_QUESTION_FILE, NOT_TRANSACTION_FILE, RECORD_FILE_ELSEWHERE, RECORD_FILE_MARKS, RECORD_FILE_PREFIX } from '#core/shared/records/files'
+import { NOT_PAST_QUESTION_FILE, NOT_TRANSACTION_FILE, NOT_VENDOR_FILE, RECORD_FILE_ELSEWHERE, RECORD_FILE_MARKS, RECORD_FILE_PREFIX } from '#core/shared/records/files'
 
 /**
  * Is any of these a governing original or page image? Read with the app's
@@ -60,14 +60,14 @@ export default defineEventHandler(async (event) => {
       case 'list': {
         const q = (query || {}) as Record<string, any>
         return await directus.request(
-          readFiles({ ...q, filter: { _and: [...(q.filter ? [q.filter] : []), NOT_GOVERNING_FILE, NOT_PAST_QUESTION_FILE, NOT_TRANSACTION_FILE] } })
+          readFiles({ ...q, filter: { _and: [...(q.filter ? [q.filter] : []), NOT_GOVERNING_FILE, NOT_PAST_QUESTION_FILE, NOT_TRANSACTION_FILE, NOT_VENDOR_FILE] } })
         )
       }
       
       case 'get':
         if (!id) throw new Error('File ID required for get operation')
         if (await anyGoverningFile(id)) throw createError({ statusCode: 404, message: 'File not found' })
-        if ((await anyMarkedFile(id, RECORD_FILE_MARKS.pastQuestion)) || (await anyMarkedFile(id, RECORD_FILE_MARKS.transaction))) throw createError({ statusCode: 404, message: 'File not found' })
+        if ((await anyMarkedFile(id, RECORD_FILE_MARKS.pastQuestion)) || (await anyMarkedFile(id, RECORD_FILE_MARKS.transaction)) || (await anyMarkedFile(id, RECORD_FILE_MARKS.vendor))) throw createError({ statusCode: 404, message: 'File not found' })
         return await directus.request(
           readFile(id, query || {})
         )
