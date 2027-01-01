@@ -1,7 +1,7 @@
 # Plan — A simpler Past Years
 
 Asked 2027-01-01: "I want this to be simple and as easy as possible for financial management."
-Status: **proposal. Nothing is built. Six choices are Peter's (see "Choices").**
+Status: **Peter answered C1 to C6 on 2027-01-01 (see "Answers"). Being built, one package at a time.**
 
 Builds on `plan-past-years-labelling-speed.md` (2026-12-30), which made labelling faster. This plan
 makes the screen smaller. Nothing stored changes, no route is removed, and no schema is touched.
@@ -135,6 +135,25 @@ before, row by row, and no loan, loan terms or payee memory was left.
 | C4 | Ask and Notes behind one press (change 6)? Open questions came in version 2.6 and this makes them quieter | Yes, with the mark on the row kept |
 | C5 | Keep both AI entries, or only Say it in a sentence? | Decide after asking the labellers |
 | C6 | Do loan rows sit in the Money in and Money out views, or do the views get other names (see "Loans")? | Keep loan rows out of both, as Summary does; they stay under All and the filters |
+
+## Answers (Peter, 2027-01-01)
+
+These win over the tables above and the mockup's "recommended" marks.
+
+| | Answer |
+|---|---|
+| C1 | Yes. One answer list |
+| C2 | Yes. All, To do, Money in, Money out. Money in and Money out go by the bank's plus or minus, so every row is in one of them, labelled or not |
+| C3 | Three: Rows, Summary, Setup. Setup shows a count when an owner's message needs an answer |
+| C4 | Yes. "Note or Ask" behind one press; the mark stays on a row that has a note or an open question |
+| C5 | Keep both AI entries for now. Review with the Assistant moves to More. Ask the labellers which tools they used before retiring any |
+| C6 | Loan rows are in both views (the mockup's B). Summary still lists loan money apart, so a short line says why the two differ |
+
+Also settled:
+
+- The closed line with Reopen Year, and "Owners see ...", stay by the year picker, only in a year that has them.
+- The start of your books and "From bank statements. Not reviewed." move to Summary on a phone. On a computer they stay in reach at the top or in Summary, without taking a line of their own above the rows.
+- The two files called Download CSV get different names: "Download Summary CSV", and "Rows for QuickBooks" per account.
 
 ## Order
 
