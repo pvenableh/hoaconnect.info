@@ -33,7 +33,7 @@
 
   On a wide screen the form stays beside the rows (`side`,
   docs/plan-past-years-labelling-speed.md): the open row's, else the ticked
-  rows', else who the money was with. Narrower, the bulk form docks at the
+  rows', else the answer list. Narrower, the bulk form docks at the
   bottom of the window and one row opens under itself.
 -->
 <script setup lang="ts">
@@ -54,7 +54,6 @@ import {
   emptyFilters, namesOf, stateOf, suggestedRowLines, throughMark, toCents, visibleRows,
   type PastRow, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
-import type { Part } from "./answer-list";
 import { useAnswerWrites } from "./use-answer-writes";
 
 type Wire = ReturnType<typeof wireLine>;
@@ -484,7 +483,7 @@ function closeBulk() {
   if (side.value) selected.value = [];
   bulkOpen.value = false;
 }
-const panelClass = "col-start-2 row-start-1 row-span-2 sticky top-[calc(var(--app-chrome-h,4rem)+0.5rem)] max-h-[calc(100dvh-var(--app-chrome-h,4rem)-var(--app-dock-h,5.5rem)-var(--safe-bottom,0px)-1.5rem)] self-start overflow-y-auto";
+const panelClass = "col-start-2 row-start-1 sticky top-[calc(var(--app-chrome-h,4rem)+0.5rem)] max-h-[calc(100dvh-var(--app-chrome-h,4rem)-var(--app-dock-h,5.5rem)-var(--safe-bottom,0px)-1.5rem)] self-start overflow-y-auto";
 const rowList = shallowRef<{ selectEvery: () => void; bringUp: () => Promise<void> } | null>(null);
 const setRowList = (el: unknown) => (rowList.value = el as never);
 /** Back to the top of the list. */
@@ -553,7 +552,7 @@ function reviewErrorOf(e: unknown): string {
   return errorOf(e);
 }
 
-// allow-ai-mark: the paid presses carry the mark where they are: Say it in a sentence in Questions.vue, Review with the Assistant in its ⋯ menu row (`spendsAi`, AppHeaderMore).
+// allow-ai-mark: the paid presses carry the mark where they are: Say it in a sentence in AnswerList.vue, Review with the Assistant in its ⋯ menu row (`spendsAi`, AppHeaderMore).
 /** "Say it in a sentence" on a question (Q3): who may ask is who may review. */
 async function sayIt(sentence: string, questions: Array<{ kind: string; rowIds: string[] }>): Promise<SayResult> {
   try {
@@ -823,18 +822,36 @@ async function saveBulk(lines: Wire[]) {
   selected.value = [];
 }
 
-// ── Who the money was with (F6) ──
+// ── The answer list ──
 
-/** Answers true when every row of the group took the label. */
-const labelParts = async (parts: Part[]) => (await labelPayee(parts)).all;
+/** Above the form of an answer: these rows can be labelled only once. */
+const onceIds = (ids: string[]) => {
+  const wanted = new Set(ids);
+  return onceText(rows.value.filter((r) => wanted.has(r.id)));
+};
+const bringBack = () => {
+  const mine = `${data.value?.year}|`;
+  putAway.value = new Set([...putAway.value].filter((k) => !k.startsWith(mine)));
+};
 
+/** Beside the rows they come ticked, so the form is ready. */
+async function tickFiltered() {
+  void bringUp();
+  await nextTick();
+  if (side.value && selectable.value) rowList.value?.selectEvery();
+}
 async function seeRows(id: string) {
   view.value = "all";
   Object.assign(filters, emptyFilters(), { payee: id });
-  void bringUp();
-  // Beside the rows they come ticked, so the form is ready.
-  await nextTick();
-  if (side.value && selectable.value) rowList.value?.selectEvery();
+  await tickFiltered();
+}
+/** Part of a payee's rows: the others are in an assessment question. */
+async function seeOnly(ids: string[], text: string) {
+  view.value = "all";
+  onlyRows.value = [];
+  onlyText.value = text;
+  Object.assign(filters, emptyFilters(), { only: ids.join(",") });
+  await tickFiltered();
 }
 
 /** A month's rows, from why it cannot be shared yet: to the first of them. */
@@ -1042,52 +1059,34 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
             @row="openFromFigure"
           />
 
-          <div v-else ref="rowsPart" :class="side ? 'grid grid-cols-[minmax(0,1fr)_23rem] grid-rows-[auto_1fr] items-start gap-x-4' : 'space-y-4'">
-            <PastBooksQuestions
-              v-if="editable"
-              :class="side ? 'col-start-1 row-start-1 mb-4 min-w-0' : ''"
-              :key="`questions-${data.year}`"
-              :year="data"
-              :org-id="selectedOrgId!"
-              :put-away="putAway"
-              :saving="saving.is('payee')"
-              :server-error="openId || docked === 'bulk' ? '' : serverError"
-              :label="labelParts"
-              :say="canReview ? sayIt : undefined"
-              @put-away="(id) => (putAway = new Set([...putAway, id]))"
-              @rate="answerWithRate"
-              @see="seeAnswered"
-              @vendor-added="addVendor"
-              @loan-added="load(true)"
-            />
-
-            <!-- Who the money was with: above the rows, or beside them until a row is picked. -->
-            <div v-if="editable" v-show="!side || !docked" class="space-y-4" :class="side ? panelClass : ''" data-testid="past-answers">
-              <PastBooksTransfers
-                v-if="editable"
-                :rows="rows"
-                :accounts="data.accounts"
-                :saving="saving.is('transfers')"
-                :can-add="!!years.canUpload && !!past"
-                :server-error="openId || docked === 'bulk' ? '' : serverError"
-                @confirm="confirmPairs"
-                @leave-out="leaveOut"
-                @add-account="addThatAccount"
-              />
-
-              <PastBooksPayees
-                v-if="editable"
-                :key="`payees-${data.year}`"
+          <div v-else ref="rowsPart" :class="side ? 'grid grid-cols-[minmax(0,1fr)_23rem] items-start gap-x-4' : 'space-y-4'">
+            <!-- Beside the rows until one is picked; narrower, above them. -->
+            <div v-if="editable && rows.length && data.source !== 'reference_ledger'" v-show="!side || !docked" :class="side ? panelClass : ''" data-testid="past-answers">
+              <PastBooksAnswerList
+                :key="`answers-${data.year}`"
                 :year="data"
                 :org-id="selectedOrgId!"
+                :put-away="putAway"
                 :phone="phone"
-                :narrow="side"
-                :saving="saving.is('payee')"
+                :side="side"
+                :saving="saving.is('payee') || saving.is('transfers')"
                 :server-error="openId || docked === 'bulk' ? '' : serverError"
-                :label="labelParts"
+                :can-add-account="!!years.canUpload && !!past"
+                :once="onceIds"
+                :label="labelPayee"
+                :confirm-pairs="confirmPairs"
+                :leave-out="leaveOut"
+                :say="canReview ? sayIt : undefined"
+                @put-away="(key) => (putAway = new Set([...putAway, key]))"
+                @bring-back="bringBack"
+                @rate="answerWithRate"
                 @see="seeRows"
+                @see-only="seeOnly"
+                @see-answered="seeAnswered"
                 @explain="seeNameless"
+                @add-account="addThatAccount"
                 @vendor-added="addVendor"
+                @loan-added="load(true)"
               />
             </div>
 
@@ -1096,7 +1095,7 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
               v-model:view="view"
               v-model:selected="selected"
               v-model:limit="limit"
-              :class="side ? 'col-start-1 row-start-2' : ''"
+              :class="side ? 'col-start-1 row-start-1' : ''"
               :data="data"
               :names="names"
               :visible="visible"

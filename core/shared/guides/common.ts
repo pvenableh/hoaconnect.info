@@ -113,7 +113,7 @@ export const COMMON_GUIDES: readonly Guide[] = [
       { text: "Press Upload Statements and drop every file at once, for all accounts. Reading a PDF uses AI credits." },
       { text: "Under Check and fix, add missing months and press Fix on any that don't add up. Then press Import." },
       { text: "The ⋯ menu has Statements and Accounts: download a year or statement as CSV, with Date, Description, Amount, money in positive." },
-      { text: "Confirm transfers, then answer once for each name. A loan payment is an expense, category Other." },
+      { text: "Then answer Help label these rows, once for each name. For a loan payment, choose A Loan Payment." },
     ],
   },
   {
@@ -125,6 +125,7 @@ export const COMMON_GUIDES: readonly Guide[] = [
     setups: "all",
     steps: [
       { text: "Rows has All, To do, Money in and Money out. Filter finds an account, home, fund or month, and more under Show only." },
+      { text: "Help label these rows asks about each name once. Confirm All takes the ready ones, after you look them over." },
       { text: "Press Note or Ask on a row to leave a note or put a question about it." },
       { text: "Summary has the year's figures, downloads and Close Year, then Homes, then Compare with your old records." },
       { text: "Setup has Rates, then What owners see, where you share months and answer owners' messages." },

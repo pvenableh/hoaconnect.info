@@ -897,6 +897,8 @@ CSV whose account already has a column map.
 
 ### 14.4 Questions for you
 
+The card and the other two panels are now one list: `spec-past-years-answer-list.md`.
+
 `core/shared/bank/past-questions.ts` (pure, no model call) and `PastBooks/Questions.vue`. Above the
 rows of an open year, for those who label (never a helper): one question at a time, the one covering
 the most money first, with its rows one press away. Rows with lines, rows in months shared with

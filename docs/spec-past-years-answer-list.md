@@ -1,7 +1,8 @@
 # Spec: one answer list in Past Years
 
 Change 1 of `docs/plan-past-years-simpler.md` (C1: yes). Written 2027-01-01 against `55c781fe`. Rules and writes built
-(`answer-list.ts`, `use-answer-writes.ts`, tests 1-11); the card is not.
+(`answer-list.ts`, `use-answer-writes.ts`, tests 1-11), then the card (`AnswerList.vue`, `AnswerItem.vue`, tests
+12-24).
 
 One list takes the place of the question card (`Questions.vue`), "Who the money was with" (`Payees.vue`) and
 the transfers panel (`Transfers.vue`). Each thing to answer shows once. Nothing stored changes: no new route,
@@ -54,6 +55,7 @@ choices answer the question's rows only, as today, and the open item says so:
 
 - Money in: "This answers 8 of the 12 rows. The other 4 already name a home and stay here."
 - Money out: "This answers 8 of the 12 rows. The other 4 already have a suggestion and stay here."
+- One row left over: "The other 1 already names a home and stays here."
 
 With no question attached, the short choices answer all the item's rows. All Choices and the loan answer of a
 payee that looks like a loan (D6) always take all the item's rows.
@@ -128,7 +130,9 @@ The card's error shows above the list when no item is open, and inside the open 
 | Payee, held back | the same | "Suggested: …" and today's "Held back. …" (`Payees.vue:46-52`) | Answer |
 | Payee, looks like a loan | the same | Out: "Looks like a loan payment." In: "Looks like loan money received." | Answer |
 | Payee, homes named | the same | `homeChoice`, as today | Answer |
-| Payee, otherwise | the same | The question below | Answer |
+| Payee, suggested but not ready for another reason (no vendor) | the same | "Suggested: …" | Answer |
+| Payee, otherwise | the same | The question below; none for bank interest and fees | Answer |
+| Bank item that is not ready, on a phone | the same | as above | **See the Rows** |
 | Amount | "6 deposits of $1,200.00" | "Was there an assessment of this amount?" | Answer |
 | Assessment | "9 deposits of $1,500.00" | "These match an assessment. Label them?" | Answer |
 | Transfers | "Moved between your own accounts · 4 transfers · $18,000.00" | "Each one left one account and reached another." | **Confirm**, See |
@@ -183,9 +187,12 @@ Chosen when it opens:
 - No question but a suggestion, or held back: All Choices, filled in with the suggestion (today's Change).
 - Nothing: the first choice.
 
+A phone's bank item that is not ready has no choices and no Confirm, so its button is **See the Rows**, which filters the
+list so each row can be labelled by itself. It does not open.
+
 On a phone there is no All Choices. In its place the choice that fits the suggestion is chosen and filled in:
 an owner payment is A Home with its home; an expense is A Company or Person with its category and vendor;
-other income is Other Income; anything else is the first choice. A bank item on a phone has Confirm only.
+other income is Other Income; anything else is the first choice. A ready bank item on a phone has Confirm only.
 
 When a `payee` question's rows all have one suggested category, the category is filled in.
 
@@ -229,7 +236,7 @@ Out", which sends today's two notes (`Transfers.vue:85-88`).
 - When some rows were left out, the item stays in its place, open, with what is left. Focus goes to its heading.
   A loan stays on its split preview, which reads itself again.
 - Confirm and every Label button take no press while saving and for 800 ms after, and keep focus (F33:
-  `aria-disabled`, `Payees.vue:107`).
+  `aria-disabled`, `Payees.vue:107`). Leave It Out is neither, and waits only for a save.
 - Below 1200, if the card's top moved, the page scrolls by the same amount (`Payees.vue:121-137`).
 - After the last item, focus goes to the card's heading.
 
@@ -379,8 +386,7 @@ fees, transfers and unknown accounts. A `Pair` holds `id` and `otherRow`; the it
 The module also holds what the three old components share with it, so each rule has one version:
 `heldText`, `savesAsItStands` (today's ready, before loans are taken out), `lendersOf`, `looksLikeLoan`,
 `transfersOf`, `transfersWord`, `unknownText`, `leaveOutGroups`, `QUESTION_CHOICES` and `startingNote`.
-`suggestionText` (`Payees.vue`) and which loan is chosen (`Questions.vue`) are still in the components:
-they move with the card.
+`suggestionText`, `chosenLoan` (which loan is chosen) and `rowsWord` are there too.
 
 `away` counts items put away that would still be there. `putAway` keys become `${year}|${item.id}`.
 

@@ -10,7 +10,10 @@ import { pastQuestions, type Question } from "#core/shared/bank/past-questions";
 import { SAY_MAX_QUESTIONS } from "#core/shared/bank/past-say";
 import { needsVendor } from "#core/shared/bank/row-lines";
 import { transferTextOf } from "#core/shared/bank/transfer-text";
-import { contextOf, draftsFor, refusalText, suggestionLines, toCents, toLineDraft, type PastRow, type YearAnswer } from "./past-years";
+import {
+  contextOf, draftsFor, EXPENSE_CATEGORIES, KIND_LABELS, namesOf, OWNER_CATEGORIES, refusalText, suggestionLines, toCents, toLineDraft,
+  type PastRow, type YearAnswer,
+} from "./past-years";
 
 /** One label for many rows, or each row's own lines: what `lines/bulk` takes. */
 export type Part = { rowIds: string[]; label: Record<string, unknown> } | { rows: Array<{ rowId: string; lines: Array<Record<string, unknown>> }> };
@@ -68,6 +71,29 @@ export interface AnswerItem {
 // ── A payee's rows ──────────────────────────────────────────────────────────
 
 const many = (n: number) => n.toLocaleString("en-US");
+export const rowsWord = (n: number) => (n === 1 ? "1 row" : `${many(n)} rows`);
+
+const categoryLabel = (key: string) => [...EXPENSE_CATEGORIES, ...OWNER_CATEGORIES].find((c) => c.key === key)?.label ?? key;
+/** "Dues", or "Dues and Special assessment" when two accounts' rows differ. */
+function ownerText(rows: readonly PastRow[]): string {
+  const found = [...new Set(rows.flatMap((r) => (r.suggestion ? suggestionLines(r.suggestion) : [])).map((l) => l.category).filter(Boolean))] as string[];
+  return found.length ? found.map(categoryLabel).join(" and ") : KIND_LABELS.owner_payment;
+}
+/** What a payee's rows are suggested as: home, category or kind, vendor. */
+export function suggestionText(s: NonNullable<PastRow["suggestion"]>, rows: readonly PastRow[], names: ReturnType<typeof namesOf>): string {
+  return [
+    s.unit ? names.unit(s.unit) : "",
+    s.kind === "owner_payment" ? ownerText(rows) : s.kind === "expense" && s.category ? categoryLabel(s.category) : KIND_LABELS[s.kind],
+    s.vendor ? names.vendor(s.vendor) : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** With one loan it is chosen already, and so is the one whose lender was suggested or named. */
+export function chosenLoan<L extends { id: string; lender: string | null }>(loans: readonly L[], picked: string, vendor: string): L | null {
+  return loans.find((l) => l.id === picked) ?? loans.find((l) => !!l.lender && l.lender === vendor) ?? (loans.length === 1 ? loans[0]! : null);
+}
 
 /** Why a payee is left out of the bulk confirm: a person looks at its rows. */
 export function heldText(rows: readonly PastRow[]): string | null {
