@@ -41,15 +41,15 @@ export function useTransactionFiles(orgId: Ref<string | null | undefined>) {
     memberNames: computed(() => answer.value?.memberNames ?? []),
     files: computed(() => answer.value?.files ?? []),
     ofRow: (rowId: string) => byRow.value.get(rowId) ?? [],
-    /** A file as the server now has it. */
-    put(file: TransactionFile) {
-      if (!answer.value) return;
+    /** A file as the server now has it. `from`: the community it was sent for, which may have been left since. */
+    put(file: TransactionFile, from: string) {
+      if (!answer.value || from !== orgId.value) return;
       const at = answer.value.files.findIndex((f) => f.id === file.id);
       if (at < 0) answer.value.files.push(file);
       else answer.value.files[at] = file;
     },
-    drop(id: string) {
-      if (answer.value) answer.value.files = answer.value.files.filter((f) => f.id !== id);
+    drop(id: string, from: string) {
+      if (answer.value && from === orgId.value) answer.value.files = answer.value.files.filter((f) => f.id !== id);
     },
   });
 }

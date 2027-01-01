@@ -32,11 +32,12 @@ const selectClass = "min-h-11 sm:min-h-0 px-3 py-2 border rounded-md bg-backgrou
 
 async function write(key: string, run: () => Promise<{ file: TransactionFile | null }>): Promise<TransactionFile | null | undefined> {
   let out: TransactionFile | null | undefined;
+  const from = props.orgId;
   await saving.run(key, async () => {
     error.value = "";
     try {
       out = (await run()).file;
-      if (out) props.store.put(out);
+      if (out) props.store.put(out, from);
     } catch (e) {
       error.value = errorOf(e);
     }
@@ -69,7 +70,8 @@ async function remove(f: TransactionFile) {
     destructive: true,
   });
   if (!ok) return;
-  if ((await write(`remove:${f.id}`, () => $fetch(url(f, "/remove"), { method: "POST", body: { orgId: props.orgId, rowId: props.row.id } }))) === null) props.store.drop(f.id);
+  const from = props.orgId;
+  if ((await write(`remove:${f.id}`, () => $fetch(url(f, "/remove"), { method: "POST", body: { orgId: props.orgId, rowId: props.row.id } }))) === null) props.store.drop(f.id, from);
 }
 
 // ── Attaching ───────────────────────────────────────────────────────────────

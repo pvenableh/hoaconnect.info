@@ -31,10 +31,11 @@ const file = (over = {}) => ({ id: "f1", kind: "invoice", name: "bill.pdf", imag
 
 async function panel(files: any[], over: Record<string, unknown> = {}, canAttach = true) {
   reply = () => ({ ready: true, canAttach, memberNames: ["jane smith"], files });
-  const store = useTransactionFiles(ref("o1"));
+  const org = ref("o1");
+  const store = useTransactionFiles(org);
   await flushPromises();
   calls.length = 0;
-  return { store, w: mount(RowFiles, { props: { orgId: "o1", row: row() as any, store, shared: false, ...over }, global }) };
+  return { store, org, w: mount(RowFiles, { props: { orgId: "o1", row: row() as any, store, shared: false, ...over }, global }) };
 }
 async function choose(w: any, type = "application/pdf") {
   const input = w.get(id("row-file-input"));
@@ -61,6 +62,21 @@ describe("the files on a row", () => {
     const body = calls[0]!.opts.body as FormData;
     expect([body.get("kind"), body.get("ownersSee"), body.get("rowIds")]).toEqual(["check", "0", '["r1"]']);
     expect(store.ofRow("r1")).toHaveLength(1);
+  });
+
+  it("keeps a file that lands after the community changed out of the next one's list", async () => {
+    const { w, store, org } = await panel([]);
+    await choose(w);
+    let land: (v: unknown) => void = () => undefined;
+    reply = () => new Promise((r) => (land = r));
+    await w.get("form").trigger("submit");
+    reply = () => ({ ready: true, canAttach: true, memberNames: [], files: [] });
+    org.value = "o2";
+    await flushPromises();
+    expect(store.ready).toBe(true);
+    land({ file: file() });
+    await flushPromises();
+    expect(store.files).toEqual([]);
   });
 
   it("starts a resident's repayment board only", async () => {
