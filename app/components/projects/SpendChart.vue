@@ -81,7 +81,8 @@ const name = computed(() => `Paid over time: ${dollars(last.value.total)} by ${f
       @keydown.left.prevent="step(-1)"
       @keydown.esc="on = null"
     >
-      <svg v-if="width" :width="width" :height="H" aria-hidden="true" class="block">
+      <!-- Out of the flow: its drawn width must not hold the column open when the window narrows. -->
+      <svg v-if="width" :width="width" :height="H" aria-hidden="true" class="absolute left-0 top-0">
         <g v-for="t in ticks" :key="t">
           <line :x1="PAD.left" :x2="width - PAD.right" :y1="y(t)" :y2="y(t)" stroke="var(--theme-border-light)" />
           <text :x="PAD.left - 8" :y="y(t) + 4" text-anchor="end" class="spend-text">{{ short(t) }}</text>
