@@ -17,6 +17,8 @@ export interface ProjectPayment {
   stepId: string | null;
   /** Its bank payment has an invoice or a receipt on it; null when that was not read. */
   hasPaper: boolean | null;
+  /** The vendor it is labelled with in Past Years, when there is just one. */
+  vendorId: string | null;
 }
 
 /** A past bank payment that could be connected, as the sheet lists it. */

@@ -10,6 +10,7 @@ import type { ProjectRow } from "#core/app/composables/useProjects";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { failureReason } from "#core/shared/failure-reason";
 import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
+import { eventsByKind, paidByVendor, spendOverTime } from "#core/shared/projects/figures";
 import { projectCost, type ProjectPayment } from "#core/shared/projects/payments";
 import { dollars } from "./dollars";
 
@@ -21,6 +22,17 @@ const { confirm } = useConfirm();
 const saving = useSaving();
 
 const cost = computed(() => projectCost(props.project));
+/** The bar: the budget, and what went past it, as shares of whichever is more. */
+const bar = computed(() => {
+  const { paid, budget } = cost.value;
+  if (!budget) return null;
+  const whole = Math.max(paid, budget);
+  return { within: (Math.min(paid, budget) / whole) * 100, over: (Math.max(0, paid - budget) / whole) * 100 };
+});
+/** Two payment days or more make a line. */
+const spend = computed(() => spendOverTime(props.project.payments));
+const kinds = computed(() => eventsByKind(props.project.events as { type?: string | null }[] | undefined));
+const vendorPaid = computed(() => paidByVendor(props.project.payments));
 /** Against the budget, in words. */
 const against = computed(() => {
   const { budget, over } = cost.value;
@@ -61,12 +73,22 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
 
 <template>
   <div :ref="saving.root" class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-4" data-testid="project-overview">
-    <!-- First on a phone, beside the story at the desk. -->
-    <section class="ios-card p-4 lg:col-start-2 lg:row-start-1 lg:p-5" aria-labelledby="project-cost" data-testid="project-cost">
+    <ProjectsProjectFigures :project="project" class="lg:col-span-2" />
+
+    <!-- The cost first on a phone, beside what was paid over time at the desk. -->
+    <section class="ios-card p-4 lg:col-start-2 lg:row-start-2 lg:p-5" :class="spend.length > 1 ? 'lg:self-stretch' : ''" aria-labelledby="project-cost" data-testid="project-cost">
       <h2 id="project-cost" class="type-card">Cost</h2>
       <p class="mt-1 text-3xl font-semibold tabular-nums t-text">{{ dollars(cost.paid) }}</p>
       <p class="text-sm t-text-muted">
         Paid<template v-if="against"> · <span :class="(cost.over ?? 0) > 0 ? 'text-destructive' : ''">{{ against }}</span></template>
+      </p>
+      <div v-if="bar" class="mt-3 flex h-3 gap-0.5 overflow-hidden rounded-full t-bg-subtle" aria-hidden="true" data-testid="cost-bar">
+        <span v-if="bar.within" class="block h-full bg-[var(--theme-accent-primary)]" :style="{ width: `${bar.within}%` }" />
+        <span v-if="bar.over" class="block h-full bg-destructive" :style="{ width: `${bar.over}%` }" />
+      </div>
+      <p v-if="bar?.over" class="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs t-text-secondary" aria-hidden="true">
+        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-[var(--theme-accent-primary)]" />Within budget</span>
+        <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-destructive" />Over budget</span>
       </p>
       <p v-if="project.payments === null" class="mt-2 text-sm t-text-muted">The connected payments didn't load, so this may be low.</p>
 
@@ -83,9 +105,31 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
       </ul>
     </section>
 
-    <ProjectsProjectStory :project="project" class="lg:col-start-1 lg:row-span-2 lg:row-start-1" @open="emit('open-step', $event)" />
+    <section v-if="spend.length > 1" class="ios-card p-4 lg:col-start-1 lg:row-start-2 lg:self-stretch lg:p-5" aria-labelledby="project-spend" data-testid="project-spend">
+      <h2 id="project-spend" class="type-card mb-3">Paid Over Time</h2>
+      <ProjectsSpendChart :points="spend" :budget="cost.budget" />
+    </section>
 
-    <div class="space-y-3 lg:col-start-2 lg:space-y-4">
+    <ProjectsProjectStory :project="project" class="lg:col-start-1" :class="spend.length > 1 ? 'lg:row-start-3' : 'lg:row-span-2 lg:row-start-2'" @open="emit('open-step', $event)" />
+
+    <div class="space-y-3 lg:col-start-2 lg:row-start-3 lg:space-y-4">
+      <section v-if="kinds.length" class="ios-card p-4 lg:p-5" aria-labelledby="project-kinds" data-testid="project-kinds">
+        <h2 id="project-kinds" class="type-card">Events</h2>
+        <ul class="mt-3 space-y-2">
+          <li v-for="k in kinds" :key="k.kind" class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3 text-sm">
+            <span class="t-text-secondary">{{ k.label }}</span>
+            <span class="flex items-center gap-2">
+              <span aria-hidden="true" class="block h-2.5 min-w-1 rounded-r bg-[var(--theme-accent-primary)]" :style="{ width: `calc((100% - 2rem) * ${k.count / kinds[0]!.count})` }" />
+              <span class="tabular-nums t-text">{{ k.count }}</span>
+            </span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="ios-card p-4 lg:p-5">
+        <ProjectsVendorChips :project-id="String(project.id)" :vendors="project.vendors" :paid="vendorPaid" :can-write="true" @changed="emit('changed')" />
+      </section>
+
       <section v-if="payments.length || offersConnect" class="ios-card p-4 lg:p-5" aria-labelledby="project-payments" data-testid="project-payments">
         <div class="flex items-center justify-between gap-3">
           <h2 id="project-payments" class="type-card">Payments</h2>
@@ -107,10 +151,6 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
         <AppButton v-if="payments.length > PAYMENTS" variant="ghost" size="sm" class="mt-1" @click="allPayments = !allPayments">
           {{ allPayments ? "Show Less" : `Show All ${payments.length} Payments` }}
         </AppButton>
-      </section>
-
-      <section class="ios-card p-4 lg:p-5">
-        <ProjectsVendorChips :project-id="String(project.id)" :vendors="project.vendors" :can-write="true" @changed="emit('changed')" />
       </section>
 
       <section class="ios-card p-4 lg:p-5" aria-labelledby="project-papers">

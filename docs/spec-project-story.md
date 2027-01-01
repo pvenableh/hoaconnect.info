@@ -42,8 +42,20 @@ Until both exist, `payments_ready` is false and the page offers no Connect.
 
 ## 5. Overview
 
-- Order on a phone: cost, timeline, payments, vendors, files. At the desk the timeline is on the left.
+- Order on a phone: figures, cost, paid over time, timeline, events, vendors, payments, files. At the desk the timeline is on the left.
 - Long timelines show a short run first, then Show All.
 - The dates line under the title gives the start and the finish.
 - Work that ended more than 60 days ago draws no today line, and finished projects that old are left
   off the community timeline, with a line saying so.
+
+## 6. Figures and charts (2027-01-01, asked for by Peter)
+
+- **Figures**: how long it ran, events, payments (and how many have no invoice), files, vendors.
+- **Cost against budget**: one bar. What went past the budget is the red part, and is also said in words.
+- **Paid over time**: the running total on a real time scale, with the budget as a dashed line. Drawn
+  only from two payment days up. Pointing or arrow keys read a day; a table holds the same figures.
+- **Events**: how many of each kind.
+- **Vendors**: what they did, contact, phone, email, website, and what each was paid. A payment belongs
+  to the vendor its bank row is labelled with in Past Years; anything else is stated as one amount, so
+  the list adds up. Residents never receive the contact details.
+- One colour for every mark; red only for over budget. No forecasts, no second axis.

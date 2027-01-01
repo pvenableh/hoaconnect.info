@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { leftOfRow, paidByStep, paymentMatches, projectCost, type ProjectPayment } from "#core/shared/projects/payments";
 
-const pay = (amount: number, label: string, stepId: string | null = null): ProjectPayment => ({ id: `${label}${amount}`, date: "2023-01-26", amount, label, stepId });
+const pay = (amount: number, label: string, stepId: string | null = null): ProjectPayment => ({ id: `${label}${amount}`, date: "2023-01-26", amount, label, stepId, hasPaper: null, vendorId: null });
 
 describe("projectCost", () => {
   it("adds payments up by what they were for, to the cent, largest first", () => {

@@ -133,3 +133,13 @@ describe("whether a payment has an invoice or receipt", () => {
     expect(projectPaymentOut(p, paperedRows(undefined)).hasPaper).toBeNull();
   });
 });
+
+describe("the vendor a payment is labelled with", () => {
+  it("is the row's one vendor, and nobody when the row is split between two", async () => {
+    const { rowVendors, rowVendorsSpec, projectPaymentOut } = await import("#core/server/utils/project-payments");
+    const of = rowVendors([{ row: "a", vendor: "v1" }, { row: "a", vendor: "v1" }, { row: "b", vendor: "v1" }, { row: "b", vendor: "v2" }]);
+    const p = (row: string) => projectPaymentOut({ id: row, paid_on: "2023-01-01", amount: 1, label: "x", row }, null, of).vendorId;
+    expect([p("a"), p("b"), p("c")]).toEqual(["v1", null, null]);
+    expect(rowVendorsSpec(ORG).filter).toMatchObject({ organization: { _eq: ORG }, confirmed_by: { _nnull: true } });
+  });
+});

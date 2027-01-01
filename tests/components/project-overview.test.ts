@@ -25,7 +25,7 @@ const pay = (id: string, amount: number, label: string) => ({ id, date: "2023-01
 const open = (project: object, canConnect = true) =>
   mount(ProjectOverview, {
     props: { orgId: "o1", canConnect, project: { id: "p1", title: "Roof", budget_amount: 100, payments_ready: true, payments: [], ...project } as any },
-    global: { stubs: { ActionButton: button, AppButton: button, Icon: true, NuxtLink: true, ProjectsProjectStory: true, ProjectsVendorChips: true, ProjectsConnectPaymentSheet: true } },
+    global: { stubs: { ActionButton: button, AppButton: button, Icon: true, NuxtLink: true, ProjectsProjectStory: true, ProjectsVendorChips: true, ProjectsConnectPaymentSheet: true, ProjectsProjectFigures: true, ProjectsSpendChart: true } },
   });
 const cost = (w: ReturnType<typeof open>) => w.get('[data-testid="project-cost"]').text();
 
@@ -60,6 +60,15 @@ describe("ProjectOverview", () => {
     const unread = open({ payments: [{ ...pay("a", 60, "Roof contract"), hasPaper: null }] });
     expect(unread.find('[data-testid="payments-bare"]').exists()).toBe(false);
     expect(unread.find('[data-testid="payment-bare"]').exists()).toBe(false);
+  });
+
+  it("draws what went past the budget as its own part, and the line only from two payment days", () => {
+    const w = open({ payments: [pay("a", 150, "Roof contract"), { ...pay("b", 50, "Permits"), date: "2023-02-01" }] });
+    expect(w.findAll('[data-testid="cost-bar"] span').map((s) => s.attributes("style"))).toEqual(["width: 50%;", "width: 50%;"]);
+    expect(w.find('[data-testid="project-spend"]').exists()).toBe(true);
+    const one = open({ payments: [pay("a", 50, "Roof contract")] });
+    expect(one.findAll('[data-testid="cost-bar"] span')).toHaveLength(1);
+    expect(one.find('[data-testid="project-spend"]').exists()).toBe(false);
   });
 
   it("takes a payment off only after a yes", async () => {

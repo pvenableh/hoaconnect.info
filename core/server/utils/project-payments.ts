@@ -29,14 +29,33 @@ export const projectPaymentsReady = (): boolean => liveFieldsOf("project_payment
 const day = (v: unknown) => String(v ?? "").slice(0, 10);
 
 /** `papered`: the bank rows with an invoice or a receipt; null when they were not read. */
-export const projectPaymentOut = (p: any, papered: ReadonlySet<string> | null = null): ProjectPayment => ({
+export const projectPaymentOut = (p: any, papered: ReadonlySet<string> | null = null, vendors: ReadonlyMap<string, string | null> | null = null): ProjectPayment => ({
   id: String(p.id),
   date: day(p.paid_on),
   amount: Number(p.amount) || 0,
   label: String(p.label ?? "Payment"),
   stepId: bankRefId(p.step),
   hasPaper: papered ? papered.has(String(bankRefId(p.row))) : null,
+  vendorId: vendors?.get(String(bankRefId(p.row))) ?? null,
 });
+
+/** The vendor each past row is labelled with. A suggestion nobody confirmed is not one. */
+export const rowVendorsSpec = (orgId: string) => ({
+  collection: "bank_row_lines",
+  fields: ["row", "vendor"],
+  filter: { organization: { _eq: orgId }, vendor: { _nnull: true }, confirmed_by: { _nnull: true } },
+  limit: -1,
+});
+/** By row id; null for a row split between vendors. */
+export function rowVendors(lines: readonly any[] | null | undefined): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (const l of lines ?? []) {
+    const row = String(bankRefId(l.row));
+    const vendor = bankRefId(l.vendor);
+    out.set(row, out.has(row) && out.get(row) !== vendor ? null : vendor);
+  }
+  return out;
+}
 
 /** The invoices and receipts on this community's bank rows. A check image or another document is neither. */
 export const paperedRowsSpec = (orgId: string) => ({

@@ -8,7 +8,7 @@ import { refId } from "#core/shared/ideas/records";
 import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { meetingVisibleTo } from "#core/shared/meetings/audience";
 import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
-import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, projectPaymentsReady, projectPaymentsSpec } from "#core/server/utils/project-payments";
+import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, projectPaymentsReady, projectPaymentsSpec, rowVendors, rowVendorsSpec } from "#core/server/utils/project-payments";
 
 /**
  * Fetch one project with its events, tasks, attached requests, sub-projects,
@@ -31,7 +31,7 @@ const PROJECT_FIELDS = [
   "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
   "budget_amount", "actual_spend", "sort", "date_created", "date_updated",
   { assigned_to: [{ directus_users_id: ["id", "first_name", "last_name", "avatar", "email"] }] },
-  { vendors: ["id", "role", { hoa_vendors_id: ["id", "name", "company", "category"] }] },
+  { vendors: ["id", "role", { hoa_vendors_id: ["id", "name", "company", "category", "category_other", "phone", "email", "website"] }] },
   { files: ["id", { directus_files_id: ["id", "filename_download", "type", "filesize"] }] },
   { children: ["id", "title", "status", "due_date"] },
   { requests: ["id", "title", "type", "status"] },
@@ -122,7 +122,7 @@ export default defineEventHandler(async (event) => {
     pr_one: { collection: "hoa_projects", ...one, fields: [...dottedFields(PROJECT_FIELDS), ...stepMeetingFields()] },
     pr_idea: { ...linkedIdeasSpec(orgId, "project", id), fields: [...TRACK_IDEA_FIELDS] },
     pr_approvals: trackApprovalsSpec(orgId, { project: { _eq: id } }, { idea: { project: { _eq: id } } }),
-    ...(projectPaymentsReady() ? { pr_payments: projectPaymentsSpec(orgId, id) } : {}),
+    ...(projectPaymentsReady() ? { pr_payments: projectPaymentsSpec(orgId, id), pr_vendors: rowVendorsSpec(orgId) } : {}),
     ...(paymentPapersReady() ? { pr_papers: paperedRowsSpec(orgId) } : {}),
   }).catch(() => null);
 
@@ -158,6 +158,8 @@ export default defineEventHandler(async (event) => {
   // Its files are the project team's (project-files.ts): a resident is not told their names either.
   if (!access.elevated) {
     project.events = (project.events ?? []).map((e: any) => stripBudgetFields(e, STEP_STAFF_FIELDS));
+    // A resident is told who did the work, not how to reach them: the vendor list decides that.
+    for (const v of project.vendors ?? []) if (v?.hoa_vendors_id && typeof v.hoa_vendors_id === "object") v.hoa_vendors_id = stripBudgetFields(v.hoa_vendors_id, ["phone", "email", "website", "category_other"]);
     return stripBudgetFields(project, [...PROJECT_BUDGET_FIELDS, "files"]);
   }
   await showStepMeetings(event, orgId, project.events ?? []).catch((e: any) => {
@@ -167,7 +169,8 @@ export default defineEventHandler(async (event) => {
   project.payments_ready = projectPaymentsReady();
   // Null, not []: the page must not call a cost that was not read zero.
   const papered = paperedRows(batched?.pr_papers);
-  project.payments = batched ? (batched.pr_payments ?? []).map((p) => projectPaymentOut(p, papered)) : null;
+  const vendorOf = rowVendors(batched?.pr_vendors);
+  project.payments = batched ? (batched.pr_payments ?? []).map((p) => projectPaymentOut(p, papered, vendorOf)) : null;
 
   // Budget rollup: Σ of expenses tagged to this project (elevated/board only).
   try {

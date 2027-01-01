@@ -56,7 +56,7 @@ export interface ProjectRow {
 export interface ProjectVendor {
   id: string;
   role?: string | null;
-  hoa_vendors_id?: { id: string; name?: string | null; company?: string | null; category?: string | null } | string | null;
+  hoa_vendors_id?: { id: string; name?: string | null; company?: string | null; category?: string | null; category_other?: string | null; phone?: string | null; email?: string | null; website?: string | null } | string | null;
 }
 
 export const PROJECT_STATUS_META: Record<
