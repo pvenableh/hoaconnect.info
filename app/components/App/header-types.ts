@@ -8,6 +8,11 @@ export interface HeaderMoreItem {
   testid?: string;
   /** Rendered in the destructive colour. */
   danger?: boolean;
+  disabled?: boolean;
+  /** The press spends AI credits: the row carries the mark. */
+  spendsAi?: boolean;
+  /** Moves the focus itself once the menu has closed, instead of the ⋯ taking it back. */
+  focusAfter?: () => void;
 }
 
 export interface SplitItem {

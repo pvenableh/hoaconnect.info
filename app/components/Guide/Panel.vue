@@ -9,7 +9,8 @@ import { fillGuide, guidesFor, lawFoot } from "#core/shared/guides/select";
 import { SCREEN_NAMES } from "#core/shared/guides/index";
 import type { GuideScreen } from "#core/shared/guides/types";
 
-const props = defineProps<{ screen: GuideScreen }>();
+const props = defineProps<{ screen: GuideScreen; /** No button here: a menu opens it (`show`). */ menu?: boolean }>();
+const emit = defineEmits<{ closed: [] }>();
 
 const { contextFor, load, off, showAgain, orgId } = useGuides();
 const { buildOrgPath } = useOrgNavigation();
@@ -33,8 +34,9 @@ function show() {
   open.value = true;
 }
 watch(open, (now) => {
-  if (!now) nextTick(() => trigger.value?.$el?.focus?.());
+  if (!now) nextTick(() => (props.menu ? emit("closed") : trigger.value?.$el?.focus?.()));
 });
+defineExpose({ show, available: computed(() => guides.value.length > 0) });
 function go(path: string) {
   open.value = false;
   navigateTo(buildOrgPath(path));
@@ -50,6 +52,7 @@ const [DefineBody, ReuseBody] = createReusableTemplate();
 <template>
   <template v-if="guides.length">
     <AppButton
+      v-if="!menu"
       ref="trigger"
       variant="ghost"
       :size="isCompact ? 'icon' : 'sm'"
