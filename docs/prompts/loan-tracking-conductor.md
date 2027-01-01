@@ -1,8 +1,20 @@
 # Prompt: conductor for the loan tracking plan
 
-Model: **Sonnet** for the conductor. Sessions run on the model in the plan's §12.1 (Opus or Sonnet; Haiku for the two read-only sweeps). Never Fable.
+**Both runs finished on 2026-12-31** (plan §13). Read "What the runs taught" before reusing either block.
+
+Model: **Opus** for a conductor whose plan has Opus sessions, since the app will not start a session above the conductor's model. Sessions run on the model in the plan's §12.1 (Opus or Sonnet; Haiku for the two read-only sweeps). Never Fable.
 
 Start each run in the desktop app itself, not over Remote Control (chained session starts are refused there). For run 2, keep the app open and the Mac plugged in and awake.
+
+## What the runs taught
+
+- **Peter starts the conductor himself** and types the sentence into it. A conductor that another session started was refused every session start.
+- **Over Remote Control,** a session start is refused on a turn that only a session's report began. Each next session needs a message from Peter, such as `continue`.
+- **An Opus session from a Sonnet conductor:** start it with a first turn of "reply ready and do nothing", set its model, then send the brief. A switch applies from the next turn only.
+- **Give every section a package.** §4.2's contractor draw was in no "Read" column and was nearly left out.
+- **Screen looks get dropped.** Four build sessions skipped the 375 and 1280 look, so no screen was seen until the walk. Make it part of each package's done, or budget for it in the review.
+- **Walks share the live server.** Sign in one account at a time, keep one browser session, and stop at the first 502. Directus went down twice just after four sign-ins at once; the cause is not proven.
+- **Tests that depend on today's date** fail late in the month or year. Check a failure with the clock moved before blaming the build.
 
 ## Run 1: the design, the schema script and the loan maths, up to gate A
 
