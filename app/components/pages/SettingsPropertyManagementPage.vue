@@ -651,7 +651,7 @@ watch(orgId, () => {
         <div v-else-if="activeTab === 'vendors'" class="space-y-6">
           <VendorsTidy v-if="orgId" :org-id="orgId" :version="tidyVersion" />
           <AppCard>
-            <div class="p-6flex flex-row items-start justify-between gap-3">
+            <div class="p-6 flex flex-row items-start justify-between gap-3">
               <div>
                 <CardTitle>Vendor directory</CardTitle>
                 <CardDescription>Attorney, accountant, management, elevator, landscaping, and more.</CardDescription>
@@ -757,7 +757,7 @@ watch(orgId, () => {
 
         <div v-else-if="activeTab === 'managers'" class="space-y-6">
           <AppCard>
-            <div class="p-6flex flex-row items-start justify-between gap-3">
+            <div class="p-6 flex flex-row items-start justify-between gap-3">
               <div>
                 <CardTitle>Property managers</CardTitle>
                 <CardDescription>Management staff who can log in. Grant only the actions each manager needs.</CardDescription>
