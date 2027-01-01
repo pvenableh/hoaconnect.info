@@ -18,10 +18,21 @@ export type { HeaderMoreItem };
 
 defineProps<{ items: HeaderMoreItem[]; allWidths?: boolean }>();
 
+let focusAfter: (() => void) | undefined;
+
 const pick = (item: HeaderMoreItem) => {
+  focusAfter = item.focusAfter;
   if (item.onSelect) item.onSelect();
   else if (item.to) navigateTo(item.to);
 };
+
+function onCloseAutoFocus(event: Event) {
+  const move = focusAfter;
+  focusAfter = undefined;
+  if (!move) return;
+  event.preventDefault();
+  void nextTick(move);
+}
 </script>
 
 <template>
@@ -39,17 +50,19 @@ const pick = (item: HeaderMoreItem) => {
         <template v-if="!allWidths">More</template>
       </AppButton>
     </DropdownMenuTrigger>
-    <AppDropdownMenuContent align="end" class="min-w-56">
+    <AppDropdownMenuContent align="end" class="min-w-56" @close-auto-focus="onCloseAutoFocus">
       <DropdownMenuItem
         v-for="item in items"
         :key="item.label"
         class="min-h-[44px] cursor-pointer gap-2"
         :class="item.danger ? 'text-destructive focus:text-destructive' : ''"
         :data-testid="item.testid"
+        :disabled="item.disabled"
         @select="pick(item)"
       >
         <Icon v-if="item.icon" :name="item.icon" class="size-4" :class="item.danger ? '' : 'text-muted-foreground'" />
         {{ item.label }}
+        <AiSpendMark v-if="item.spendsAi" inert class="ml-auto" />
       </DropdownMenuItem>
     </AppDropdownMenuContent>
   </DropdownMenu>

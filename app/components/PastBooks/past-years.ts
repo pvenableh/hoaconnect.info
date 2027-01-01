@@ -193,6 +193,16 @@ export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: Pas
   { key: "question", label: "Has an open question", keep: (r) => !!r.questions?.length },
 ];
 
+/**
+ * A row still waiting on someone: not labelled, needing a look, or still to
+ * explain (docs/plan-past-years-simpler.md). A row that is all three counts once.
+ */
+export function isToDo(row: PastRow): boolean {
+  const keeps = (key: ViewKey) => VIEWS.find((v) => v.key === key)!.keep(row);
+  return keeps("unlabelled") || keeps("look") || keeps("explain");
+}
+export const toDoCount = (rows: readonly PastRow[]): number => rows.filter(isToDo).length;
+
 /** Views whose tab shows only while they hold a row, or are open. */
 export const VIEWS_WHEN_ANY: ReadonlySet<ViewKey> = new Set(["nohome", "notes", "question"]);
 
