@@ -11,6 +11,7 @@
  * Start-from, the tidying of edited lines and what changed between two sets of
  * lines are here too. Pure: no Directus, no clock.
  */
+import { EXPENSE_CATEGORY_KEYS } from "./categories";
 
 /** One `budget_lines` row as the reader needs it. Directus decimals arrive as strings. */
 export interface BudgetLineLike {
@@ -114,8 +115,15 @@ export interface BudgetLine {
 /** The parts of the finances reader's answer a budget starts from (`buildFinances`, board viewer). */
 export interface ActualsForBudget {
   byCategory: ReadonlyArray<{ category: string; total: number }>;
-  incomeByType: ReadonlyArray<{ group: string; total: number }>;
+  incomeByType: ReadonlyArray<{ key?: string; group: string; total: number }>;
 }
+
+/** Past Years money nobody has labelled yet: no budget line can hold it. */
+const NOT_LABELLED = "not_labelled";
+const BUDGET_EXPENSES: ReadonlySet<string> = new Set(EXPENSE_CATEGORY_KEYS);
+
+/** What a budget started from these figures leaves out because it is not labelled: money out, in dollars. */
+export const unlabelledSpending = (actuals: ActualsForBudget): number => actuals.byCategory.find((r) => r.category === NOT_LABELLED)?.total ?? 0;
 
 /**
  * Lines as they are stored: one per kind and category, in cents. Typed months
@@ -136,13 +144,17 @@ export function normalizeBudgetLines(lines: ReadonlyArray<BudgetLineLike>): Budg
   return [...out.values()];
 }
 
-/** Last year's actual figures as a budget: each amount spread evenly. A category that netted nothing or less is left out. */
+/**
+ * Last year's actual figures as a budget: each amount spread evenly. A category
+ * that netted nothing or less is left out, and so is what a past year adds to
+ * the list: money not labelled yet, and refunds to owners.
+ */
 export function linesFromActuals(actuals: ActualsForBudget): BudgetLine[] {
   const income = new Map<string, number>();
-  for (const r of actuals.incomeByType) income.set(r.group, (income.get(r.group) ?? 0) + toCents(r.total));
+  for (const r of actuals.incomeByType) if (r.key !== NOT_LABELLED) income.set(r.group, (income.get(r.group) ?? 0) + toCents(r.total));
   return normalizeBudgetLines([
     ...[...income].map(([category, c]) => ({ kind: "income", category, amount: c / 100 })),
-    ...actuals.byCategory.map((r) => ({ kind: "expense", category: r.category, amount: r.total })),
+    ...actuals.byCategory.filter((r) => BUDGET_EXPENSES.has(r.category)).map((r) => ({ kind: "expense", category: r.category, amount: r.total })),
   ]);
 }
 

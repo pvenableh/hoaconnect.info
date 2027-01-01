@@ -2,7 +2,7 @@
  * POST /api/org/money/budgets — { orgId, year, fund?, from } makes the draft
  * budget of one fiscal year and fund (docs/plan-finance-dashboard.md §5a).
  * `from` fills its lines: last year's actual figures (the finances reader's,
- * `buildFinances`), last year's budget, or nothing. An admin or the Treasurer.
+ * `buildFinances`, Past Years' statement months included), last year's budget, or nothing. An admin or the Treasurer.
  * Operating's "Bank and processing fees" starts from the fee estimate (docs/spec-payout-clarity.md §7.2).
  * One budget per year and fund (`scope_key`, 409); Operating is stored with no
  * fund.
@@ -10,7 +10,9 @@
 import { createItems, deleteItem } from "@directus/sdk";
 import { z } from "zod";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
-import { startFromLines } from "#core/shared/finance/budget";
+import { startFromLines, unlabelledSpending } from "#core/shared/finance/budget";
+import { booksStartFrom, booksStartSpecs } from "#core/shared/bank/past-rows";
+import { pastYearsSpec, readStatementYears, statementYearsOf } from "#core/server/utils/statement-years";
 import { buildFinances } from "#core/shared/reporting/finances";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
@@ -62,7 +64,11 @@ export default defineEventHandler(async (event) => {
   let actuals = null;
   if (from === "actuals") {
     // A second read, only for this: every other budget route needs no money rows.
-    const rows = (await readItemsBatch(financeRowSpecs(orgId) as any)) as Record<string, any[]>;
+    const rows = (await readItemsBatch({ ...financeRowSpecs(orgId), ...booksStartSpecs(orgId), pastYears: pastYearsSpec(orgId) } as any)) as Record<string, any[]>;
+    // As the Finances page reads last year: a month before the books' start is its bank statements'.
+    const booksStart = booksStartFrom(rows);
+    const years = statementYearsOf(rows.pastYears, "board", ctx.startMonth, booksStart).filter((y) => y.year === year - 1);
+    const past = years.length ? await readStatementYears(orgId, years, "board", ctx.startMonth, ctx.operatingId, booksStart) : null;
     actuals = buildFinances({
       viewer: "board",
       mode: modeOfOrg(ctx.org as never, isStripeLiveMode()),
@@ -73,6 +79,9 @@ export default defineEventHandler(async (event) => {
       today: ctx.today,
       year: year - 1,
       fund: String(fund.id),
+      booksStart,
+      pastYears: past?.years,
+      totalsOnly: !gateOn(ctx.org, "expenses"),
       // Online payment fees the community covered are last year's spending too (docs/spec-payout-clarity.md §6.2);
       // with an estimate they are left out, and the estimate stands in for them (§7.2).
       coveredFees: bankFeesCents == null ? coveredFeesOf(rows.transactions, { operatingFundId: ctx.operatingId ?? null, timeZone: orgTimeZone(ctx.org as never) }) : [],
@@ -110,5 +119,5 @@ export default defineEventHandler(async (event) => {
       throw e;
     }
   }
-  return { budget: { ...budgetOut(ctx, row), lines }, nothingRecorded };
+  return { budget: { ...budgetOut(ctx, row), lines }, nothingRecorded, notLabelled: actuals ? unlabelledSpending(actuals) : 0 };
 });

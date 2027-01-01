@@ -15,6 +15,8 @@ let ledger: any[];
 let writes: any[];
 let created: any[];
 let body: any;
+/** Past Years' statements: what the second and third reads answer. */
+let past: { start: string | null; years: any[]; rows: any[]; lines: any[] };
 
 vi.mock("@directus/sdk", async (orig) => ({
   ...((await orig()) as object),
@@ -42,6 +44,7 @@ beforeEach(async () => {
   ledger = [];
   writes = [];
   created = [];
+  past = { start: null, years: [], rows: [], lines: [] };
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-12-12T15:00:00Z"));
   vi.stubGlobal("defineEventHandler", (fn: any) => fn);
@@ -80,8 +83,12 @@ beforeEach(async () => {
   vi.stubGlobal("isHoaAdminRole", (r: unknown) => r === "role-admin");
   vi.stubGlobal("isPropertyManagerRole", (r: unknown) => r === "role-pm");
   vi.stubGlobal("readItemsBatch", async (specs: Record<string, any>) => {
+    if (specs.imports) return { rows: past.rows, lines: past.lines, imports: [] };
     if (!specs.members) {
       return {
+        startOrg: [{ id: LENOX, books_start_date: past.start }],
+        startOpening: [],
+        pastYears: past.years,
         allocations: [{ kind: "payment", amount: "300.00", date: "2026-02-01", fund: null, payment_request: { id: "c-1", request_type: "monthly_dues" }, transaction: null }],
         expenses: [{ id: "e-1", status: "paid", title: "Mowing", amount: "120.00", category: "landscaping", fund: null, paid_date: "2026-03-01" }],
       };
@@ -162,6 +169,37 @@ describe("start from", () => {
       { kind: "income", category: "dues", amount: 300, months: null },
       { kind: "expense", category: "landscaping", amount: 120, months: null },
     ]);
+  });
+
+  it("a year kept in Past Years counts, each month once, and says what is not labelled", async () => {
+    treasurer();
+    budgets = [];
+    past = {
+      start: "2026-03-01",
+      years: [{ year: 2026 }, { year: 2025 }],
+      rows: [
+        { id: "r-1", date: "2026-01-09", amount: "-972.00", account: "a-1" },
+        { id: "r-2", date: "2026-01-10", amount: "-50.00", account: "a-1" },
+        { id: "r-3", date: "2026-01-11", amount: "-75.00", account: "a-1" },
+        { id: "r-5", date: "2026-03-01", amount: "-120.00", account: "a-1" },
+        { id: "r-4", date: "2025-02-11", amount: "-999.00", account: "a-1" },
+      ],
+      lines: [
+        { row: "r-1", amount: "-972.00", kind: "expense", category: "utilities", confirmed_by: "u-1" },
+        { row: "r-3", amount: "-75.00", kind: "owner_refund", confirmed_by: "u-1" },
+        { row: "r-5", amount: "-120.00", kind: "expense", category: "landscaping", confirmed_by: "u-1" },
+        { row: "r-4", amount: "-999.00", kind: "expense", category: "insurance", confirmed_by: "u-1" },
+      ],
+    };
+    const made = await create("actuals", 2027);
+    // January is the statements'. March is in both, and is the books': its mowing counts once.
+    expect(made.budget.lines).toEqual([
+      { kind: "income", category: "dues", amount: 300, months: null },
+      { kind: "expense", category: "utilities", amount: 972, months: null },
+      { kind: "expense", category: "landscaping", amount: 120, months: null },
+    ]);
+    expect(made.notLabelled).toBe(50);
+    expect(made.nothingRecorded).toBe(false);
   });
 
   it("one budget per year and fund", async () => {

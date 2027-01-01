@@ -294,7 +294,9 @@ names each expense as it was recorded; it is a record of events and gives no yea
 ### 6.7 Nothing else reads typed months
 
 Balances, statements, notices, aging, the books check, the bookkeeper's pack and Past Years never
-read `month_totals`. A budget started from last year's spending reads recorded money only.
+read `month_totals`. A budget started from last year's spending reads recorded money, and Past Years'
+statement months before the books' start (2027-01-01); typed months stay out. Money not labelled yet is
+left out of the lines and named to whoever started the budget.
 
 ### 6.8 Routes and reads
 

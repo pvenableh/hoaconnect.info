@@ -134,13 +134,14 @@ const start = (from: BudgetSource) =>
   saving.run(from, async () => {
     if (!data.value) return;
     try {
-      const res = await $fetch<{ budget: Budget; nothingRecorded: boolean }>("/api/org/money/budgets", {
+      const res = await $fetch<{ budget: Budget; nothingRecorded: boolean; notLabelled: number }>("/api/org/money/budgets", {
         method: "POST",
         body: { orgId: selectedOrgId.value, year: data.value.year, fund: fund.value?.id ?? null, from },
       });
       // The first budget of a community with no funds yet creates them.
       pickedFund.value = res.budget.fundId;
       await refresh();
+      if (res.notLabelled) toast.info(`${usd(res.notLabelled)} spent in ${lastYear.value} is not labelled in Past Years yet, so it is not in this budget.`);
       if (from === "blank" || res.nothingRecorded || !res.budget.lines.length) {
         editing.value = true;
         if (res.nothingRecorded) toast.info(`Nothing was recorded in ${lastYear.value}. Type the figures in.`);
