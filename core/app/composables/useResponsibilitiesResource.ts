@@ -54,11 +54,11 @@ export function useResponsibilitiesResource(orgId: Ref<string | null | undefined
   const def: ResourceDefinition<RegisterRow> = {
     key: "responsibilities",
     panel: "responsibility",
-    load: async (id) => {
+    load: async (id, current) => {
       const res = await $fetch<RegisterResponse>("/api/org/responsibilities", {
         query: { orgId: id, asOf: asOf.value || registerToday() },
       });
-      meta.value = { asOf: res.asOf, visibility: res.visibility, viewer: res.viewer };
+      if (current()) meta.value = { asOf: res.asOf, visibility: res.visibility, viewer: res.viewer };
       return res.responsibilities;
     },
     search: registerSearchText,

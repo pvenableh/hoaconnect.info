@@ -242,15 +242,18 @@ const showAsk = computed(() => showAssistant.value && canUseAi("assistant"));
 
 // Keep the AI-review badge fresh for staff who can act on them.
 const selectedOrgIdForAi = useScreenOrgId();
+const aiBadge = useAiPendingBadge();
 async function refreshAiPending() {
+  const org = selectedOrgIdForAi.value;
+  aiBadge.claim(org);
   await loadAiAccess();
-  if (!canUseAi("notices")) aiPendingCount.value = 0;
-  if (!showAssistant.value || !canUseAi("notices") || !selectedOrgIdForAi.value) return;
+  if (!canUseAi("notices")) aiBadge.put(org, 0);
+  if (!showAssistant.value || !canUseAi("notices") || !org) return;
   try {
     const r = await $fetch<{ count: number }>("/api/ai/actions/pending-count", {
-      query: { orgId: selectedOrgIdForAi.value },
+      query: { orgId: org },
     });
-    aiPendingCount.value = r.count ?? 0;
+    aiBadge.put(org, r.count ?? 0);
   } catch {
     /* leave as-is */
   }

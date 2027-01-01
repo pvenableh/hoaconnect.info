@@ -50,7 +50,8 @@ export interface ResourceDefinition<Row> {
   /** Panel registry type that shows one row. */
   panel?: string;
   rowKey?: (row: Row) => string;
-  load: (orgId: string) => Promise<Row[]>;
+  /** `current()` turns false once the list is another community's: set nothing shared after that. */
+  load: (orgId: string, current: () => boolean) => Promise<Row[]>;
   search?: (row: Row) => (string | null | undefined)[];
   /** The one segmented status filter. The first entry is the default. */
   statuses?: ResourceStatus<Row>[];
@@ -136,6 +137,12 @@ interface ResourceCache<Row> {
 
 /** One in-flight load per key, so an index and its panel mounting together fetch once. */
 const inflight = new Map<string, Promise<void>>();
+/**
+ * The community each shared list is for: the last page to open it, or to change
+ * community. A page on its way out keeps its own community (useScreenOrgId), so
+ * its `orgId` cannot tell that the list now belongs to the next page's: this can.
+ */
+const wanted = new Map<string, string>();
 
 /**
  * The handle. Typed by hand rather than inferred from `reactive()`, whose
@@ -206,6 +213,9 @@ export function useResource<Row>(
   async function refresh(): Promise<void> {
     const orgId = opts.orgId.value;
     if (!orgId) return;
+    // A save that ends after its page was left must not take the list back.
+    if ((wanted.get(def.key) ?? orgId) !== orgId) return;
+    const current = () => (wanted.get(def.key) ?? orgId) === orgId && opts.orgId.value === orgId;
     const flightKey = `${def.key}:${orgId}`;
     const running = inflight.get(flightKey);
     if (running) return running;
@@ -213,11 +223,12 @@ export function useResource<Row>(
       cache.value.pending = true;
       cache.value.error = null;
       try {
-        const rows = await def.load(orgId);
+        const rows = await def.load(orgId, current);
         // The org changed while this was in flight: its rows are not this org's.
-        if (opts.orgId.value !== orgId) return;
+        if (!current()) return;
         cache.value = { orgId, rows, loaded: true, pending: false, error: null };
       } catch (e) {
+        if (!current()) return;
         cache.value.pending = false;
         cache.value.error = failureReason(e, "Could not load");
       }
@@ -237,6 +248,7 @@ export function useResource<Row>(
       (orgId, prev) => {
         if (!orgId) return;
         if (orgId !== prev) selected.value = [];
+        wanted.set(def.key, orgId);
         if (opts.reuse && cache.value.loaded && cache.value.orgId === orgId) return;
         void refresh();
       },

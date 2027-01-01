@@ -37,10 +37,10 @@ export function useScreenOrg(at?: AddressOf) {
   const savedOrg = computed<any | null>(() => (savedOrgId.value && list.value.find((m) => m?.organization?.id === savedOrgId.value)) || null);
 
   /** What the address rule needs, now. */
-  const input = () => {
+  const input = (slug = slugOf(route)) => {
     const role = (user.value as any)?.role;
     return {
-      slug: slugOf(route),
+      slug,
       memberships: list.value,
       globalRoleId: ((typeof role === "object" && role !== null ? role.id : role) ?? null) as string | null,
       appAdminRoleId: (config.public.directusRoleAppAdmin as string | undefined) ?? null,
@@ -48,13 +48,17 @@ export function useScreenOrg(at?: AddressOf) {
   };
 
   /** The membership the page works under, or null. */
-  const membership = computed<any | null>(() => {
-    const slug = slugOf(route);
-    return slug ? membershipAtAddress({ ...input(), viewed: standIns.value[slug] }) : savedOrg.value;
-  });
-  const orgId = computed<string | null>(() => (slugOf(route) ? (membership.value?.organization?.id ?? null) : savedOrgId.value));
+  const membershipAt = (slug: string | null) =>
+    slug ? membershipAtAddress({ ...input(slug), viewed: standIns.value[slug] }) : savedOrg.value;
+  const membership = computed<any | null>(() => membershipAt(slugOf(route)));
+  /** The community of an address other than this one (a page being opened). */
+  const orgIdAt = (to: AddressOf): string | null => {
+    const slug = slugOf(to);
+    return slug ? (membershipAt(slug)?.organization?.id ?? null) : savedOrgId.value;
+  };
+  const orgId = computed<string | null>(() => orgIdAt(route));
 
-  return { orgId, membership, savedOrgId, savedOrg, standIns, input };
+  return { orgId, membership, orgIdAt, savedOrgId, savedOrg, standIns, input };
 }
 
 export const useScreenOrgId = (at?: AddressOf) => useScreenOrg(at).orgId;

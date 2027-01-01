@@ -46,6 +46,9 @@ interface RoleContextState {
 // requests).
 const inflight = new Map<string, Promise<void>>();
 let watching = false;
+// The community and person last asked about (client only). An answer for any
+// other came too late: it must not replace the context of the community on screen.
+let wanted = "";
 
 /** `at`: route middleware passes its `to` (see useScreenOrgId). */
 export const useRoleContext = (at?: AddressOf) => {
@@ -75,6 +78,7 @@ export const useRoleContext = (at?: AddressOf) => {
 
   const fetchOnce = async (orgId: string) => {
     const userId = userIdOf();
+    const late = () => userIdOf() !== userId || (!import.meta.server && wanted !== `${orgId}:${userId ?? ""}`);
     try {
       const res = await requestFetch<{
         context: RoleContext;
@@ -90,7 +94,7 @@ export const useRoleContext = (at?: AddressOf) => {
         { query: { orgId } }
       );
       // A late answer for someone who has since signed out is not the next person's.
-      if (userIdOf() !== userId) return;
+      if (late()) return;
       state.value = {
         orgId,
         userId,
@@ -106,7 +110,7 @@ export const useRoleContext = (at?: AddressOf) => {
       };
     } catch (e) {
       console.error("[useRoleContext] load failed:", e);
-      if (userIdOf() !== userId) return;
+      if (late()) return;
       state.value = { orgId, userId, context: null, actors: [], capabilities: [], billed: null, pages: null, ai: null, loaded: true };
     }
   };
@@ -114,10 +118,15 @@ export const useRoleContext = (at?: AddressOf) => {
   const load = async (force = false) => {
     const orgId = selectedOrgId.value;
     if (!orgId) return;
-    if (!force && state.value.loaded && state.value.orgId === orgId && (state.value.userId ?? null) === userIdOf()) return;
-    if (import.meta.server) return fetchOnce(orgId);
     // Per org and person: a fetch begun for the last person is never handed to the next.
     const key = `${orgId}:${userIdOf() ?? ""}`;
+    if (!import.meta.server) {
+      // A re-read after a save whose page was left: the next community's stands.
+      if (force && wanted && !wanted.startsWith(`${orgId}:`)) return;
+      wanted = key;
+    }
+    if (!force && state.value.loaded && state.value.orgId === orgId && (state.value.userId ?? null) === userIdOf()) return;
+    if (import.meta.server) return fetchOnce(orgId);
     const pending = inflight.get(key);
     if (pending) return pending;
     const p = fetchOnce(orgId).finally(() => inflight.delete(key));
@@ -150,15 +159,25 @@ export const useRoleContext = (at?: AddressOf) => {
     });
   }
 
+  // What is held counts only for the community on screen: the last one's hats
+  // must not dress this one while its own are read, or when there are none.
+  const mine = computed(() => (state.value.orgId === selectedOrgId.value ? state.value : null));
+
   return {
-    context: computed(() => state.value.context),
-    actors: computed(() => state.value.actors),
-    capabilities: computed(() => state.value.capabilities),
-    billed: computed(() => state.value.billed),
-    pages: computed(() => state.value.pages),
-    pastHelper: computed(() => state.value.pastHelper ?? null),
-    booksGrant: computed(() => state.value.booksGrant === true),
-    ai: computed(() => state.value.ai),
+    context: computed(() => mine.value?.context ?? null),
+    actors: computed(() => mine.value?.actors ?? []),
+    capabilities: computed(() => mine.value?.capabilities ?? []),
+    billed: computed(() => mine.value?.billed ?? null),
+    pages: computed(() => mine.value?.pages ?? null),
+    pastHelper: computed(() => mine.value?.pastHelper ?? null),
+    booksGrant: computed(() => mine.value?.booksGrant === true),
+    ai: computed(() => mine.value?.ai ?? null),
+    /**
+     * What is held, whichever community's. Only for a reader that checks
+     * `held.orgId` itself because it runs in route middleware, where the
+     * community on screen is still the one being left.
+     */
+    held: computed(() => state.value),
     refuseAi,
     ready,
     load,

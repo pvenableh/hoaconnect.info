@@ -61,6 +61,11 @@ export const useSelectedOrg = async (at?: AddressOf) => {
     () => null
   );
 
+  // Whose memberships the list holds, from the last read that worked; and how
+  // many reads have failed since (org-slug-sync tries once more; the layout says so).
+  const membershipsOf = useState<string | null>("membershipsOf", () => null);
+  const readFailures = useState<number>("membershipReadFailures", () => 0);
+
   // Sync selected org to session (client-side only)
   const syncToSession = (orgId: string) => {
     // Only sync on client side - SSR doesn't have session cookies properly hydrated
@@ -111,6 +116,8 @@ export const useSelectedOrg = async (at?: AddressOf) => {
       const cachedData = nuxtApp.payload.data?.["user-members"];
       if (
         lastFetchedUserId.value === user.value.id &&
+        // The list is this person's: while theirs is being read it is still the last one's.
+        membershipsOf.value === user.value.id &&
         cachedData &&
         Array.isArray(cachedData) &&
         cachedData.length > 0
@@ -226,7 +233,8 @@ export const useSelectedOrg = async (at?: AddressOf) => {
         // Guarded on membership so browsing another org's public page never
         // hijacks the user's selection. (Client-side org navigation is kept in
         // sync by plugins/org-slug-sync.client.ts.)
-        const slugParam = route.params.slug as string | undefined;
+        // Route middleware's own useRoute() is the page being left: `at` is the address.
+        const slugParam = slugOf(at ?? route);
         if (slugParam && Array.isArray(result)) {
           const slugMembership = result.find(
             (m: any) => m?.organization?.slug === slugParam
@@ -245,12 +253,18 @@ export const useSelectedOrg = async (at?: AddressOf) => {
 
         nuxtApp.runWithContext(() => {
           isInitialized.value = true;
+          membershipsOf.value = user.value?.id ?? null;
+          readFailures.value = 0;
         });
 
         return result || [];
       } catch (error) {
         console.error("[useSelectedOrg] Error fetching memberships:", error);
-        return [];
+        readFailures.value += 1;
+        // A re-read that fails takes nobody out of the page they are on: the
+        // same person's last list stands. Never another person's.
+        const held = nuxtApp.payload.data?.["user-members"];
+        return membershipsOf.value === user.value?.id && Array.isArray(held) ? held : [];
       }
     },
     {
@@ -454,6 +468,8 @@ export const useSelectedOrg = async (at?: AddressOf) => {
     memberships: computed(() => memberships.value || []),
     setOrganization,
     refreshMemberships: forceRefreshMemberships,
+    /** Membership reads that failed since the last one that worked. */
+    readFailures,
     hasMultipleOrgs: computed(
       () =>
         (Array.isArray(memberships.value) ? memberships.value.length : 0) > 1

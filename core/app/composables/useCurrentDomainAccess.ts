@@ -95,7 +95,7 @@ export const useCurrentDomainAccess = () => {
   // The server's context, when it is loaded for the org on screen.
   const role = useRoleContext();
   const serverContext = computed(() => {
-    const ctx = role.context.value;
+    const ctx = role.held.value.context;
     return ctx && ctx.orgId && ctx.orgId === currentDomainOrgId.value ? ctx : null;
   });
 

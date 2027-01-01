@@ -180,11 +180,13 @@ export const useOrgStorage = () => {
     file: File,
     opts: { folderId?: string; source?: StorageSource; title?: string } = {}
   ) => {
+    // Before the wait: a file goes to the community it was picked in.
+    const org = orgId();
     const ready = await fitForUpload(file, { emailSafe: true });
     if (ready.error !== undefined) throw new Error(ready.error);
     const fd = new FormData();
     fd.append("file", ready.file);
-    if (orgId()) fd.append("orgId", orgId()!);
+    if (org) fd.append("orgId", org);
     if (opts.folderId) fd.append("folderId", opts.folderId);
     if (opts.source) fd.append("source", opts.source);
     if (opts.title) fd.append("title", opts.title);

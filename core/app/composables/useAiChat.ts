@@ -64,6 +64,18 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
     messages.value = [];
   }
 
+  // The panel outlives the page: one community's conversation is not carried into
+  // the next, and a reply still streaming writes to the thread that was left.
+  watch(
+    () => orgId.value,
+    (now, before) => {
+      if (!before || now === before) return;
+      reset();
+      conversations.value = [];
+      focusedEntityKey.value = null;
+    },
+  );
+
   /**
    * Resume the thread for whatever the user is currently looking at. When the
    * page has set an entity focus (member/vendor/project/ticket…), load that
@@ -76,12 +88,14 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
     const entityId = ctx.entityId;
     const key = entityType && entityId ? `${entityType}:${entityId}` : null;
     focusedEntityKey.value = key;
-    if (!key || !orgId.value) return false;
+    const org = orgId.value;
+    if (!key || !org) return false;
     try {
       const res = await $fetch<{ conversations: ConversationSummary[] }>(
         "/api/ai/conversations/by-entity",
-        { query: { orgId: orgId.value, entityType, entityId } }
+        { query: { orgId: org, entityType, entityId } }
       );
+      if (orgId.value !== org) return true;
       const latest = res.conversations?.[0];
       if (latest) {
         await loadConversation(latest.id);
@@ -89,30 +103,33 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
         reset();
       }
     } catch {
-      reset();
+      if (orgId.value === org) reset();
     }
     return true;
   }
 
   async function fetchConversations() {
-    if (!orgId.value) return;
+    const org = orgId.value;
+    if (!org) return;
     try {
       const res = await $fetch<{ conversations: ConversationSummary[] }>("/api/ai/conversations", {
-        query: { orgId: orgId.value },
+        query: { orgId: org },
       });
-      conversations.value = res.conversations || [];
+      if (orgId.value === org) conversations.value = res.conversations || [];
     } catch {
-      conversations.value = [];
+      if (orgId.value === org) conversations.value = [];
     }
   }
 
   async function loadConversation(id: string) {
-    if (!orgId.value) return;
+    const org = orgId.value;
+    if (!org) return;
     try {
       const res = await $fetch<{
         conversation: ConversationSummary;
         messages: { id: string; role: "user" | "assistant"; content?: string | null; model?: string | null }[];
-      }>("/api/ai/messages", { query: { orgId: orgId.value, conversationId: id } });
+      }>("/api/ai/messages", { query: { orgId: org, conversationId: id } });
+      if (orgId.value !== org) return;
       conversationId.value = res.conversation.id;
       const rows = res.messages || [];
       messages.value = rows.map((m, i) => ({
@@ -125,7 +142,7 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
       }));
     } catch {
       // Unknown/foreign conversation — start fresh rather than error.
-      reset();
+      if (orgId.value === org) reset();
     }
   }
 
@@ -140,7 +157,8 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
     text: string,
     opts: { route?: "reason"; carry?: string | null } = {},
   ): Promise<{ credits: number; balanceCredits: number | null; actions: any[] }> {
-    if (!orgId.value) throw new Error("No organization selected");
+    const org = orgId.value;
+    if (!org) throw new Error("No organization selected");
     const trimmed = text.trim();
     if (!trimmed) return { credits: 0, balanceCredits: 0, actions: [] };
 
@@ -181,7 +199,7 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          orgId: orgId.value,
+          orgId: org,
           conversationId: conversationId.value,
           message: trimmed,
           tier: tier.value,
@@ -231,7 +249,7 @@ export function useAiChat(orgId: Ref<string | null | undefined>) {
             continue;
           }
           if (msg.type === "meta") {
-            conversationId.value = msg.conversationId;
+            if (orgId.value === org) conversationId.value = msg.conversationId;
           } else if (msg.type === "delta") {
             take(String(msg.text ?? ""));
           } else if (msg.type === "action") {

@@ -36,10 +36,10 @@ export function useNavContext() {
   // The server context counts only for the org on screen: the selected org can
   // lag behind the slug for a visitor who is not a member here.
   const server = computed(() => {
-    const ctx = role.context.value;
+    const ctx = role.held.value.context;
     return ctx && ctx.orgId && ctx.orgId === access.currentDomainOrgId.value ? ctx : null;
   });
-  const capabilities = computed<Capability[]>(() => (server.value ? role.capabilities.value : []));
+  const capabilities = computed<Capability[]>(() => (server.value ? role.held.value.capabilities : []));
   // Messages (the header's old `showChat`): admins, board seats, and anyone
   // invited into a channel here. Nav.vue refreshes the membership lookup.
   const { hasChannelMembership } = useChannelAccess();
@@ -51,19 +51,19 @@ export function useNavContext() {
     residency: access.currentDomainResidency.value,
     isEnabled,
     orgFlag: (flag: string) => (activeHoa.value as Record<string, unknown> | null)?.[flag] !== false,
-    billed: server.value ? role.billed.value : null,
+    billed: server.value ? role.held.value.billed : null,
     // The community's pages (docs/spec-pages.md, "Nav"): the list's entry and
     // the pinned pages ride on the server context.
-    pagesListed: server.value && role.pages.value ? role.pages.value.listed > 0 : null,
-    pinnedPages: server.value && role.pages.value ? pinnedPageEntries(role.pages.value.pinned) : [],
+    pagesListed: server.value && role.held.value.pages ? role.held.value.pages.listed > 0 : null,
+    pinnedPages: server.value && role.held.value.pages ? pinnedPageEntries(role.held.value.pages.pinned) : [],
     chat:
       access.isAdminOfCurrentDomain.value ||
       access.isBoardMemberOfCurrentDomain.value ||
       hasChannelMembership.value,
     // A past books helper (PB.11): Past Years while the grant holds.
-    pastHelper: server.value ? !!role.pastHelper.value : null,
+    pastHelper: server.value ? !!role.held.value.pastHelper : null,
     // A right over the books (docs/spec-month-close.md §7): Finances for an accountant or a manager with the billing grant.
-    booksGrant: server.value ? !!role.booksGrant.value : null,
+    booksGrant: server.value ? !!role.held.value.booksGrant : null,
     // A property manager the board lets manage helpers (PB.11a).
     pastManager: server.value ? server.value.hats.manager && managersMayGrantHelpers(activeHoa.value?.modules) : null,
   }));

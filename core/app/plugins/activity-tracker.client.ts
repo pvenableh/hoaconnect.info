@@ -28,7 +28,7 @@ export default defineNuxtPlugin(() => {
   );
 
   router.afterEach((to) => {
-    trackPageView(to.fullPath);
+    trackPageView(to.fullPath, to);
   });
 
   const flushBeacon = () => void flush(true);

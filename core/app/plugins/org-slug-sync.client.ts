@@ -13,12 +13,15 @@ export default defineNuxtPlugin(async () => {
   if (!loggedIn.value) return;
 
   const route = useRoute();
-  const { memberships, savedOrgId, setOrganization } = await useSelectedOrg();
+  const { memberships, savedOrgId, setOrganization, refreshMemberships, readFailures } = await useSelectedOrg();
 
   // After hydration, so a correction never changes what the server rendered.
   // `immediate`: a first load whose stored selection is another community's (or
   // one this account has left) is corrected too, not only later navigation.
   onNuxtReady(() => {
+    // The server's read failed (a token being renewed answers 401): without a list
+    // every page here would stay empty until the next navigation. Once more, no loop.
+    if (readFailures.value && !memberships.value.length) void refreshMemberships().catch(() => {});
     watch(
       [() => route.params.slug, memberships],
       ([slug]) => {

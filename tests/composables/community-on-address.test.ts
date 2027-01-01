@@ -1,4 +1,5 @@
 import { execSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { nextTick, reactive, ref, shallowReactive } from "vue";
 
@@ -264,7 +265,108 @@ describe("nav-gate (Past Years and the other Finances pages)", () => {
   });
 });
 
-it("nothing else reads the saved selection as the community on screen", () => {
-  const files = execSync(`grep -rlE "useState(<[^(]*>)?\\(.selectedOrgId" app core/app --include='*.ts' --include='*.vue'`, { encoding: "utf8" }).trim().split("\n").sort();
-  expect(files).toEqual(["core/app/composables/useScreenOrgId.ts", "core/app/composables/useSelectedOrg.ts"]);
+describe("a membership read that fails or is slow", () => {
+  const read = (user: string) => {
+    session.user = { id: user, role: "role-member" };
+    return firstLoad(TEST.slug);
+  };
+
+  it("a re-read that fails leaves the person on the page they are on, and is counted", async () => {
+    rows = [memberOf(TEST)];
+    await firstLoad(TEST.slug);
+    membersFail = true;
+    const again = await useSelectedOrg(routeFor(TEST.slug));
+    await again.refreshMemberships().catch(() => {});
+    expect(again.selectedOrgId.value).toBe(TEST.id);
+    expect(again.readFailures.value).toBeGreaterThan(0);
+    membersFail = false;
+    await again.refreshMemberships();
+    expect(again.readFailures.value).toBe(0);
+  });
+
+  it("never leaves the last person's communities to the next", async () => {
+    rows = [memberOf(TEST)];
+    await read("u1");
+    membersFail = true;
+    expect(await read("u2")).toMatchObject({ id: null, current: null, asked: null, isAdmin: false });
+  });
+
+  it("the next person's own list is read even when the last person's is still held", async () => {
+    rows = [memberOf(TEST)];
+    await read("u1");
+    // Another caller has begun u2's read: it is marked as asked for, and not back yet.
+    useState<string | null>("lastFetchedUserId").value = "u2";
+    rows = [];
+    expect(await read("u2")).toMatchObject({ id: null, asked: null });
+  });
+});
+
+it("a guard's read saves the community being opened, not the one being left", async () => {
+  rows = [memberOf(LENOX), memberOf(TEST)];
+  Object.assign(appRoute, routeFor(LENOX.slug));
+  await useSelectedOrg(routeFor(TEST.slug));
+  expect(saved()).toBe(TEST.id);
+});
+
+describe("an unread list after the server's render", () => {
+  const start = async () => {
+    vi.stubGlobal("defineNuxtPlugin", (f: any) => f);
+    vi.stubGlobal("useSelectedOrg", useSelectedOrg);
+    let ready!: () => void;
+    vi.stubGlobal("onNuxtReady", (f: any) => (ready = f));
+    Object.assign(appRoute, routeFor(TEST.slug));
+    await ((await import("#core/app/plugins/org-slug-sync.client")).default as any)();
+    return ready;
+  };
+  const settle = () => new Promise((r) => setTimeout(r, 0));
+
+  it("is read once more, and then the page has its community", async () => {
+    rows = [memberOf(TEST)];
+    membersFail = true;
+    const ready = await start();
+    expect(useScreenOrgId(appRoute as any).value).toBeNull();
+    membersFail = false;
+    ready();
+    await settle();
+    expect(useScreenOrgId(appRoute as any).value).toBe(TEST.id);
+  });
+
+  it("is not read over and over when that fails too", async () => {
+    membersFail = true;
+    const ready = await start();
+    const before = useState<number>("membershipReadFailures").value;
+    ready();
+    await settle();
+    await settle();
+    expect(useState<number>("membershipReadFailures").value).toBe(before + 1);
+  });
+});
+
+describe("nothing else reads the saved selection as the community on screen", () => {
+  const dirs = ["app", "core/app"];
+  const sources = execSync(`git ls-files -co --exclude-standard ${dirs.join(" ")}`, { encoding: "utf8", maxBuffer: 1 << 26 })
+    .split("\n")
+    .filter((f) => /\.(ts|vue)$/.test(f) && existsSync(f))
+    .map((f) => ({ file: f, code: readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/[^\n]*/g, "$1") }));
+  const using = (p: RegExp) => sources.filter(({ code }) => p.test(code)).map(({ file }) => file).sort();
+
+  const OWN = "core/app/composables/useScreenOrgId.ts";
+  const SELECTED = "core/app/composables/useSelectedOrg.ts";
+  // Who may: the switcher and the top bar (they name a way back to the person's own
+  // community), the notice and redirect for an account with no access, and the sync.
+  const SAVED_READERS = [
+    OWN,
+    SELECTED,
+    "app/components/App/Nav.vue",
+    "app/components/OrgSelector.vue",
+    "core/app/composables/nonMemberAdminNavigation.ts",
+    "core/app/plugins/org-slug-sync.client.ts",
+  ];
+
+  it.each<[string, RegExp, string[]]>([
+    // Any quotes, over any number of lines: useState<string | null>(\n  "selectedOrgId", ...
+    ["the shared state or the browser's copy of it", /[([,]\s*["'`]selectedOrgId["'`]/, [OWN, SELECTED]],
+    ["the session's copy", /\/api\/org\/selected/, [SELECTED]],
+    ["the saved selection the two composables hand out", /\bsavedOrg(Id)?\b/, SAVED_READERS.sort()],
+  ])("%s", (_what, pattern, allowed) => expect(using(pattern)).toEqual(allowed));
 });

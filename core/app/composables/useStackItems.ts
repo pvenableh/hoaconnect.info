@@ -431,8 +431,11 @@ export function useStackItems(
    * page does is allowed to cost the community credits.
    */
   async function loadHeadlines(): Promise<void> {
-    if (!orgId.value) return;
+    const org = orgId.value;
+    if (!org) return;
     await loadAiAccess();
+    // Another community's home has begun its own load since.
+    if (loadedFor.value !== org) return;
     if (!can("director")) {
       headlines.value = [];
       briefingSavedAt.value = null;
@@ -441,10 +444,12 @@ export function useStackItems(
     try {
       const res = await $fetch<{
         briefing: { points?: string[]; savedAt?: string | null } | null;
-      }>("/api/ai/director/briefing", { query: { orgId: orgId.value } });
+      }>("/api/ai/director/briefing", { query: { orgId: org } });
+      if (loadedFor.value !== org) return;
       headlines.value = Array.isArray(res?.briefing?.points) ? res.briefing!.points! : [];
       briefingSavedAt.value = res?.briefing?.savedAt || null;
     } catch {
+      if (loadedFor.value !== org) return;
       // No briefing is a normal state, not an error. Know shows what it has.
       headlines.value = [];
       briefingSavedAt.value = null;
@@ -464,6 +469,10 @@ export function useStackItems(
     if (!orgId.value) return;
     if (!force && loadedFor.value === orgId.value) return;
     loading.value = true;
+    if (loadedFor.value !== orgId.value) {
+      headlines.value = [];
+      briefingSavedAt.value = null;
+    }
     loadedFor.value = orgId.value;
     try {
       // Optimistic hides are only ever a bridge to the next read. Clearing them

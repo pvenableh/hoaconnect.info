@@ -46,19 +46,20 @@ export function useOrgItems<T = any>(
   // Current organization ID
   const orgId = computed(() => selectedOrgId.value)
 
+  /** The community to read or write. None on screen is refused: unfiltered, a read is every community's. */
+  function requireOrg(): string {
+    if (!orgId.value) throw new Error('No organization selected')
+    return orgId.value
+  }
+
+  const orgFilter = (filter?: Record<string, any>): Record<string, any> | undefined =>
+    autoFilter ? { ...filter, [orgField]: { _eq: requireOrg() } } : filter
+
   /**
    * Add org filter to query
    */
   function withOrgFilter(query: ItemsQuery = {}): ItemsQuery {
-    if (!autoFilter || !orgId.value) return query
-
-    return {
-      ...query,
-      filter: {
-        ...query.filter,
-        [orgField]: { _eq: orgId.value }
-      }
-    }
+    return autoFilter ? { ...query, filter: orgFilter(query.filter) } : query
   }
 
   /**
@@ -100,10 +101,10 @@ export function useOrgItems<T = any>(
     let itemData = data
 
     // Auto-inject organization ID
-    if (autoInject && orgId.value) {
+    if (autoInject) {
       itemData = {
         ...data,
-        [orgField]: orgId.value
+        [orgField]: requireOrg()
       }
     }
 
@@ -150,16 +151,14 @@ export function useOrgItems<T = any>(
    * Count items (with org filter)
    */
   async function count(filter?: Record<string, any>): Promise<number> {
-    const orgFilter = autoFilter && orgId.value
-      ? { ...filter, [orgField]: { _eq: orgId.value } }
-      : filter
+    const scoped = orgFilter(filter)
 
     if (enableCache) {
-      const cacheKey = `${collection}:count:${JSON.stringify(orgFilter)}`
-      return cache.getOrFetch(cacheKey, () => items.count(orgFilter), cacheTTL)
+      const cacheKey = `${collection}:count:${JSON.stringify(scoped)}`
+      return cache.getOrFetch(cacheKey, () => items.count(scoped), cacheTTL)
     }
 
-    return items.count(orgFilter)
+    return items.count(scoped)
   }
 
   /**
@@ -170,9 +169,7 @@ export function useOrgItems<T = any>(
   ) {
     return items.aggregate({
       ...query,
-      filter: autoFilter && orgId.value
-        ? { ...query.filter, [orgField]: { _eq: orgId.value } }
-        : query.filter
+      filter: orgFilter(query.filter)
     })
   }
 
@@ -192,12 +189,7 @@ export function useOrgItems<T = any>(
   }) {
     return useDirectusSubscription<T>(collection, {
       fields: subscriptionOptions?.fields,
-      filter: autoFilter && orgId.value
-        ? {
-            [orgField]: { _eq: orgId.value },
-            ...subscriptionOptions?.additionalFilter
-          }
-        : subscriptionOptions?.additionalFilter,
+      filter: orgFilter(subscriptionOptions?.additionalFilter),
       immediate: true
     })
   }
