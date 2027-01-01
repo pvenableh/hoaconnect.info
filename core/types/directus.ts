@@ -4759,6 +4759,10 @@ export interface PaymentExpense {
 	vendor_ref?: HoaVendor | string | null;
 	/** @description Recorded from a bank debit, already paid. */
 	paid_at_bank?: boolean;
+	/** @description The first day it covers, when it covers more than a month. */
+	covers_from?: string | null;
+	/** @description The last day it covers. Changes no total. */
+	covers_to?: string | null;
 }
 
 export interface PaymentMethod {

@@ -352,5 +352,5 @@ the odd cents on the last month.
 - **Monthly view.** Budget switches between Yearly and Monthly: each line's twelve months and the year. An even
   line is the year divided by twelve. Editing is in the yearly table.
 
-Until `pnpm add:covered-months --apply` has run and the layout is snapshotted, the two dates are neither read
-nor offered on an expense, and a write that names them is refused (409).
+The two dates were added on 2027-01-01 (`pnpm add:covered-months`). Where a schema lacks them they are neither
+read nor offered on an expense, and a write that names them is refused (409).
