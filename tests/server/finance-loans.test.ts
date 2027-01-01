@@ -8,7 +8,7 @@ import { loanFigures } from "#core/shared/loans/view";
 
 const line = (id: string, date: string, amount: number, kind: string, category: string | null = null) => ({ id, loan: "l-1", row: { id: `row-${id}`, date }, amount: -amount, kind, category, confirmed_by: "u-9", suggested_reason: null });
 const read = () => ({
-  loans: [{ id: "l-1", title: "Roof loan", purpose: "Replaced the roof", lender: { name: "First Harbor Bank" }, fund: "f-res", credit_limit: "600000.00", opening_owed: null, opening_owed_on: null, owner_visible: true, status: "active", start_date: "2026-03-03" }],
+  loans: [{ id: "l-1", title: "Roof loan", purpose: "Replaced the roof", lender: { company: "First Harbor Bank", name: null }, fund: "f-res", credit_limit: "600000.00", opening_owed: null, opening_owed_on: null, owner_visible: true, status: "active", start_date: "2026-03-03" }],
   loanTerms: [{ loan: "l-1", from_date: "2027-01-01", rate: 6.5, pays: "equal", payment: "6245.14", first_due: "2027-02-01", last_due: "2037-01-01", final_payment: null, day_count: "month", schedule: null }],
   loanEntries: [
     { id: "e-1", loan: { id: "l-1" }, kind: "draw", date: "2026-03-03", principal: "400000.00", voided_at: null },

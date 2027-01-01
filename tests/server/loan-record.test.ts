@@ -58,7 +58,7 @@ function as(role: string) {
 beforeEach(async () => {
   store = {
     hoa_organizations: [{ id: ORG, timezone: "America/New_York", books_start_date: null, owners_see_finances: true }],
-    hoa_vendors: [{ id: id(10), organization: ORG, name: "First Harbor Bank" }, { id: id(11), organization: OTHER }],
+    hoa_vendors: [{ id: id(10), organization: ORG, company: "First Harbor Bank" }, { id: id(11), organization: OTHER }],
     finance_funds: [{ id: id(21), organization: OTHER }],
     bank_accounts: [{ id: id(31), organization: OTHER }],
   };

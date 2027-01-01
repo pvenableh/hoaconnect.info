@@ -9,6 +9,7 @@
  * statements stop at the months shared with them.
  */
 import { loanFigures, toCents, type LoanFigures, type ViewLine } from "#core/shared/loans/view";
+import { vendorLabel } from "#core/shared/finance/vendors";
 import { fiscalMonths } from "#core/shared/reporting/finances";
 import { fiscalYearOf, fiscalYearRange } from "#core/shared/finance/reports";
 import type { FinancesViewer } from "#core/shared/reporting/finances";
@@ -33,7 +34,7 @@ export const financeLoanSpecs = (orgId: string) => {
   return {
     loans: {
       collection: "hoa_loans",
-      fields: ["id", "title", "purpose", "lender.name", "fund", "credit_limit", "opening_owed", "opening_owed_on", "owner_visible", "status", "start_date"],
+      fields: ["id", "title", "purpose", "lender.company", "lender.name", "fund", "credit_limit", "opening_owed", "opening_owed_on", "owner_visible", "status", "start_date"],
       filter: { ...filter, status: { _neq: "removed" } },
       sort: ["start_date"],
       limit: -1,
@@ -120,7 +121,7 @@ export function financeLoans(input: {
       ...(owner ? {} : { id: String(loan.id) }),
       title: loan.title,
       purpose: loan.purpose ?? null,
-      lender: loan.lender?.name && (!owner || input.ownersSeeVendors) ? { name: loan.lender.name } : null,
+      lender: loan.lender && (!owner || input.ownersSeeVendors) ? { name: vendorLabel(loan.lender) } : null,
       owed: figures.owed,
       borrowed: figures.borrowed,
       repaid: figures.repaid,

@@ -25,6 +25,7 @@ import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-u
 import { booksStartFrom, booksStartSpecs, FEED_ONLY } from "#core/shared/bank/past-rows";
 import { addDays } from "#core/shared/loans/days";
 import { readSchedule } from "#core/shared/loans/schedule-csv";
+import { vendorLabel } from "#core/shared/finance/vendors";
 import { principalInYear } from "#core/shared/loans/year-principal";
 import { balancesByMember } from "#core/shared/money/member-balance";
 import { OPEN_CHARGE_STATUSES } from "#core/server/utils/receivables";
@@ -43,7 +44,7 @@ const TERMS = "hoa_loan_terms";
 const ENTRIES = "hoa_loan_entries";
 const FILES = "hoa_loan_files";
 const LOAN_FIELDS = [
-  "id", "title", "purpose", "lender.id", "lender.name", "loan_mask", "fund.id", "fund.name", "credit_limit", "draw_until", "start_date", "opening_owed", "opening_owed_on",
+  "id", "title", "purpose", "lender.id", "lender.company", "lender.name", "loan_mask", "fund.id", "fund.name", "credit_limit", "draw_until", "start_date", "opening_owed", "opening_owed_on",
   "pay_from.id", "autopay_required", "deposit_required", "deposit_accounts", "deposit_note", "rate_if_broken", "early_note", "assessments_pledged", "owner_visible", "status",
 ];
 
@@ -210,8 +211,8 @@ async function contractorOf(orgId: string, body: Record<string, any>) {
   const who = textOf(body.contractor.who, 200, "Who was paid", true)!;
   const category = String(body.contractor.category ?? "");
   if (!(EXPENSE_CATEGORY_KEYS as readonly string[]).includes(category) || category === "loan_interest") refuse(400, "Choose a category.");
-  const rows = await read({ vendors: { collection: "hoa_vendors", fields: ["id", "name"], filter: inOrg(orgId), limit: -1 } });
-  const vendor = (rows.vendors ?? []).find((v) => String(v.name ?? "").trim().toLowerCase() === who.toLowerCase());
+  const rows = await read({ vendors: { collection: "hoa_vendors", fields: ["id", "company", "name"], filter: inOrg(orgId), limit: -1 } });
+  const vendor = (rows.vendors ?? []).find((v) => vendorLabel(v).trim().toLowerCase() === who.toLowerCase());
   return { who, category, vendorId: (vendor?.id ?? null) as string | null };
 }
 
@@ -226,7 +227,7 @@ async function writeEntry(event: H3Event, actor: LoanActor, loan: any, entry: Re
         interest: entry.interest ?? 0,
         fee: entry.fee ?? 0,
         fund: idOf(loan.fund),
-        lender: loan.lender ? { id: idOf(loan.lender)!, name: String(loan.lender.name) } : null,
+        lender: loan.lender ? { id: idOf(loan.lender)!, name: vendorLabel(loan.lender) } : null,
         reference,
       })
     : {};
@@ -351,7 +352,7 @@ async function loansWith(actor: LoanActor, loans: any[]) {
       loan.status === "active"
         ? loanWarnings({
             today: actor.today,
-            lenderName: loan.lender?.name ?? null,
+            lenderName: loan.lender ? vendorLabel(loan.lender) : null,
             startDate: String(loan.start_date).slice(0, 10),
             openingOwedOn: loan.opening_owed_on ? String(loan.opening_owed_on).slice(0, 10) : null,
             owed: figures.owed,
@@ -376,7 +377,7 @@ async function loansWith(actor: LoanActor, loans: any[]) {
       id: loan.id as string,
       title: loan.title as string,
       purpose: (loan.purpose ?? null) as string | null,
-      lender: loan.lender ? { id: idOf(loan.lender)!, name: loan.lender.name as string } : null,
+      lender: loan.lender ? { id: idOf(loan.lender)!, name: vendorLabel(loan.lender) } : null,
       fund: loan.fund ? { id: idOf(loan.fund)!, name: loan.fund.name as string } : null,
       payFrom: idOf(loan.pay_from),
       loanMask: (loan.loan_mask ?? null) as string | null,
@@ -425,7 +426,7 @@ export async function listLoans(event: H3Event, orgId: unknown) {
     loans: { collection: LOANS, fields: LOAN_FIELDS, filter: inOrg(actor.orgId, { status: { _neq: "removed" } }), sort: ["status", "start_date"], limit: -1 },
     ...(actor.canManage
       ? {
-          vendors: { collection: "hoa_vendors", fields: ["id", "name"], filter: inOrg(actor.orgId), sort: ["name"], limit: -1 },
+          vendors: { collection: "hoa_vendors", fields: ["id", "company", "name"], filter: inOrg(actor.orgId), sort: ["company", "name"], limit: -1 },
           funds: { collection: "finance_funds", fields: ["id", "name"], filter: inOrg(actor.orgId), sort: ["name"], limit: -1 },
           accounts: { collection: "bank_accounts", fields: ["id", "name", "mask"], filter: inOrg(actor.orgId), sort: ["name"], limit: -1 },
         }
@@ -437,7 +438,7 @@ export async function listLoans(event: H3Event, orgId: unknown) {
     booksStart: actor.booksStart,
     loans: await loansWith(actor, rows.loans ?? []),
     options: {
-      vendors: (rows.vendors ?? []).map((v) => ({ id: v.id as string, name: v.name as string })),
+      vendors: (rows.vendors ?? []).map((v) => ({ id: v.id as string, name: vendorLabel(v) })),
       funds: (rows.funds ?? []).map((f) => ({ id: f.id as string, name: f.name as string })),
       accounts: (rows.accounts ?? []).map((a) => ({ id: a.id as string, name: [a.name, a.mask ? `••${a.mask}` : ""].filter(Boolean).join(" ") })),
     },
@@ -468,7 +469,7 @@ export async function loanNotes(event: H3Event, orgId: unknown, from: unknown, t
   const actor = await loanActor(event, orgId);
   const rows = await read({ loans: { collection: LOANS, fields: LOAN_FIELDS, filter: inOrg(actor.orgId, { status: { _eq: "active" } }), limit: -1 } });
   const loans: any[] = rows.loans ?? [];
-  const pledged = loans.filter((l) => l.assessments_pledged && l.fund).map((l) => ({ fund: idOf(l.fund)!, lender: (l.lender?.name ?? "your lender") as string }));
+  const pledged = loans.filter((l) => l.assessments_pledged && l.fund).map((l) => ({ fund: idOf(l.fund)!, lender: l.lender ? vendorLabel(l.lender) : "your lender" }));
   const start = dayOf(from, "Start");
   const end = dayOf(to, "End");
   if (!start || !end || !loans.length) return { pledged, principal: null as number | null };

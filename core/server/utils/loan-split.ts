@@ -11,6 +11,7 @@ import { lockedMonthsIn, yearSpecs } from "#core/server/utils/past-year-rules";
 import { LINE_FIELDS, ROW_FIELDS, rowYearOf } from "#core/server/utils/past-lines";
 import { isPastRow } from "#core/shared/bank/row-lines";
 import { storedPayeeKey } from "#core/shared/bank/payee-key";
+import { vendorLabel } from "#core/shared/finance/vendors";
 import { planLoanRows, sourceWords, splitLines, type LoanRow, type SplitLoan } from "#core/shared/loans/split-rows";
 import { termsFrom, toCents } from "#core/shared/loans/view";
 import { isUuid } from "#core/shared/uuid";
@@ -49,7 +50,7 @@ export function splitLoanOf(loan: any, terms: readonly any[], entries: readonly 
     id: String(loan.id),
     lender: bankRefId(loan.lender),
     startDate: day(loan.start_date),
-    lenderName: typeof loan.lender === "object" ? (loan.lender?.name ?? null) : null,
+    lenderName: loan.lender && typeof loan.lender === "object" ? vendorLabel(loan.lender) : null,
     facts: { openingOwed: toCents(loan.opening_owed), openingOwedOn: day(loan.opening_owed_on), creditLimit: toCents(loan.credit_limit) },
     terms: terms.map(termsFrom),
     entries: entries.filter((e) => !e.voided_at).map((e) => ({ kind: e.kind, date: day(e.date)!, principal: toCents(e.principal), interest: toCents(e.interest), fee: toCents(e.fee) })),
@@ -67,7 +68,7 @@ export async function previewLoanSplit(event: H3Event, id: unknown, body: Record
     write: false,
     specs: {
       ...yearSpecs(orgId),
-      loans: { collection: "hoa_loans", fields: ["id", "lender.id", "lender.name", "start_date", "opening_owed", "opening_owed_on", "credit_limit"], filter: { ...org, status: { _neq: "removed" } }, limit: -1 },
+      loans: { collection: "hoa_loans", fields: ["id", "lender.id", "lender.company", "lender.name", "start_date", "opening_owed", "opening_owed_on", "credit_limit"], filter: { ...org, status: { _neq: "removed" } }, limit: -1 },
       terms: { collection: "hoa_loan_terms", fields: ["from_date", "rate", "pays", "payment", "first_due", "last_due", "final_payment", "day_count", "schedule"], filter: mine, limit: -1 },
       entries: { collection: "hoa_loan_entries", fields: ["date", "kind", "principal", "interest", "fee", "voided_at"], filter: mine, limit: -1 },
       rows: { collection: "bank_transactions", fields: [...ROW_FIELDS], filter: org, limit: -1 },
