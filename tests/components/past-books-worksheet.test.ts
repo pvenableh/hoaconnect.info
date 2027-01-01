@@ -11,6 +11,7 @@ import { resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { layoutFor } from "#core/shared/bank/bank-layouts";
 import { payeeKey } from "#core/shared/bank/payee-key";
+import { isStillToExplain } from "#core/shared/bank/past-payees";
 import { csvHeaders, readCsvStatement } from "#core/shared/bank/statement-import";
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { defineComponent, h, markRaw, onBeforeUnmount, onMounted, ref, resolveComponent, shallowRef, Suspense, useId } from "vue";
@@ -18,6 +19,16 @@ import { EmptyStandIn } from "../helpers/stand-ins";
 
 const toast = vi.hoisted(() => Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }));
 vi.mock("vue-sonner", () => ({ toast }));
+// A row's "Note or Ask" menu, drawn open: a press on a choice selects it.
+vi.mock("@/components/ui/dropdown-menu", async () => {
+  const { defineComponent: make, h: draw } = await import("vue");
+  const through = make({ setup: (_, { slots }) => () => slots.default?.() });
+  return {
+    DropdownMenu: through,
+    DropdownMenuTrigger: through,
+    DropdownMenuItem: make({ inheritAttrs: false, emits: ["select"], setup: (_, { slots, attrs, emit }) => () => draw("button", { type: "button", ...attrs, onClick: () => emit("select") }, slots.default?.()) }),
+  };
+});
 vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
 
 const phone = ref(false);
@@ -176,6 +187,7 @@ const { default: YearBar } = await import("../../app/components/PastBooks/YearBa
 const { default: YearTools } = await import("../../app/components/PastBooks/YearTools.vue");
 const { default: YearClose } = await import("../../app/components/PastBooks/YearClose.vue");
 const { default: Row } = await import("../../app/components/PastBooks/Row.vue");
+const { default: NoteOrAsk } = await import("../../app/components/PastBooks/NoteOrAsk.vue");
 const { default: LineEditor } = await import("../../app/components/PastBooks/LineEditor.vue");
 const { default: Review } = await import("../../app/components/PastBooks/Review.vue");
 const { default: Transfers } = await import("../../app/components/PastBooks/Transfers.vue");
@@ -237,6 +249,9 @@ const AppSwitch = defineComponent({
   setup: (p, { attrs, emit }) => () => h("input", { ...attrs, type: "checkbox", checked: p.modelValue, onChange: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).checked) }),
 });
 const AppStatusDot = defineComponent({ props: ["label"], setup: (p) => () => h("span", p.label) });
+const AppDropdownMenuContent = defineComponent({ emits: ["closeAutoFocus"], setup: (_, { slots, emit }) => () => h("div", { "data-menu": "", onClick: () => emit("closeAutoFocus", new Event("close")) }, slots.default?.()) });
+/** Owners' link to a month's rows. */
+const Owners = defineComponent({ emits: ["rows"], setup: (_, { emit }) => () => h("button", { type: "button", "data-testid": "owners-month", onClick: () => emit("rows", "2026-04") }) });
 const stub = (name: string) => defineComponent({ setup: () => () => h("div", { "data-stub": name }) });
 /** How This Works: whether this viewer has a guide, and the presses that opened it. */
 const guides = { available: true, shown: 0 };
@@ -254,7 +269,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRowList: RowList, PastBooksReferenceSheet: defineComponent({ props: ["open"], setup: (p) => () => (p.open ? h("div", { "data-testid": "reference-open" }) : null) }), PastBooksYearBar: YearBar, PastBooksYearTools: YearTools, PastBooksYearClose: YearClose, PastBooksChartsLink: stub("charts"), GuidePanel, PastBooksRow: Row, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
+        PastBooksRowList: RowList, PastBooksReferenceSheet: defineComponent({ props: ["open"], setup: (p) => () => (p.open ? h("div", { "data-testid": "reference-open" }) : null) }), PastBooksYearBar: YearBar, PastBooksYearTools: YearTools, PastBooksYearClose: YearClose, PastBooksChartsLink: stub("charts"), GuidePanel, PastBooksRow: Row, PastBooksNoteOrAsk: NoteOrAsk, PastBooksOwners: Owners, AppDropdownMenuContent, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
         PastBooksQuestionCard: QuestionCard, PastBooksQuestionList: QuestionList, PastBooksQuestionsWaiting: QuestionsWaiting, PastBooksQuestionKept: QuestionKept, PastBooksAskForm: AskForm, PastBooksQuestionFileInput: QuestionFileInput, PastBooksHelpers: Helpers, PastBooksRowNotes: RowNotes, AppTextarea, AppSwitch,
         PageContainer: pass(), AppPageHeader, AppHeaderMore, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
@@ -294,11 +309,11 @@ beforeEach(() => {
 });
 
 describe("views and filters", () => {
-  it("counts each view and keeps only its rows", async () => {
+  it("has four views, each with its count and only its rows", async () => {
     const w = await open();
     expect(ids(w)).toHaveLength(7);
-    expect(w.findAll("nav")[1]!.findAll("[data-tab]").map((t) => t.text())).toEqual(["All 7", "Unlabelled 3", "Still to explain 2", "Owner payments 1", "Expenses 2", "Ignored 1", "Needs a look 2"]);
-    for (const [tab, want] of [["unlabelled", ["r1", "r2", "r6"]], ["owner", ["r4"]], ["expenses", ["r3", "r7"]], ["ignored", ["r5"]], ["look", ["r6", "r7"]]] as const) {
+    expect(w.findAll("nav")[1]!.findAll("[data-tab]").map((t) => t.text())).toEqual(["All 7", "To do 4", "Money in 3", "Money out 4"]);
+    for (const [tab, want] of [["todo", ["r1", "r2", "r6", "r7"]], ["in", ["r1", "r4", "r6"]], ["out", ["r2", "r3", "r5", "r7"]]] as const) {
       await w.get(`[data-tab="${tab}"]`).trigger("click");
       expect(ids(w), tab).toEqual(want);
     }
@@ -347,29 +362,35 @@ describe("the loan on a line (docs/plan-loan-tracking.md §4.1)", () => {
 
 describe("Has a note (docs/plan-finance-open-questions.md §8)", () => {
   const note = { id: "n1", note: "For the roof", author: "Pat Lee", byHelper: false, at: "2026-12-01T00:00:00Z" };
+  const choices = (w: VueWrapper) => w.findAll("#py-show option").map((o) => o.text());
 
-  it("has no tab while no row carries a note", async () => {
+  it("is not offered while no row carries a note; Ignored always is", async () => {
     world.rows.forEach((r: any) => (r.notes = []));
     const w = await open();
-    expect(w.find('[data-tab="notes"]').exists()).toBe(false);
+    expect(choices(w)).toEqual(["Every row", "Ignored · 1"]);
   });
 
-  it("lists the rows with a note, searches within them, and keeps its tab while open", async () => {
+  it("shows only the rows with a note, searches within them, and stays offered while chosen", async () => {
     for (const r of world.rows as any[]) if (["r2", "r7"].includes(r.id)) r.notes = [note];
     const w = await open();
-    expect(w.get('[data-tab="notes"]').text()).toBe("Has a note 2");
-    await w.get('[data-tab="notes"]').trigger("click");
+    expect(choices(w)).toContain("Has a note · 2");
+    await w.get("#py-show").setValue("notes");
     expect(ids(w)).toEqual(["r2", "r7"]);
+    expect(w.get('[data-chip="show"]').text()).toBe("Has a note");
     await w.get('[data-testid="row-search"]').setValue("plumber");
     expect(ids(w)).toEqual(["r7"]);
     await w.get('[data-testid="row-search"]').setValue("nothing like this");
     expect(ids(w)).toEqual([]);
-    expect(w.get('[data-tab="notes"]').text()).toBe("Has a note 0");
+    expect(choices(w)).toContain("Has a note · 0");
+    await w.get('[data-testid="row-search"]').setValue("");
+    await w.get('[data-chip="show"]').trigger("click");
+    expect(ids(w)).toHaveLength(7);
   });
 
-  it("combines with the month", () => {
+  it("combines with a view and the month", () => {
     const rows = (world.rows as any[]).map((r) => (["r2", "r7"].includes(r.id) ? { ...r, notes: [note] } : r));
-    expect(visibleRows(rows, "notes", { ...emptyFilters(), month: "2026-05" }).map((r) => r.id)).toEqual(["r7"]);
+    expect(visibleRows(rows, "out", { ...emptyFilters(), show: "notes", month: "2026-05" }).map((r) => r.id)).toEqual(["r7"]);
+    expect(visibleRows(rows, "in", { ...emptyFilters(), show: "notes" })).toEqual([]);
   });
 });
 
@@ -536,7 +557,7 @@ describe("the editor", () => {
     world.state = "closed";
     const w = await open();
     expect(w.get('[data-testid="year-closed"]').text()).toMatch(/^Closed \w{3} \d+, \d{4} by Pat Lee\. It is read only\.$/);
-    expect(w.find('[data-testid="row-label"]').exists()).toBe(false);
+    expect(w.findAll('[data-testid="row-label"]').map((b) => b.text())).toEqual(Array(7).fill("View"));
     expect(w.find('[data-testid="row-confirm"]').exists()).toBe(false);
     expect(w.find('[data-testid="select-all"]').exists()).toBe(false);
     await w.get('[data-row="r3"]').trigger("keydown", { key: "Enter" });
@@ -1665,20 +1686,19 @@ describe("questions on rows (§14.5)", () => {
     expect(w.get('[data-row="s1"]').attributes("aria-label")).toContain("Labelled, Paid from Operating checking ••6789");
   });
 
-  it("keeps open and answered questions in the view, not closed ones", async () => {
+  it("shows only open and answered questions, not closed ones", async () => {
     ready({ questions: [question("a", { rows: [here("r1")] }), question("b", { rows: [here("r2")], ...answered }), question("c", { rows: [here("r3")], state: "closed", closedBy: "Pat Lee" })] });
     const w = await open();
-    const tab = w.get('[data-tab="question"]');
-    expect(tab.text()).toBe("Has an open question 2");
-    await tab.trigger("click");
+    expect(w.get('#py-show option[value="question"]').text()).toBe("Has an open question · 2");
+    await w.get("#py-show").setValue("question");
     await flushPromises();
     expect(ids(w)).toEqual(["r1", "r2"]);
   });
 
-  it("has no view while no row has a question", async () => {
+  it("offers no such choice while no row has a question", async () => {
     ready();
     const w = await open();
-    expect(w.find('[data-tab="question"]').exists()).toBe(false);
+    expect(w.find('#py-show option[value="question"]').exists()).toBe(false);
   });
 
   it("marks the row: who it waits on, who answered, or how many, and nothing for closed", async () => {
@@ -2044,5 +2064,168 @@ describe("the list tools (change 7)", () => {
     for (const id of ["select-all", "bulk-open", "split-by-fund"]) expect(there(w, id), id).toBe(true);
     await w.get('[data-testid="selection-bar"]').findAll("button").at(-1)!.trigger("click");
     expect(there(w, "selection-bar")).toBe(false);
+  });
+});
+
+describe("every row a view held is still reachable (docs/plan-past-years-simpler.md, change 2)", () => {
+  const loanLine = (amount: number, kind: string, extra: Record<string, unknown> = {}) => line({ amount, kind, fund: "f-op", loan: "loan-1", ...extra });
+  const rows = () => [
+    ...freshRows(),
+    row("r8", "2026-05-02", 90, "ZELLE FROM KIM", { lines: [line({ amount: 90, kind: "owner_payment", category: "assessment" })] }),
+    row("r9", "2026-05-03", 75, "CHECK 12", { lines: [line({ amount: 75, kind: "unexplained" })] }),
+    row("r10", "2026-05-04", 300, "DEPOSIT"),
+    row("r11", "2026-05-05", 0, "ZERO ADJUSTMENT", { lines: [line({ amount: 0, kind: "other_income" })] }),
+    row("d1", "2026-05-06", 40000, "LOAN PROCEEDS", { lines: [loanLine(40000, "loan_draw")] }),
+    row("p1", "2026-05-07", -1200, "LOAN PMT", { lines: [loanLine(-200, "expense", { category: "interest" }), loanLine(-1000, "loan_principal")] }),
+    row("p2", "2026-05-08", -1200, "LOAN PMT NEXT"),
+  ];
+  const ALL = ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "d1", "p1", "p2"];
+  const note = { id: "n1", note: "x", author: "Pat Lee", byHelper: false, at: "2026-12-01T00:00:00Z" };
+  beforeEach(() => {
+    world.rows = rows();
+    for (const r of world.rows as any[]) if (["r2", "p1"].includes(r.id)) r.notes = [note];
+    Object.assign(asked, { ready: true, questions: [question("a", { rows: [{ status: "here", rowId: "r3", year: 2026 }] })] });
+  });
+  const view = async (key: string) => {
+    const w = await open();
+    await w.get(`[data-tab="${key}"]`).trigger("click");
+    return ids(w);
+  };
+  const showOnly = async (key: string) => {
+    const w = await open();
+    await w.get("#py-show").setValue(key);
+    return ids(w);
+  };
+  const holds = (got: string[], old: string[]) => expect(got).toEqual(expect.arrayContaining(old));
+
+  it("All: the same rows", async () => expect(await view("all")).toEqual(ALL));
+  it("Unlabelled: every one is in To do", async () => holds(await view("todo"), ["r1", "r2", "r6", "r10", "p2"]));
+  it("Needs a look: every one is in To do", async () => holds(await view("todo"), ["r6", "r7", "r9"]));
+  it("Still to explain: the same rows, from See Them, with a chip that removes it", async () => {
+    const w = await open();
+    await w.get('[data-testid="payees-explain"]').trigger("click");
+    await flushPromises();
+    const old = ids(w);
+    expect(old).toEqual(world.rows.filter((r) => isStillToExplain(r)).map((r) => r.id));
+    expect(old).toContain("r9");
+    expect(old).toContain("r10");
+    expect(w.get('[data-testid="explain-text"]').text()).toContain("that the bank gives no name for");
+    expect(w.get('[data-chip="explain"]').text()).toBe("Still to explain");
+    await w.get('[data-chip="explain"]').trigger("click");
+    expect(ids(w)).toEqual(ALL);
+    // They are all in To do too.
+    holds(await view("todo"), old);
+  });
+  it("Still to explain: says when nothing is left", async () => {
+    const w = await open();
+    await w.get('[data-testid="payees-explain"]').trigger("click");
+    await flushPromises();
+    for (const r of (w.findComponent(RowList).props("data") as { rows: any[] }).rows) r.lines = [line({ amount: r.amount, kind: "other_income" })];
+    await flushPromises();
+    expect(w.text()).toContain("Nothing left to explain.");
+  });
+  it("Owner payments: every one is in Money in", async () => holds(await view("in"), ["r4", "r8"]));
+  it("Expenses: every one is in Money out, a loan's interest too", async () => holds(await view("out"), ["r3", "r7", "p1"]));
+  it("No home yet: the same rows, under Show only", async () => expect(await showOnly("nohome")).toEqual(["r8"]));
+  it("Ignored: the same rows, under Show only", async () => expect(await showOnly("ignored")).toEqual(["r5"]));
+  it("Has a note: the same rows, under Show only", async () => expect(await showOnly("notes")).toEqual(["r2", "p1"]));
+  it("Has an open question: the same rows, under Show only", async () => expect(await showOnly("question")).toEqual(["r3"]));
+
+  it("puts loan rows in the view the bank's sign says, labelled or not; a zero amount only in All (C6)", async () => {
+    const money = { in: await view("in"), out: await view("out") };
+    holds(money.in, ["d1"]);
+    holds(money.out, ["p1", "p2"]);
+    expect([...money.in, ...money.out].sort()).toEqual(ALL.filter((id) => id !== "r11").sort());
+  });
+
+  it("opens a month's rows from Owners, and the rows just labelled, in the same set", async () => {
+    const w = await open();
+    await w.get('[data-tab="out"]').trigger("click");
+    await w.get('[data-tab="owners"]').trigger("click");
+    await w.get('[data-testid="owners-month"]').trigger("click");
+    await flushPromises();
+    expect(ids(w)).toEqual(["r4", "r5", "r6"]);
+    w.findComponent(Questions).vm.$emit("see", ["r2", "d1"]);
+    await flushPromises();
+    expect(ids(w)).toEqual(["r2", "d1"]);
+    expect(w.get('[data-chip="only"]').text()).toBe("Rows you just labelled");
+  });
+});
+
+describe("a row's one press (docs/plan-past-years-simpler.md, change 6)", () => {
+  const r1 = (w: VueWrapper) => w.get('[data-row="r1"]');
+  const has = (w: VueWrapper, id: string) => r1(w).find(`[data-testid="${id}"]`).exists();
+  const press = async (w: VueWrapper, selector: string) => {
+    await r1(w).get(selector).trigger("click");
+    await flushPromises();
+  };
+  const note = { id: "n1", note: "For the roof", author: "Pat Lee", byHelper: false, at: "2026-12-01T00:00:00Z" };
+
+  it("both: Note or Ask offers Write a Note and Ask Someone", async () => {
+    asked.ready = true;
+    world.canNote = true;
+    const w = await open();
+    expect(r1(w).get('[data-testid="row-note-or-ask"]').text()).toBe("Note or Ask");
+    expect(r1(w).get("[data-menu]").findAll("button").map((b) => b.text())).toEqual(["Write a Note", "Ask Someone"]);
+    await press(w, '[data-testid="row-notes"]');
+    expect(w.find('[data-testid="row-notes-panel"]').exists()).toBe(true);
+    // Writing a note again does not close it.
+    await press(w, '[data-testid="row-notes"]');
+    expect(w.find('[data-testid="row-notes-panel"]').exists()).toBe(true);
+    await press(w, '[data-testid="row-ask"]');
+    expect(w.get('[data-testid="ask-rows"]').text()).toContain("ZELLE FROM JANE DOE");
+  });
+
+  it("an asker only: a plain Ask button", async () => {
+    asked.ready = true;
+    const w = await open();
+    expect(has(w, "row-note-or-ask")).toBe(false);
+    expect(has(w, "row-notes")).toBe(false);
+    expect(r1(w).get('[data-testid="row-ask"]').text()).toBe("Ask");
+  });
+
+  it("a note writer only: a plain Note button that opens the notes", async () => {
+    world.canNote = true;
+    const w = await open();
+    expect(has(w, "row-ask")).toBe(false);
+    expect(r1(w).get('[data-testid="row-notes"]').text()).toBe("Note");
+    await press(w, '[data-testid="row-notes"]');
+    expect(w.find('[data-testid="row-notes-panel"]').exists()).toBe(true);
+  });
+
+  it("neither: no press, and a mark that is only words", async () => {
+    (world.rows as any[])[0].notes = [note];
+    const w = await open();
+    for (const id of ["row-note-or-ask", "row-notes", "row-ask"]) expect(has(w, id), id).toBe(false);
+    expect(r1(w).get('[data-testid="row-note-count"]').element.tagName).toBe("SPAN");
+  });
+
+  it("a mark opens the notes, and does not open the row", async () => {
+    world.canNote = true;
+    (world.rows as any[])[0].notes = [note];
+    const w = await open();
+    await press(w, '[data-testid="row-note-count"]');
+    expect(w.get('[data-testid="row-notes-panel"]').text()).toContain("For the roof");
+    expect(w.find('[data-testid="line-editor"]').exists()).toBe(false);
+  });
+
+  it("a helper who reads gets Note; one who suggests gets Suggest beside it", async () => {
+    asked.helper = true;
+    Object.assign(asked, { ready: true, canAsk: false });
+    Object.assign(world, { canUpload: false, canLabel: false, canNote: true });
+    const w = await open();
+    expect(r1(w).findAll("button").map((b) => b.text())).toEqual(["Note"]);
+  });
+
+  it("in a closed year: Note or Ask and View", async () => {
+    asked.ready = true;
+    Object.assign(world, { state: "closed", canNote: true });
+    phone.value = true;
+    const w = await open();
+    expect(has(w, "row-note-or-ask")).toBe(true);
+    expect(r1(w).get('[data-testid="row-label"]').text()).toBe("View");
+    await press(w, '[data-testid="row-label"]');
+    expect(w.get('[data-testid="editor-readonly"]')).toBeTruthy();
+    expect(w.find('[data-testid="editor-save"]').exists()).toBe(false);
   });
 });

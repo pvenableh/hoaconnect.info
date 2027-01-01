@@ -70,7 +70,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
     <p class="text-sm t-text" data-testid="summary-facts">
       Opened at <strong class="tabular-nums">{{ balance(report.openingCents) }}</strong>, took in <PastBooksAmount :figure="report.totalIn" title="Money in" @open="open" />, paid out
       <PastBooksAmount :figure="report.totalOut" title="Money out" unsigned @open="open" />, closed at <strong class="tabular-nums" data-testid="year-closing">{{ balance(report.closingCents) }}</strong>.
-      <template v-if="report.loans">Loan money received and principal repaid are listed apart, not in money in or out.</template>
+      <template v-if="report.loans">Loan money received and principal repaid are listed apart, not in money in or out. The Money in and Money out lists of rows do include loan rows.</template>
     </p>
 
     <section v-for="a in report.accounts" :key="a.accountId" class="ios-card p-4 space-y-2" data-testid="summary-account">

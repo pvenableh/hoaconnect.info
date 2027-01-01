@@ -76,6 +76,13 @@ describe("totals", () => {
     expect(sheet.emitted("open")![0]).toEqual(["r1"]);
   });
 
+  it("says the row lists include loan rows only in a year with loan money (docs/plan-past-years-simpler.md, C6)", () => {
+    const facts = (patch: Record<string, unknown>) => mount(Summary, { props: { report: report(patch) as never, orgId: "org-1", reread }, global }).get('[data-testid="summary-facts"]').text();
+    const line = "The Money in and Money out lists of rows do include loan rows.";
+    expect(facts({})).not.toContain(line);
+    expect(facts({ loans: [{ fundId: null, key: "loan_draw", label: "Loan money received", fund: null, cents: 100, rows: [] }] })).toContain(line);
+  });
+
   it("the grid lists each home, on the phone by its total", () => {
     const desk = mount(Homes, { props: { report: report(), phone: false }, global });
     expect(desk.findAll('[data-testid="home-row"]')).toHaveLength(2);
