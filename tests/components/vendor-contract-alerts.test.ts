@@ -93,5 +93,7 @@ describe("the vendor page", () => {
     expect(w.find('[data-testid="contract-keep"]').exists()).toBe(false);
     expect(w.get("header").attributes("data-back")).toBe("/oak/vendors");
     expect(w.get("header").text()).toBe("[[],null]");
+    expect(w.html()).not.toContain("Add the people you call");
+    expect(w.html()).toContain("An admin can add the people");
   });
 });

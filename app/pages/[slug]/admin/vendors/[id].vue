@@ -196,7 +196,7 @@ const years = computed(() => {
               <AppButton v-if="data.canEdit" variant="ghost" size="icon-sm" :aria-label="`Change ${p.name}`" @click="openContact(p)"><Icon name="lucide:pencil" class="h-4 w-4" /></AppButton>
             </div>
             <AppGroupedRow v-if="data.canEdit" button accent icon="lucide:plus" title="Add Person" data-testid="contact-add" @click="openContact(null)" />
-            <AppEmptyState v-else-if="!mainContact && !data.people.length" icon="lucide:contact" title="No one listed yet" description="Add the people you call or email there." size="sm" />
+            <AppEmptyState v-else-if="!mainContact && !data.people.length" icon="lucide:contact" title="No one listed yet" description="An admin can add the people to call or email." size="sm" />
           </AppGroupedList>
         </section>
 
