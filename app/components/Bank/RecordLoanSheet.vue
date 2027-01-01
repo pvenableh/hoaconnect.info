@@ -11,6 +11,7 @@ const emit = defineEmits<{ done: [] }>();
 
 const saving = useSaving();
 const error = ref("");
+const ask = ref("");
 const loans = ref<LoanList["loans"]>([]);
 const loading = ref(false);
 const form = reactive({ loan: "", interest: "", fee: "", early: false });
@@ -24,6 +25,7 @@ watch(open, async (now) => {
   if (!now) return;
   Object.assign(form, { loan: "", interest: "", fee: "", early: false });
   error.value = "";
+  ask.value = "";
   loading.value = true;
   try {
     const r = await $fetch<LoanList>("/api/org/loans", { query: { orgId: props.orgId } });
@@ -45,20 +47,23 @@ watch(() => form.early, (early) => {
   if (early) form.interest = "";
 });
 
-const ready = computed(() => !!form.loan && principal.value >= 0);
+const ready = computed(() => !!form.loan && principal.value >= 0 && (moneyIn.value || form.early || String(form.interest) !== ""));
+watch(() => form.loan, () => (ask.value = ""));
 
-async function save() {
+async function save(confirmed = false) {
   if (!ready.value || !props.row) return;
   error.value = "";
   const id = props.row.id;
   await saving.run("record", async () => {
     try {
       const { interest, fee, early } = form;
-      await $fetch(`/api/org/bank/transactions/${encodeURIComponent(id)}/record-loan`, { method: "POST", body: { orgId: props.orgId, loan: form.loan, ...(moneyIn.value ? {} : { interest, fee, early }) } });
+      await $fetch(`/api/org/bank/transactions/${encodeURIComponent(id)}/record-loan`, { method: "POST", body: { orgId: props.orgId, loan: form.loan, confirmed, ...(moneyIn.value ? {} : { interest, fee, early }) } });
       open.value = false;
       emit("done");
     } catch (e) {
-      error.value = failureReason(e, "That didn't save.");
+      const data = (e as { data?: { data?: { code?: string } } }).data?.data;
+      if (data?.code === "maybe_on_loan") ask.value = failureReason(e, "Is it this one?");
+      else error.value = failureReason(e, "That didn't save.");
     }
   });
 }
@@ -81,11 +86,15 @@ async function save() {
           <p v-if="form.early && loan?.earlyNote" class="text-sm" role="note">{{ loan.earlyNote }}</p>
           <label class="block text-sm space-y-1.5">Interest, from the lender<Input v-model="form.interest" type="number" step="0.01" min="0" data-testid="bank-loan-interest" /></label>
           <label class="block text-sm space-y-1.5">Fee<Input v-model="form.fee" type="number" step="0.01" min="0" data-testid="bank-loan-fee" /></label>
-          <p class="type-meta" data-testid="bank-loan-principal">Principal (what you borrowed) is the rest: {{ cents(principal) }}</p>
+          <p class="type-meta" data-testid="bank-loan-principal">{{ ready || !form.loan ? `Principal (what you borrowed) is the rest: ${cents(principal)}` : "Give the interest, or 0 if there was none." }}</p>
         </template>
         <p v-if="!loans.length && !error" class="text-sm">Add the loan on Finances, under Bank Loans, first.</p>
       </template>
       <p v-if="error" role="alert" class="text-sm text-destructive" data-testid="bank-loan-error">{{ error }}</p>
+      <div v-if="ask" class="text-sm space-y-2" role="alert">
+        <p>{{ ask }} If it is, undo that entry on the loan first.</p>
+        <AppButton type="button" variant="outline" data-testid="bank-loan-not-that-one" @click="save(true)">No, Record It</AppButton>
+      </div>
       <div class="flex justify-end gap-2">
         <AppButton type="button" variant="outline" @click="open = false">Cancel</AppButton>
         <AppButton type="submit" :saving="saving.is('record')" :disabled="!ready" data-testid="bank-loan-save">Save</AppButton>

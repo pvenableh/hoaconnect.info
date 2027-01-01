@@ -179,6 +179,8 @@ function termsValues(body: Record<string, any>) {
 
 // ── Money entries ────────────────────────────────────────────────────────────
 
+/** D3: an unknown split is never recorded as all principal, which would hide the interest from spending. */
+const NEED_INTEREST = "Give the interest. Type 0 if there was none.";
 const KINDS = ["draw", "payment", "early_paydown", "added", "statement"];
 
 function entryValues(actor: LoanActor, body: Record<string, any>) {
@@ -195,6 +197,7 @@ function entryValues(actor: LoanActor, body: Record<string, any>) {
   const interest = paying || kind === "added" ? (moneyOf(body.interest, "Interest") ?? 0) : 0;
   const fee = paying || kind === "added" ? (moneyOf(body.fee, "Fee") ?? 0) : 0;
   if (principal + interest + fee <= 0) refuse(400, "Give the amount.");
+  if (kind === "payment" && blank(body.interest)) refuse(400, NEED_INTEREST);
   return { kind, date, note, principal, interest, fee };
 }
 
@@ -237,6 +240,28 @@ async function writeEntry(event: H3Event, actor: LoanActor, loan: any, entry: Re
   await postLedgerSafely(actor.orgId);
 }
 
+/** All the money one entry moved, in cents. */
+const entryCents = (e: Record<string, any>) => (toCents(e.principal) ?? 0) + (toCents(e.interest) ?? 0) + (toCents(e.fee) ?? 0);
+
+/**
+ * The other way round: this money may be on the loan already, typed by hand or
+ * recorded from a row the bank took back and sent again. Asks until `confirmed`.
+ */
+async function askIfOnLoan(actor: LoanActor, loanId: string, date: string, cents: number, confirmed: boolean) {
+  if (confirmed) return;
+  const rows = await read({
+    near: {
+      collection: ENTRIES,
+      fields: ["id", "date", "kind", "principal", "interest", "fee", "note", "bank_row.id", "bank_row.removed_at"],
+      filter: inOrg(actor.orgId, { loan: { _eq: loanId }, voided_at: { _null: true }, date: { _between: [addDays(date, -5), addDays(date, 5)] } }),
+      limit: -1,
+    },
+  });
+  const kinds = cents > 0 ? ["draw"] : ["payment", "early_paydown"];
+  const had = (rows.near ?? []).find((e) => kinds.includes(e.kind) && entryCents(e) === Math.abs(cents) && !String(e.note ?? "").startsWith(CONTRACTOR_NOTE) && (!e.bank_row || e.bank_row.removed_at));
+  if (had) refuse(409, `This loan already has the same amount on ${String(had.date).slice(0, 10)}${had.bank_row ? ", from a row the bank took back" : ", typed by hand"}. Is it this one?`, { code: "maybe_on_loan", entry: had.id });
+}
+
 /** §5.1: a bank row of the same amount within 5 days may be this one. Asks until `confirmed`. */
 async function askIfInBank(actor: LoanActor, values: Record<string, any>, account: string | null, confirmed: boolean) {
   if (confirmed || values.kind === "statement" || values.kind === "added") return;
@@ -246,7 +271,7 @@ async function askIfInBank(actor: LoanActor, values: Record<string, any>, accoun
     near: {
       collection: "bank_transactions",
       fields: ["id", "date", "amount"],
-      filter: inOrg(actor.orgId, { amount: { _eq: amount.toFixed(2) }, date: { _between: [addDays(values.date, -5), addDays(values.date, 5)] }, ...(account ? { account: { _eq: account } } : {}) }),
+      filter: inOrg(actor.orgId, { removed_at: { _null: true }, amount: { _eq: amount.toFixed(2) }, date: { _between: [addDays(values.date, -5), addDays(values.date, 5)] }, ...(account ? { account: { _eq: account } } : {}) }),
       limit: 1,
     },
   });
@@ -281,7 +306,7 @@ async function loansWith(actor: LoanActor, loans: any[]) {
   const of = (collection: string, fields: string[], sort: string[]) => ({ collection, fields, sort, filter: inOrg(actor.orgId, { loan: { _in: ids } }), limit: -1 });
   const rows = await read({
     terms: of(TERMS, ["id", "loan", "from_date", "rate", "pays", "payment", "first_due", "last_due", "final_payment", "day_count", "schedule", "reason"], ["from_date"]),
-    entries: of(ENTRIES, ["id", "loan", "date", "kind", "principal", "interest", "fee", "lender_owed", "lender_interest_ytd", "bank_row", "note", "voided_at"], ["date"]),
+    entries: of(ENTRIES, ["id", "loan", "date", "kind", "principal", "interest", "fee", "lender_owed", "lender_interest_ytd", "bank_row", "bank_account", "note", "voided_at"], ["date"]),
     files: of(FILES, ["id", "loan", "entry", "kind", "title", "dated"], ["dated"]),
     accounts: { collection: "bank_accounts", fields: ["id", "name", "mask", "balance_current", "balance_at"], filter: inOrg(actor.orgId), limit: -1 },
     // Every line and row: a payment not yet split names no loan.
@@ -292,8 +317,10 @@ async function loansWith(actor: LoanActor, loans: any[]) {
       ? { charges: { collection: "payment_requests", fields: ["member", "status", "amount", "amount_paid", "amount_remaining", "fund"], filter: inOrg(actor.orgId, { fund: { _in: fundIds }, request_type: { _eq: "assessment" }, status: { _in: [...OPEN_CHARGE_STATUSES] }, member: { _nnull: true } }), limit: -1 } }
       : {}),
   });
-  const dateOf = new Map((rows.rows ?? []).map((r) => [String(r.id), String(r.date).slice(0, 10)]));
+  // A row the bank or its statement took back is in no total of Past Years or the ledger, so not in the loan's either.
+  const dateOf = new Map((rows.rows ?? []).filter((r) => !r.removed_at).map((r) => [String(r.id), String(r.date).slice(0, 10)]));
   const bankRows = loanRowsOf(rows.rows ?? [], rows.lines ?? [], actor.booksStart);
+  const gone = new Set((rows.rows ?? []).filter((r) => r.removed_at).map((r) => String(r.id)));
   const accountOf = new Map((rows.rows ?? []).map((r) => [String(r.id), idOf(r.account)]));
   const lastRow = new Map<string, string>();
   for (const r of rows.rows ?? []) {
@@ -342,6 +369,7 @@ async function loansWith(actor: LoanActor, loans: any[]) {
             next: figures.next,
             paidOffBy: figures.paidOffBy,
             check: figures.check,
+            takenBack: entries.flatMap((e) => (!e.voided_at && gone.has(idOf(e.bank_row) ?? "") ? [{ date: String(e.date).slice(0, 10), cents: entryCents(e) }] : [])),
           })
         : [];
     return {
@@ -540,6 +568,11 @@ export async function addTerms(event: H3Event, id: unknown, body: Record<string,
   const loan = await loanRow(actor.orgId, id);
   const values = termsValues(body);
   return withKeyedLock(`loan:${actor.orgId}`, async () => {
+    // Not asked when terms change: the lender counts interest as it did before.
+    if (blank(body.day_count)) {
+      const before = await read({ it: { collection: TERMS, fields: ["id", "day_count"], filter: inOrg(actor.orgId, { loan: { _eq: loan.id } }), sort: ["-from_date"], limit: 1 } });
+      if (before.it?.[0]?.day_count) values.day_count = before.it[0].day_count;
+    }
     // The same terms sent twice are one row.
     const rows = await read({ same: { collection: TERMS, fields: ["id", "rate", "pays", "payment", "first_due", "last_due"], filter: inOrg(actor.orgId, { loan: { _eq: loan.id }, from_date: { _eq: values.from_date } }), limit: -1 } });
     const same = (rows.same ?? []).find(
@@ -607,9 +640,11 @@ export async function recordRowForLoan(event: H3Event, rowId: string, body: Reco
     if (moneyIn && (interest || fee)) refuse(400, "Money received from the lender has no interest or fee.");
     const principal = Math.abs(amount) - interest - fee;
     if (principal < 0) refuse(400, "The interest and fee are more than the payment.");
+    if (!moneyIn && body.early !== true && blank(body.interest)) refuse(400, NEED_INTEREST);
     const date = String(row.date).slice(0, 10);
     const typedOn = loan.opening_owed_on ? String(loan.opening_owed_on).slice(0, 10) : null;
     if (typedOn && date <= typedOn) refuse(409, `What the lender said was owed on ${typedOn} already counts this row.`, { code: "before_opening" });
+    await askIfOnLoan(actor, loan.id, date, amount, body.confirmed === true);
     const id = ids.find((x) => !mine.has(x)) ?? refuse(409, "This row was undone too many times. Record it on the loan's page instead.");
 
     // An undone entry whose second write failed still holds the row (the field is unique).

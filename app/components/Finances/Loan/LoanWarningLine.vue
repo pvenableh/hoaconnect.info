@@ -14,7 +14,7 @@ const { data } = await useAsyncData(
   () => $fetch<LoanList>("/api/org/loans", { query: { orgId: props.orgId } }).catch(() => null),
   { server: false, watch: [() => props.orgId] },
 );
-const worst = computed(() => worstWarning(data.value?.loans ?? []));
+const worst = computed(() => worstWarning<LoanList["loans"][number]>(data.value?.loans ?? []));
 </script>
 
 <template>

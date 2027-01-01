@@ -39,7 +39,7 @@ export const financeLoanSpecs = (orgId: string) => {
       limit: -1,
     },
     loanTerms: { collection: "hoa_loan_terms", fields: ["loan", "from_date", "rate", "pays", "payment", "first_due", "last_due", "final_payment", "day_count", "schedule"], filter, limit: -1 },
-    loanLines: { collection: "bank_row_lines", fields: ["id", "loan", "row.id", "row.date", "amount", "kind", "category", "confirmed_by", "suggested_reason"], filter: { ...filter, loan: { _nnull: true } }, limit: -1 },
+    loanLines: { collection: "bank_row_lines", fields: ["id", "loan", "row.id", "row.date", "row.removed_at", "amount", "kind", "category", "confirmed_by", "suggested_reason"], filter: { ...filter, loan: { _nnull: true } }, limit: -1 },
   };
 };
 
@@ -86,7 +86,7 @@ export function financeLoans(input: {
     if (input.fund && fund !== input.fund) continue;
     if (owner && !(loan.owner_visible === true && input.funds.some((f) => f.id === fund && f.owner_visible))) continue;
     const mine = (list: any[] | undefined) => (list ?? []).filter((r) => idOf(r.loan) === loan.id);
-    const lines: ViewLine[] = mine(read.loanLines).flatMap((l) => (l.row?.date ? [{ ...l, row: String(l.row.id), date: day(l.row.date) }] : []));
+    const lines: ViewLine[] = mine(read.loanLines).flatMap((l) => (l.row?.date && !l.row.removed_at ? [{ ...l, row: String(l.row.id), date: day(l.row.date) }] : []));
     const entries = mine(read.loanEntries);
     // An owner's totals stop at the shared months, once any of the loan's statement money is outside them.
     const past = (d: string) => !booksStart || d < booksStart;
@@ -109,7 +109,8 @@ export function financeLoans(input: {
     };
     const interest = interestOf(mayCount);
     let interestThisYear: number | null = interest;
-    let interestLabel = current ? "Interest paid this year" : `Interest paid in ${input.yearLabel}`;
+    // The loan's own page says "this year" for the calendar year, as a lender does, so a fiscal year is named.
+    let interestLabel = current && input.startMonth === 1 ? "Interest paid this year" : `Interest paid in ${input.yearLabel}`;
     if (restricted) {
       const seen = yearMonths.filter((m) => m <= today.slice(0, 7) && mayCount(`${m}-01`));
       if (seen.length) interestLabel = `Interest paid in ${monthWords(seen, yearMonths)}, the months shared`;

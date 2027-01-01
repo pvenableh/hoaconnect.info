@@ -40,6 +40,8 @@ export const ANSWERS_FOR: Readonly<Record<QuestionKind, readonly SayAnswerType[]
 export type SaidAnswer =
   | Exclude<QuestionAnswer, { type: "home" }>
   | { type: "home"; unit: string }
+  /** The card asks which loan; no figure is ever taken from the sentence. */
+  | { type: "loan"; vendor: string | null }
   | { type: "rate"; stream: "assessment" | "dues"; title: string | null };
 
 export interface SayQuestion {

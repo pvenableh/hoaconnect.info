@@ -48,7 +48,7 @@ const ready = computed(() => {
   if (props.what === "statement") return form.lender_owed !== "";
   if (needsAccount.value && !form.bank_account) return false;
   if (toContractor.value && (!form.who.trim() || !form.category)) return false;
-  return Number(form.amount) > 0 && (props.what !== "payment" || principal.value >= 0);
+  return Number(form.amount) > 0 && (props.what !== "payment" || (principal.value >= 0 && (form.early || String(form.interest) !== "")));
 });
 
 function body() {
@@ -135,7 +135,7 @@ async function save(confirmed = false) {
         <template v-if="what === 'payment' && !form.early">
           <label class="block text-sm space-y-1.5">Interest, from the lender<Input v-model="form.interest" type="number" step="0.01" min="0" /></label>
           <label class="block text-sm space-y-1.5">Fee<Input v-model="form.fee" type="number" step="0.01" min="0" /></label>
-          <p v-if="form.amount" class="type-meta">Principal (what you borrowed) is the rest: {{ cents(principal) }}</p>
+          <p v-if="form.amount" class="type-meta">Principal (what you borrowed) is the rest: {{ cents(principal) }}<template v-if="String(form.interest) === ''">. Give the interest first, or 0 if there was none.</template></p>
         </template>
 
         <label v-if="needsAccount" class="block text-sm space-y-1.5">{{ what === "draw" ? "Into which bank account" : "Paid from which bank account" }}

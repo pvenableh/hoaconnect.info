@@ -120,7 +120,7 @@ export function planLoanRows(input: {
   );
   const sorted = rows.filter((r) => wanted(r) || unsplit(r)).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
   /** The earliest payment with no split yet. */
-  let gap: string | null = null;
+  let gap = null as string | null;
   const stop = (date: string) => (gap ??= date);
 
   for (const row of sorted) {
@@ -154,7 +154,7 @@ export function planLoanRows(input: {
       continue;
     } else {
       const split = splitPayment({ date: row.date, amount, terms: loan.terms, facts: loan.facts, movements });
-      if (!split.split) {
+      if (split.split === false) {
         at.left = split.reason;
         stop(row.date);
         continue;

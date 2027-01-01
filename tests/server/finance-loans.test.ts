@@ -40,6 +40,15 @@ describe("financeLoans", () => {
     expect(ask().loanPrincipal).toBe(3000);
   });
 
+  it("names a fiscal year, and leaves out a row that was taken back", () => {
+    expect(ask({ startMonth: 7, yearLabel: "2026-27" }).loans![0]!.interestLabel).toBe("Interest paid in 2026-27");
+    const data = read();
+    Object.assign(data.loanLines[2]!.row, { removed_at: "2027-06-09" });
+    Object.assign(data.loanLines[3]!.row, { removed_at: "2027-06-09" });
+    expect(ask({}, data).loans![0]).toMatchObject({ owed: 39900000, interestThisYear: 30000 });
+    expect(ask({}, data).loanPrincipal).toBe(1000);
+  });
+
   it("gives an owner no id, lender, check or warning, and stops at the shared months", () => {
     const answer = ask({ viewer: "owner" });
     const card = answer.loans![0]!;

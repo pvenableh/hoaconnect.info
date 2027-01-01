@@ -146,6 +146,40 @@ describe("Record for a Loan", () => {
     expect(live()).toHaveLength(2);
   });
 
+  it("never records a payment with no interest given as all principal", async () => {
+    const s = await seeded();
+    await expect(record(s, { interest: "" })).rejects.toMatchObject({ statusCode: 400 });
+    await expect(s.l.addEntry(event, s.loan, { orgId: ORG, kind: "payment", date: "2027-03-01", principal: 3000, bank_account: ACCOUNT })).rejects.toMatchObject({ statusCode: 400 });
+    await record(s, { interest: 0 });
+    expect(store.hoa_loan_entries).toHaveLength(1);
+  });
+
+  it("asks before counting a row the bank took back and sent again, and says so on the loan", async () => {
+    const s = await seeded();
+    await record(s);
+    const first = store.bank_transactions![0]!;
+    first.removed_at = "2027-02-03T12:00:00Z";
+    store.hoa_loan_entries![0]!.bank_row = { id: ROW, removed_at: first.removed_at };
+    const again = id(77);
+    store.bank_transactions!.push({ ...first, id: again, date: "2027-02-02", removed_at: null, match_kind: "none" });
+    const body = { orgId: ORG, loan: s.loan, interest: 2979.17, fee: 25 };
+    await expect(s.l.recordRowForLoan(event, again, body)).rejects.toMatchObject({ statusCode: 409, data: { code: "maybe_on_loan" } });
+    expect(store.hoa_loan_entries).toHaveLength(1);
+    const [loan] = (await s.l.listLoans(event, ORG)).loans;
+    expect(loan!.warnings.map((w) => w.kind)).toContain("row_taken_back");
+    await s.l.unrecordRowForLoan(event, ROW, ORG);
+    await s.l.recordRowForLoan(event, again, body);
+    expect(live()).toHaveLength(2);
+  });
+
+  it("asks when the same payment was typed by hand", async () => {
+    const s = await seeded();
+    await s.l.addEntry(event, s.loan, { orgId: ORG, kind: "payment", date: "2027-02-01", principal: 3265.97, interest: 2979.17, bank_account: ACCOUNT, confirmed: true });
+    await expect(record(s, { fee: 0 })).rejects.toMatchObject({ data: { code: "maybe_on_loan" } });
+    await record(s, { fee: 0, confirmed: true });
+    expect(store.hoa_loan_entries).toHaveLength(2);
+  });
+
   it("undo voids the entry and its expenses, frees the row, and it can be recorded again", async () => {
     const s = await seeded();
     await record(s);

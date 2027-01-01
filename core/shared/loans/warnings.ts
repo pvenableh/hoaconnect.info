@@ -12,7 +12,7 @@ import { outlook, type PaidOff, type Payment } from "./payoff";
 import type { LoanTerms } from "./types";
 
 /** Worst first. */
-const RANK = ["deposit_short", "payment_not_seen", "not_enough", "paid_another_way", "lender_differs", "cant_check_deposit", "deposit_close", "payments_need_work", "changing"] as const;
+const RANK = ["deposit_short", "payment_not_seen", "not_enough", "paid_another_way", "lender_differs", "row_taken_back", "cant_check_deposit", "deposit_close", "payments_need_work", "changing"] as const;
 export type WarningKind = (typeof RANK)[number];
 
 export interface LoanWarning {
@@ -37,6 +37,8 @@ export interface WarningAccount {
 }
 
 export interface WarningInput {
+  /** Entries whose bank row the bank no longer reports; cents. */
+  takenBack?: ReadonlyArray<{ date: string; cents: number }>;
   today: string;
   lenderName: string | null;
   startDate: string | null;
@@ -156,6 +158,9 @@ export function loanWarnings(i: WarningInput): LoanWarning[] {
   }
   if (i.drawUntil && (i.drawUntil === i.today || soon(i.drawUntil))) changing(`The last day to draw is ${formatDay(i.drawUntil)}.`);
 
+  for (const t of i.takenBack ?? []) {
+    add("row_taken_back", "No longer at the bank", `The bank no longer shows the ${money(t.cents)} recorded on ${formatDay(t.date)}. It still counts here. If it did not happen, or the bank sent it again, undo it.`);
+  }
   return out.sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind));
 }
 

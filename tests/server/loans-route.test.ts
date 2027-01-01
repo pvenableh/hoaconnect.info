@@ -173,7 +173,7 @@ describe("loan routes", () => {
       expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind, date: "2027-01-01", principal: 10 }))).toBe(400);
     }
     expect(await status(s.l.addLoan(event, { ...NEW, clientKey: "late", draws: [{ date: "2027-01-01", principal: 10 }] }))).toBe(409);
-    expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind: "payment", date: "2026-12-31", principal: 10 }))).toBe(200);
+    expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind: "payment", interest: 0, date: "2026-12-31", principal: 10 }))).toBe(200);
     expect(await status(s.l.addEntry(event, s.loan, { orgId: ORG, kind: "statement", date: "2027-07-01", lender_owed: 399990 }))).toBe(200);
     const [loan] = (await s.l.listLoans(event, ORG)).loans;
     expect([loan!.owed, loan!.check?.state]).toEqual([39999000, "matches"]);
