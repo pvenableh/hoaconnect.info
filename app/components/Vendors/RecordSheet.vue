@@ -11,8 +11,9 @@ import {
   AMOUNT_PER, AMOUNT_PER_LABELS, RECORD_KINDS, RECORD_KIND_LABELS, RECORD_OUTCOMES, RECORD_OUTCOME_LABELS, hasOutcome,
   type VendorRecord,
 } from "#core/shared/vendors/history";
+import { RENEWALS, RENEWAL_LABELS, checkTerms } from "#core/shared/vendors/contract-alerts";
 
-const props = defineProps<{ open: boolean; orgId: string; vendorId: string; record: VendorRecord | null; projects: ReadonlyArray<{ id: string; title: string }> }>();
+const props = defineProps<{ open: boolean; orgId: string; vendorId: string; record: VendorRecord | null; projects: ReadonlyArray<{ id: string; title: string }>; people: ReadonlyArray<{ id: string; name: string }>; alerts: boolean }>();
 const emit = defineEmits<{ "update:open": [value: boolean]; done: [] }>();
 const isOpen = computed({ get: () => props.open, set: (v) => emit("update:open", v) });
 const { confirm } = useConfirm();
@@ -25,6 +26,7 @@ const blank = () => {
     kind: r?.kind ?? ("proposal" as VendorRecord["kind"]), title: r?.title ?? "", outcome: r?.outcome ?? ("open" as VendorRecord["outcome"]),
     amount: r?.amount == null ? "" : String(r.amount), amountPer: r?.amountPer ?? ("once" as VendorRecord["amountPer"]),
     datedOn: r?.datedOn ?? "", startsOn: r?.startsOn ?? "", endsOn: r?.endsOn ?? "", summary: r?.summary ?? "", projectId: r?.project?.id ?? "",
+    renewal: r?.renewal ?? ("unknown" as VendorRecord["renewal"]), renewsMonths: String(r?.renewsMonths ?? ""), noticeByDays: String(r?.noticeByDays ?? ""), noticeFromDays: String(r?.noticeFromDays ?? ""), alsoTell: r?.alsoTell ?? "",
   };
 };
 const form = ref(blank());
@@ -35,14 +37,26 @@ watch(
     if (!o) return;
     form.value = blank();
     file.value = null;
+    tried.value = false;
   },
 );
 const problem = computed(() => (file.value ? fileProblem(file.value) : ""));
+const isContract = computed(() => props.alerts && form.value.kind === "contract");
+const countOf = (v: unknown) => (String(v ?? "").trim() ? Number(v) : null);
+const termsProblem = computed(() => {
+  const f = form.value;
+  return isContract.value ? checkTerms({ endsOn: f.endsOn || null, renewal: f.renewal, renewsMonths: countOf(f.renewsMonths), noticeByDays: countOf(f.noticeByDays), noticeFromDays: countOf(f.noticeFromDays) }) : null;
+});
+/** Said only once a save was tried: a half-filled form is not a mistake yet. */
+const tried = ref(false);
+/** Someone named before who has since left stays listed, so saving does not change it unseen. */
+const tellable = computed(() => (form.value.alsoTell && !props.people.some((p) => p.id === form.value.alsoTell) ? [{ id: form.value.alsoTell, name: "Someone no longer a member" }, ...props.people] : props.people));
 const agreement = computed(() => hasOutcome(form.value.kind));
 const base = computed(() => `/api/org/vendors/${encodeURIComponent(props.vendorId)}/records`);
 
 async function save() {
-  if (problem.value) return;
+  tried.value = true;
+  if (problem.value || termsProblem.value) return;
   await saving.run(async () => {
     const body = new FormData();
     body.append("orgId", props.orgId);
@@ -106,6 +120,34 @@ async function remove() {
         <div class="grid gap-1.5"><Label>Starts</Label><DateInput v-model="form.startsOn" /></div>
         <div class="grid gap-1.5"><Label>Ends</Label><DateInput v-model="form.endsOn" /></div>
       </div>
+      <template v-if="isContract">
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div class="grid gap-1.5">
+            <Label for="vr-renewal">When it ends</Label>
+            <select id="vr-renewal" v-model="form.renewal" :class="selectClass" data-testid="record-renewal">
+              <option v-for="r in RENEWALS" :key="r" :value="r">{{ RENEWAL_LABELS[r] }}</option>
+            </select>
+          </div>
+          <div v-if="form.renewal === 'renews'" class="grid gap-1.5"><Label for="vr-months">Renews for (months)</Label><AppInput id="vr-months" v-model="form.renewsMonths" inputmode="numeric" placeholder="12" data-testid="record-months" /></div>
+        </div>
+        <fieldset v-if="form.renewal === 'renews'" class="grid gap-2">
+          <legend class="text-sm font-medium">When notice can be given to stop it</legend>
+          <p class="type-meta">For “90 to 120 days before it ends”, enter 120 and 90. Leave the first one empty if notice can be given at any time.</p>
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div class="grid gap-1.5"><Label for="vr-from">First day, in days before it ends</Label><AppInput id="vr-from" v-model="form.noticeFromDays" inputmode="numeric" placeholder="120" data-testid="record-notice-from" /></div>
+            <div class="grid gap-1.5"><Label for="vr-by">Last day, in days before it ends</Label><AppInput id="vr-by" v-model="form.noticeByDays" inputmode="numeric" placeholder="90" data-testid="record-notice-by" /></div>
+          </div>
+        </fieldset>
+        <p v-if="tried && termsProblem" class="text-sm text-destructive" role="alert" data-testid="record-terms-problem">{{ termsProblem }}</p>
+        <div class="grid gap-1.5">
+          <Label for="vr-tell">Also tell</Label>
+          <select id="vr-tell" v-model="form.alsoTell" :class="selectClass" data-testid="record-tell">
+            <option value="">No one else</option>
+            <option v-for="p in tellable" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+          <p class="type-meta">Admins, the board, property managers and people on its project are told before it renews or ends. Someone who can't open this page is told only the vendor's name.</p>
+        </div>
+      </template>
       <div v-if="projects.length" class="grid gap-1.5">
         <Label for="vr-project">For a project</Label>
         <select id="vr-project" v-model="form.projectId" :class="selectClass">

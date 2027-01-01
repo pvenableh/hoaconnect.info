@@ -169,6 +169,7 @@
     "add:past-questions": "dotenv -- tsx scripts/add-past-questions.ts",
     "add:transaction-files": "dotenv -- tsx scripts/add-transaction-files.ts",
     "add:project-payments": "dotenv -- tsx scripts/add-project-payments.ts",
+    "add:contract-alerts": "dotenv -- tsx scripts/add-contract-alerts.ts",
     "add:vendor-history": "dotenv -- tsx scripts/add-vendor-history.ts",
     "add:covered-months": "dotenv -- tsx scripts/add-covered-months.ts",
     "add:budget-versions": "dotenv -- tsx scripts/add-budget-versions.ts",

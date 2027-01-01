@@ -75,6 +75,8 @@ const RELATIONS: Record<string, Record<string, string>> = {
   budget_lines: { budget: "budgets" },
   // tests/server/vendor-history.test.ts (docs/spec-vendor-history.md)
   vendor_record_payments: { record: "vendor_records" },
+  // tests/server/contract-alerts.test.ts (docs/spec-contract-alerts.md)
+  vendor_records: { vendor: "hoa_vendors" },
   // tests/server/fund-transfers.test.ts (docs/spec-funds.md)
   fund_transfers: { organization: "hoa_organizations", from_fund: "finance_funds", to_fund: "finance_funds", approval: "money_approvals" },
   money_approval_decisions: { approval: "money_approvals", decided_by: "directus_users" },

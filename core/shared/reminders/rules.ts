@@ -35,6 +35,7 @@
  * makes "at most once" true.
  */
 import { fromAbsolute, parseDate, toCalendarDate, type CalendarDate } from "@internationalized/date";
+import { contractState, fullDay, sameEnd, type ContractTerms } from "../vendors/contract-alerts";
 import type { NotificationCategory } from "../notifications/preferences";
 import {
   QUIET_FROM_HOUR,
@@ -55,7 +56,8 @@ export type ReminderAudience =
   | "submitter"
   | "assignee"
   | "violator"
-  | "admin";
+  | "admin"
+  | "told";
 
 /** One charge on a dues reminder. */
 export interface ReminderLine {
@@ -183,6 +185,18 @@ export interface VendorInput {
   activeUntil: string | null;
 }
 
+/** A contract that went ahead, at an active vendor (docs/spec-contract-alerts.md). */
+export interface ContractInput extends ContractTerms {
+  id: string;
+  title: string;
+  vendorId: string;
+  vendor: string;
+  /** Who can open the vendor page: admins and current board seats. They are told everything. */
+  readerUserIds: string[];
+  /** Property managers, people on its project, the person named on it: told only the vendor's name. */
+  otherUserIds: string[];
+}
+
 export interface AckNoticeInput {
   id: string;
   title: string;
@@ -218,6 +232,8 @@ export interface ReminderSnapshot {
   requests: RequestInput[];
   polls: PollInput[];
   vendors: VendorInput[];
+  /** Optional so snapshots built before this rule existed still type-check. */
+  contracts?: ContractInput[];
   /** Optional so snapshots built before this rule existed still type-check. */
   notices?: AckNoticeInput[];
   /** Optional for the same reason as `notices`. */
@@ -663,9 +679,13 @@ function polls(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
 function coverage(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
   if (!clock.awake) return;
   const lead = snap.settings.rules.coverage.days;
+  const today = clock.today.toString();
+  const contracts = snap.settings.rules.contract.enabled ? (snap.contracts ?? []) : [];
   for (const v of snap.vendors) {
     const ends = localDay(v.activeUntil, clock.timeZone);
     if (!ends) continue;
+    // The same day as one of its contracts: the contract rule tells it, earlier and to more people.
+    if (contracts.some((c) => c.vendorId === v.id && sameEnd(ends.toString(), c, contractState(c, today)))) continue;
     const after = daysBetween(ends, clock.today);
     const stage = after >= -lead && after <= -1 ? "before" : after >= 0 && after < EXPIRED_SPAN_DAYS ? "expired" : null;
     if (!stage) continue;
@@ -684,6 +704,48 @@ function coverage(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
         essential: false,
         category: "document",
         group: `coverage:${v.id}:${stage}`,
+      });
+    }
+  }
+}
+
+/** Vendor contracts: before notice can be given, while it can, and when one ends (docs/spec-contract-alerts.md). */
+function contracts(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
+  if (!clock.awake) return;
+  for (const c of snap.contracts ?? []) {
+    const s = contractState(c, clock.today.toString(), snap.settings.rules.contract.days);
+    if (!s?.stage) continue;
+    const stage = s.stage;
+    const readers = new Set(c.readerUserIds);
+    const say = (d: string | null) => (d ? fullDay(d) : "");
+    const full = {
+      vendor: c.vendor,
+      contract: c.title,
+      renewal: c.renewal,
+      ends: say(s.termEnds),
+      next_ends: say(s.nextEnds),
+      // With no first day on file, notice can be given already.
+      opens: s.noticeFrom ? say(s.noticeFrom) : "now",
+      notice_by: say(s.noticeBy),
+      path: `/admin/vendors/${c.vendorId}`,
+    };
+    for (const member of new Set([...c.readerUserIds, ...c.otherUserIds])) {
+      const reads = readers.has(member);
+      emit({
+        rule: "contract",
+        stage,
+        // The term's end: the next term is told afresh, and so is a corrected date.
+        anchor: s.termEnds.replaceAll("-", ""),
+        entity: { collection: "vendor_records", id: c.id },
+        member,
+        audience: reads ? "admin" : "told",
+        template: "notice",
+        vars: reads ? full : { vendor: c.vendor, brief: "1" },
+        urgency: stage === "closing" ? "high" : stage === "soon" ? "low" : "normal",
+        channels: ALL,
+        essential: false,
+        category: "document",
+        group: `contract:${c.id}:${stage}${reads ? "" : ":brief"}`,
       });
     }
   }
@@ -821,6 +883,7 @@ export function evaluateReminders(
   requests(snap, clock, emit);
   polls(snap, clock, emit);
   coverage(snap, clock, emit);
+  contracts(snap, clock, emit);
   acknowledgments(snap, clock, emit);
   forms(snap, clock, emit);
   return [...out.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

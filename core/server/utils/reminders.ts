@@ -27,6 +27,7 @@
  * would send.
  */
 import { paymentOptionsOn } from "./payment-options";
+import { contractAlertsReady, readContracts } from "./contract-alerts";
 import { VENDOR_END_FIELDS, vendorEndsOn } from "#core/shared/vendors/contract-end";
 import * as sdk from "@directus/sdk";
 import { fromAbsolute, toCalendarDate } from "@internationalized/date";
@@ -721,7 +722,7 @@ function duesCharge(
  * field that doesn't exist) and treats the log as empty. It has no log to
  * write to, and the route never sends through it.
  */
-export function directusReminderStore(directus: DirectusLike, opts: { provisioned?: boolean } = {}): ReminderStore {
+export function directusReminderStore(directus: DirectusLike, opts: { provisioned?: boolean; contractsReady?: () => boolean } = {}): ReminderStore {
   const provisioned = opts.provisioned !== false;
   const read = async <T = any>(collection: string, query: Record<string, unknown>): Promise<T[]> =>
     ((await directus.request(readItems(collection, { limit: -1, ...query }))) as T[]) ?? [];
@@ -758,6 +759,7 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
         requests: [],
         polls: [],
         vendors: [],
+        contracts: [],
         notices: [],
         forms: [],
         adminUserIds: [],
@@ -973,6 +975,15 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
               activeUntil: vendorEndsOn(v),
             } satisfies VendorInput));
             snap.adminUserIds = rows.length ? await adminUserIds(org.id).catch(() => []) : [];
+          })()
+        );
+      }
+
+      // The coverage rule reads them too: it stays quiet about a date a contract alert tells.
+      if ((want.has("contract") || (want.has("coverage") && settings.rules.contract.enabled)) && (opts.contractsReady ?? contractAlertsReady)()) {
+        tasks.push(
+          (async () => {
+            snap.contracts = await readContracts(read, org.id, asOf);
           })()
         );
       }

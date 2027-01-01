@@ -228,6 +228,60 @@ function defaultCopy(rule: ReminderRule, stage: ReminderStage, v: Record<string,
             path: `/?sign=${v.id}`,
             ctaLabel: "Sign",
           };
+    case "contract": {
+      // Someone who can't open the vendor page: the vendor's name and nothing else.
+      if (v.brief)
+        return {
+          subject: `${v.vendor}: a contract needs the board's attention`,
+          message: `A contract with ${v.vendor} needs attention. Ask the board about it.`,
+          heading: "A contract needs attention",
+          intro: `A contract with ${v.vendor} needs the board's attention. Ask the board about it.`,
+          path: "/",
+          ctaLabel: "Open HOA Connect",
+        };
+      const to = { path: v.path || "/admin/vendors", ctaLabel: "Open contract" };
+      const what = `${v.contract} with ${v.vendor}`;
+      const until = v.next_ends ? `, until ${v.next_ends}` : "";
+      if (stage === "missed")
+        return {
+          subject: `${v.vendor}: the last day to give notice has passed`,
+          message: `It was ${v.notice_by}. The contract renews after ${v.ends}${until}.`,
+          heading: "The last day to give notice has passed",
+          intro: `The last day to stop ${what} was ${v.notice_by}. It renews by itself after ${v.ends}${until}. If notice was given, mark it on the contract.`,
+          ...to,
+        };
+      if (stage === "ends") {
+        const renews = v.renewal === "renews";
+        const after = renews
+          ? "The days to give notice are not on file, so check the contract now."
+          : v.renewal === "ends"
+            ? "Decide who does this work after that."
+            : "Check whether it renews by itself, and how to stop it.";
+        return {
+          subject: `${v.vendor}: contract ${renews ? "renews after" : "ends"} ${v.ends}`,
+          message: `${v.contract} ${renews ? `renews by itself after ${v.ends}` : `ends ${v.ends}`}. ${after}`,
+          heading: `${renews ? "Renews after" : "Ends"} ${v.ends}`,
+          intro: `${what} ${renews ? `renews by itself after ${v.ends}${until}` : `ends ${v.ends}`}. ${after}`,
+          ...to,
+        };
+      }
+      const renews = `${what} renews by itself after ${v.ends}${until}.`;
+      if (stage === "soon")
+        return {
+          subject: `${v.vendor}: decide soon whether to keep the contract`,
+          message: `Notice can be given from ${v.opens} to ${v.notice_by}. After that it renews.`,
+          heading: "Decide soon whether to keep this contract",
+          intro: `${renews} To stop it, give written notice from ${v.opens} to ${v.notice_by}. There is time to ask for other prices first.`,
+          ...to,
+        };
+      return {
+        subject: stage === "closing" ? `${v.vendor}: last day to give notice is ${v.notice_by}` : `${v.vendor}: give notice by ${v.notice_by}, or the contract renews`,
+        message: `After ${v.notice_by} the contract renews until ${v.next_ends || "the next term ends"}.`,
+        heading: `Give notice by ${v.notice_by}`,
+        intro: `${renews} To stop it, give written notice by ${v.notice_by}.`,
+        ...to,
+      };
+    }
     case "coverage":
       return stage === "expired"
         ? {
@@ -278,6 +332,8 @@ export function composeReminder(group: Reminder[], copy?: ReminderCopy | null): 
   }
 
   const c = defaultCopy(first.rule, first.stage, vars);
+  // The community's own wording can name dates, so a reminder that must not say them keeps the standard words.
+  if (first.vars.brief) copy = null;
   const subject = copy?.subject ? fill(copy.subject, vars) : c.subject;
   const intro = copy?.intro ? fill(copy.intro, vars) : c.intro;
 

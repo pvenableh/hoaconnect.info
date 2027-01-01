@@ -347,9 +347,12 @@ export function useHomeTileValues(keys: MaybeRefOrGetter<readonly TileKey[]>, wh
       return { value: String(rows.length), sub: "Open, by type", mark: { kind: "bars", values: [...by].map(([label, value]) => ({ label, value })) } };
     },
     "contracts-ending": async () => {
+      // A contract's own end date counts too; one the person may not read is left out.
+      const byContract = await $fetch<{ endingVendors: string[] }>("/api/org/vendors/contracts-due", { query: { orgId: orgId() } }).then((r) => new Set(r.endingVendors ?? []), () => new Set<string>());
       const vendors = (await vendorItems.list({ fields: ["id", "status", "contract_end", "active_until"], filter: { organization: { _eq: orgId() } }, limit: -1 })) as any[];
       const soon = vendors.filter((v) => {
         const d = vendorEndsOn(v);
+        if (byContract.has(String(v.id))) return true;
         if (v.status === "archived" || !d) return false;
         const t = Date.parse(`${d}T00:00:00Z`) - Date.now();
         return t >= -DAY && t <= 90 * DAY;

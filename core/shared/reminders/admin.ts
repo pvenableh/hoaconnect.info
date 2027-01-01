@@ -27,7 +27,7 @@ import {
 } from "./settings";
 
 /** Rules whose `days` the board can change (the others have fixed windows). */
-export const RULES_WITH_DAYS: readonly ReminderRule[] = ["dues", "violation", "coverage", "request", "acknowledgment", "form"];
+export const RULES_WITH_DAYS: readonly ReminderRule[] = ["dues", "violation", "coverage", "contract", "request", "acknowledgment", "form"];
 const DAYS_MAX = 60;
 
 export interface RuleGuide {
@@ -75,6 +75,18 @@ export const RULE_GUIDE: Record<ReminderRule, RuleGuide> = {
     tokens: ["vendor", "ends", "days_left"],
     stages: { before: "Before it ends", expired: "After it ended" },
   },
+  contract: {
+    summary: "Before a vendor's contract renews or ends, while notice can still be given. Admins, the board, property managers, people on its project and anyone named on the contract. Someone who can't open the vendor page is told only the vendor's name. Email, bell and push.",
+    daysLabel: "Days before the last day to give notice",
+    tokens: ["vendor", "contract", "ends", "notice_by"],
+    stages: {
+      soon: "30 days before notice can be given",
+      opens: "When notice can be given",
+      closing: "Before the last day to give notice",
+      missed: "After the last day, if nothing was decided",
+      ends: "60 days before one ends",
+    },
+  },
   acknowledgment: {
     summary: "Members a notice is for who haven't acknowledged it: a nudge a few days after it goes out, and again just before its due date. Email, bell and push.",
     daysLabel: "Days before the due date",
@@ -97,6 +109,7 @@ const RULE_NOUN: Record<ReminderRule, string> = {
   violation: "violation",
   poll: "poll",
   coverage: "vendor coverage",
+  contract: "vendor contract",
   acknowledgment: "acknowledgment",
   form: "form to sign",
 };

@@ -43,7 +43,7 @@ All three collections are server token only.
 
 ## Who
 
-Read by admins and board seats, written by admins (`vendor-history.ts`). A file
+Read by admins and board seats (the vendor page opens for both), written by admins (`vendor-history.ts`). A file
 is marked `record-vendor`, filed in Records › Vendors, and opens only through its
 own route; file lists and the shareable export leave it out.
 
