@@ -24,7 +24,7 @@ const width = computed(() => (props.eligible > 0 ? Math.min(100, (props.voted / 
       :aria-valuenow="voted"
       :aria-valuetext="sentence"
     >
-      <div class="h-full t-bg-accent transition-all" :style="{ width: width + '%' }" />
+      <div class="h-full bg-[var(--theme-accent-mark)] transition-all" :style="{ width: width + '%' }" />
     </div>
   </div>
 </template>

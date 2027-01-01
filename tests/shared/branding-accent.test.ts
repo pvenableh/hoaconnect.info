@@ -5,6 +5,8 @@ import {
   getAdminAccent,
   deriveInkAccent,
   accentCssVars,
+  deriveMarkAccent,
+  hslToHex,
   BRAND_ACCENT,
   BRAND_ACCENT_HEX,
 } from "#core/shared/branding/accent";
@@ -77,6 +79,22 @@ describe("getAdminAccent", () => {
     expect(getAdminAccent("not-a-color")).toEqual(BRAND_ACCENT);
   });
 
+  it("keeps a grey grey: charcoal once came out red", () => {
+    for (const hex of ["#454545", "#808080", "#4a4a50"]) {
+      const a = getAdminAccent(hex);
+      for (const c of [a.light, a.dark, a.ink.light, a.ink.dark, a.mark.light, a.mark.dark]) {
+        expect(c.s).toBeLessThan(10);
+        expect(c.h).toBe(220);
+      }
+    }
+    // As deep as it was given, not lifted to a middle grey.
+    expect(hslToHex(getAdminAccent("#454545").ink.light)).toBe("#454545");
+  });
+
+  it("leaves a muted colour that has a hue alone", () => {
+    expect(getAdminAccent("#4d5f45").ink.light.h).toBe(hexToHsl("#4d5f45")!.h);
+  });
+
   it("agrees with the hex baked into the CSS resting default", () => {
     expect(BRAND_ACCENT.light).toEqual(hexToHsl(BRAND_ACCENT_HEX));
   });
@@ -129,6 +147,15 @@ describe("deriveInkAccent", () => {
   const WHITE = hexLum("#ffffff");
 
   const HUES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+
+  it("gives charts a mark at 3:1 on every ground, never darker than the ink", () => {
+    for (const h of HUES) {
+      const base = { h, s: 60, l: 45 };
+      const mark = deriveMarkAccent(base);
+      for (const [c, g] of [[mark.light, LIGHT_PAGE], [mark.light, LIGHT_CARD], [mark.dark, DARK_CARD]] as const) expect(ratio(lum(c), g)).toBeGreaterThanOrEqual(3);
+      expect(mark.light.l).toBeGreaterThanOrEqual(deriveInkAccent(base).light.l);
+    }
+  });
 
   it("carries accent TEXT at AA on every ground, for every hue", () => {
     const failures: string[] = [];

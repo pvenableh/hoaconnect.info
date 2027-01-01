@@ -284,9 +284,9 @@ export function useAppearance() {
     html.classList.toggle("dark", resolved.value === "dark");
 
     // Both accent tiers and the hover, from the person's tint. CSS carries
-    // HOA Connect cyan as the resting default for the first paint.
+    // HOA Connect azure as the resting default for the first paint.
     const t = tint.value;
-    const vars = accentCssVars(t.glass, t.ink, t.inkHover);
+    const vars = accentCssVars(t.glass, t.ink, t.inkHover, t.mark);
     for (const [k, v] of Object.entries(vars)) html.style.setProperty(k, v);
     html.dataset.tint = t.on ? "on" : "off";
     if (state.adapt) delete html.dataset.adapt;

@@ -29,13 +29,17 @@ export interface AdminAccent {
    * fills at WCAG AA. See `deriveInkAccent`.
    */
   ink: { light: AccentHsl; dark: AccentHsl };
+  /** The MARK tier — bars, dots and lines on a chart. See `deriveMarkAccent`. */
+  mark: { light: AccentHsl; dark: AccentHsl };
 }
 
 /**
- * HOA Connect's own cyan. This is the resting default and the value baked into
- * `theme-app.css`, so the CSS and the runtime agree before any JS runs.
+ * HOA Connect's own azure (Peter, 2027-01-01; was cyan #00BFFF). It is what shows
+ * where no community is open (sign-in, platform pages) and on the first paint:
+ * a community with no colour of its own takes its public site's. The value is
+ * baked into `theme-app.css`, so the CSS and the runtime agree before any JS runs.
  */
-export const BRAND_ACCENT_HEX = "#00BFFF";
+export const BRAND_ACCENT_HEX = "#0A8FF0";
 
 const clamp = (n: number, min: number, max: number): number =>
   Math.min(max, Math.max(min, n));
@@ -110,12 +114,15 @@ export function deriveAdminAccent(base: AccentHsl, opts: AccentOptions = {}): Ad
       l: round1(clamp(l + 6, 48, 66)),
     },
     ink: deriveInkAccent({ h, s, l }, opts),
+    mark: deriveMarkAccent({ h, s, l }, opts),
   };
 }
 
 /** `neutral`: keep a deliberately low saturation instead of lifting it. */
 export interface AccentOptions {
   neutral?: boolean;
+  /** With `neutral`: no lighter than the colour given, so charcoal stays charcoal. */
+  keepDepth?: boolean;
 }
 
 // --- Contrast machinery ----------------------------------------------------
@@ -148,9 +155,10 @@ function hslLuminance(h: number, s: number, l: number): number {
     : hp < 5 ? [x, 0, c]
     : [c, 0, x];
   const m = L - c / 2;
-  return (
-    0.2126 * srgb(r1 + m) + 0.7152 * srgb(g1 + m) + 0.0722 * srgb(b1 + m)
-  );
+  // As painted: a screen rounds each channel to 8 bits, which is enough to take
+  // a colour solved to exactly 4.5:1 just under it.
+  const ch = (v: number) => srgb(Math.round(clamp(v + m, 0, 1) * 255) / 255);
+  return 0.2126 * ch(r1) + 0.7152 * ch(g1) + 0.0722 * ch(b1);
 }
 
 const contrast = (a: number, b: number) =>
@@ -206,7 +214,7 @@ export function deriveInkAccent(
   // Light mode: start light and darken until the colour both reads as text on
   // the page AND can take white text as a fill. Prefer the lightest that works,
   // so the accent stays as vivid as contrast allows.
-  const lightL = findLightness(52, 8, (l) => {
+  const lightL = findLightness(opts.keepDepth ? clamp(Math.round(base.l), 20, 52) : 52, 8, (l) => {
     const lum = hslLuminance(h, s, l);
     return (
       contrast(lum, GROUND_LIGHT) >= 4.5 && contrast(lum, WHITE_LUM) >= 4.5
@@ -230,6 +238,29 @@ export function deriveInkAccent(
   };
 }
 
+/**
+ * The MARK tier: the same hue as bright as a chart mark may be. Ink has to be
+ * read as text (4.5:1), which makes a bar drawn in it look dull; a bar only has
+ * to be seen against the card and the page (3:1). In dark mode the ink is
+ * already the bright one.
+ */
+export function deriveMarkAccent(base: AccentHsl, opts: AccentOptions = {}): { light: AccentHsl; dark: AccentHsl } {
+  const ink = deriveInkAccent(base, opts);
+  if (opts.keepDepth) return ink;
+  const s = opts.neutral ? ink.light.s : round1(Math.max(ink.light.s, 65));
+  const l = findLightness(62, 8, (v) => contrast(hslLuminance(ink.light.h, s, v), GROUND_LIGHT) >= 3);
+  return { light: { h: ink.light.h, s, l }, dark: ink.dark };
+}
+
+/**
+ * Below this saturation a community's colour is a grey, and is kept as one.
+ * Lifting it as if it were a washed-out brand colour turned a charcoal into
+ * red: a grey has no hue, and no hue is written as 0, which is red.
+ */
+const GREY_BELOW = 10;
+/** The hue a grey takes where the glass adds its own saturation: the CSS's own cool fallback. */
+const GREY_HUE = 220;
+
 /** The brand accent, pre-derived. */
 export const BRAND_ACCENT: AdminAccent = deriveAdminAccent(
   hexToHsl(BRAND_ACCENT_HEX) as AccentHsl,
@@ -239,14 +270,16 @@ export const BRAND_ACCENT: AdminAccent = deriveAdminAccent(
  * The accent for the admin workspace.
  *
  * Pass a colour to brand the workspace per organization (see the note at the
- * top of this file); pass nothing — today's behaviour — for HOA Connect cyan.
+ * top of this file); pass nothing — today's behaviour — for HOA Connect azure.
  * Anything unparseable falls back to the brand rather than throwing, because a
  * bad settings value must never leave the workspace without an accent.
  */
 export function getAdminAccent(brandColor?: string | null): AdminAccent {
   if (!brandColor) return BRAND_ACCENT;
   const parsed = hexToHsl(brandColor);
-  return parsed ? deriveAdminAccent(parsed) : BRAND_ACCENT;
+  if (!parsed) return BRAND_ACCENT;
+  if (parsed.s < GREY_BELOW) return deriveAdminAccent({ ...parsed, h: GREY_HUE }, { neutral: true, keepDepth: true });
+  return deriveAdminAccent(parsed);
 }
 
 /**
@@ -261,6 +294,7 @@ export function accentCssVars(
   accent: AccentHsl,
   ink?: AccentHsl,
   inkHover?: AccentHsl,
+  mark?: AccentHsl,
 ): Record<string, string> {
   const vars: Record<string, string> = {
     "--app-accent-h": String(accent.h),
@@ -275,6 +309,7 @@ export function accentCssVars(
     // --primary and --ring already point at --theme-accent-primary through the
     // shadcn bridge, so buttons, focus rings and links all follow from this.
   }
+  if (mark) vars["--theme-accent-mark"] = `hsl(${mark.h} ${mark.s}% ${mark.l}%)`;
   if (inkHover) {
     // The hover moves with the ink, or a Rose button hovers cyan.
     const color = `hsl(${inkHover.h} ${inkHover.s}% ${inkHover.l}%)`;
@@ -336,7 +371,7 @@ export function swatchAccent(id: string | null | undefined, communityHex?: strin
 /**
  * The hover step of an ink fill: darker in light (white text only gains),
  * brighter in dark (the dark button text only gains). Mirrors the brand pair
- * in theme-app.css (#007aa3 → #00668a, #45cbf7 → #6fe0fa).
+ * in theme-app.css (#0874c1 → #0765a9, #4cacf0 → #76bff4).
  */
 export function inkHover(ink: AccentHsl, mode: "light" | "dark"): AccentHsl {
   return mode === "light"
@@ -393,6 +428,8 @@ export interface ResolvedTint {
   /** The ink tier: buttons, links, accent text. */
   ink: AccentHsl;
   inkHover: AccentHsl;
+  /** The mark tier: chart bars, dots and lines. */
+  mark: AccentHsl;
   /** The tinted glass as a solid ground (null when Tint is off: clear glass is the card). */
   ground: string | null;
 }
@@ -418,6 +455,7 @@ export function resolveTint(
     glass: a[mode],
     ink,
     inkHover: inkHover(ink, mode),
+    mark: a.mark[mode],
     ground: on ? tintedGround(a[mode], mode) : null,
   };
 }

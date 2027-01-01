@@ -58,6 +58,8 @@ Until both exist, `payments_ready` is false and the page offers no Connect.
 - **Vendors**: what they did, contact, phone, email, website, and what each was paid. A payment belongs
   to the vendor its bank row is labelled with in Past Years; anything else is stated as one amount, so
   the list adds up. Residents never receive the contact details.
+- Bars use `--theme-accent-mark`, the community colour as bright as a mark may be (3:1); links and
+  buttons keep the darker ink, which has to be read as text.
 - Budget colours are green within and red past it on every project, never the community colour: 1033
   Lenox's is red, which made the two parts look the same. What the money went on is grey beside them.
   Other marks use the community colour. No forecasts, no second axis.

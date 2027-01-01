@@ -20,7 +20,7 @@ const percent = computed(() => Math.max(0, Math.min(100, Math.round(props.state.
       aria-valuemin="0"
       aria-valuemax="100"
     >
-      <div class="h-full rounded-full bg-primary" :class="percent >= 80 ? 'bg-warning' : ''" :style="{ width: `${percent}%` }" />
+      <div class="h-full rounded-full" :class="percent >= 80 ? 'bg-warning' : 'bg-[var(--theme-accent-mark)]'" :style="{ width: `${percent}%` }" />
     </div>
     <p class="type-body t-text">About {{ percent }}% of this month's calls used</p>
     <p class="type-meta t-text-muted">About 600 minutes are included each month. The count starts over on the 1st.</p>

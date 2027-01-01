@@ -39,7 +39,7 @@ const line = computed(() =>
 const area = computed(() => `${line.value}V${y(0)}H${PAD.left}Z`);
 
 const past = (total: number) => !!props.budget && total > props.budget;
-const ink = (total: number) => (past(total) ? "var(--destructive)" : props.budget ? "var(--success)" : "var(--theme-accent-primary)");
+const ink = (total: number) => (past(total) ? "var(--destructive)" : props.budget ? "var(--success)" : "var(--theme-accent-mark)");
 /** Green to the budget, then through amber to red: fully red a tenth past it, or at the top of the line when that is nearer. */
 const shade = computed(() => {
   const b = props.budget;

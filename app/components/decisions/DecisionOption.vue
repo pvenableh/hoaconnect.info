@@ -122,7 +122,7 @@ const voteLabel = computed(() => {
           <span class="font-semibold t-text">{{ share }}%</span>
         </div>
         <div class="h-2 rounded-full t-bg-subtle overflow-hidden" role="img" :aria-label="`${share}% of the vote`">
-          <div class="h-full t-bg-accent transition-all" :style="{ width: share + '%' }" />
+          <div class="h-full bg-[var(--theme-accent-mark)] transition-all" :style="{ width: share + '%' }" />
         </div>
       </div>
 

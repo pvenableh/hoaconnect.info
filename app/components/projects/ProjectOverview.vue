@@ -123,7 +123,7 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
           <li v-for="k in kinds" :key="k.kind" class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-3 text-sm">
             <span class="t-text-secondary">{{ k.label }}</span>
             <span class="flex items-center gap-2">
-              <span aria-hidden="true" class="block h-2.5 min-w-1 rounded-r bg-[var(--theme-accent-primary)]" :style="{ width: `calc((100% - 2rem) * ${k.count / kinds[0]!.count})` }" />
+              <span aria-hidden="true" class="block h-2.5 min-w-1 rounded-r bg-[var(--theme-accent-mark)]" :style="{ width: `calc((100% - 2rem) * ${k.count / kinds[0]!.count})` }" />
               <span class="tabular-nums t-text">{{ k.count }}</span>
             </span>
           </li>

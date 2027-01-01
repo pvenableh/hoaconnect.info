@@ -14,7 +14,7 @@ const share = computed(() => (props.loan.borrowed > 0 ? Math.min(100, (props.loa
     <p v-if="loan.lender" class="type-meta">{{ loan.lender.name }}</p>
     <p class="text-2xl font-semibold" data-testid="loan-owed">{{ loan.owed == null ? "Owed: not known yet" : `${cents(loan.owed)} owed` }}</p>
     <template v-if="loan.borrowed > 0">
-      <div class="h-1.5 rounded-full bg-muted" aria-hidden="true"><div class="h-full rounded-full bg-primary" :style="{ width: `${share}%` }" /></div>
+      <div class="h-1.5 rounded-full bg-muted" aria-hidden="true"><div class="h-full rounded-full bg-[var(--theme-accent-mark)]" :style="{ width: `${share}%` }" /></div>
       <p class="type-meta">{{ cents(loan.repaid) }} repaid of {{ cents(loan.borrowed) }} borrowed</p>
     </template>
     <p v-if="loanLine(loan)" class="text-sm">{{ loanLine(loan) }}</p>

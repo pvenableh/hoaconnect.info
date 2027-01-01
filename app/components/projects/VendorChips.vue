@@ -138,7 +138,7 @@ async function removeVendor(v: ProjectVendor) {
           <ActionButton v-if="canWrite" size="xs" class="-my-0.5" :saving="saving.is(c.id)" :title="`Take ${c.name} off this project`" icon="lucide:x" @click="removeVendor(c.v)" />
         </div>
         <span v-if="c.paid" aria-hidden="true" class="mt-1.5 block h-1.5 overflow-hidden rounded-full t-bg-subtle">
-          <span class="block h-full min-w-1 rounded-full bg-[var(--theme-accent-primary)]" :style="{ width: `${(c.paid / mostPaid) * 100}%` }" />
+          <span class="block h-full min-w-1 rounded-full bg-[var(--theme-accent-mark)]" :style="{ width: `${(c.paid / mostPaid) * 100}%` }" />
         </span>
         <p v-if="c.phone || c.email || c.site" class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
           <a v-if="c.phone" :href="`tel:${c.phone.replace(/[^\d+]/g, '')}`" class="inline-flex items-center gap-1 t-accent-app hover:underline"><Icon name="lucide:phone" class="size-3.5 shrink-0" aria-hidden="true" />{{ c.phone }}</a>

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { getAdminAccent } from "#core/shared/branding/accent";
+import { getAdminAccent, hslToHex, inkHover } from "#core/shared/branding/accent";
 
 // The workspace theme (`html.theme-app`) has to define every `--theme-*` token
 // the public themes define. Roughly 3,600 `t-*` utility usages read these, and
@@ -94,6 +94,13 @@ describe("theme-app token completeness", () => {
     if (!m) throw new Error(`no light-dark() hex pair for ${token}`);
     return { light: m[1], dark: m[2] };
   }
+
+  it("bakes in exactly what the resolver makes of the brand, so the first paint does not change colour", () => {
+    const b = getAdminAccent();
+    expect(pair("--theme-accent-primary")).toEqual({ light: hslToHex(b.ink.light), dark: hslToHex(b.ink.dark) });
+    expect(pair("--theme-accent-mark")).toEqual({ light: hslToHex(b.mark.light), dark: hslToHex(b.mark.dark) });
+    expect(pair("--theme-button-hover-bg")).toEqual({ light: hslToHex(inkHover(b.ink.light, "light")), dark: hslToHex(inkHover(b.ink.dark, "dark")) });
+  });
 
   // The status tokens went untested until `--destructive` was found sitting at
   // 1.70:1 on the dark card. It was never declared in theme-app at all, so it

@@ -71,20 +71,23 @@ html.theme-app {
 	--theme-text-inverse: light-dark(#ffffff, #0b1015);
 
 	/* --- Accent (ink tier — see the note above) ----------------------------- */
-	--theme-accent-primary: light-dark(#007aa3, #45cbf7);
-	--theme-accent-secondary: light-dark(#00a6d6, #6fe0fa);
-	--theme-accent-tertiary: light-dark(#005a78, #12a8cc);
-	--theme-accent-hover: light-dark(#008fbb, #6fe0fa);
-	--theme-accent-active: light-dark(#00a6d6, #38cff0);
+	--theme-accent-primary: light-dark(#0874c1, #4cacf0);
+	/* The MARK tier: chart bars, dots and lines. As bright as 3:1 allows, where
+	   the ink has to be read as text (4.5:1). Never for text. */
+	--theme-accent-mark: light-dark(#0d94f5, #4cacf0);
+	--theme-accent-secondary: light-dark(#0d94f5, #76bff4);
+	--theme-accent-tertiary: light-dark(#05558e, #1a8bd9);
+	--theme-accent-hover: light-dark(#0765a9, #76bff4);
+	--theme-accent-active: light-dark(#0d94f5, #38a2ee);
 
 	/* --- Accent (glass tier) -----------------------------------------------
 	   Resting default only. The appearance plugin writes these inline from
 	   getAdminAccent(); the values here keep the first paint correct before any
 	   JS runs, and must match BRAND_ACCENT in core/shared/branding/accent.ts.
 	   These are numbers, not colours, so they flip in the .dark block below. */
-	--app-accent-h: 195;
-	--app-accent-s: 100%;
-	--app-accent-l: 50%;
+	--app-accent-h: 205;
+	--app-accent-s: 92%;
+	--app-accent-l: 49%;
 
 	/* --- Borders ------------------------------------------------------------ */
 	--theme-border-primary: light-dark(#e3e9f0, #232e38);
@@ -114,12 +117,12 @@ html.theme-app {
 	--theme-shadow-lg: 0 20px 56px -16px light-dark(rgba(15, 23, 42, 0.1), rgba(0, 0, 0, 0.6));
 
 	/* --- Interactive --------------------------------------------------------- */
-	--theme-link-color: light-dark(#007aa3, #45cbf7);
-	--theme-link-hover: light-dark(#008fbb, #6fe0fa);
-	--theme-button-bg: light-dark(#007aa3, #45cbf7);
+	--theme-link-color: light-dark(#0874c1, #4cacf0);
+	--theme-link-hover: light-dark(#0765a9, #76bff4);
+	--theme-button-bg: light-dark(#0874c1, #4cacf0);
 	--theme-button-text: light-dark(#ffffff, #061016);
-	--theme-button-hover-bg: light-dark(#00668a, #6fe0fa);
-	--theme-focus-ring: 0 0 0 2px light-dark(rgba(0, 118, 155, 0.32), rgba(56, 207, 240, 0.35));
+	--theme-button-hover-bg: light-dark(#0765a9, #76bff4);
+	--theme-focus-ring: 0 0 0 2px light-dark(rgba(8, 118, 196, 0.32), rgba(76, 172, 240, 0.35));
 
 	/* --- Dividers ------------------------------------------------------------ */
 	--theme-divider: light-dark(#e3e9f0, #232e38);
@@ -196,9 +199,9 @@ html.theme-app.dark {
 
 	/* Glass accent: brighter and a little less saturated so it does not glare
 	   against the dark ground. Mirrors BRAND_ACCENT.dark. */
-	--app-accent-h: 195;
-	--app-accent-s: 88%;
-	--app-accent-l: 56%;
+	--app-accent-h: 205;
+	--app-accent-s: 81%;
+	--app-accent-l: 55%;
 }
 
 /* =============================================================================
@@ -206,7 +209,7 @@ html.theme-app.dark {
    Points shadcn-ui's palette at the `--theme-*` tokens above, so every Card,
    Button, Dialog, Input and Tabs follows the workspace theme instead of the
    static neutral palette in tailwind.css. Same idea as the public themes' bridge
-   in theme.css, but this one commits to the brand: `--primary` is cyan, not a
+   in theme.css, but this one commits to the brand: `--primary` is azure, not a
    neutral near-black, because the workspace should look like HOA Connect and not
    like an unstyled admin panel.
 ============================================================================= */
@@ -670,11 +673,12 @@ html.theme-app .iconify.size-24 { font-size: 6rem; }
 		--theme-text-tertiary: #96a3b1;
 		--theme-text-muted: #8190a0;
 		--theme-text-inverse: #0b1015;
-		--theme-accent-primary: #45cbf7;
-		--theme-accent-secondary: #6fe0fa;
-		--theme-accent-tertiary: #12a8cc;
-		--theme-accent-hover: #6fe0fa;
-		--theme-accent-active: #38cff0;
+		--theme-accent-primary: #4cacf0;
+		--theme-accent-mark: #4cacf0;
+		--theme-accent-secondary: #76bff4;
+		--theme-accent-tertiary: #1a8bd9;
+		--theme-accent-hover: #76bff4;
+		--theme-accent-active: #38a2ee;
 		--theme-border-primary: #232e38;
 		--theme-border-secondary: #2f3c48;
 		--theme-border-light: #1a232c;
@@ -684,12 +688,12 @@ html.theme-app .iconify.size-24 { font-size: 6rem; }
 		--theme-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.3);
 		--theme-shadow-md: 0 8px 28px -6px rgba(0, 0, 0, 0.45);
 		--theme-shadow-lg: 0 20px 56px -16px rgba(0, 0, 0, 0.6);
-		--theme-link-color: #45cbf7;
-		--theme-link-hover: #6fe0fa;
-		--theme-button-bg: #45cbf7;
+		--theme-link-color: #4cacf0;
+		--theme-link-hover: #76bff4;
+		--theme-button-bg: #4cacf0;
 		--theme-button-text: #061016;
-		--theme-button-hover-bg: #6fe0fa;
-		--theme-focus-ring: 0 0 0 2px rgba(56, 207, 240, 0.35);
+		--theme-button-hover-bg: #76bff4;
+		--theme-focus-ring: 0 0 0 2px rgba(76, 172, 240, 0.35);
 		--theme-divider: #232e38;
 		--destructive: #f87171;
 		--destructive-foreground: #200606;
