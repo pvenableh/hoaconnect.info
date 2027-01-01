@@ -25,7 +25,7 @@ const SHOWN = 6;
 
 const paid = computed(() => paidByStep(props.project.payments));
 const steps = computed(() =>
-  projectSteps((props.project.events ?? []) as ProjectEventRow[], viewerDay()).map((s) => {
+  projectSteps((props.project.events ?? []) as ProjectEventRow[], viewerDay(), props.project.status).map((s) => {
     const type = (s.event.type as string) || "phase";
     const meeting = s.event.meeting && typeof s.event.meeting === "object" ? s.event.meeting : null;
     return {

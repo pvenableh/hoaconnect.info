@@ -334,6 +334,8 @@ describe("projects", () => {
     expect(ids(await generateProjectNotices(directus, "p1", ORG, NOW))).not.toContain("project-stale-p1");
     rows.hoa_projects = p(NOTICE_THRESHOLDS.PROJECT_STALE_DAYS);
     expect(ids(await generateProjectNotices(directus, "p1", ORG, NOW))).toContain("project-stale-p1");
+    rows.hoa_projects = [{ ...p(NOTICE_THRESHOLDS.PROJECT_STALE_DAYS)[0]!, status: "on_hold" }];
+    expect(ids(await generateProjectNotices(directus, "p1", ORG, NOW))).not.toContain("project-stale-p1");
   });
 
   it("says past due only for an active project", async () => {

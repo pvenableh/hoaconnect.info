@@ -26,6 +26,8 @@ import {
 const props = defineProps<{
   open: boolean;
   projectId: string;
+  /** The project's own status: on hold, no step is late. */
+  projectStatus?: string | null;
   /** null = add a step. */
   event: ProjectEventRow | null;
   events: ProjectEventRow[];
@@ -272,7 +274,7 @@ async function removeStep(e: ProjectEventRow) {
 }
 
 /** The read-only view: the same reading of the step as the list and chart. */
-const step = computed(() => projectSteps(props.events, viewerDay()).find((s) => s.id === props.event?.id) ?? null);
+const step = computed(() => projectSteps(props.events, viewerDay(), props.projectStatus).find((s) => s.id === props.event?.id) ?? null);
 const facts = computed(() => {
   const e = props.event;
   if (!e) return [];

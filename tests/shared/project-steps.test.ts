@@ -34,6 +34,11 @@ describe("projectSteps", () => {
     const at = (today: string) => projectSteps([events[3]!], today)[0]!.state;
     expect([at("2026-12-16"), at("2026-12-17"), at("2026-12-24"), at("2026-12-25")]).toEqual(["next", "current", "current", "late"]);
   });
+  it("is never late while the project is on hold", () => {
+    const held = projectSteps(events, TODAY, "on_hold");
+    expect(held.map((s) => [s.id, s.state, s.stateLabel]).slice(0, 3)).toEqual([["bids", "done", "Done"], ["pick", "upcoming", "On hold"], ["l2", "next", "Next"]]);
+    expect(projectSteps(events, TODAY, "active").find((s) => s.id === "pick")!.state).toBe("late");
+  });
   it("leaves archived steps out", () => {
     expect(projectSteps([{ ...events[0]!, status: "archived" }], TODAY)).toEqual([]);
   });

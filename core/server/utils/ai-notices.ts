@@ -480,7 +480,8 @@ export function projectNoticesOf(project: any, projectId: string, now: Date): AI
   const label = project.title || "Untitled project";
   const quietFor = ageInDays(project.date_updated || project.date_created, now);
 
-  if (quietFor !== null && quietFor >= NOTICE_THRESHOLDS.PROJECT_STALE_DAYS) {
+  // On hold is meant to be quiet, and the advice is to put it on hold.
+  if (project.status !== "on_hold" && quietFor !== null && quietFor >= NOTICE_THRESHOLDS.PROJECT_STALE_DAYS) {
     notices.push(
       notice(
         {

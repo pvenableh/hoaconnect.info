@@ -35,7 +35,7 @@ export interface Step<E extends StepEventLike = StepEventLike> {
   /** 1-based place in the list. */
   number: number;
   state: StepState;
-  /** "Done", "2 days late", "In progress", "Next", "No date"; "" for a plain upcoming step. */
+  /** "Done", "2 days late", "On hold", "In progress", "Next", "No date"; "" for a plain upcoming step. */
   stateLabel: string;
   /** YYYY-MM-DD, or null when undated. `end` is the last day, included. */
   start: string | null;
@@ -93,8 +93,10 @@ export function stepDates(start: string | null, end: string | null, today: strin
  * which are listed too (hidden, nobody could open one to give it a date).
  * Exactly one step is "next", and only while none is late or in progress
  * before it: the first one still ahead.
+ * While the project is on hold its steps are too: one past its date says so,
+ * never "late".
  */
-export function projectSteps<E extends StepEventLike>(events: readonly E[], today: string): Step<E>[] {
+export function projectSteps<E extends StepEventLike>(events: readonly E[], today: string, projectStatus?: string | null): Step<E>[] {
   const rows = events
     .filter((e) => e.status !== "archived")
     .map((event, i) => ({ event, i, span: stepSpan(event) }));
@@ -109,6 +111,7 @@ export function projectSteps<E extends StepEventLike>(events: readonly E[], toda
     let stateLabel = "";
     if (event.status === "completed") [state, stateLabel] = ["done", "Done"];
     else if (!span) [state, stateLabel] = ["undated", "No date"];
+    else if (span.end < today && projectStatus === "on_hold") [state, stateLabel] = ["upcoming", "On hold"];
     else if (span.end < today) {
       const n = daysBetween(span.end, today);
       [state, stateLabel] = ["late", `${n} ${n === 1 ? "day" : "days"} late`];

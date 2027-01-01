@@ -53,7 +53,7 @@ const today = viewerDay();
 
 const showAll = ref(false);
 // The steps as the staff timeline reads them, so "late" and "in progress" mean the same to everyone.
-const steps = computed(() => projectSteps(events.value ?? [], today).map((s) => ({ ...s, status: s.event.status })));
+const steps = computed(() => projectSteps(events.value ?? [], today, project.value?.status).map((s) => ({ ...s, status: s.event.status })));
 const timeline = computed(() => timelineWindow(steps.value));
 const shownSteps = computed(() => (showAll.value ? steps.value : timeline.value.shown));
 const stepTone = (s: Step) => (s.state === "done" ? "status-dot--ok" : s.state === "late" ? "status-dot--bad" : undefined);

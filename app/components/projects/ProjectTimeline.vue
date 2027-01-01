@@ -12,7 +12,10 @@ import { useProjectEvents } from "#core/app/composables/useProjectEvents";
 import { projectSteps, stepDates, viewerDay } from "#core/shared/projects/steps";
 import type { BarPlan } from "#core/shared/projects/timeline";
 
-const props = defineProps<{ projectId: string; canWrite?: boolean; compact?: boolean;
+const props = defineProps<{ projectId: string;
+  /** The project's own status: on hold, no step is late. */
+  projectStatus?: string | null;
+  canWrite?: boolean; compact?: boolean;
   /** The project's files, a step's papers are chosen from. */
   files?: unknown[] | null;
   /** Open this step once the steps are read; `{ id: null }` adds one. */
@@ -31,7 +34,7 @@ const firstLoad = useFirstLoad(loading, () => props.projectId);
 const saving = useSaving();
 
 const today = viewerDay();
-const steps = computed(() => projectSteps(events.value, today));
+const steps = computed(() => projectSteps(events.value, today, props.projectStatus));
 const late = computed(() => steps.value.filter((s) => s.state === "late").length);
 const done = computed(() => steps.value.filter((s) => s.state === "done").length);
 const summary = computed(() =>
@@ -213,6 +216,7 @@ async function commitPlan(id: string, plan: BarPlan) {
     <ProjectsStepSheet
       v-model:open="sheetOpen"
       :project-id="projectId"
+      :project-status="projectStatus"
       :event="openEvent"
       :events="events"
       :files="files"
