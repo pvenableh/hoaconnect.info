@@ -708,3 +708,9 @@ ignored by the warnings). Typecheck and eslint pass. Full suite: 17,904 pass, 3 
 and `payment-notify`, which pass with the clock set to Dec 15. `check:books` ran on `payments-test` only:
 rule 23 fails on 198 items. **The walk has not run:** Directus at `admin.hoaconnect.info` was answering 502,
 and still was at 19:17 EST. LN.11 is not done.
+
+**Walk held, 2026-12-31 19:45 EST.** Directus went down twice around the walk's requests (502; the first
+lasted at least 17 minutes and ended after Peter restarted it). The conductor told S9 to send no more
+requests until Peter has looked. `8fe061b5` fixes both loan pages saying "Unauthorized" on a refresh,
+confirmed on the list only. The example ends at $430,136.89. Two "Walk" loans, their rows, expenses and a
+vendor are still in `payments-test`.
