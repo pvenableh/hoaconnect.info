@@ -263,6 +263,8 @@ It sends `clearLabels: true`. The route then needs `canLabel` as well as `canUpl
 
 ## 5. E.1 — Transfers
 
+Replaced on screen by one list: `spec-past-years-answer-list.md`.
+
 ### F11 (slows): pairs the bank's own number would settle
 
 **Cause.** `proposeTransferPairs` drops ties, and two same-day transfers of the same amount tie. The bank gives both sides of a transfer the same transaction number.
@@ -323,6 +325,8 @@ New `app/components/PastBooks/Transfers.vue`, above the payee groups, shown to w
 
 ### F6 (blocks): one answer for many rows
 
+Replaced on screen by one list: `spec-past-years-answer-list.md`.
+
 **What the code shows.** Ticking rows does bring up **Label 3 Rows** (`Worksheet.vue:753`, with a component test). In the trial's picture the box that is ticked is a payee group's, not a row's. Both kinds of box sit on one screen and look the same, and the row button shows only after a tick. E.2 first ticks two rows in the browser. If the button does not come up, fix that as well and say so in §8.
 
 The real gap is that only payees with a built-in guess are ever offered. The fix is a panel with every payee in it.
@@ -356,7 +360,7 @@ export function groupByPayee(rows: readonly PastRow[]): PayeeGroup[];   // most 
 - No tick boxes, so nothing is mistaken for a row's box.
 - Confirm shows when the suggestion would save as it stands. Change and Label All open `LineEditor` in `bulk` mode under that payee, starting from the suggestion. `firstDrafts` drops the suggestion in bulk today, so give it a `seed` prop.
 - In bulk the fund starts as each row's own account fund, and the form says whether the rows keep their own or all take one (F23).
-- Payees with Confirm ready come first (F26).
+- Payees with Confirm ready come first (F26). Replaced on screen by one list: `spec-past-years-answer-list.md`.
 - The panel sits above the list's view tabs; See the Rows moves the page to the list (F25).
 - The first 10 show, then **Show All 73**. The heading counts what is left: "41 payees left". When none are: "Every payee is labelled."
 - **See the Rows** filters the list to that payee. `RowFilters` gains `payee`.
