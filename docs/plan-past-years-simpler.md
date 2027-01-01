@@ -1,7 +1,7 @@
 # Plan — A simpler Past Years
 
 Asked 2027-01-01: "I want this to be simple and as easy as possible for financial management."
-Status: **proposal. Nothing is built. Five choices are Peter's (see "Choices").**
+Status: **proposal. Nothing is built. Six choices are Peter's (see "Choices").**
 
 Builds on `plan-past-years-labelling-speed.md` (2026-12-30), which made labelling faster. This plan
 makes the screen smaller. Nothing stored changes, no route is removed, and no schema is touched.
@@ -50,6 +50,23 @@ away, under a plain name. Nothing is taken out of the product in the first round
 Already done on branch `claude/merge-other-fund-mark`: the "Another fund's account" view is dropped;
 the note stays on the row and in the CSV.
 
+## Loans
+
+Loans came into Past Years with `plan-loan-tracking.md` §4. None of the nine changes touches loan
+data or a loan route, but three of them pass through a loan screen. Added 2027-01-01.
+
+| Where loans sit today | Which change meets it | What must hold |
+|---|---|---|
+| The question card answers "A Loan" and "A Loan Payment", shows the split worked out from the loan before any write, and offers Add the Loan where there is none | 1 (SP.4) | All three are in the one list, with a test each |
+| "Who the money was with": Confirm All never takes a loan row (§4.3) | 1 (SP.4) | Still so in the one list, with a test |
+| Summary lists loan money received and principal repaid apart, "not in money in or out" | 2 (SP.2) | A "Money in" view that held loan draws would use the same words for a different set of rows. Peter's call, C6 |
+| Summary's Loans card and the loan line per fund | 3 (SP.3) | They stay in Summary |
+| The row form's loan picker; the "another fund's account" note on loan rows | none | Untouched |
+
+`payments-test` keeps no loan: the loan run removed its data. SP.0 adds one test loan there (no
+email, no real lender), walks the loan answer, the split preview, the row form's loan picker and
+Summary's Loans card, then removes the loan and says so. The mockup shows loan rows.
+
 ## What is not known
 
 - **Which tools people use.** Nothing counts presses. Before anything is retired for good, ask the
@@ -68,6 +85,7 @@ the note stays on the row and in the CSV.
 | C3 | Three sections (change 3), or keep Homes as its own fourth? | Three |
 | C4 | Ask and Notes behind one press (change 6)? Open questions came in version 2.6 and this makes them quieter | Yes, with the mark on the row kept |
 | C5 | Keep both AI entries, or only Say it in a sentence? | Decide after asking the labellers |
+| C6 | Do loan rows sit in the Money in and Money out views, or do the views get other names (see "Loans")? | Keep loan rows out of both, as Summary does; they stay under All and the filters |
 
 ## Order
 
@@ -75,13 +93,13 @@ Each package is its own nested session. Sonnet builds, Opus designs and reviews,
 
 | Pkg | Model | What | Done when |
 |---|---|---|---|
-| SP.0 | Opus | A mockup of the Rows screen at 375 and 1280 (`docs/mockup-past-years-simpler.html`) after walking every section on `payments-test`. Peter answers C1 to C5 on it | Peter has said yes or no to each choice |
+| SP.0 | Opus | A mockup of the Rows screen at 375 and 1280 (`docs/mockup-past-years-simpler.html`) after walking every section on `payments-test`. The walk includes the loan screens (see "Loans"). Peter answers C1 to C6 on it | Peter has said yes or no to each choice |
 | SP.1 | Sonnet | Changes 4, 5, 7: header, year bar, list tools. Small, no design risk | Component tests; walked at 375 and 1280 |
-| SP.2 | Sonnet | Changes 2 and 6: views and the row | The same rows are reachable as before; a test for each old view's filter |
+| SP.2 | Sonnet | Changes 2 and 6: views and the row | The same rows are reachable as before; a test for each old view's filter; loan rows as C6 says |
 | SP.3 | Sonnet | Change 3: sections | The `?year=` and `?question=` links still land where they did; How This Works names the new sections |
-| SP.4 | Opus, then Sonnet | Change 1: the answer list. Spec first, then build | Every question kind and every payee group is in the one list; preview before any write, as now |
+| SP.4 | Opus, then Sonnet | Change 1: the answer list. Spec first, then build | Every question kind and every payee group is in the one list; preview before any write, as now; the loan answers, the split preview and Add the Loan kept, and Confirm All takes no loan row |
 | SP.5 | Sonnet | Change 8: the phone | First row above 500 px at 375 |
-| SP.6 | Opus | Review against `spec-past-books.md` §14; update the spec and How This Works | Full suite and typecheck once, here |
+| SP.6 | Opus | Review against `spec-past-books.md` §14 and `plan-loan-tracking.md` §4; update the spec and How This Works | Full suite and typecheck once, here |
 
 Change 9 rides with SP.1 to SP.4. Walks use `payments-test` only, one sign-in at a time, no email.
 Never 605 Lincoln or 1033 Lenox.
