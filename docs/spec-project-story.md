@@ -31,6 +31,9 @@ Until both exist, `payments_ready` is false and the page offers no Connect.
   there is neither.
 - Payments with the same label add up together. That is the whole breakdown.
 - One bank payment can be split over labels and projects; the parts never exceed the payment.
+- A payment whose bank row has no invoice or receipt says so, with a count above the list. A check
+  image is not one. It is judged by the whole bank payment: a part that no paper explains is named so
+  in its label.
 - Connecting changes nothing in Past Years, and needs the right to read Past Years.
 - Past Years names the projects a row is connected to.
 - Residents who may see a project never receive payments, step files, step costs or meetings they

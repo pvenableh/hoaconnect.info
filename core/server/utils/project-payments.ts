@@ -17,6 +17,7 @@ import { createAs } from "#core/server/utils/create-as";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 import { pastBooksGate, refusePast } from "#core/server/utils/past-books";
 import { partyVendorLabel } from "#core/server/utils/payment-names";
+import { filesReady } from "#core/server/utils/transaction-files";
 import { isPastRow } from "#core/shared/bank/row-lines";
 import { MAX_PAYMENT_LABEL, inCents, leftOfRow, paymentMatches, type PaymentChoice, type ProjectPayment } from "#core/shared/projects/payments";
 
@@ -27,13 +28,26 @@ export const projectPaymentsReady = (): boolean => liveFieldsOf("project_payment
 
 const day = (v: unknown) => String(v ?? "").slice(0, 10);
 
-export const projectPaymentOut = (p: any): ProjectPayment => ({
+/** `papered`: the bank rows with an invoice or a receipt; null when they were not read. */
+export const projectPaymentOut = (p: any, papered: ReadonlySet<string> | null = null): ProjectPayment => ({
   id: String(p.id),
   date: day(p.paid_on),
   amount: Number(p.amount) || 0,
   label: String(p.label ?? "Payment"),
   stepId: bankRefId(p.step),
+  hasPaper: papered ? papered.has(String(bankRefId(p.row))) : null,
 });
+
+/** The invoices and receipts on this community's bank rows. A check image or another document is neither. */
+export const paperedRowsSpec = (orgId: string) => ({
+  collection: "transaction_file_rows",
+  fields: ["row"],
+  filter: { organization: { _eq: orgId }, row: { _nnull: true }, document: { kind: { _in: ["invoice", "receipt"] } } },
+  limit: -1,
+});
+export const paperedRows = (links: readonly any[] | null | undefined): ReadonlySet<string> | null =>
+  links ? new Set(links.map((l) => String(bankRefId(l.row)))) : null;
+export const paymentPapersReady = (): boolean => projectPaymentsReady() && filesReady();
 
 /** The project's connected payments, oldest first. */
 export const projectPaymentsSpec = (orgId: string, projectId: string) => ({

@@ -8,7 +8,7 @@ import { refId } from "#core/shared/ideas/records";
 import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { meetingVisibleTo } from "#core/shared/meetings/audience";
 import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
-import { projectPaymentOut, projectPaymentsReady, projectPaymentsSpec } from "#core/server/utils/project-payments";
+import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, projectPaymentsReady, projectPaymentsSpec } from "#core/server/utils/project-payments";
 
 /**
  * Fetch one project with its events, tasks, attached requests, sub-projects,
@@ -123,6 +123,7 @@ export default defineEventHandler(async (event) => {
     pr_idea: { ...linkedIdeasSpec(orgId, "project", id), fields: [...TRACK_IDEA_FIELDS] },
     pr_approvals: trackApprovalsSpec(orgId, { project: { _eq: id } }, { idea: { project: { _eq: id } } }),
     ...(projectPaymentsReady() ? { pr_payments: projectPaymentsSpec(orgId, id) } : {}),
+    ...(paymentPapersReady() ? { pr_papers: paperedRowsSpec(orgId) } : {}),
   }).catch(() => null);
 
   const access = await getProjectAccess(event, orgId);
@@ -165,7 +166,8 @@ export default defineEventHandler(async (event) => {
   });
   project.payments_ready = projectPaymentsReady();
   // Null, not []: the page must not call a cost that was not read zero.
-  project.payments = batched ? (batched.pr_payments ?? []).map(projectPaymentOut) : null;
+  const papered = paperedRows(batched?.pr_papers);
+  project.payments = batched ? (batched.pr_payments ?? []).map((p) => projectPaymentOut(p, papered)) : null;
 
   // Budget rollup: Σ of expenses tagged to this project (elevated/board only).
   try {
