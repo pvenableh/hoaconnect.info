@@ -19,6 +19,8 @@ import { lineSummary, stateOf, STATE_DOTS, type Names, type PastRow, suggestionL
 const props = defineProps<{
   row: PastRow;
   names: Names;
+  /** "Paid from …" or "Received in …": the money moved through another fund's account. */
+  through?: string | null;
   phone?: boolean;
   /** Labelling is possible: the person may, and the year is open. */
   editable?: boolean;
@@ -80,7 +82,7 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
     :class="open || selected ? 'bg-muted/60' : ''"
     :data-row="row.id"
     :aria-selected="selectable ? selected : undefined"
-    :aria-label="`${fdate(row.date)}, ${row.name}, ${amount}, ${STATE_DOTS[state].label}`"
+    :aria-label="`${fdate(row.date)}, ${row.name}, ${amount}, ${STATE_DOTS[state].label}${through ? `, ${through}` : ''}`"
   >
     <div class="flex items-start gap-3" :class="below ? 'flex-wrap' : ''">
       <label v-if="selectable" class="-m-2 flex cursor-pointer self-stretch p-2 select-none" @click="shift = $event.shiftKey">
@@ -100,6 +102,7 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
         </p>
         <p v-if="row.bankNote" class="text-xs t-text-muted" data-testid="row-bank-note">{{ row.bankNote }}</p>
         <p v-if="summary" class="text-xs t-text-muted" data-testid="row-summary">{{ summary }}</p>
+        <p v-if="through" class="text-xs t-text-muted" data-testid="row-through">{{ through }}</p>
         <p v-if="reason" class="text-xs t-text-muted" data-testid="row-reason">{{ reason }}</p>
         <p v-if="waiting" class="text-xs t-text-muted" data-testid="row-who-confirms">{{ HELPER_CONFIRM_TEXT }}</p>
         <p v-if="row.afterSharing" class="text-xs t-text-muted" data-testid="row-after-sharing">Labelled after sharing, {{ fdate(row.afterSharing.at.slice(0, 10)) }}, by {{ row.afterSharing.by }}</p>

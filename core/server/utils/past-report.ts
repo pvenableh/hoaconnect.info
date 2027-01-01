@@ -17,11 +17,13 @@ import { fiscalYearRange } from "#core/shared/finance/reports";
 import { pastBooksGate, refusePast, type PastBooksViewer } from "#core/server/utils/past-books";
 import type { PastBooksAccess } from "#core/shared/bank/past-access";
 import { createPastYears, LINE_FIELDS, rowYearOf } from "#core/server/utils/past-lines";
+import { ORG_GATE_KEY, gateOn } from "#core/server/utils/addons";
+import { accountFundOf } from "#core/shared/bank/row-lines";
 import { lockedMonthsIn, refuseShared, yearRefusal, yearSpecs } from "#core/server/utils/past-year-rules";
 import { partyUnitLabel, partyVendorLabel } from "#core/server/utils/payment-names";
 import { monthsOfYear, openingOwedOf, yearSummary, type PastBankRow, type YearSummary } from "#core/shared/bank/past-summary";
 import { monthsBetween, owedTable, pastRateOf } from "#core/shared/bank/past-rates";
-import { fundFigures, type FundFigures } from "#core/shared/bank/past-year-figures";
+import { fundFigures, throughOtherFund, type FundFigures } from "#core/shared/bank/past-year-figures";
 import { unitFactsOf } from "#core/shared/billing/dues-plan";
 import { overridesOf, RATE_FIELDS, UNIT_FACT_FIELDS, YEAR_INPUT_FIELDS } from "#core/server/utils/past-rate-routes";
 import { compareOldRecords, matchHomes, oldRecordsOf, parseOldRecords, type Comparison, type OldRecords } from "#core/shared/bank/old-records";
@@ -55,6 +57,8 @@ export interface PastReport extends YearSummary {
   hasRates: boolean;
   /** What each fund should hold (§7.4). */
   fundFigures: FundFigures;
+  /** The year's rows with a line whose money moved through another fund's account. */
+  otherFundRows: number;
   /** The year's typed first-day fund balances, cents; null when not typed. */
   openingFundsTyped: Record<string, number> | null;
 }
@@ -69,6 +73,8 @@ export interface PastReportData {
   lines: Map<string, Record<string, any>[]>;
   /** What each home owed by month and fund, every worksheet year up to this one; undefined with no rates. */
   owed: ReturnType<typeof owedTable> | undefined;
+  /** Each account's fund (Operating when it has none); empty with funds off. */
+  accountFunds: Map<string, string | null>;
   names: { unit: Map<string, string>; fund: Map<string, string>; vendor: Map<string, string>; account: Map<string, string> };
 }
 
@@ -247,6 +253,16 @@ function pastReportOf({ read, viewer, start, data }: PastBase, year: number): Pa
     for (const h of compare.homes) if (h.clue) named.add(h.clue.id);
   }
 
+  const accountFunds = new Map(
+    gateOn(read[ORG_GATE_KEY]?.[0], "funds")
+      ? (data.accounts ?? []).map((a) => [String(a.id), accountFundOf({ fund: bankRefId(a.fund) }, (data.funds ?? []) as Array<{ id: string; kind: string | null }>)] as const)
+      : [],
+  );
+
+  const otherFundRows = bankRows.filter(
+    (r) => rowYearOf(r.date, read) === year && r.lines.some((l) => throughOtherFund(l, accountFunds.get(r.accountId ?? "") ?? null, figures.operatingFundId)),
+  ).length;
+
   return {
     report: {
       ...summary,
@@ -260,6 +276,7 @@ function pastReportOf({ read, viewer, start, data }: PastBase, year: number): Pa
       ),
       hasRates: rates.length > 0,
       fundFigures: figures,
+      otherFundRows,
       openingFundsTyped: worksheetYears.find((y) => y.year === year)?.openingFunds ?? null,
     },
     read,
@@ -267,6 +284,7 @@ function pastReportOf({ read, viewer, start, data }: PastBase, year: number): Pa
     bankRows,
     lines,
     owed,
+    accountFunds,
     names: {
       unit: new Map(units.map((u) => [u.id, u.label])),
       fund: new Map(funds.map((f) => [f.id, f.name])),
