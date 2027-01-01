@@ -304,10 +304,27 @@ watch(items, () => nextTick(measureRow));
   outline: 2px solid var(--theme-accent-primary);
   outline-offset: -2px;
 }
+/* Things waiting on you, not a total: a pill in the app's accent, so it reads
+   as a badge beside the label. The ink stays the text's own, legible on any accent. */
 .app-strip__count {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: 0.375rem;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, hsl(var(--app-accent-h) var(--app-accent-s) var(--app-accent-l)) var(--_wash, 26%), transparent);
   font-size: var(--text-xs);
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: var(--theme-text-secondary);
+  line-height: 1;
+  color: var(--theme-text-primary);
+}
+/* On the dark glass the same wash all but vanished. */
+:global(.dark .app-strip__count) {
+  --_wash: 45%;
 }
 .app-strip__more {
   margin-left: 0.25rem;
