@@ -16,6 +16,7 @@ import BudgetMonths from "~/components/Finance/BudgetMonths.vue";
 import BudgetTable from "~/components/Finance/BudgetTable.vue";
 import { fiscalYearRange } from "#core/shared/finance/reports";
 import { cents as usd } from "~/components/Finances/Loan/words";
+import { money } from "~/components/Finances/money";
 import BudgetChangeSheet, { type BudgetChange } from "~/components/Finance/BudgetChangeSheet.vue";
 import type { BudgetVersion } from "#core/shared/finance/budget-versions";
 import BudgetAdoptSheet from "~/components/Finance/BudgetAdoptSheet.vue";
@@ -155,7 +156,7 @@ const start = (from: BudgetSource) =>
       // The first budget of a community with no funds yet creates them.
       pickedFund.value = res.budget.fundId;
       await refresh();
-      if (res.notLabelled) toast.info(`${usd(res.notLabelled)} spent in ${lastYear.value} is not labelled in Past Years yet, so it is not in this budget.`);
+      if (res.notLabelled) toast.info(`${money(res.notLabelled)} spent in ${lastYear.value} is not labelled in Past Years yet, so it is not in this budget.`);
       if (from === "blank" || res.nothingRecorded || !res.budget.lines.length) {
         editing.value = true;
         if (res.nothingRecorded) toast.info(`Nothing was recorded in ${lastYear.value}. Type the figures in.`);
