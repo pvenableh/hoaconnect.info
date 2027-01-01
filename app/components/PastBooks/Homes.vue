@@ -1,5 +1,5 @@
 <!--
-  Homes — Past Years › Homes (docs/spec-past-books.md §7.3): what each home
+  Homes — the homes on Past Years › Summary (docs/spec-past-books.md §7.3): what each home
   paid for each month of the year, and ahead for after the start; with past
   rates, what it owed (on the first day and for the year) and the difference,
   with the months it is behind. Positive is behind; negative is paid over.
@@ -24,7 +24,7 @@ const differenceClass = (c: number | null) => (c && c > 0 ? "text-warning" : "")
 
 <template>
   <div class="ios-card p-4 space-y-2" data-testid="homes-grid">
-    <p v-if="!owing && report.grid.length" class="text-sm t-text-muted" data-testid="homes-no-rates">Add past rates on the Rates tab to see what each home owed and who is behind.</p>
+    <p v-if="!owing && report.grid.length" class="text-sm t-text-muted" data-testid="homes-no-rates">Add past rates under Setup to see what each home owed and who is behind.</p>
     <AppEmptyState v-if="!report.grid.length" title="No homes yet" description="Add your homes to see what each one paid." size="sm" />
     <ul v-else-if="phone" class="divide-y">
       <li v-for="h in report.grid" :key="h.unitId" class="flex items-center justify-between gap-3 py-2 min-h-11 text-sm" data-testid="home-row">

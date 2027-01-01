@@ -1,5 +1,5 @@
 <!--
-  Summary — Past Years › Summary (docs/spec-past-books.md §7.1, §7.2): each
+  Summary — the year's figures on Past Years › Summary (docs/spec-past-books.md §7.1, §7.2): each
   account month by month with its proof, then money in and out by fund and
   category, what is not yet labelled, and what each fund should hold (§7.4)
   with where its money sits. Every total opens its rows.
@@ -74,7 +74,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
     </p>
 
     <section v-for="a in report.accounts" :key="a.accountId" class="ios-card p-4 space-y-2" data-testid="summary-account">
-      <h2 class="type-card t-text">{{ a.label }}</h2>
+      <h3 class="type-card t-text">{{ a.label }}</h3>
       <p v-if="a.openingCheck" class="text-sm" :class="a.openingCheck.matches ? 't-text-muted' : 'text-warning'" data-testid="opening-check">
         <template v-if="a.openingCheck.matches">Matches your opening statement.</template>
         <template v-else>
@@ -118,7 +118,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
     </section>
 
     <section v-for="g in groups(report)" :key="g.title" class="ios-card p-4 space-y-2">
-      <h2 class="type-card t-text">{{ g.title }}</h2>
+      <h3 class="type-card t-text">{{ g.title }}</h3>
       <p v-if="!g.lines.length" class="text-sm t-text-muted">Nothing labelled.</p>
       <ul v-else class="divide-y">
         <li v-for="l in g.lines" :key="`${l.fundId}:${l.key}`" class="flex items-center justify-between gap-3 py-1 text-sm" data-testid="category-line">
@@ -129,7 +129,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
     </section>
 
     <section v-if="report.loans" class="ios-card p-4 space-y-2" data-testid="summary-loans">
-      <h2 class="type-card t-text">Loans</h2>
+      <h3 class="type-card t-text">Loans</h3>
       <ul class="divide-y">
         <li v-for="l in report.loans" :key="`${l.fundId}:${l.key}`" class="flex items-center justify-between gap-3 py-1 text-sm" data-testid="loan-line">
           <span class="t-text">{{ l.label }}<span v-if="l.fund" class="t-text-muted"> · {{ l.fund }}</span></span>
@@ -140,7 +140,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
 
     <section v-if="figures.funds.length" class="ios-card p-4 space-y-3" data-testid="fund-figures">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="type-card t-text">What each fund should hold</h2>
+        <h3 class="type-card t-text">What each fund should hold</h3>
         <AppButton v-if="canType && !typing" size="sm" variant="ghost" data-testid="edit-opening-funds" @click="startTyping">Type First-Day Balances</AppButton>
       </div>
       <form v-if="typing" :ref="saving.root" class="space-y-2" data-testid="opening-funds-editor" @submit.prevent="saveFunds">
@@ -185,7 +185,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
     </section>
 
     <section v-if="report.notLabelled.length" class="ios-card p-4 space-y-2" data-testid="not-labelled">
-      <h2 class="type-card t-text">Not yet labelled</h2>
+      <h3 class="type-card t-text">Not yet labelled</h3>
       <ul class="divide-y">
         <li v-for="n in report.notLabelled" :key="n.accountId ?? ''" class="flex items-center justify-between gap-3 py-1 text-sm">
           <span class="t-text">{{ n.label }}</span>

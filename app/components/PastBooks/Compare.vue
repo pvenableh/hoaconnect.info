@@ -1,5 +1,5 @@
 <!--
-  Compare — Past Years › Compare (docs/spec-past-books.md §8): paste or upload
+  Compare — the old records on Past Years › Summary (docs/spec-past-books.md §8): paste or upload
   the old treasurer's totals, and see the homes that differ with why. It
   changes no label and no figure. Pasting is a desk job.
 -->
