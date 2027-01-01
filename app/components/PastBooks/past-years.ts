@@ -14,7 +14,7 @@ import { groupIdOf, isStillToExplain } from "#core/shared/bank/past-payees";
 import type { HomeCharges } from "#core/shared/bank/past-charges";
 import type { SaidAnswer } from "#core/shared/bank/past-say";
 import type { Comparison } from "#core/shared/bank/old-records";
-import type { FundFigures } from "#core/shared/bank/past-year-figures";
+import { operatingOf, throughAccountText, throughOtherFund, type FundFigures } from "#core/shared/bank/past-year-figures";
 import type { QuestionState } from "#core/shared/bank/open-questions";
 import { RATE_REFUSAL_TEXT, rateRefusal, type PastRate, type RateFrequency, type RateFundLine, type RateMethod, type RateScope, type RateStream } from "#core/shared/bank/past-rates";
 
@@ -252,6 +252,18 @@ export function matchesFilters(row: PastRow, f: RowFilters, names?: Names): bool
 export function visibleRows(rows: readonly PastRow[], view: ViewKey, filters: RowFilters, names?: Names): PastRow[] {
   const keep = VIEWS.find((v) => v.key === view)!.keep;
   return rows.filter((r) => keep(r) && matchesFilters(r, filters, names));
+}
+
+/**
+ * The row's mark when a labelled line's fund is not its account's: "Paid from …"
+ * or "Received in …". `account.fund` is as the year route answers it (Operating
+ * when the account has none). Nothing with funds off.
+ */
+export function throughMark(row: PastRow, year: Pick<YearAnswer, "accounts" | "fundsOn" | "funds">, accountName: (a: YearAnswer["accounts"][number]) => string): string | null {
+  const account = year.fundsOn ? year.accounts.find((a) => a.id === row.account) : undefined;
+  const operating = operatingOf(year.funds.map((f) => ({ ...f, kind: f.kind ?? null })));
+  const line = account && row.lines.find((l) => throughOtherFund({ kind: l.kind, fundId: l.fund, confirmed: l.confirmed }, account.fund, operating));
+  return line ? throughAccountText(toCents(line.amount), accountName(account!)) : null;
 }
 
 /** Money on the row that no confirmed line accounts for, as `GET years` counts it. */

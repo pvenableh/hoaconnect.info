@@ -46,7 +46,7 @@ import { MAX_QUESTION_ROWS, questionRowText } from "#core/shared/bank/open-quest
 import { openByRow, questionOnlyText, type OpenQuestion } from "./open-questions";
 import { useOpenQuestions } from "./use-open-questions";
 import {
-  VIEWS, VIEWS_WHEN_ANY, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, toCents, visibleRows,
+  VIEWS, VIEWS_WHEN_ANY, emptyFilters, matchesFilters, monthLabel, namesOf, openCents, repeatedAmounts, stateOf, suggestedRowLines, throughMark, toCents, visibleRows,
   type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
@@ -446,6 +446,12 @@ const tickable = (r: PastRow) => askOnly.value || !rowLocked(r);
 /** The form sits beside the rows. */
 const side = computed(() => wide.value && !phone.value && (editable.value || suggestMode.value));
 
+/** Rows whose money moved through another fund's account, with the note each shows. */
+const marks = computed(() => {
+  const year = data.value;
+  return new Map(year ? year.rows.flatMap((r) => { const mark = throughMark(r, year, accountLabel); return mark ? [[r.id, mark] as const] : []; }) : []);
+});
+const markOf = (r: PastRow) => marks.value.get(r.id) ?? null;
 const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, filters, names.value)).length }))
   // "No home yet" and "Has a note" only while there is one.
   .filter((t) => !VIEWS_WHEN_ANY.has(t.value) || t.count || view.value === t.value));
@@ -1352,6 +1358,7 @@ const fileUrl = (kind: "pdf" | "csv") => `/api/org/past-books/years/${chosen.val
                     <PastBooksRow
                       :row="r"
                       :names="names"
+                      :through="markOf(r)"
                       :phone="phone"
                       :editable="rowEditable(r)"
                       :locked="rowLocked(r)"

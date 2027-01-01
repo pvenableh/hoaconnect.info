@@ -850,6 +850,15 @@ Keyboard: ↑/↓ rows, Enter opens, `h` home, `c` category, ⌘Enter confirms a
 **Summary** tab: per account and month table (opening, in, out, closing, proof dot); per fund and
 category; the fund figures card ("Special assessment should hold $41,300.00 · Moved: $0.00 ·
 Operating checking holds it") with **Ask for an Adjustment** per fund; Download PDF, CSV.
+**Money through another fund's account** (derived on read, nothing stored): a confirmed line whose
+fund is not its bank account's fund (else Operating) is marked on its row, "Paid from Operating
+checking ••1234" for money out, "Received in …" for money in. Transfers, paid ahead, Not ours and
+Not explained yet are never marked, nor is a line with no fund. Loan money received and loan
+principal are marked by the loan's fund (none: Operating), as the fund figures count them
+(`plan-loan-tracking.md` §4.1). There is no view for these rows: the Fund and Account filters find
+them, and `past-<year>.csv` has the same words in its last column. The year summary PDF says only how many rows there are ("14 payments moved through
+another fund's account. The year's CSV lists them."). It is a note for reference, not a fault.
+
 **Homes**: the grid (§7.3), with **Bring Forward Balances** and **Post Paid-Ahead Credits**.
 **Rates**: the rate list, Add Rate, Suggest From Payments. **Compare**: paste or upload, the table
 (§8.2), the foot.
