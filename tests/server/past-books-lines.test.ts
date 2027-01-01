@@ -296,7 +296,18 @@ describe("years (§8.4)", () => {
     state.db.bank_row_lines!.push({ id: "sugg", organization: ORG, row: "up2", amount: 1000, kind: "owner_payment", unit: "u5a", suggested_from: "dues_amount", confirmed_by: null });
     const res = await h.yearsGet!(ev({ query: { orgId: ORG } }));
     expect(res).toMatchObject({ startDate: "2026-01-01", canLabel: true });
-    expect(res.years).toEqual([expect.objectContaining({ year: 2025, rows: 13, labelled: 1, unlabelled: 12, partly: 0, notLabelled: 1000 + 1200 + 380, state: "working" })]);
+    expect(res.years).toEqual([expect.objectContaining({ year: 2025, rows: 13, labelled: 1, unlabelled: 12, partly: 0, notLabelled: 1000 + 1200 + 380, state: "working", ownerNotes: 0 })]);
+  });
+
+  it("counts owners' messages with no answer on their year, for the count on Setup", async () => {
+    await makeYear(2025);
+    state.db.past_year_notes = [
+      { id: "n1", organization: ORG, year: 2025, state: "open" },
+      { id: "n2", organization: ORG, year: 2025, state: "answered" },
+      { id: "n3", organization: "another-org", year: 2025, state: "open" },
+    ];
+    const res = await h.yearsGet!(ev({ query: { orgId: ORG } }));
+    expect(res.years[0]).toMatchObject({ year: 2025, ownerNotes: 1 });
   });
 });
 

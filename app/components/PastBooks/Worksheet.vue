@@ -1,9 +1,11 @@
 <!--
   Worksheet — Money › Bank › Past Years (docs/spec-past-books.md §14): the
-  years with how far each is labelled, and for one year its past rows (views,
-  filters, the inline editor, bulk labelling), its summary, its grid of homes
-  and the comparison with the old records; the statement upload for those who
-  may (§11). Nothing here goes into the books.
+  years with how far each is labelled, and for one year three sections
+  (docs/plan-past-years-simpler.md, change 3): Rows, its past rows (views,
+  filters, the inline editor, bulk labelling), drawn here; Summary
+  (`SummaryPart`), its figures, homes and old records; and Setup (`SetupPart`),
+  the past rates and what owners see. The statement upload for those who may
+  (§11). Nothing here goes into the books.
 
   Review with the Assistant (PB.8a) sends the selected rows, or the view's
   rows not yet labelled, and shows its suggestions to accept, edit or reject;
@@ -11,8 +13,8 @@
 
   Past books helpers (PB.11): admins, the President, the Treasurer and the
   Secretary see the Helpers section. A helper (an active member with a grant
-  that holds) sees Rows, Summary, Homes and Compare only, leaves notes on rows,
-  and at the suggest level labels rows as suggestions. Admins, the President,
+  that holds) sees Rows and Summary only, leaves notes on rows, and at the
+  suggest level labels rows as suggestions. Admins, the President,
   the Treasurer and the Secretary confirm those (a property manager too, once
   the board's switch is on; PB.11a). Anyone who reads may leave notes.
 
@@ -51,7 +53,7 @@ import { useOpenQuestions } from "./use-open-questions";
 import { useTransactionFiles } from "./use-transaction-files";
 import {
   emptyFilters, namesOf, stateOf, suggestedRowLines, throughMark, toCents, visibleRows,
-  type OpenFigure, type PastRow, type ReportAnswer, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
+  type PastRow, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
 } from "./past-years";
 
 type Wire = ReturnType<typeof wireLine>;
@@ -235,7 +237,6 @@ async function showYear(year: number) {
   chosen.value = year;
   void router.replace({ query: { ...route.query, year: String(year) } });
   reset();
-  report.value = null;
   try {
     await loadYear(year);
   } catch (e) {
@@ -261,49 +262,22 @@ watch(() => questions.seeing, (q) => {
   void seeQuestion(q);
 });
 
-// ── Summary, homes and compare ──────────────────────────────────────────────
+// ── Sections ────────────────────────────────────────────────────────────────
 
-const SECTIONS = [
-  { value: "rows", label: "Rows" },
-  { value: "summary", label: "Summary" },
-  { value: "homes", label: "Homes" },
-  { value: "compare", label: "Compare" },
-  { value: "rates", label: "Rates" },
-  { value: "owners", label: "Owners" },
-];
-/** Sections that read the year's report. */
-const REPORT_SECTIONS = new Set(["summary", "homes", "compare"]);
-/** A helper reads rows, the summary, the homes and the compare; nothing else. */
-const HELPER_SECTIONS = new Set(["rows", "summary", "homes", "compare"]);
-const section = ref("rows");
-const report = ref<ReportAnswer | null>(null);
-const reportFailed = ref("");
-const figureShown = ref<OpenFigure | null>(null);
-let reportRead = 0;
+const section = ref<"rows" | "summary" | "setup">("rows");
+const summaryPart = shallowRef<{ reload: () => Promise<void> } | null>(null);
+const setSummaryPart = (el: unknown) => (summaryPart.value = el as never);
 
-/** Read on each visit, so a relabel shows at once. */
-async function loadReport() {
-  const mine = ++reportRead;
-  reportFailed.value = "";
-  if (!REPORT_SECTIONS.has(section.value) || chosen.value == null) return;
-  const year = chosen.value;
-  try {
-    const r = await $fetch<ReportAnswer>(`/api/org/past-books/years/${year}/summary`, { query: orgQuery() });
-    if (mine === reportRead) report.value = r;
-  } catch (e) {
-    if (mine === reportRead) reportFailed.value = errorOf(e);
-  }
+/** Messages from owners on the year shown that have no answer. */
+const ownerWaiting = computed(() => years.value?.years.find((y) => y.year === chosen.value)?.ownerNotes ?? 0);
+/** Owners' own read is newer than the years list. */
+function countedNotes(year: number, open: number) {
+  const y = years.value?.years.find((x) => x.year === year);
+  if (y) y.ownerNotes = open;
 }
-const shownReport = computed(() => (report.value?.year === chosen.value ? report.value : null));
-watch(section, () => {
-  report.value = null;
-  void loadReport();
-});
 
-/** A row behind a total, opened on the Rows tab (of its own year). */
-async function openFromFigure(id: string) {
-  const year = report.value?.rows[id]?.year;
-  figureShown.value = null;
+/** A row behind a total, opened on Rows (of its own year). */
+async function openFromFigure(id: string, year: number | undefined) {
   section.value = "rows";
   if (year && year !== chosen.value) {
     chosen.value = year;
@@ -346,7 +320,7 @@ async function load(keepYear = false) {
     if (!had) chosen.value = (list.years.find((y) => y.year === asked) ?? list.years.find((y) => y.rows) ?? list.years[0])?.year ?? null;
     if (chosen.value != null) await loadYear(chosen.value);
     else data.value = null;
-    await loadReport();
+    await summaryPart.value?.reload();
     past.value = list.canUpload ? await $fetch<PastAccountsAnswer>("/api/org/past-books/accounts", { query: orgQuery() }) : null;
   } catch (e) {
     failed.value = errorOf(e);
@@ -374,7 +348,6 @@ watch(selectedOrgId, () => {
   linkMissing.value = false;
   reset();
   section.value = "rows";
-  report.value = null;
   questionsShown.value = false;
   Object.assign(filters, emptyFilters());
   data.value = null;
@@ -387,9 +360,8 @@ async function chooseYear(year: number) {
   void router.replace({ query: { ...route.query, year: String(chosen.value) } });
   reset();
   Object.assign(filters, emptyFilters());
-  report.value = null;
   try {
-    await Promise.all([loadYear(year), loadReport()]);
+    await loadYear(year);
   } catch (e) {
     toast.error(errorOf(e));
   }
@@ -425,7 +397,12 @@ const sharedSpan = computed(() => (sharedSeen.value.length ? monthSpan(sharedSee
 const lockedEverywhere = computed(() => (years.value?.years ?? []).flatMap((y) => y.lockedMonths ?? []));
 /** Here as a past books helper only (PB.11). */
 const helperView = computed(() => data.value?.helper ?? years.value?.helper ?? null);
-const sections = computed(() => (helperView.value ? SECTIONS.filter((s) => HELPER_SECTIONS.has(s.value)) : SECTIONS));
+/** A helper reads rows and the summary; Setup is not for them. */
+const sections = computed(() => [
+  { value: "rows", label: "Rows" },
+  { value: "summary", label: "Summary" },
+  ...(helperView.value ? [] : [{ value: "setup", label: "Setup", count: ownerWaiting.value }]),
+]);
 /** A helper may suggest on a row with nothing confirmed on it, in an open year. */
 const suggestMode = computed(() => !editable.value && !!data.value?.canSuggest && !closed.value);
 const suggestable = (r: PastRow) => suggestMode.value && !rowShared(r) && ["unlabelled", "suggested"].includes(stateOf(r));
@@ -891,12 +868,14 @@ async function seeRows(id: string) {
   if (side.value && selectable.value) rowList.value?.selectEvery();
 }
 
-/** A month's rows, from why it cannot be shared yet. */
-function seeMonth(month: string) {
+/** A month's rows, from why it cannot be shared yet: to the first of them. */
+async function seeMonth(month: string) {
   section.value = "rows";
   view.value = "all";
   Object.assign(filters, emptyFilters(), { month });
-  void bringUp();
+  await bringUp();
+  const first = shown.value[0];
+  if (first) rowEl(first.id)?.focus({ preventScroll: true });
 }
 
 /** The rows the bank gives no name for: a filter with its own chip. */
@@ -910,7 +889,7 @@ function seeNameless() {
 
 function answerWithRate(draft: RateDraft) {
   rateDraft.value = draft;
-  section.value = "rates";
+  section.value = "setup";
 }
 
 /** A saved rate changes what every row is suggested as. */
@@ -1096,46 +1075,34 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
 
           <AppTabLine v-model="section" :items="sections" label="Past year" data-testid="past-sections" />
 
-          <PastBooksRates v-if="section === 'rates'" :org-id="selectedOrgId!" :closed="closed" :draft="rateDraft" @drafted="rateDraft = null" @saved="ratesSaved" />
+          <PastBooksSetupPart
+            v-if="section === 'setup' && !helperView"
+            :org-id="selectedOrgId!"
+            :year="data.year"
+            :closed="closed"
+            :draft="rateDraft"
+            :waiting="ownerWaiting"
+            @drafted="rateDraft = null"
+            @saved="ratesSaved"
+            @changed="refreshYear"
+            @rows="seeMonth"
+            @counted="countedNotes"
+          />
 
-          <PastBooksOwners v-else-if="section === 'owners'" :key="`owners-${data.year}`" :org-id="selectedOrgId!" :year="data.year" :read-only="false" :closed="closed" @changed="refreshYear" @rows="seeMonth" />
-
-          <template v-else-if="section !== 'rows'">
-            <PastBooksYearTools
-              v-if="section === 'summary'"
-              :data="data"
-              :org-id="selectedOrgId!"
-              :start-date="years.startDate"
-              :helper="!!helperView"
-              :downloads="!!shownReport"
-              :shared-span="sharedSpan"
-              :reread="refreshYear"
-            />
-            <p v-if="reportFailed" class="text-sm text-destructive" role="alert">{{ reportFailed }} <AppButton variant="link" size="sm" class="h-auto p-0" @click="loadReport">Try Again</AppButton></p>
-            <div v-else-if="!shownReport" class="py-10 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading the summary" /></div>
-            <template v-else>
-              <template v-if="section === 'summary'">
-                <PastBooksSummary :report="shownReport" :org-id="selectedOrgId!" :reread="loadReport" @open="figureShown = $event" />
-                <PastBooksIntoBooks v-if="!helperView" :key="`funds-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="funds" />
-              </template>
-              <template v-else-if="section === 'homes'">
-                <PastBooksHomes :report="shownReport" :phone="phone" @open="figureShown = $event" />
-                <PastBooksIntoBooks v-if="!helperView" :key="`homes-${shownReport.year}`" :org-id="selectedOrgId!" :year="shownReport.year" part="homes" />
-              </template>
-              <PastBooksCompare
-                v-else
-                :key="shownReport.year"
-                :org-id="selectedOrgId!"
-                :report="shownReport"
-                :units="data.units"
-                :years="years.years.map((y) => y.year)"
-                :phone="phone"
-                :reread="loadReport"
-                @open="figureShown = $event"
-              />
-              <PastBooksFigureSheet :shown="figureShown" :rows="shownReport.rows" @close="figureShown = null" @open="openFromFigure" />
-            </template>
-          </template>
+          <PastBooksSummaryPart
+            v-else-if="section === 'summary'"
+            :ref="setSummaryPart"
+            :data="data"
+            :org-id="selectedOrgId!"
+            :year="chosen!"
+            :start-date="years.startDate"
+            :helper="!!helperView"
+            :phone="phone"
+            :years="years.years.map((y) => y.year)"
+            :shared-span="sharedSpan"
+            :reread="refreshYear"
+            @row="openFromFigure"
+          />
 
           <div v-else ref="rowsPart" :class="side ? 'grid grid-cols-[minmax(0,1fr)_23rem] grid-rows-[auto_1fr] items-start gap-x-4' : 'space-y-4'">
             <PastBooksQuestions

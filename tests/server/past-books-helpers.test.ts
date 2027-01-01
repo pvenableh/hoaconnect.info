@@ -216,7 +216,10 @@ describe("granting", () => {
 describe("a helper reads and notes", () => {
   it("reads every past row, the summary and the year list, marked as a helper", async () => {
     await bobHelps();
+    state.db.past_year_notes = [{ id: "n1", organization: ORG, year: 2026, state: "open" }];
     const list = await h.years!(ev({ query: { orgId: ORG } }));
+    // Owners' messages are not a helper's to see, not even counted.
+    expect(list.years.every((y: any) => y.ownerNotes === 0)).toBe(true);
     expect(list).toMatchObject({ canUpload: false, canLabel: false, canGrant: false, helper: { level: "read_note" } });
     const y = await year();
     expect(y.rows.map((r: any) => r.id)).toEqual(["r1", "r2"]);

@@ -7,6 +7,9 @@
  *
  * Who: admins, `money:read`, the bookkeeper, a past books helper (PB.11); then
  * payments or funds. `helper` says what a helper may do here.
+ *
+ * `ownerNotes` counts the owners' Something Looks Wrong notes on a year with no
+ * answer, for the count on Setup. Only those who read Past Years get it.
  */
 import { bankOrgId, bankRefId, booksStartFrom, guardBank } from "#core/server/utils/bank";
 import { readItemsBatch } from "#core/server/utils/directus-graphql";
@@ -26,6 +29,8 @@ export default defineEventHandler(async (event) => {
     readItemsBatch({
       rows: { collection: "bank_transactions", fields: ["id", "date", "amount"], filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, past] }, limit: -1 },
       lines: { collection: "bank_row_lines", fields: ["id", "row", "amount", "kind", "confirmed_by"], filter: org, limit: -1 },
+      // One more read in this batch; a helper never sees owners' messages.
+      ...(viewer.access.canRead ? { ownerNotes: { collection: "past_year_notes", fields: ["id", "year"], filter: { ...org, state: { _eq: "open" } }, limit: -1 } } : {}),
     }),
   )) as Record<string, any[]>;
 
@@ -52,6 +57,8 @@ export default defineEventHandler(async (event) => {
   const made = new Map((read.years ?? []).map((y) => [Number(y.year), y]));
   for (const y of made.keys()) of(y);
   const locked = [...lockedMonthsIn(read)].sort();
+  const waiting = new Map<number, number>();
+  for (const n of data.ownerNotes ?? []) waiting.set(Number(n.year), (waiting.get(Number(n.year)) ?? 0) + 1);
   const years = [...tally.entries()]
     .sort(([a], [b]) => b - a)
     .map(([year, t]) => {
@@ -70,6 +77,7 @@ export default defineEventHandler(async (event) => {
         partly: t.partly,
         unlabelled: t.unlabelled,
         notLabelled: t.unlabelledCents / 100,
+        ownerNotes: waiting.get(year) ?? 0,
       };
     });
   return {

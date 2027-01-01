@@ -113,6 +113,8 @@ export interface PastYearSummary {
   partly: number;
   unlabelled: number;
   notLabelled: number;
+  /** Owners' messages on the year with no answer (not sent to a helper). */
+  ownerNotes?: number;
   sharedThrough?: string | null;
   lockedMonths?: string[];
 }
