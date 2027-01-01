@@ -714,3 +714,28 @@ lasted at least 17 minutes and ended after Peter restarted it). The conductor to
 requests until Peter has looked. `8fe061b5` fixes both loan pages saying "Unauthorized" on a refresh,
 confirmed on the list only. The example ends at $430,136.89. Two "Walk" loans, their rows, expenses and a
 vendor are still in `payments-test`.
+
+**S9, part done and on hold (2026-12-31).** LN.11 `5827f2ac`, `0569998f`, `8fe061b5`. Typecheck and eslint
+pass. Full suite: 17,904 pass and 3 fail, in `my-account-route` and `payment-notify`; both files pass with the
+clock set to Dec 15, so the date breaks them, not the loans. `check:books` was run on `payments-test` only:
+rule 23 fails on 198 items, the ones seen being uploaded rows dated after the books start.
+
+**Found and fixed (S9):** lender names were blank, because loans read a vendor's `name` and not its `company`;
+a refresh of either loan page said "Unauthorized"; rows taken back by the bank or a statement still counted on
+the loan; a payment with unknown interest was saved as all principal; changed terms lost the lender's way of
+counting interest; a typed entry's bank account was missing from the warnings; typecheck errors in LN.5 and LN.9.
+
+**Taken by the run (S9):** when the bank removes a row recorded for a loan, the entry stays, the loan says so,
+and recording the same money again asks first. The loan's page counts interest by calendar year, as a lender
+does; Finances names the fiscal year where it differs. A payment's interest must be given, 0 included.
+
+**Walked (S9), through the app's routes:** §2's example, dated a year earlier because future dates are refused,
+ends at $430,136.89 and matches the lender. Undo, a second press and a removed row count money once. Treasurer
+changes; bookkeeper and director read only; owner and a manager without the grant are refused; the owner's
+card shows only once switched on. Not walked: the past books helper.
+
+**On hold:** Directus returned 502 twice, both times around the walk's requests. The cause is not known. The
+live site shares that server, so nothing more is sent to it until Peter says so. **Left:** every loan screen at
+375 and 1280 (the `8fe061b5` fix was seen on the list only), and removing the walk's data from `payments-test`:
+the "Walk" loans with their entries, terms, expenses and bank rows, and the vendor "Walk First Harbor Bank".
+"Walk roof loan" is switched on for owners there.
