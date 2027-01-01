@@ -76,7 +76,9 @@ function open(event: any = null, canWrite = true) {
   return { w, submit };
 }
 
+// The dates below are 2026's: another year's are written with the year.
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-12-30T15:00:00Z"));
   document.body.innerHTML = "";
   log = [];
   Object.assign(events, {

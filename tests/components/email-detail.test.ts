@@ -14,6 +14,8 @@ import { SegmentedStandIn } from "../helpers/stand-ins";
 
 vi.mock("vue-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
+// The dates below are 2026's: another year's are written with the year.
+vi.setSystemTime(new Date("2026-12-30T15:00:00Z"));
 const hoursAgo = (n: number) => new Date(Date.now() - n * 3_600_000).toISOString();
 
 const recipients = [

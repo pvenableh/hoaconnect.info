@@ -42,9 +42,10 @@ const base = {
   complianceFooter: { html: "COMPLIANCE-FOOTER-HTML", text: "COMPLIANCE-FOOTER-TEXT" },
 };
 
+// Set here, not in beforeAll: the emails below are built while the tests are collected.
+vi.useFakeTimers();
+vi.setSystemTime(new Date("2026-12-09T12:00:00Z"));
 beforeAll(() => {
-  vi.useFakeTimers();
-  vi.setSystemTime(new Date("2026-12-09T12:00:00Z"));
   vi.spyOn(console, "log").mockImplementation(() => {});
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });

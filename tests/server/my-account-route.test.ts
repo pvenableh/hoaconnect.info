@@ -8,6 +8,8 @@ vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
 const handler = (await import("#core/server/api/org/money/my-account.get")).default as (e: any) => Promise<any>;
 
 const ORG = "org-1";
+// Late in a year: the rows below fall on its first days, and a later day than today is not counted.
+vi.setSystemTime(new Date("2026-12-30T15:00:00Z"));
 const YEAR = new Date().getFullYear();
 type Row = Record<string, any>;
 

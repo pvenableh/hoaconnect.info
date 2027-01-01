@@ -16,7 +16,9 @@ import { notifyChargesPosted, notifyPaymentReceived, notifyPaymentReturned, paym
 
 const directus = (rows: unknown) => ({ request: vi.fn(async () => rows) });
 
+// The dates below are 2026's: another year's are written with the year.
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-12-30T15:00:00Z"));
   h.notify.mockReset();
   h.notify.mockResolvedValue({ bell: 1, push: 1, email: 0 });
   h.hrefs.mockReset();

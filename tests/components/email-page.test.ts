@@ -186,7 +186,9 @@ async function mountPage() {
 const phoneRows = (w: Awaited<ReturnType<typeof mountPage>>) => w.findAll("[data-testid=email-phone-row]");
 const menuItem = (row: any, label: string) => row.findAll("[data-testid=swipe-row-menu-item]").find((m: any) => m.text() === label)!;
 
+// The dates below are 2026's: another year's are written with the year.
 beforeEach(() => {
+  vi.setSystemTime(new Date("2026-12-30T15:00:00Z"));
   fetchMock.mockClear();
   listEmails.mockClear();
   navigateToOrg.mockClear();
