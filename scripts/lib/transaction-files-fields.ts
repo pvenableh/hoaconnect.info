@@ -148,7 +148,8 @@ export async function runTransactionFilesFields({ api, apply, log = console.log,
   const policies = await list("/policies?fields=id,name,admin_access&limit=-1");
   const policyName = (id: string | null) => policies.find((p) => String(p.id) === id)?.name ?? id ?? "public";
   const rules = (
-    await list(`/permissions?filter=${encodeURIComponent(JSON.stringify({ collection: { _in: serverOnly } }))}&fields=id,policy,collection,action&limit=-1`)
+    // With no new collection there is nothing to ask; an empty `_in` could answer with every rule.
+    serverOnly.length ? await list(`/permissions?filter=${encodeURIComponent(JSON.stringify({ collection: { _in: serverOnly } }))}&fields=id,policy,collection,action&limit=-1`) : []
   ).filter((r) => !policies.find((p) => String(p.id) === idOf(r.policy))?.admin_access);
 
   const all = [...newCollections, ...extraFields];
@@ -172,7 +173,7 @@ export async function runTransactionFilesFields({ api, apply, log = console.log,
   if (problems.length) throw new Error(`Stopped, nothing written:\n  ${problems.join("\n  ")}`);
 
   log(`\n🔒 Permissions`);
-  skip(`no policy rows on ${serverOnly.join(", ")}, and none is made`);
+  skip(serverOnly.length ? `no policy rows on ${serverOnly.join(", ")}, and none is made` : "none is read or changed");
 
   // ── Collections and fields ─────────────────────────────────────────────────
   log("\n📁 New collections");

@@ -252,6 +252,38 @@ export function fromTracking(rows: readonly TrackedLike[], what: "ack" | "form",
     }));
 }
 
+/* ---- Admin / board: vendor contracts about to renew or end --------------- */
+
+export interface ContractDueLike {
+  id: string;
+  vendorId: string;
+  vendor: string;
+  title: string;
+  stage: "soon" | "opens" | "closing" | "missed" | "ends";
+  due: string;
+  /** It carries on by itself after that day. */
+  renews: boolean;
+  line: string;
+}
+
+/** The last days to give notice are tier 1; the rest wait without pressure. It opens the vendor. */
+export function fromContracts(rows: readonly ContractDueLike[], hat: HomeRole, now: Date): NeedItem[] {
+  return rows.map((c) => ({
+    key: `contract:${c.id}:${c.stage}`,
+    source: "contract",
+    hat,
+    tier: c.stage === "closing" ? (1 as const) : (2 as const),
+    due: c.due,
+    eyebrow: dueEyebrow(c.due, now, c.stage !== "missed" && c.stage !== "ends" ? "Give notice by" : c.renews ? "Renews after" : "Ends"),
+    title: `${c.vendor}: ${c.title}`,
+    detail: c.line,
+    verb: { label: "Open contract", kind: "link" as const },
+    snoozable: true,
+    route: `/admin/vendors/${c.vendorId}`,
+    ref: c,
+  }));
+}
+
 /* ---- Team: my tasks, my area's queue ----------------------------------- */
 
 export function fromTasks(tasks: readonly (HomeTask & { area?: string | null })[], hat: HomeRole, now: Date): NeedItem[] {

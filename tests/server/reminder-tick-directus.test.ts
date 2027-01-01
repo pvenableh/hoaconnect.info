@@ -199,3 +199,32 @@ describe("ballot reminders by unit (docs/spec-decisions.md, Reminders)", () => {
     expect(r.totals.failed).toBe(0);
   });
 });
+
+describe("vendor contracts (docs/spec-contract-alerts.md)", () => {
+  const contract = { id: "k1", organization: ORG, kind: "contract", outcome: "accepted", title: "Elevator maintenance", ends_on: "2027-02-18", renewal: "renews", renews_months: 12, notice_by_days: 90, notice_from_days: 120, vendor: { id: "v1", company: "Lift Co", status: "active" } };
+  beforeEach(() => {
+    vi.stubGlobal("useRuntimeConfig", () => ({ public: { directusRoleHoaAdmin: "r-admin", directusRolePropertyManager: "r-pm" } }));
+    db.all("hoa_organizations")[0]!.settings = { reminders: { rules: { contract: { enabled: true } } } };
+    db.seed("vendor_records", [contract]);
+    db.seed("hoa_members", [
+      { organization: ORG, status: "active", user: "boss", role: "r-admin" },
+      { organization: ORG, status: "active", user: "manager", role: "r-pm" },
+      { organization: ORG, status: "active", user: "owner", role: "r-member" },
+    ]);
+  });
+  const run = (ready: boolean) => tick({ store: directusReminderStore(db as any, { contractsReady: () => ready }) });
+
+  it("tells each person once, the manager without the terms, and nobody twice", async () => {
+    await run(true);
+    expect(sends.map((s) => [s.recipients.join(), s.vars.brief ?? ""])).toEqual([["boss", ""], ["manager", "1"]]);
+    await run(true);
+    expect(sends).toHaveLength(2);
+    expect(db.all("hoa_reminder_log").map((l) => l.result)).toEqual(["sent", "sent"]);
+  });
+
+  it("reads and sends nothing before its fields are there", async () => {
+    await run(false);
+    expect(sends).toEqual([]);
+    expect(db.ops.some((o) => o.collection === "vendor_records")).toBe(false);
+  });
+});

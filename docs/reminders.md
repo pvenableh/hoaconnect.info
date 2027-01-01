@@ -27,7 +27,8 @@ All times are on the community's clock (`hoa_organizations.timezone`, default
 | poll | opened | 48 h after it opened | audience minus voters | bell · push · email |
 | poll | closing | the last 24 h before `closes_at` | audience minus voters | same |
 | poll | closed | 48 h after `closes_at` | the whole audience, with the result | same |
-| coverage | before / expired | 30 days before the vendor's contract end (`contract_end`, else the older `active_until`); the 7 days after | admins | bell |
+| contract | soon / opens / closing / missed / ends | before a vendor's contract renews or ends, counted from its notice days ([spec-contract-alerts.md](spec-contract-alerts.md)) | admins and the board; managers, its project's people and the person named on it get only the vendor's name | bell · push · email |
+| coverage | before / expired | 30 days before the vendor's contract end (`contract_end`, else the older `active_until`); the 7 days after; quiet when a contract alert tells the same day | admins | bell |
 
 **Essential** email ignores the member's category opt-out; the master email
 switch and a bounced address still stop it, and the footer says it can't be

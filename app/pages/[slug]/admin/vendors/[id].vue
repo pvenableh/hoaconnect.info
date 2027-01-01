@@ -11,9 +11,11 @@ import { failureReason } from "#core/shared/failure-reason";
 import { formatDay } from "#core/shared/ledger/entries";
 import { webLink } from "#core/shared/projects/figures";
 import type { VendorProfile } from "#core/server/utils/vendor-history";
+import { contractLine, contractState, type HandledAs } from "#core/shared/vendors/contract-alerts";
 import { AMOUNT_PER_LABELS, RECORD_KIND_LABELS, RECORD_OUTCOME_LABELS, REFERENCE, STANDING_LABELS, hasOutcome, totalsOf, type VendorContact, type VendorPayment, type VendorRecord } from "#core/shared/vendors/history";
 
-definePageMeta({ middleware: ["admin", "subscription"], layout: "auth" });
+// Board seats read it too (docs/spec-contract-alerts.md); only admins change anything, which the server checks.
+definePageMeta({ middleware: ["admin-or-board", "subscription"], layout: "auth" });
 
 const route = useRoute();
 const { selectedOrgId } = await useSelectedOrg();
@@ -48,6 +50,7 @@ const facts = computed(() => {
 const more = computed(() => {
   const d = data.value;
   if (!d) return [];
+  if (!d.isAdmin) return [];
   return [
     { label: "Edit Details", icon: "lucide:pencil", to: `${buildOrgPath("/admin/vendors")}?edit=${vendorId.value}`, testid: "vendor-edit" },
     ...(d.canEdit ? [{ label: "Add Person", icon: "lucide:user-plus", onSelect: () => openContact(null) }] : []),
@@ -83,6 +86,30 @@ const record = ref<VendorRecord | null>(null);
 function openRecord(r: VendorRecord | null) {
   record.value = r;
   recordOpen.value = true;
+}
+/** Where each contract that went ahead stands today, and what was decided about it. */
+const today = new Date().toLocaleDateString("en-CA");
+interface ContractStanding { id: string; line: string; note: string; handled: HandledAs | null; decide: boolean; due: boolean }
+const standings = computed(() => {
+  const out: Record<string, ContractStanding[]> = {};
+  for (const r of data.value?.contractAlerts ? data.value.records : []) {
+    const s = r.kind === "contract" && r.outcome === "accepted" ? contractState(r, today) : null;
+    if (s) out[r.id] = [{ id: r.id, line: contractLine(s, r.renewal), note: s.handled ? DECIDED[s.handled] : "", handled: s.handled, decide: s.decide, due: !!s.stage }];
+  }
+  return out;
+});
+const DECIDED: Record<HandledAs, string> = { kept: "You are keeping it for the next term.", notice: "", done: "Marked as handled." };
+const marking = useSaving();
+async function mark(r: VendorRecord, as: HandledAs | null) {
+  await marking.run(`${r.id}:${as}`, async () => {
+    try {
+      await $fetch(`${api.value}/records/${encodeURIComponent(r.id)}/handled`, { method: "POST", body: { orgId: selectedOrgId.value, as } });
+      toast.success(as ? "Saved. Alerts stop for this term" : "Taken back. Alerts are on again");
+      await refresh();
+    } catch (e) {
+      toast.error(failureReason(e, "Couldn't save. Try again."));
+    }
+  });
 }
 const paymentsOpen = ref(false);
 function openPayments(r: VendorRecord) {
@@ -122,8 +149,8 @@ const years = computed(() => {
       <AppPageHeader
         :title="data?.vendor.label ?? 'Vendor'"
         :description="does"
-        :back-to="buildOrgPath('/admin/vendors')"
-        back-label="Vendors & management"
+        :back-to="buildOrgPath(data?.isAdmin === false ? '/vendors' : '/admin/vendors')"
+        :back-label="data?.isAdmin === false ? 'Vendors' : 'Vendors & management'"
         :facts="facts"
         :primary="data?.canEdit ? { label: 'Add Document', icon: 'lucide:plus', onSelect: () => openRecord(null), testid: 'record-add' } : undefined"
         :more="more"
@@ -183,6 +210,18 @@ const years = computed(() => {
                   <AppStatusDot v-if="hasOutcome(r.kind)" :tone="TONE[r.outcome]" :label="RECORD_OUTCOME_LABELS[r.outcome]" />
                 </div>
                 <p class="type-meta">{{ meta(r) }}</p>
+                <div v-for="c in standings[r.id] ?? []" :key="c.id" class="space-y-1.5" data-testid="contract-standing">
+                  <p class="text-sm" :class="c.due ? 'font-medium' : ''">{{ c.line }}</p>
+                  <p v-if="c.note" class="type-meta">{{ c.note }}</p>
+                  <div v-if="data.canEdit && (c.decide || c.handled)" class="flex flex-wrap gap-2">
+                    <AppButton v-if="c.handled" variant="ghost" size="sm" :saving="marking.is(`${r.id}:null`)" data-testid="contract-undo" @click="mark(r, null)">Undo</AppButton>
+                    <template v-else-if="r.renewal === 'renews'">
+                      <AppButton variant="outline" size="sm" :saving="marking.is(`${r.id}:kept`)" data-testid="contract-keep" @click="mark(r, 'kept')">Keep It</AppButton>
+                      <AppButton variant="outline" size="sm" :saving="marking.is(`${r.id}:notice`)" data-testid="contract-notice" @click="mark(r, 'notice')">Notice Given</AppButton>
+                    </template>
+                    <AppButton v-else variant="outline" size="sm" :saving="marking.is(`${r.id}:done`)" data-testid="contract-done" @click="mark(r, 'done')">Handled</AppButton>
+                  </div>
+                </div>
                 <p v-if="r.summary" class="text-sm whitespace-pre-line">{{ r.summary }}</p>
                 <p v-if="r.project" class="text-sm">For <NuxtLink :to="buildOrgPath(`/projects/${r.project.id}`)" class="underline">{{ r.project.title }}</NuxtLink></p>
                 <p v-if="r.payments.length" class="type-meta tabular-nums" data-testid="record-paid">{{ paidUnder(r) }}</p>
@@ -227,7 +266,7 @@ const years = computed(() => {
 
     <template v-if="data?.canEdit && selectedOrgId">
       <VendorsContactSheet v-model:open="contactOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :contact="contact" @done="refresh()" />
-      <VendorsRecordSheet v-model:open="recordOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :record="record" :projects="data.projectChoices" @done="refresh()" />
+      <VendorsRecordSheet v-model:open="recordOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :record="record" :projects="data.projectChoices" :people="data.tellChoices" :alerts="data.contractAlerts" @done="refresh()" />
       <VendorsRecordPaymentsSheet v-model:open="paymentsOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :record="record" :payments="data.payments" :records="data.records" @done="refresh()" />
     </template>
   </div>

@@ -5,6 +5,8 @@
  * they quoted and what was decided stays for the next board to look up.
  */
 
+import type { HandledAs, Renewal } from "./contract-alerts";
+
 /** `hoa_vendors.status` for a vendor on file and never hired: in no picker, in no member list. */
 export const REFERENCE = "reference";
 
@@ -56,6 +58,15 @@ export interface VendorRecord {
   summary: string | null;
   file: { name: string } | null;
   project: { id: string; title: string } | null;
+  /** A contract's renewal and notice days, and what was decided (contract-alerts.ts). */
+  renewal: Renewal;
+  renewsMonths: number | null;
+  noticeByDays: number | null;
+  noticeFromDays: number | null;
+  handledTerm: string | null;
+  handledAs: HandledAs | null;
+  /** Someone else to tell about it (a user id). */
+  alsoTell: string | null;
   /** Ids of the payments connected to it (`VendorPayment.id`). */
   payments: string[];
 }

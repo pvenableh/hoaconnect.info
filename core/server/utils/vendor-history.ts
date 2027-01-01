@@ -15,10 +15,12 @@ import { bankRefId } from "#core/server/utils/bank";
 import { createAs, createManyAs } from "#core/server/utils/create-as";
 import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
 import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
+import { CONTRACT_FIELDS, contractAlertsReady, contractMembers, orgToday } from "#core/server/utils/contract-alerts";
 import { filesReady } from "#core/server/utils/transaction-files";
 import { fileKindLabel } from "#core/shared/bank/transaction-files";
 import { vendorLabel } from "#core/shared/finance/vendors";
 import { RECORD_FILE_MARKS } from "#core/shared/records/files";
+import { checkTerms, contractState, isHandledAs, isRenewal, type ContractTerms } from "#core/shared/vendors/contract-alerts";
 import {
   REFERENCE, hasOutcome, isAmountPer, isOutcome, isRecordKind, standingOf, totalsOf,
   type RecordKind, type Standing, type VendorContact, type VendorPayment, type VendorRecord,
@@ -60,6 +62,13 @@ const recordOut = (r: any, payments: string[]): VendorRecord => ({
   summary: r.summary || null,
   file: r.file?.id ? { name: String(r.file.filename_download ?? "File") } : null,
   project: r.project?.id ? { id: String(r.project.id), title: String(r.project.title ?? "Project") } : null,
+  renewal: isRenewal(r.renewal) ? r.renewal : "unknown",
+  renewsMonths: r.renews_months ?? null,
+  noticeByDays: r.notice_by_days ?? null,
+  noticeFromDays: r.notice_from_days ?? null,
+  handledTerm: day(r.handled_term),
+  handledAs: isHandledAs(r.handled_as) ? r.handled_as : null,
+  alsoTell: bankRefId(r.also_tell),
   payments,
 });
 
@@ -176,15 +185,17 @@ export async function vendorProfile(event: H3Event, orgId: string, id: string) {
   await readGate(event, orgId);
   const { isAdmin } = await checkAdminAccess(event, orgId);
   const ready = vendorHistoryReady();
+  const alerts = ready && contractAlertsReady();
   const org = { organization: { _eq: orgId } };
   const read = (await readItemsBatch({
     vendor: { collection: "hoa_vendors", fields: [...liveFieldsOf("hoa_vendors", VENDOR_PROFILE_FIELDS)], filter: { ...org, id: { _eq: id } }, limit: 1 },
     onProjects: { collection: "hoa_projects_vendors", fields: ["role", "hoa_projects_id.id", "hoa_projects_id.title", "hoa_projects_id.organization"], filter: { hoa_vendors_id: { _eq: id } }, limit: -1 },
     ...(isAdmin ? { projects: { collection: "hoa_projects", fields: ["id", "title"], filter: org, sort: ["title"], limit: -1 } } : {}),
+    ...(isAdmin && alerts ? { members: { collection: "hoa_members", fields: ["user", "first_name", "last_name"], filter: { ...org, status: { _eq: "active" }, user: { _nnull: true } }, sort: ["first_name"], limit: -1 } } : {}),
     ...(ready
       ? {
           people: { collection: "vendor_contacts", fields: CONTACT_FIELDS, filter: { ...org, vendor: { _eq: id } }, sort: ["date_created", "name"], limit: -1 },
-          records: { collection: "vendor_records", fields: RECORD_FIELDS, filter: { ...org, vendor: { _eq: id } }, sort: ["-dated_on", "title"], limit: -1 },
+          records: { collection: "vendor_records", fields: [...RECORD_FIELDS, ...(alerts ? CONTRACT_FIELDS : [])], filter: { ...org, vendor: { _eq: id } }, sort: ["-dated_on", "title"], limit: -1 },
           links: { collection: "vendor_record_payments", fields: ["record", "row", "expense"], filter: { ...org, record: { vendor: { _eq: id } } }, limit: -1 },
         }
       : {}),
@@ -200,6 +211,9 @@ export async function vendorProfile(event: H3Event, orgId: string, id: string) {
   return {
     ready,
     canEdit: isAdmin && ready,
+    isAdmin,
+    /** Renewal and notice days can be kept (docs/spec-contract-alerts.md). */
+    contractAlerts: alerts,
     vendor: {
       id: String(v.id), label: vendorLabel(v), company: v.company || null, name: v.name || null, email: v.email || null, phone: v.phone || null,
       website: v.website || null, address: v.address || null, category: v.category || null, categoryOther: v.category_other || null, status: String(v.status ?? "active"),
@@ -215,6 +229,8 @@ export async function vendorProfile(event: H3Event, orgId: string, id: string) {
       .map((p) => ({ id: String(p.hoa_projects_id.id), title: String(p.hoa_projects_id.title ?? "Project"), role: p.role || null })),
     /** The community's projects, for the record form. */
     projectChoices: (read.projects ?? []).map((p) => ({ id: String(p.id), title: String(p.title ?? "Project") })),
+    /** Who can be named on a contract: members with a login. */
+    tellChoices: contractMembers(read.members ?? []),
   };
 }
 export type VendorProfile = Awaited<ReturnType<typeof vendorProfile>>;
@@ -278,7 +294,7 @@ async function dropFile(orgId: string, id: string | null): Promise<void> {
 export async function saveRecord(event: H3Event, orgId: string, vendorId: string, input: Record<string, unknown>, part: UploadPart | undefined): Promise<{ id: string }> {
   const userId = await writeGate(event, orgId);
   const vendor = await requireVendor(orgId, vendorId);
-  const before = input.recordId ? await ownRow("vendor_records", orgId, vendorId, String(input.recordId), ["id", "file"]) : null;
+  const before = input.recordId ? await ownRow("vendor_records", orgId, vendorId, String(input.recordId), ["id", "file", ...(contractAlertsReady() ? CONTRACT_FIELDS : []), "ends_on"]) : null;
   if (!isRecordKind(input.kind)) refuse(400, "bad_kind", "Say what the document is.");
   const kind = input.kind as RecordKind;
   const title = textIn(input.title, 160, "what it is for");
@@ -300,6 +316,7 @@ export async function saveRecord(event: H3Event, orgId: string, vendorId: string
     kind, title, outcome, amount, amount_per: isAmountPer(input.amountPer) ? input.amountPer : "once",
     dated_on: dateIn(input.datedOn, "on it"), starts_on: starts, ends_on: ends, summary, project,
   };
+  if (contractAlertsReady()) Object.assign(data, await contractTermsIn(orgId, kind, ends, input, before));
   let fileId: string | null = null;
   if (part?.data?.length) {
     const file = await storeRecordUpload(orgId, userId, part, {
@@ -330,6 +347,57 @@ export async function saveRecord(event: H3Event, orgId: string, vendorId: string
   if (fileId && before) await dropFile(orgId, bankRefId(before.file));
   if (outcome === "accepted" && vendor.status === REFERENCE) await request(updateItem("hoa_vendors" as never, vendorId as never, { status: "active" } as never));
   return { id };
+}
+
+const countIn = (v: unknown, what: string): number | null => {
+  const s = String(v ?? "").trim();
+  if (!s) return null;
+  if (!/^\d{1,4}$/.test(s)) refuse(400, "bad_number", `Enter ${what} as a whole number.`);
+  return Number(s);
+};
+
+/** A contract's renewal and notice days, checked. New terms take back what was decided for the old ones. */
+async function contractTermsIn(orgId: string, kind: RecordKind, ends: string | null, input: Record<string, unknown>, before: any): Promise<Record<string, unknown>> {
+  const renewal = kind === "contract" && isRenewal(input.renewal) ? input.renewal : "unknown";
+  const renews = renewal === "renews";
+  const terms = {
+    endsOn: ends,
+    renewal,
+    renewsMonths: renews ? countIn(input.renewsMonths, "how many months it renews for") : null,
+    noticeByDays: renews ? countIn(input.noticeByDays, "the last day to give notice") : null,
+    noticeFromDays: renews ? countIn(input.noticeFromDays, "the first day to give notice") : null,
+  };
+  const wrong = checkTerms(terms);
+  if (wrong) refuse(400, "bad_terms", wrong);
+  const tell = kind === "contract" && input.alsoTell ? String(input.alsoTell) : null;
+  if (tell && tell !== bankRefId(before?.also_tell)) {
+    const { row } = (await readItemsBatch({ row: { collection: "hoa_members", fields: ["id"], filter: { organization: { _eq: orgId }, status: { _eq: "active" }, user: { _eq: tell } }, limit: 1 } })) as Record<string, any[]>;
+    if (!row?.length) refuse(400, "no_member", "That person is not a member of this community.");
+  }
+  const moved = !!before && (day(before.ends_on) !== ends || (before.renewal ?? "unknown") !== renewal || (before.renews_months ?? null) !== terms.renewsMonths);
+  return {
+    renewal, renews_months: terms.renewsMonths, notice_by_days: terms.noticeByDays, notice_from_days: terms.noticeFromDays, also_tell: tell,
+    ...(moved ? { handled_term: null, handled_as: null, handled_by: null, handled_at: null } : {}),
+  };
+}
+
+/** Say what was decided about a contract's current term, or take it back (`as` null). Alerts for the term stop. */
+export async function setContractHandled(event: H3Event, orgId: string, vendorId: string, recordId: string, as: unknown): Promise<{ handledAs: string | null }> {
+  const userId = await writeGate(event, orgId);
+  if (!contractAlertsReady()) refuse(409, "not_ready", "Contract alerts are not switched on yet.");
+  const row = await ownRow("vendor_records", orgId, vendorId, recordId, ["id", "kind", "ends_on", ...CONTRACT_FIELDS]);
+  if (row.kind !== "contract") refuse(400, "not_contract", "Only a contract can be marked.");
+  let data: Record<string, unknown> = { handled_term: null, handled_as: null, handled_by: null, handled_at: null };
+  if (as) {
+    const r = recordOut(row, []);
+    if (!isHandledAs(as) || (as === "done") === (r.renewal === "renews")) refuse(400, "bad_choice", "Say what was decided.");
+    const { today } = await orgToday(orgId);
+    const state = contractState(r satisfies ContractTerms, today);
+    if (!state) refuse(409, "over", "This contract is already over.");
+    data = { handled_term: state!.termEnds, handled_as: as, handled_by: userId, handled_at: new Date().toISOString() };
+  }
+  await request(updateItem("vendor_records" as never, recordId as never, { ...data, user_updated: userId } as never));
+  return { handledAs: as ? String(as) : null };
 }
 
 export async function removeRecord(event: H3Event, orgId: string, vendorId: string, id: string): Promise<void> {
