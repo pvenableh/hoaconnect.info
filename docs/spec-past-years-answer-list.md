@@ -314,11 +314,18 @@ leaves those rows and says why, as today.
   the list inside it does not.
 - **768 to 1199:** above the rows. The list is held to `max-h-[45vh]` and scrolls inside; with an item open,
   `max-h-[70vh]`.
-- **Phone:** above the rows, not held. SP.4 shows the whole card there.
-- **For SP.5:** the component takes `collapsed` (default false): only the heading and "9 to answer" are drawn, the
-  state is kept, and the count is exposed as `count`. SP.5 adds the one line and its Open button. SP.4 passes nothing.
-- On a phone: Confirm, Confirm All, the sentence box, short choices, loans and the rows in place. Not: All Choices,
-  See the Rows, ticks.
+- **Phone:** above the rows, not held, as one line: a button with "9 to answer" and **Open** (`collapsed`,
+  SP.5). Open shows the whole card under it and the same button reads **Close**. The card is hidden, not
+  removed, so the open item, a half-made answer and what was put away are kept. It starts closed, again on a
+  change of year and on coming back to Rows.
+  - Open puts focus on the card's heading; Close puts it back on the button, which carries `aria-expanded`.
+  - With nothing left to answer the line says the first of these that applies: "Labelled 12 rows" (the answer
+    just saved, with Show Them inside), "3 put away for now", "8 rows have no name from the bank", "4
+    transfers are waiting for a statement". With none of them there is no line.
+  - Show Them, See Them, See the Rows and a question's See the Row close the card, bring up the rows with
+    their chip, and put focus on the first row. A month from Owners lands with the card closed.
+  - Above the rows after the line: search and Filter on one line. All, To do, Money in and Money out are
+    inside Filter, and any but All shows as a chip.
 
 ## 11. States
 
@@ -450,7 +457,7 @@ hand in the mount helper, in place of the three):
 22. Shared month: the sentence on the line, in the item and in the ticked list; no undo promise after.
 23. Refused and half-done writes, per §11. Nothing left: the line, with the foot still there.
 24. At 1200 nothing is above the rows and a tick hides the card, state kept. On a phone: no All Choices, no See the
-    Rows. `collapsed` draws the heading and count only.
+    Rows. On a phone the card is one line that opens and closes, state kept.
 
 Carried over from that file, to pass with only their way in changed: transfers (916), F6, F7, F13, F23, F24, E.4 and bank
 fees (943-1067), F33 (1069), F31 (1102), See the Rows ticks (1183), loan out of Confirm All (1191), Confirm All (1202),

@@ -490,10 +490,15 @@ function closeBulk() {
 const panelClass = "col-start-2 row-start-1 sticky top-[calc(var(--app-chrome-h,4rem)+0.5rem)] max-h-[calc(100dvh-var(--app-chrome-h,4rem)-var(--app-dock-h,5.5rem)-var(--safe-bottom,0px)-1.5rem)] self-start overflow-y-auto";
 const rowList = shallowRef<{ selectEvery: () => void; bringUp: () => Promise<void> } | null>(null);
 const setRowList = (el: unknown) => (rowList.value = el as never);
-/** Back to the top of the list. */
+const answers = shallowRef<{ close: () => boolean } | null>(null);
+const setAnswers = (el: unknown) => (answers.value = el as never);
+/** Back to the top of the list. A phone's open answer card is put away first. */
 const bringUp = async () => {
+  const wasOpen = answers.value?.close();
   await nextTick();
   await rowList.value?.bringUp();
+  // The press that asked for the rows went away with the card.
+  if (wasOpen && shown.value[0]) rowEl(shown.value[0].id)?.focus({ preventScroll: true });
 };
 function openBulk() {
   openId.value = null;
@@ -1065,8 +1070,10 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
 
           <div v-else ref="rowsPart" :class="side ? 'grid grid-cols-[minmax(0,1fr)_23rem] items-start gap-x-4' : 'space-y-4'">
             <!-- Beside the rows until one is picked; narrower, above them. -->
-            <div v-if="editable && rows.length && data.source !== 'reference_ledger'" v-show="!side || !docked" :class="side ? panelClass : ''" data-testid="past-answers">
+            <div v-if="editable && rows.length && data.source !== 'reference_ledger'" v-show="!side || !docked" :class="side ? panelClass : 'has-[>[data-silent]]:hidden'" data-testid="past-answers">
               <PastBooksAnswerList
+                :ref="setAnswers"
+                :collapsed="phone"
                 :key="`answers-${data.year}`"
                 :year="data"
                 :org-id="selectedOrgId!"
