@@ -16,6 +16,8 @@ const props = defineProps<{
   saving?: boolean;
   /** Under "Bank and processing fees": the estimate's sentence; `use` is the figure it offers to set (§7.2). */
   feeNote?: { sentence: string; use: number | null } | null;
+  /** Payments that cover many months: a sentence each under their category. */
+  prepaid?: Array<{ category: string; note: string }>;
 }>();
 const emit = defineEmits<{ save: [lines: BudgetLine[]]; cancel: []; use: [amount: number] }>();
 
@@ -30,6 +32,7 @@ const SECTIONS: Array<{ kind: BudgetKind; title: string; total: string; rows: Re
   { kind: "expense", title: "Money out", total: "Total out", rows: EXPENSE_CATEGORIES },
 ];
 
+const notesOf = (kind: BudgetKind, category: string) => (kind === "expense" ? (props.prepaid ?? []).filter((p) => p.category === category) : []);
 const isFeeLine = (kind: BudgetKind, category: string) => kind === "expense" && category === "bank_fees";
 /** The offer, while the line (typed or saved) says something else. */
 function offered(): number | null {
@@ -144,6 +147,7 @@ function save() {
             <span class="t-text flex-1 min-w-0">{{ r.label }}</span>
             <span class="t-text w-28 text-right tabular-nums">{{ money(lineOf(s.kind, r.key)!.amount) }}</span>
             <span class="t-text-muted w-24 sm:w-64 text-right tabular-nums">{{ perMonth(lineOf(s.kind, r.key)!) }}</span>
+            <p v-for="n in notesOf(s.kind, r.key)" :key="n.note" class="type-meta t-text-muted w-full pt-1" data-testid="budget-prepaid">{{ n.note }}</p>
             <p v-if="isFeeLine(s.kind, r.key) && feeNote" class="type-meta t-text-muted w-full pt-1" data-testid="budget-fee-note">
               {{ feeNote.sentence }}
               <AppButton v-if="offered() != null" type="button" variant="link" size="sm" class="h-auto p-0 align-baseline underline" :disabled="saving" data-testid="budget-fee-use" @click="useEstimate(offered()!)">
@@ -190,6 +194,7 @@ function save() {
                 />
               </label>
             </div>
+            <p v-for="n in notesOf(s.kind, r.key)" :key="n.note" class="type-meta t-text-muted w-full pt-1" data-testid="budget-prepaid">{{ n.note }}</p>
             <p v-if="isFeeLine(s.kind, r.key) && feeNote" class="type-meta t-text-muted w-full pt-1" data-testid="budget-fee-note">
               {{ feeNote.sentence }}
               <AppButton v-if="offered() != null" type="button" variant="link" size="sm" class="h-auto p-0 align-baseline underline" :disabled="saving" data-testid="budget-fee-use" @click="useEstimate(offered()!)">

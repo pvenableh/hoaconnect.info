@@ -11,6 +11,7 @@ import { currentPayerCents, feeEstimateSentence, wholeDollarsUp, type FeeEstimat
 import type { FeePayer } from "#core/shared/billing/fee-settings";
 import { formatDay } from "#core/shared/ledger/entries";
 import { failureReason } from "#core/shared/failure-reason";
+import BudgetMonths from "~/components/Finance/BudgetMonths.vue";
 import BudgetTable from "~/components/Finance/BudgetTable.vue";
 import { fiscalYearRange } from "#core/shared/finance/reports";
 import { cents as usd } from "~/components/Finances/Loan/words";
@@ -39,6 +40,7 @@ interface Answer {
   operatingFundId: string | null;
   funds: Array<{ id: string | null; name: string; closed: boolean }>;
   budgets: Budget[];
+  prepaid: Array<{ fundId: string | null; category: string; note: string }>;
   previous: Array<string | null>;
 }
 
@@ -107,6 +109,12 @@ function useEstimate(amount: number) {
   const rest = b.lines.filter((l) => !(l.kind === "expense" && l.category === "bank_fees"));
   return save([...rest, { kind: "expense", category: "bank_fees", amount, months: null }]);
 }
+
+const prepaid = computed(() => (data.value?.prepaid ?? []).filter((p) => p.fundId === (fund.value?.id ?? null)));
+
+/** The same budget by year or by month; editing is always the yearly table. */
+const view = ref("year");
+const VIEWS = [{ value: "year", label: "Yearly" }, { value: "month", label: "Monthly" }];
 
 const editing = ref(false);
 const saving = useSaving();
@@ -275,8 +283,10 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <Icon name="lucide:pencil" class="w-4 h-4 mr-1.5" /> Edit
             </AppButton>
           </div>
+          <AppSegmentedControl v-if="budget.lines.length && !editing" v-model="view" :items="VIEWS" size="sm" label="Show the budget" data-testid="budget-view" />
           <p v-if="loanNote?.principal" class="text-sm t-text-muted" data-testid="budget-loan-principal">Loan principal of {{ usd(loanNote.principal) }} this year is not in this budget.</p>
-          <BudgetTable :lines="budget.lines" :start-month="data.startMonth" :editing="editing" :saving="saving.is()" :fee-note="feeNote" @save="save" @use="useEstimate" @cancel="editing = false" />
+          <BudgetMonths v-if="view === 'month' && !editing && budget.lines.length" :lines="budget.lines" :start-month="data.startMonth" :prepaid="prepaid" />
+          <BudgetTable v-else :lines="budget.lines" :start-month="data.startMonth" :editing="editing" :saving="saving.is()" :fee-note="feeNote" :prepaid="prepaid" @save="save" @use="useEstimate" @cancel="editing = false" />
         </div>
 
         <BudgetAdoptSheet

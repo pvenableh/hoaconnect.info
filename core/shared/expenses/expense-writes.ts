@@ -22,6 +22,7 @@
  */
 import { z } from "zod";
 import { EXPENSE_CATEGORY_KEYS } from "../finance/categories";
+import { monthsFromTo } from "../finance/covered-months";
 
 export const EXPENSE_CATEGORY_VALUES = EXPENSE_CATEGORY_KEYS;
 export const EXPENSE_STATUS_VALUES = ["draft", "submitted", "approved", "rejected", "paid", "void"] as const;
@@ -52,11 +53,18 @@ const fields = {
   notes: text(5000),
   receipt: id.nullable().optional(),
   project: id.nullable().optional(),
+  /** The first and last day it covers, when it covers more than a month: both or neither (core/shared/finance/covered-months.ts). */
+  covers_from: z.string().date("Use a date.").nullable().optional(),
+  covers_to: z.string().date("Use a date.").nullable().optional(),
   /** The fund it is paid from; none reads as Operating (docs/spec-funds.md). The routes refuse a closed or foreign one. */
   fund: id.nullable().optional(),
 };
 
 const orgId = z.string().min(1, "orgId is required");
+/** Both months or neither, two to 120 of them in order. */
+const coversTogether = (v: { covers_from?: string | null; covers_to?: string | null }) =>
+  (v.covers_from === undefined) === (v.covers_to === undefined) && (!v.covers_from && !v.covers_to ? true : monthsFromTo(v.covers_from, v.covers_to).length > 0);
+const COVERS_MESSAGE = "Choose the first and last month it covers: two months or more, in order.";
 const someField = (v: object) => Object.keys(v).length > 0;
 
 const { paid_date: _paidDate, ...entered } = fields;
@@ -65,7 +73,7 @@ const { paid_date: _paidDate, ...entered } = fields;
 export const createExpenseBody = z
   .object({
     orgId,
-    expense: z.object(entered).strict(),
+    expense: z.object(entered).strict().refine(coversTogether, COVERS_MESSAGE),
     submit: z.boolean().optional(),
   })
   .strict();
@@ -74,7 +82,7 @@ export const createExpenseBody = z
 export const patchExpenseBody = z
   .object({
     orgId,
-    patch: z.object(entered).partial().strict().refine(someField, "Nothing to change."),
+    patch: z.object(entered).partial().strict().refine(someField, "Nothing to change.").refine(coversTogether, COVERS_MESSAGE),
   })
   .strict();
 
@@ -99,14 +107,14 @@ export type ExpensePatch = PatchExpenseBody["patch"];
 /** A change to any of these, once submitted, opens a new approval round. */
 export const RESHAPE_FIELDS = ["amount", "vendor", "vendor_ref", "title"] as const;
 /** These change freely while submitted or approved. */
-export const FREE_FIELDS = ["notes", "category", "receipt", "description", "project", "expense_date", "fund"] as const;
+export const FREE_FIELDS = ["notes", "category", "receipt", "description", "project", "expense_date", "fund", "covers_from", "covers_to"] as const;
 /**
  * A paid expense: only these. Category and vendor are labels, not money
  * (docs/plan-finance-dashboard.md §4a): they re-tag a paid expense, with a
  * Ledger line and no new approval round. Amount, fund and dates stay locked;
  * to correct those, void it and enter it again.
  */
-export const PAID_FIELDS = ["notes", "receipt", "category", "vendor", "vendor_ref"] as const;
+export const PAID_FIELDS = ["notes", "receipt", "category", "vendor", "vendor_ref", "covers_from", "covers_to"] as const;
 /** The labels a paid expense can be re-tagged with. */
 export const RETAG_FIELDS = ["category", "vendor", "vendor_ref"] as const;
 
@@ -154,7 +162,7 @@ export function editPlan(status: unknown, current: Record<string, unknown>, patc
       return plan(null, reshapes);
     case "paid":
       return outside(PAID_FIELDS).length
-        ? plan("A paid expense keeps its amount, dates and fund: only its category, vendor, notes and receipt change. To correct the rest, void it and enter it again.")
+        ? plan("A paid expense keeps its amount, dates and fund: only its category, vendor, notes, receipt and the months it covers change. To correct the rest, void it and enter it again.")
         : plan(null);
     case "void":
       return plan("A voided expense stays as it was.");

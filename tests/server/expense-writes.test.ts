@@ -367,3 +367,24 @@ describe("re-tagging and the vendor directory (docs/plan-finance-dashboard.md §
     expect(made).toMatchObject({ vendor_ref: V.green, vendor: "GreenCo" });
   });
 });
+
+describe("the months an expense covers (docs/spec-finance-dashboard.md §9)", () => {
+  const ready = async (on: boolean) => {
+    const graphql = await import("#core/server/utils/directus-graphql");
+    vi.spyOn(graphql, "liveFieldsOf").mockImplementation((_c: string, fields: readonly string[]) => (on ? [...fields] : []));
+  };
+  const dates = { covers_from: "2026-10-01", covers_to: "2028-09-30" };
+
+  it("are saved on a paid expense, with its money untouched", async () => {
+    await ready(true);
+    await patch(patchOf(X.expensePaid, { orgId: ORG, patch: dates }));
+    expect(row(X.expensePaid)).toMatchObject({ ...dates, amount: 9000, status: "paid", paid_date: "2026-10-01" });
+  });
+  it("are refused until the fields exist, and when they are not two months or more in order", async () => {
+    await ready(false);
+    await expect(patch(patchOf(X.expensePaid, { orgId: ORG, patch: dates }))).rejects.toMatchObject({ statusCode: 409 });
+    await ready(true);
+    await expect(patch(patchOf(X.expensePaid, { orgId: ORG, patch: { covers_from: "2026-10-01", covers_to: "2026-10-31" } }))).rejects.toMatchObject({ statusCode: 400 });
+    await expect(patch(patchOf(X.expensePaid, { orgId: ORG, patch: { covers_from: "2026-10-01" } }))).rejects.toMatchObject({ statusCode: 400 });
+  });
+});

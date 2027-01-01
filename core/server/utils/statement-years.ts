@@ -51,7 +51,7 @@ export async function readStatementYears(orgId: string, years: readonly Statemen
       filter: { _and: [org, { removed_at: { _null: true } }, { pending: { _eq: false } }, pastRowsFilter(bookStart)] },
       limit: -1,
     },
-    lines: { collection: "bank_row_lines", fields: ["row", "amount", "kind", "unit", "fund", "category", "for_months", "confirmed_by"], filter: org, limit: -1 },
+    lines: { collection: "bank_row_lines", fields: ["row", "amount", "kind", "unit", "fund", "category", "for_months", "confirmed_by", "vendor.id", "vendor.company", "vendor.name", "vendor.hoa_member"], filter: org, limit: -1 },
     imports: { collection: "bank_statement_imports", fields: ["account", "period_start", "period_end", "opening_balance", "closing_balance"], filter: { ...org, state: { _neq: "removed" } }, limit: -1 },
   })) as Record<string, any[]>;
   const lines = new Map<string, any[]>();
@@ -70,6 +70,7 @@ export async function readStatementYears(orgId: string, years: readonly Statemen
       category: l.category ?? null,
       forMonths: Array.isArray(l.for_months) ? l.for_months : null,
       confirmed: !!idOf(l.confirmed_by),
+      vendor: l.vendor && typeof l.vendor === "object" ? l.vendor : null,
     })),
   }));
   const statements: PastStatement[] = (data.imports ?? [])

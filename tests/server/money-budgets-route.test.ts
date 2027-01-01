@@ -16,7 +16,7 @@ let writes: any[];
 let created: any[];
 let body: any;
 /** Past Years' statements: what the second and third reads answer. */
-let past: { start: string | null; years: any[]; rows: any[]; lines: any[] };
+let past: { start: string | null; years: any[]; rows: any[]; lines: any[]; covered?: any[] };
 
 vi.mock("@directus/sdk", async (orig) => ({
   ...((await orig()) as object),
@@ -100,6 +100,9 @@ beforeEach(async () => {
       funds: [{ id: "f-op", organization: LENOX, name: "Operating", kind: "operating", status: "active", owner_visible: true }],
       budgets,
       budgetLines: lines,
+      startOrg: [{ id: LENOX, books_start_date: past.start }],
+      pastYears: past.years,
+      coveredLines: past.covered ?? [],
     };
   });
 });
@@ -178,14 +181,14 @@ describe("start from", () => {
       start: "2026-03-01",
       years: [{ year: 2026 }, { year: 2025 }],
       rows: [
-        { id: "r-1", date: "2026-01-09", amount: "-972.00", account: "a-1" },
+        { id: "r-1", date: "2026-01-09", amount: "-480.00", account: "a-1" },
         { id: "r-2", date: "2026-01-10", amount: "-50.00", account: "a-1" },
         { id: "r-3", date: "2026-01-11", amount: "-75.00", account: "a-1" },
         { id: "r-5", date: "2026-03-01", amount: "-120.00", account: "a-1" },
         { id: "r-4", date: "2025-02-11", amount: "-999.00", account: "a-1" },
       ],
       lines: [
-        { row: "r-1", amount: "-972.00", kind: "expense", category: "utilities", confirmed_by: "u-1" },
+        { row: "r-1", amount: "-480.00", kind: "expense", category: "utilities", confirmed_by: "u-1" },
         { row: "r-3", amount: "-75.00", kind: "owner_refund", confirmed_by: "u-1" },
         { row: "r-5", amount: "-120.00", kind: "expense", category: "landscaping", confirmed_by: "u-1" },
         { row: "r-4", amount: "-999.00", kind: "expense", category: "insurance", confirmed_by: "u-1" },
@@ -195,7 +198,7 @@ describe("start from", () => {
     // January is the statements'. March is in both, and is the books': its mowing counts once.
     expect(made.budget.lines).toEqual([
       { kind: "income", category: "dues", amount: 300, months: null },
-      { kind: "expense", category: "utilities", amount: 972, months: null },
+      { kind: "expense", category: "utilities", amount: 480, months: null },
       { kind: "expense", category: "landscaping", amount: 120, months: null },
     ]);
     expect(made.notLabelled).toBe(50);
@@ -311,5 +314,39 @@ describe("adopting with the PDF", () => {
     await expect(adopt()).resolves.toMatchObject({ budget: { state: "adopted", document: { fileId: "file-2" } } });
     expect(filed.size).toBe(1);
     expect(recorded).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("payments that cover many months (docs/spec-finance-dashboard.md §9)", () => {
+  const months = Array.from({ length: 24 }, (_, i) => ({ month: `${2026 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`, cents: -5000 }));
+  const covered = { id: "x", amount: "-1200.00", category: "utilities", fund: null, for_months: months, vendor: { id: "v", company: "Acme" }, row: { id: "r", date: "2026-01-09", source: "upload" } };
+
+  it("starts a budget from one year's share of a two-year payment, and a smaller one as it was paid", async () => {
+    treasurer();
+    past = {
+      start: "2027-01-01",
+      years: [{ year: 2026 }],
+      rows: [{ id: "r", date: "2026-01-09", amount: "-1200.00", account: "a-1" }, { id: "r2", date: "2026-01-10", amount: "-90.00", account: "a-1" }],
+      lines: [
+        { row: "r", amount: "-1200.00", kind: "expense", category: "utilities", confirmed_by: "u-1", for_months: months, vendor: { id: "v", company: "Acme" } },
+        { row: "r2", amount: "-90.00", kind: "expense", category: "insurance", confirmed_by: "u-1" },
+      ],
+    };
+    budgets = [];
+    const made = await create("actuals", 2027);
+    expect(made.budget.lines.filter((l: any) => l.kind === "expense").map((l: any) => [l.category, l.amount]).sort()).toEqual([["insurance", 90], ["landscaping", 120], ["utilities", 600]]);
+  });
+
+  it("says so under the line for the year, and keeps the name and an unshared month from an owner", async () => {
+    treasurer();
+    past = { start: "2027-01-01", years: [{ year: 2026 }], rows: [], lines: [], covered: [covered] };
+    expect((await list("2027")).prepaid).toEqual([{ fundId: "f-op", category: "utilities", note: "$600 for Acme is already paid, through December 2027. $1,200 ÷ 24 months = $50 a month." }]);
+    me = { member_type: "owner", units: [] };
+    budgets[0].state = "adopted";
+    expect((await list("2027")).prepaid).toEqual([]);
+    past.years = [{ year: 2026, shared_at: "2026-12-01" }];
+    expect((await list("2027")).prepaid[0].note).toBe("$600 is already paid, through December 2027. $1,200 ÷ 24 months = $50 a month.");
+    org.owners_see_vendors = true;
+    expect((await list("2027")).prepaid[0].note).toContain("for Acme");
   });
 });

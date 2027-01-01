@@ -170,6 +170,7 @@
     "add:transaction-files": "dotenv -- tsx scripts/add-transaction-files.ts",
     "add:project-payments": "dotenv -- tsx scripts/add-project-payments.ts",
     "add:vendor-history": "dotenv -- tsx scripts/add-vendor-history.ts",
+    "add:covered-months": "dotenv -- tsx scripts/add-covered-months.ts",
     "import:vendor-history": "dotenv -- tsx scripts/import-vendor-history.ts",
     "add:loans": "dotenv -- tsx scripts/add-loans.ts",
     "add:replay-keys": "dotenv -- tsx scripts/add-replay-keys.ts",

@@ -34,6 +34,9 @@ export interface ExpenseApprovalSummary {
 
 /** A row as GET /api/org/expenses sends it: the expense, its approval now, and what the caller may do. */
 export interface ExpenseRow extends PaymentExpense {
+  /** The first and last day it covers, when it covers more than a month. */
+  covers_from?: string | null;
+  covers_to?: string | null;
   approval_summary: ExpenseApprovalSummary | null;
   void_pending: boolean;
   actions: ExpenseAction[];
@@ -44,18 +47,18 @@ export interface ExpenseRow extends PaymentExpense {
 /** The editable fields; status moves only through submit, pay, void and the board's decisions. */
 export type ExpenseInput = Partial<
   Pick<PaymentExpense, "title" | "vendor" | "category" | "amount" | "expense_date" | "description" | "notes">
-> & { receipt?: string | null; project?: string | null; /** A directory vendor; the server sets `vendor` to its name. */ vendor_ref?: string | null };
+> & { receipt?: string | null; project?: string | null; /** A directory vendor; the server sets `vendor` to its name. */ vendor_ref?: string | null; covers_from?: string | null; covers_to?: string | null };
 
 export function useExpenses() {
   const { selectedOrgId } = useSelectedOrgState();
   const org = (orgId?: string) => orgId || selectedOrgId.value || "";
 
   /** The org's expenses, newest first, and whether the caller may enter them. */
-  const listWithViewer = async (orgId?: string): Promise<{ expenses: ExpenseRow[]; canEnter: boolean }> => {
+  const listWithViewer = async (orgId?: string): Promise<{ expenses: ExpenseRow[]; canEnter: boolean; coversReady: boolean }> => {
     const id = org(orgId);
-    if (!id) return { expenses: [], canEnter: false };
-    const res = await $fetch<{ expenses: ExpenseRow[]; viewer?: { canEnter?: boolean } }>("/api/org/expenses", { query: { orgId: id } });
-    return { expenses: res?.expenses ?? [], canEnter: res?.viewer?.canEnter === true };
+    if (!id) return { expenses: [], canEnter: false, coversReady: false };
+    const res = await $fetch<{ expenses: ExpenseRow[]; viewer?: { canEnter?: boolean }; coversReady?: boolean }>("/api/org/expenses", { query: { orgId: id } });
+    return { expenses: res?.expenses ?? [], canEnter: res?.viewer?.canEnter === true, coversReady: res?.coversReady === true };
   };
 
   /** The org's expenses, newest first (the Charges page's overview reads these). */

@@ -109,6 +109,8 @@ const pickedTitle = computed(() => {
   const what = view.value === "vendor" ? (d.byVendor?.find((v) => v.key === picked.value)?.name ?? "Vendor") : (d.byCategory.find((c) => c.category === picked.value)?.label ?? picked.value);
   return `${what} · ${shownMonth.value ? monthName.value : d.yearLabel}`;
 });
+/** What was paid ahead in the picked category. */
+const pickedNotes = computed(() => (view.value === "category" ? (data.value?.prepaid ?? []).filter((p) => p.category === picked.value).map((p) => p.note) : []));
 /** The picked vendor's own page, all years; the groups have none. */
 const pickedVendor = computed(() => (view.value === "vendor" ? (data.value?.byVendor?.find((v) => v.key === picked.value)?.vendorId ?? null) : null));
 // Where each month's figures come from, and where the balances do not meet.
@@ -315,7 +317,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           </section>
 
           <WhereItWent v-model:view="view" :data="data" :picked="picked" :can-tidy="isAdminOfCurrentDomain" @select="togglePicked" />
-          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :totals-only="data.totalsOnly" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :vendor-id="pickedVendor" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
+          <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :totals-only="data.totalsOnly" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :vendor-id="pickedVendor" :notes="pickedNotes" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
 
           <PaymentFiles v-if="selectedOrgId" :org-id="selectedOrgId" :year="data.year" :month="shownMonth" :fund="data.fund ?? null" :board="board" />
 

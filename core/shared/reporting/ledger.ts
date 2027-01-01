@@ -22,6 +22,8 @@ export interface LedgerEntry {
   label?: string;
   /** The fund the money belongs to; null/absent reads as Operating. */
   fund?: string | null;
+  /** A past year's payment that covers many months (core/shared/finance/covered-months.ts). It changes no figure here. */
+  covers?: { months: ReadonlyArray<{ month: string; cents: number }>; vendor: { id: string; company?: string | null; name?: string | null; hoa_member?: string | { id?: unknown } | null } | null };
 }
 
 export interface MonthlyBucket {

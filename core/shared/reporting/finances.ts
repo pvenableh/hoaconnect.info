@@ -40,6 +40,7 @@ import { vendorLabel } from "../finance/vendors";
 import { namesOne, namesPattern, peoplePattern } from "../finance/hidden-names";
 import { isMonth, monthEnd, monthEntries, monthName, monthYear, type MonthLine } from "../finance/month-totals";
 import { gapsForOwner, monthGaps, monthSourceOf, shiftMonth, type BooksOpening, type MonthGap, type MonthSource } from "../finance/month-sources";
+import { monthsFromTo, prepaidNote, spreadCents, type CoveredPayment } from "../finance/covered-months";
 import type { PastStatement } from "../bank/past-summary";
 import { budgetByCategory, budgetTotal, fiscalMonthIndex, normalizeBudgetLines, type BudgetLineLike, type BudgetPeriod } from "../finance/budget";
 
@@ -83,6 +84,9 @@ export interface FinExpense {
   vendor?: string | null;
   /** The directory vendor, read with `name` and `hoa_member`. */
   vendor_ref?: FinVendor | string | null;
+  /** The first and last day it covers, when it covers more than a month. */
+  covers_from?: string | null;
+  covers_to?: string | null;
 }
 
 export interface FinBudget {
@@ -266,6 +270,10 @@ export interface FinancesAnswer {
   /** Board only, with the bank feed: open money-out bank rows in the period. Null otherwise. */
   atBankNoCategory: { count: number; total: number } | null;
   quickbooksLeads: boolean;
+  /** Payments that cover many months, as this year sees them: information beside the category, in no figure. */
+  prepaid: Array<{ category: string; note: string }>;
+  /** Board only: every such payment, whatever the year, for a budget's first figures. */
+  covered: CoveredPayment[] | null;
   /** When `category` was asked: its expense lines for the period, newest first. */
   lines: FinancesLine[] | null;
 }
@@ -432,7 +440,22 @@ function expenseEntries(expenses: readonly FinExpense[]): Array<LedgerEntry & { 
   return out;
 }
 
-type Entry = LedgerEntry & { row?: FinExpense };
+export type Entry = LedgerEntry & { row?: FinExpense };
+
+/** The payments among these entries that cover many months. A name is given only to who may read it, and never an owner's. */
+export function coveredPayments(entries: readonly Entry[], see: { named: boolean; memberNames: ReadonlySet<string>; people: RegExp | null }): CoveredPayment[] {
+  return entries.flatMap((e) => {
+    if (e.direction !== "out") return [];
+    const months = e.covers ? e.covers.months : e.row ? spreadCents(cents(e.amount), monthsFromTo(e.row.covers_from, e.row.covers_to)) : [];
+    if (months.length < 2) return [];
+    const row: FinExpense = e.row ?? { id: "", vendor_ref: e.covers?.vendor ?? null };
+    const ref = row.vendor_ref && typeof row.vendor_ref === "object" ? row.vendor_ref : null;
+    const name = (ref ? vendorLabel(ref) : row.vendor) || null;
+    const sorted = [...months].sort((a, b) => a.month.localeCompare(b.month));
+    return [{ paidOn: dayOf(e.date), category: e.category || "other", name: see.named && !(see.people && namesAnOwner(row, see.memberNames, see.people)) ? name : null, months: sorted }];
+  });
+}
+
 const monthOf = (e: LedgerEntry): string => dayOf(e.date).slice(0, 7);
 
 export function buildFinances(input: FinancesInput): FinancesAnswer {
@@ -712,6 +735,12 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     detail = [...derived, ...recorded, ...monthTotals];
   }
 
+  const covered = coveredPayments(all, { named: !owner || !!input.ownersSeeVendors, memberNames, people }).sort((a, b) => a.paidOn.localeCompare(b.paidOn));
+  const prepaid = covered.flatMap((p) => {
+    const note = prepaidNote(p, months);
+    return note ? [{ category: p.category, note }] : [];
+  });
+
   const spanOf = (start: string, end: string) => typed.filter((m) => `${m.month}-01` >= start && `${m.month}-01` <= end);
   // Months before a fund's opening that are typed or from statements are shown, so there is nothing to say about them.
   const openings = funds
@@ -771,6 +800,8 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
     thisYearAndLast,
     atBankNoCategory: !owner && !fromTotals && input.bankRows ? bankRowsWithoutCategory(input.bankRows.filter((r) => !totalsMonths.includes(dayOf(r.date).slice(0, 7))), period.start, period.end) : null,
     quickbooksLeads: !!input.quickbooksLeads && recordedIn.size > 0,
+    prepaid,
+    covered: owner ? null : covered,
     lines: detail,
   };
 }

@@ -19,6 +19,7 @@
 import { createItem } from "@directus/sdk";
 import { createExpenseBody } from "#core/shared/expenses/expense-writes";
 import { assertProjectInOrg } from "#core/server/utils/responsibilities";
+import { requireCoversFields } from "#core/server/utils/finance-rows";
 import { assertReceiptInOrg } from "#core/server/utils/expense-receipts";
 
 export default defineEventHandler(async (event) => {
@@ -30,6 +31,11 @@ export default defineEventHandler(async (event) => {
   const { userId } = await requireMoneyEnter(event, orgId);
   await requireModule(event, orgId, "expenses");
 
+  if (expense.covers_from) requireCoversFields();
+  else {
+    delete expense.covers_from;
+    delete expense.covers_to;
+  }
   await assertProjectInOrg(orgId, expense.project);
   await assertReceiptInOrg(orgId, expense.receipt, userId);
   if (expense.fund) await resolveFund(orgId, expense.fund, undefined, await fundsOnFor(event, orgId));

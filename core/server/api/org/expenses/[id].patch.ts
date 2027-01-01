@@ -11,7 +11,7 @@
  *   approved, rejected            title supersedes the round and opens a new
  *                                 one that the editor cannot decide, and the
  *                                 expense goes back to submitted
- *   paid                          category, vendor, notes and receipt: a re-tag
+ *   paid                          category, vendor, notes, receipt and the months it covers: a re-tag
  *                                 writes one Ledger line and opens no round
  *   void                          nothing
  * Status never changes here except through a new round. The row must be the
@@ -26,6 +26,7 @@ import { expenseCategoryLabel } from "#core/shared/finance/categories";
 import { buildExpenseRetaggedEntry } from "#core/shared/ledger/entries";
 import { ledgerActorFor } from "#core/server/utils/member-names";
 import { assertProjectInOrg } from "#core/server/utils/responsibilities";
+import { requireCoversFields } from "#core/server/utils/finance-rows";
 import { assertReceiptInOrg } from "#core/server/utils/expense-receipts";
 
 const asId = (v: unknown): string | null =>
@@ -43,16 +44,16 @@ export default defineEventHandler(async (event) => {
   const row = await loadExpense(orgId, id);
 
   await requireExpenseAction(orgId, row, viewer, "edit");
-  // `fund` is not in the approval subject fields; read it only when the patch names one.
-  const fund =
-    patch.fund === undefined
-      ? null
-      : asId(
-          (((await getTypedDirectus().request(
-            readItems("payment_expenses" as never, { filter: { id: { _eq: id }, organization: { _eq: orgId } } as never, fields: ["fund"] as never, limit: 1 })
-          )) ?? []) as any[])[0]?.fund
-        );
-  const current = { ...row, project: asId(row.project), receipt: asId(row.receipt), vendor_ref: asId(row.vendor_ref), fund };
+  // `fund` and the months it covers are not in the approval subject fields; read them only when the patch names one.
+  const covers = patch.covers_from !== undefined ? requireCoversFields() : [];
+  const extra = [...(patch.fund === undefined ? [] : ["fund"]), ...covers];
+  const more = extra.length
+    ? (((await getTypedDirectus().request(
+        readItems("payment_expenses" as never, { filter: { id: { _eq: id }, organization: { _eq: orgId } } as never, fields: extra as never, limit: 1 })
+      )) ?? []) as any[])[0]
+    : null;
+  const fund = asId(more?.fund);
+  const current = { ...row, project: asId(row.project), receipt: asId(row.receipt), vendor_ref: asId(row.vendor_ref), fund, covers_from: more?.covers_from ?? null, covers_to: more?.covers_to ?? null };
   // The vendor is a directory vendor; `vendor` is its name. A vendor the row already has is left as it is.
   const tagged = { ...patch } as Record<string, unknown>;
   let vendorName: string | null | undefined;

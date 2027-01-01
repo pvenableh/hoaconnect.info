@@ -17,6 +17,7 @@
  *     total reads it as unlabelled. A row is labelled when its confirmed lines
  *     add to it and none is `unexplained`.
  */
+import { MAX_COVERED_MONTHS } from "../finance/covered-months";
 import { EXPENSE_CATEGORY_KEYS, LOAN_EXPENSE_CATEGORIES, OWNER_PAYMENT_KEYS, expenseCategoryLabel } from "../finance/categories";
 import { chargeReason, matchCharge, type Charge, type HomeCharges } from "./past-charges";
 import type { HomeAnswer } from "./past-homes";
@@ -219,8 +220,11 @@ export function normaliseLine(
   if (!HOME_KINDS.has(k)) {
     out.unitId = null;
     out.memberId = null;
-    out.forMonths = null;
-    out.monthsBy = null;
+    // A person may say which months a payment covers; nobody else's guess is kept on spending.
+    if (k !== "expense" || out.monthsBy !== "person" || !out.forMonths?.length) {
+      out.forMonths = null;
+      out.monthsBy = null;
+    }
   }
   if (k !== "expense") out.vendorId = null;
   if (k !== "transfer") out.otherRowId = null;
@@ -270,6 +274,7 @@ export function lineRefusal(row: { amountCents: number; date: string; source: st
         return at("bad_line");
       }
       if (months.reduce((s, m) => s + m.cents, 0) !== l.amountCents) return at("bad_line");
+      if (l.kind === "expense" && months.length > MAX_COVERED_MONTHS) return at("bad_line");
     }
     if (l.kind === "paid_ahead") {
       if (!months) return at("needs_months");

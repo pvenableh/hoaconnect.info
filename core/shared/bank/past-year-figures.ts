@@ -269,7 +269,10 @@ function figuresByBankDate(input: { year: number; startMonth: number; rows: read
         : l.kind === "owner_payment" ? pastIncomeGroupOf(l.category ?? "dues")
         : l.cents > 0 ? pastIncomeGroupOf(l.category ?? l.kind)
         : (l.category ?? ENTRY_CATEGORY[l.kind] ?? "other");
-      out.push({ date: r.date, direction: l.cents > 0 ? "in" : "out", amount: Math.abs(l.cents) / 100, category, fund: l.fundId ?? input.operatingFundId ?? null });
+      out.push({ date: r.date, direction: l.cents > 0 ? "in" : "out", amount: Math.abs(l.cents) / 100, category, fund: l.fundId ?? input.operatingFundId ?? null,
+        // The months are said beside it, never counted (covered-months.ts).
+        ...(l.kind === "expense" && l.cents < 0 && l.forMonths?.length ? { covers: { months: l.forMonths.map((m) => ({ month: m.month, cents: Math.abs(m.cents) })), vendor: l.vendor ?? null } } : {}),
+      });
     }
     const left = unlabelledCents(r);
     if (!left) continue;

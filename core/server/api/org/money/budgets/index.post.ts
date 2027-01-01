@@ -13,7 +13,8 @@ import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { startFromLines, unlabelledSpending } from "#core/shared/finance/budget";
 import { booksStartFrom, booksStartSpecs } from "#core/shared/bank/past-rows";
 import { pastYearsSpec, readStatementYears, statementYearsOf } from "#core/server/utils/statement-years";
-import { buildFinances } from "#core/shared/reporting/finances";
+import { yearlyShares } from "#core/shared/finance/covered-months";
+import { buildFinances, fiscalMonths } from "#core/shared/reporting/finances";
 import { modeOfOrg } from "#core/shared/billing/stripe-mode";
 import { coveredFeesOf, financeAllocations, financeRowSpecs } from "#core/server/utils/finance-rows";
 import { budgetFundId, budgetOut, fundsOnIn, linesOf, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
@@ -67,9 +68,9 @@ export default defineEventHandler(async (event) => {
     const rows = (await readItemsBatch({ ...financeRowSpecs(orgId), ...booksStartSpecs(orgId), pastYears: pastYearsSpec(orgId) } as any)) as Record<string, any[]>;
     // As the Finances page reads last year: a month before the books' start is its bank statements'.
     const booksStart = booksStartFrom(rows);
-    const years = statementYearsOf(rows.pastYears, "board", ctx.startMonth, booksStart).filter((y) => y.year === year - 1);
+    const years = statementYearsOf(rows.pastYears, "board", ctx.startMonth, booksStart).filter((y) => y.year < year);
     const past = years.length ? await readStatementYears(orgId, years, "board", ctx.startMonth, ctx.operatingId, booksStart) : null;
-    actuals = buildFinances({
+    const spent = buildFinances({
       viewer: "board",
       mode: modeOfOrg(ctx.org as never, isStripeLiveMode()),
       ...financeAllocations(rows.allocations ?? []),
@@ -86,6 +87,8 @@ export default defineEventHandler(async (event) => {
       // with an estimate they are left out, and the estimate stands in for them (§7.2).
       coveredFees: bankFeesCents == null ? coveredFeesOf(rows.transactions, { operatingFundId: ctx.operatingId ?? null, timeZone: orgTimeZone(ctx.org as never) }) : [],
     });
+    // A payment for more than a year counts one year's share of it (docs/spec-finance-dashboard.md §9).
+    actuals = { ...spent, byCategory: yearlyShares(spent.byCategory, spent.covered ?? [], fiscalMonths(year, ctx.startMonth)) };
   }
   const lines = startFromLines(from, { actuals, previous: previous ? linesOf(ctx, String(previous.id)) : null, bankFeesCents });
   const nothingRecorded = from === "actuals" && !startFromLines(from, { actuals }).length;

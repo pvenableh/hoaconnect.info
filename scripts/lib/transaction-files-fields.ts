@@ -147,8 +147,9 @@ export async function runTransactionFilesFields({ api, apply, log = console.log,
   const hasRelation = (c: string, f: string) => relations.some((r) => r.collection === c && r.field === f && r.related_collection);
   const policies = await list("/policies?fields=id,name,admin_access&limit=-1");
   const policyName = (id: string | null) => policies.find((p) => String(p.id) === id)?.name ?? id ?? "public";
+  // No new collection (fields only): no rule to look for, and an empty `_in` is not a filter.
   const rules = (
-    await list(`/permissions?filter=${encodeURIComponent(JSON.stringify({ collection: { _in: serverOnly } }))}&fields=id,policy,collection,action&limit=-1`)
+    !serverOnly.length ? [] : await list(`/permissions?filter=${encodeURIComponent(JSON.stringify({ collection: { _in: serverOnly } }))}&fields=id,policy,collection,action&limit=-1`)
   ).filter((r) => !policies.find((p) => String(p.id) === idOf(r.policy))?.admin_access);
 
   const all = [...newCollections, ...extraFields];
@@ -172,7 +173,7 @@ export async function runTransactionFilesFields({ api, apply, log = console.log,
   if (problems.length) throw new Error(`Stopped, nothing written:\n  ${problems.join("\n  ")}`);
 
   log(`\n🔒 Permissions`);
-  skip(`no policy rows on ${serverOnly.join(", ")}, and none is made`);
+  skip(serverOnly.length ? `no policy rows on ${serverOnly.join(", ")}, and none is made` : "no permission is made or changed");
 
   // ── Collections and fields ─────────────────────────────────────────────────
   log("\n📁 New collections");

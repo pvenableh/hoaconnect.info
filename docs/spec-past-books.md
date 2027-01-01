@@ -707,7 +707,7 @@ Types: `decimal(12,2)` for money (as `bank_transactions.amount`), `uuid` ids, `t
 | `member` | M2O `hoa_members`, SET NULL |
 | `fund` | M2O `finance_funds`, SET NULL |
 | `category` | string, null (choices: §5's income keys and `EXPENSE_CATEGORY_KEYS`) |
-| `for_months` | json, null (`[{ month: "2026-03", cents }]`) |
+| `for_months` | json, null (`[{ month: "2026-03", cents }]`); on an expense, the months it covers, in no figure (spec-finance-dashboard.md §9) |
 | `months_by` | string: `rule` · `person` · `assistant`, null |
 | `vendor` | M2O `hoa_vendors`, SET NULL |
 | `other_row` | M2O `bank_transactions`, SET NULL (a transfer's other half) |

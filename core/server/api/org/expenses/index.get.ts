@@ -18,6 +18,7 @@
  * until money:read passes.
  */
 import { normaliseApproval } from "#core/server/utils/money-approvals";
+import { coversFields } from "#core/server/utils/finance-rows";
 import { namesByUser } from "#core/shared/members/display-name";
 
 const FIELDS = [
@@ -36,7 +37,7 @@ export default defineEventHandler(async (event) => {
   const read = await readItemsBatch({
     expenses: {
       collection: "payment_expenses",
-      fields: FIELDS,
+      fields: [...FIELDS, ...coversFields()],
       filter: { organization: { _eq: orgId } },
       sort: ["-expense_date", "-date_created"],
       limit: moneyLimit(event, 500),
@@ -70,5 +71,5 @@ export default defineEventHandler(async (event) => {
     names: namesByUser(read.members.filter((m) => !!m.user)),
   });
   const expenses = numericMoney(visible, ["amount"]).map((r, i) => ({ ...r, ...extras[i] }));
-  return { expenses, viewer: { canEnter } };
+  return { expenses, viewer: { canEnter }, coversReady: coversFields().length > 0 };
 });

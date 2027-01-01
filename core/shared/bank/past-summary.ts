@@ -24,6 +24,8 @@ export interface PastLine {
   category: string | null;
   forMonths: ReadonlyArray<{ month: string; cents: number }> | null;
   confirmed: boolean;
+  /** Who was paid, when the reader asked for it. */
+  vendor?: { id: string; company?: string | null; name?: string | null; hoa_member?: string | { id?: unknown } | null } | null;
 }
 
 export interface PastBankRow {

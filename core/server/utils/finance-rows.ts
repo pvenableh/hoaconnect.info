@@ -6,12 +6,27 @@
  * (docs/spec-payout-clarity.md §6.2): `coveredFeesOf` turns them into spending.
  */
 import { coveredFeeTxSpec, coveredFeeEntries, type CoveredFeeEntry } from "#core/shared/reporting/covered-fees";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 
 const idOf = (v: unknown): string | null =>
   v && typeof v === "object" ? (((v as { id?: unknown }).id as string | undefined) ?? null) : v ? String(v) : null;
 
 /** An expense as the reader takes it (`FinExpense`). */
 export const FIN_EXPENSE_FIELDS = ["id", "status", "title", "amount", "category", "fund", "paid_date", "expense_date", "vendor", "vendor_ref.id", "vendor_ref.name", "vendor_ref.company", "vendor_ref.hoa_member"];
+
+/** The months an expense covers, once the schema has them (`pnpm add:covered-months`). */
+export const COVERS_FIELDS = ["covers_from", "covers_to"] as const;
+export const coversFields = (): string[] => {
+  const live = liveFieldsOf("payment_expenses", COVERS_FIELDS);
+  return live.length === COVERS_FIELDS.length ? live : [];
+};
+
+/** The same fields for a write; refused until the schema has them. */
+export function requireCoversFields(): string[] {
+  const live = coversFields();
+  if (!live.length) throw createError({ statusCode: 409, message: "The months a payment covers can't be saved yet.", data: { reason: "not_ready" } });
+  return live;
+}
 
 export function financeRowSpecs(orgId: string) {
   return {
@@ -24,7 +39,7 @@ export function financeRowSpecs(orgId: string) {
     expenses: {
       collection: "payment_expenses",
       filter: { organization: { _eq: orgId }, status: { _eq: "paid" } },
-      fields: FIN_EXPENSE_FIELDS,
+      fields: [...FIN_EXPENSE_FIELDS, ...coversFields()],
       limit: -1,
     },
     // Counted online payments with Stripe's fee known (§2.2): the same read fund balances take.

@@ -13,6 +13,8 @@
 import { fdate, money } from "~/components/Bank/bank";
 import { payeeOfRow } from "#core/shared/bank/payee-key";
 import { HOME_KINDS, LOAN_KINDS, type LineDraft, type LineKind } from "#core/shared/bank/row-lines";
+import { monthsFromTo } from "#core/shared/finance/covered-months";
+import CoversMonths from "~/components/Finance/CoversMonths.vue";
 import { LOAN_EXPENSE_CATEGORIES } from "#core/shared/finance/categories";
 import {
   EXPENSE_CATEGORIES, OWNER_CATEGORIES, KIND_LABELS, amountText, blankLine, contextOf, draftsFor, kindsFor, leftCents, lineSummary, monthChoices, monthLabel,
@@ -100,8 +102,10 @@ function setLoan(l: DraftLine, loan: string) {
   if (l.kind === "expense" && fund && props.year.fundsOn) l.fund = fund;
 }
 function setKind(l: DraftLine) {
-  // A category belongs to its kind.
+  // A category belongs to its kind, and so do the months.
   l.category = "";
+  const allowed = monthChoices(l.kind, props.year.startDate, props.year.year);
+  if (l.months.some((m) => !allowed.includes(m.month))) l.months = [];
   if (LOAN_KINDS.has(l.kind)) setLoan(l, l.loan || onlyLoan.value);
 }
 function setCategory(l: DraftLine) {
@@ -291,7 +295,15 @@ defineExpose({ focusField, submit, form: root });
             </div>
           </div>
 
-          <div v-if="!bulk && choices(l).length + l.months.length" class="space-y-2">
+          <CoversMonths
+            v-if="!bulk && l.kind === 'expense' && !moneyIn"
+            :from="l.months[0]?.month ?? ''"
+            :to="l.months.at(-1)?.month ?? ''"
+            :cents="lineCents(l)"
+            :paid="row.date.slice(0, 7)"
+            @change="(from, to) => setMonths(l, monthsFromTo(from, to))"
+          />
+          <div v-else-if="!bulk && choices(l).length + l.months.length" class="space-y-2">
             <ul v-if="l.months.length" class="flex flex-wrap gap-2">
               <li v-for="m in l.months" :key="m.month" class="flex items-center gap-1" :data-month="m.month">
                 <span class="text-sm t-text">{{ monthLabel(m.month) }}</span>

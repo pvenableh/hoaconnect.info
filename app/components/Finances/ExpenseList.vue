@@ -8,7 +8,7 @@ import { formatDay } from "#core/shared/ledger/entries";
 import { monthName } from "#core/shared/bank/past-summary";
 import { money } from "./money";
 
-defineProps<{ title: string; lines: FinancesLine[] | null; showVendor: boolean; board: boolean; /** A tapped vendor: the link to its page. */ vendorId?: string | null; error?: string | null; totalsOnly?: boolean }>();
+defineProps<{ title: string; lines: FinancesLine[] | null; showVendor: boolean; board: boolean; /** A tapped vendor: the link to its page. */ vendorId?: string | null; error?: string | null; totalsOnly?: boolean; /** What was paid ahead in this category. */ notes?: string[] }>();
 const emit = defineEmits<{ close: []; retry: [] }>();
 const { buildOrgPath } = useOrgNavigation();
 </script>
@@ -32,6 +32,7 @@ const { buildOrgPath } = useOrgNavigation();
         <span class="type-body tabular-nums shrink-0">{{ money(l.amount) }}</span>
       </li>
     </ul>
+    <p v-for="n in notes" :key="n" class="type-meta" data-testid="finances-prepaid">{{ n }}</p>
     <NuxtLink v-if="vendorId" :to="buildOrgPath(`/finances/vendors/${vendorId}`)" class="type-meta underline mr-4" data-testid="finances-vendor-page">See every year</NuxtLink>
     <NuxtLink v-if="board && !totalsOnly" :to="buildOrgPath('/admin/expenses')" class="type-meta underline">Open Expenses</NuxtLink>
   </section>

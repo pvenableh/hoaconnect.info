@@ -332,3 +332,25 @@ rest are "Everything else"; money not yet labelled is its own grey slice and is 
 The figures are the page's `byCategory`, so an owner sees only what the server already sends them
 (`core/shared/finance/spending-picture.ts`, `Finances/SpendingGlance.vue`). Past Years links to it
 for the year on screen (`PastBooks/ChartsLink.vue`, `/finances?year=`).
+
+## 9. Payments that cover many months (2027-01-01)
+
+A three-year subscription or a year's insurance can say which months it covers: `bank_row_lines.for_months`
+on a Past Years expense line (a person's word only), and `payment_expenses.covers_from` / `covers_to` on a
+recorded expense, editable once paid. The logic is `core/shared/finance/covered-months.ts`; the split is even,
+the odd cents on the last month.
+
+- **No total changes.** Finances, its charts, budget against spending, statements and the accountant's pack
+  count the payment whole on the day it was paid. Tests hold this.
+- **The note.** In the year it was paid: "$1,200 to Acme covers January 2026 to December 2027. $1,200 ÷ 24 months = $50 a
+  month. $600 of it is for later years." In a later year it covers: "$600 for Acme is already paid, through
+  December 2027." with the same sum. It shows under the category's line on Budget and in the opened category on
+  Finances. An owner reads the vendor's name only where `owners_see_vendors`, and never an owner's name.
+- **Start from actuals.** A payment for more than twelve months is replaced by one year's share, whether it was
+  paid last year or earlier; months nothing covers yet are filled at the newest payment's rate. A payment for a
+  year or less is left as it was paid, since it comes round again.
+- **Monthly view.** Budget switches between Yearly and Monthly: each line's twelve months and the year. An even
+  line is the year divided by twelve. Editing is in the yearly table.
+
+Until `pnpm add:covered-months --apply` has run and the layout is snapshotted, the two dates are neither read
+nor offered on an expense, and a write that names them is refused (409).

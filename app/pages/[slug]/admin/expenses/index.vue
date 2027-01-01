@@ -6,6 +6,8 @@ import { isCountedExpense } from "#core/shared/expenses/expense-writes";
 import { toast } from "vue-sonner";
 import { calendarDayOf, formatCalendarDay } from "#core/shared/calendar-day";
 import { PHOTO_UPLOAD_MAX_BYTES, PREPARING_PHOTO, fitPhoto, needsFit } from "#core/app/utils/photo-upload";
+import { monthEnd } from "#core/shared/finance/month-totals";
+import CoversMonths from "~/components/Finance/CoversMonths.vue";
 import { failureReason } from "#core/shared/failure-reason";
 
 // nav-gate: admins and every board seat (money:read). What anyone may DO to a
@@ -46,6 +48,9 @@ const pending = useFirstLoad(
 );
 const expenses = computed<ExpenseRow[]>(() => data.value?.expenses ?? []);
 const canEnter = computed(() => data.value?.canEnter === true);
+const today = new Date().toLocaleDateString("en-CA");
+/** The months a payment covers can be saved here. */
+const coversReady = computed(() => data.value?.coversReady === true);
 
 // --- Filters ------------------------------------------------------------
 const categoryFilter = ref<string>("all");
@@ -72,6 +77,8 @@ const blank = () => ({
   title: "", vendor_ref: null as string | null, vendorLabel: "", legacyVendor: "", category: "other" as PaymentExpense["category"],
   amount: null as number | null, expense_date: "", description: "", notes: "",
   receipt: null as string | null, project: "" as string,
+  /** "YYYY-MM", both or neither. */
+  coversFrom: "", coversTo: "",
 });
 const form = ref(blank());
 /** The vendor's usual category, when it is not the one on the form (offered, never forced). */
@@ -106,6 +113,7 @@ const openEdit = (e: ExpenseRow) => {
     expense_date: e.expense_date ? e.expense_date.slice(0, 10) : "",
     description: e.description || "", notes: e.notes || "",
     receipt: idOf(e.receipt), project: idOf(e.project) || "",
+    coversFrom: e.covers_from?.slice(0, 7) ?? "", coversTo: e.covers_to?.slice(0, 7) ?? "",
   };
   receiptFile.value = null;
   showForm.value = true;
@@ -136,8 +144,10 @@ const payload = async (row: ExpenseRow | null) => {
     }
     receiptId = sent.id;
   }
-  if (locked) return { notes: f.notes || null, receipt: receiptId || null, category: f.category, vendor_ref: f.vendor_ref };
+  const covers = coversReady.value ? { covers_from: f.coversFrom ? `${f.coversFrom}-01` : null, covers_to: f.coversTo ? monthEnd(f.coversTo) : null } : {};
+  if (locked) return { ...covers, notes: f.notes || null, receipt: receiptId || null, category: f.category, vendor_ref: f.vendor_ref };
   return {
+    ...covers,
     title: f.title.trim(),
     vendor_ref: f.vendor_ref,
     category: f.category,
@@ -492,8 +502,8 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
           approve that round.
         </p>
         <p v-if="paidLocked" class="text-sm t-text-muted">
-          A paid expense keeps its amount, dates and details. You can change its category, vendor, notes and receipt, and
-          the change is written to the Community Ledger. To correct the rest, void it and enter it again.
+          A paid expense keeps its amount, dates and details. You can change its category, vendor, notes, receipt and
+          the months it covers. A new category or vendor is written to the Community Ledger. To correct the rest, void it and enter it again.
         </p>
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div class="space-y-1.5 md:col-span-2">
@@ -536,6 +546,15 @@ const act = (verb: "submit" | "pay" | "edit" | "void" | "delete", row: ExpenseRo
             <Label for="expense-date">Expense date</Label>
             <DateInput id="expense-date" v-model="form.expense_date" :disabled="paidLocked" />
           </div>
+          <CoversMonths
+            v-if="coversReady"
+            class="md:col-span-2"
+            :from="form.coversFrom"
+            :to="form.coversTo"
+            :cents="Math.round((form.amount || 0) * 100)"
+            :paid="(editing?.paid_date || form.expense_date || today).slice(0, 7)"
+            @change="(from, to) => { form.coversFrom = from; form.coversTo = to; }"
+          />
           <div v-if="projectOptions?.length" class="space-y-1.5 md:col-span-2">
             <Label for="expense-project">Project <span class="t-text-muted font-normal">(optional — rolls into the project's budget)</span></Label>
             <select id="expense-project" v-model="form.project" :disabled="paidLocked" class="w-full px-3 py-2 border rounded-md bg-background">
