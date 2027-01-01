@@ -124,8 +124,8 @@ export const COMMON_GUIDES: readonly Guide[] = [
     audience: ["admin", "treasurer", "board", "manager"],
     setups: "all",
     steps: [
-      { text: "Rows has All, To do, Money in and Money out. Filter finds an account, home, fund or month, and more under Show only." },
-      { text: "Help label these rows asks about each name once. Confirm All takes the ready ones, after you look them over." },
+      { text: "Rows has All, To do, Money in and Money out (on a phone, inside Filter). Filter finds an account, home, fund or month, and more under Show only." },
+      { text: "Help label these rows asks about each name once; on a phone, press Open. Confirm All takes the ready ones, after you look them over." },
       { text: "Press Note or Ask on a row to leave a note or put a question about it." },
       { text: "Summary has the year's figures, downloads and Close Year, then Homes, then Compare with your old records." },
       { text: "Setup has Rates, then What owners see, where you share months and answer owners' messages." },
