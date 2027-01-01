@@ -37,6 +37,9 @@ const props = defineProps<{
   /** May leave notes on rows. */
   canNote?: boolean;
   notesOpen?: boolean;
+  /** Files on the row: an invoice, a receipt, a check image. */
+  fileCount?: number;
+  canAttach?: boolean;
   /** May put a question about the row to someone. */
   canAsk?: boolean;
   selectable?: boolean;
@@ -98,6 +101,7 @@ const markClass = "relative h-auto p-0 text-xs font-medium after:absolute after:
           <AppButton v-if="canNote" type="button" variant="link" size="sm" :class="markClass" :aria-expanded="notesOpen" data-testid="row-note-count" @click.stop="emit('notes')">{{ noteCount }} {{ noteCount === 1 ? "note" : "notes" }}</AppButton>
           <span v-else class="text-xs t-text-muted" data-testid="row-note-count">{{ noteCount }} {{ noteCount === 1 ? "note" : "notes" }}</span>
         </template>
+        <AppButton v-if="fileCount && canNote" type="button" variant="link" size="sm" :class="markClass" :aria-expanded="notesOpen" data-testid="row-file-count" @click.stop="emit('notes')">{{ fileCount }} {{ fileCount === 1 ? "file" : "files" }}</AppButton>
         <template v-if="mark">
           <AppButton v-if="canNote" type="button" variant="link" size="sm" :class="markClass" :aria-expanded="notesOpen" data-testid="row-question-mark" @click.stop="emit('notes')">{{ mark }}</AppButton>
           <span v-else class="text-xs t-text-muted" data-testid="row-question-mark">{{ mark }}</span>
@@ -109,6 +113,7 @@ const markClass = "relative h-auto p-0 text-xs font-medium after:absolute after:
       <PastBooksNoteOrAsk
         :can-note="canNote"
         :can-ask="canAsk"
+        :can-attach="canAttach"
         :notes-open="notesOpen"
         :about="`${fdate(row.date)}, ${row.name}`"
         :phone="phone"

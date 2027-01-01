@@ -17,6 +17,7 @@ vi.mock("#core/server/utils/asset-stream", () => ({ streamDirectusFile: streamed
 
 const ID = "00000000-0000-4000-8000-000000000e01";
 let type = "application/pdf";
+let mark: string = RECORD_FILE_MARKS.pastQuestion;
 
 beforeAll(() => {
   vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
@@ -25,7 +26,7 @@ beforeAll(() => {
   vi.stubGlobal("requireUserSession", async () => ({ user: { id: "admin" } }));
   vi.stubGlobal("getTypedDirectus", () => ({
     request: async (op: any) => {
-      const file = { id: ID, type, folder: "f", description: RECORD_FILE_MARKS.pastQuestion };
+      const file = { id: ID, type, folder: "f", description: mark };
       return op.query ? [file] : file;
     },
   }));
@@ -41,6 +42,15 @@ describe("a question's file", () => {
   it("may not go out in an email", async () => {
     const { filesOutsideOrg } = await import("#core/server/utils/org-files");
     expect(await filesOutsideOrg("org-1", [ID])).toEqual([ID]);
+  });
+
+  it("is refused the same way on a past payment", async () => {
+    const asset = (await import("#core/server/api/directus/assets/[id].get")).default as (e: unknown) => Promise<unknown>;
+    const { filesOutsideOrg } = await import("#core/server/utils/org-files");
+    mark = RECORD_FILE_MARKS.transaction;
+    for (type of ["application/pdf", "image/jpeg"]) await expect(asset({})).rejects.toMatchObject({ statusCode: 403 });
+    expect(await filesOutsideOrg("org-1", [ID])).toEqual([ID]);
+    mark = RECORD_FILE_MARKS.pastQuestion;
   });
 
   it("is a record file, and every file list leaves it out", () => {

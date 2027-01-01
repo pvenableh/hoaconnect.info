@@ -27,7 +27,9 @@ const WAYS_GUARDS = [["paymentContext", "payment-settings"], ["waysMember", "way
 const MONTH_GUARDS = [["requireFinancesModule", "finances-viewer"], ["readMonthContext", "month-totals"]] as const;
 /** The handoff sheets' shared guard (docs/spec-guides.md §5): it asks the payments module itself. */
 const HANDOFF_GUARDS = [["handoffContext", "handoff"]] as const;
-const CHECKS = new RegExp(`await (${[...MONTH_GUARDS.map(([name]) => name), "requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS, ...APPROVAL_GUARDS, ...PAYOUT_GUARDS, ...WAYS_GUARDS.map(([name]) => name), ...HANDOFF_GUARDS.map(([name]) => name)].join("|")})\\(`);
+/** Files on past payments (docs/spec-transaction-files.md): both read through `ownersRead`, which asks Finances' module check. */
+const FILE_GUARDS = ["ownersPaymentFiles", "streamForOwners"];
+const CHECKS = new RegExp(`(?:await|return|=>) (?:${FILE_GUARDS.join("|")})\\(|await (${[...MONTH_GUARDS.map(([name]) => name), "requireModule", "requireAnyModule", "receivablesViewer", ...OPENING_GUARDS, ...APPROVAL_GUARDS, ...PAYOUT_GUARDS, ...WAYS_GUARDS.map(([name]) => name), ...HANDOFF_GUARDS.map(([name]) => name)].join("|")})\\(`);
 
 describe("money routes check the finance setting", () => {
   it.each(ROUTES)("%s", (file) => {
@@ -38,6 +40,12 @@ describe("money routes check the finance setting", () => {
     const source = readFileSync(resolve(process.cwd(), `core/server/utils/${file}.ts`), "utf8");
     const body = source.slice(source.indexOf(`export async function ${name}(`)).split("\n}\n")[0];
     expect(body).toMatch(/await requireModule\(/);
+  });
+
+  it.each([...FILE_GUARDS.map((name) => [name, "ownersRead"]), ["ownersRead", "requireFinancesModule"]])("%s asks %s", (name, guard) => {
+    const source = readFileSync(resolve(process.cwd(), "core/server/utils/transaction-files.ts"), "utf8");
+    const body = source.slice(source.indexOf(`async function ${name}(`)).split("\n}\n")[0];
+    expect(body).toContain(`await ${guard}(`);
   });
 
   it.each(APPROVAL_GUARDS)("%s asks the module check itself", (name) => {

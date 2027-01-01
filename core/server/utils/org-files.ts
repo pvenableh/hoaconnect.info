@@ -31,7 +31,7 @@
 import { readFiles, readItem, readItems } from "@directus/sdk";
 import { GOVERNING_FILE_PREFIX } from "#core/shared/governing/files";
 import { SUPPORT_FILE_PREFIX } from "#core/shared/support/attachments";
-import { RECORD_FILE_PREFIX, RECORD_FILE_MARKS } from "#core/shared/records/files";
+import { RECORD_FILE_PREFIX, isOwnRouteFile } from "#core/shared/records/files";
 import { isWithinOrgRoot } from "./org-storage";
 import { fileOwnerOrgIds } from "./file-owner";
 
@@ -139,8 +139,8 @@ export async function filesOutsideOrg(orgId: string, fileIds: unknown, opts: Fil
   for (const id of ids) {
     const file = byId.get(id);
     if (!file) continue;
-    // A file on a question about past finances goes nowhere but its own route.
-    if (file.description === RECORD_FILE_MARKS.pastQuestion) {
+    // A file on a question about past finances, or on a past payment, goes nowhere but its own route.
+    if (isOwnRouteFile(file.description)) {
       refused.push(id);
       continue;
     }

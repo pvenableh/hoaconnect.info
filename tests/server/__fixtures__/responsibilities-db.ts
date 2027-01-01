@@ -98,13 +98,16 @@ const RELATIONS: Record<string, Record<string, string>> = {
   // tests/server/member-restrictions-routes.test.ts, can-post.test.ts (docs/spec-member-restrictions.md)
   hoa_member_restrictions: { member: "hoa_members", imposed_by: "directus_users", lifted_by: "directus_users", organization: "hoa_organizations" },
   // tests/server/past-books-imports.test.ts (docs/spec-past-books.md §2.6)
-  bank_row_lines: { row: "bank_transactions" },
+  bank_row_lines: { row: "bank_transactions", vendor: "hoa_vendors" },
   // Record as Expense reads the row's confirmed vendor (docs/plan-finance-dashboard.md §4a).
   bank_transactions: { vendor: "hoa_vendors" },
   past_year_notes: { member: "hoa_members", answered_by: "directus_users" },
   past_years: { shared_by: "directus_users", closed_by: "directus_users" },
   // tests/server/past-books-open-questions.test.ts: a question's rows are read with their facts.
   past_question_rows: { row: "bank_transactions" },
+  // tests/server/transaction-files.test.ts
+  transaction_file_rows: { row: "bank_transactions" },
+  transaction_files: { file: "directus_files" },
 };
 
 /** One-to-many aliases: collection.alias → [the many collection, its key back to the one]. */

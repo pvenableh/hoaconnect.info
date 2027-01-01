@@ -19,6 +19,7 @@ import MonthSheet from "~/components/Finances/MonthSheet.vue";
 import SpendingGlance from "~/components/Finances/SpendingGlance.vue";
 import WhereItWent from "~/components/Finances/WhereItWent.vue";
 import YearCompare from "~/components/Finances/YearCompare.vue";
+import PaymentFiles from "~/components/Finances/PaymentFiles.vue";
 import LoanCard from "~/components/Finances/Loan/LoanCard.vue";
 import LoanWarningLine from "~/components/Finances/Loan/LoanWarningLine.vue";
 import type { LoanCardData } from "#core/server/utils/finance-loans";
@@ -315,6 +316,8 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 
           <WhereItWent v-model:view="view" :data="data" :picked="picked" :can-tidy="isAdminOfCurrentDomain" @select="togglePicked" />
           <ExpenseList v-if="picked" :title="pickedTitle" :lines="lines ?? null" :totals-only="data.totalsOnly" :show-vendor="board || !!lines?.some((l) => l.vendor)" :board="board" :vendor-id="pickedVendor" :error="linesError ? failureReason(linesError, 'Couldn\'t load these expenses.') : null" @close="picked = null" @retry="refreshLines()" />
+
+          <PaymentFiles v-if="selectedOrgId" :org-id="selectedOrgId" :year="data.year" :month="shownMonth" :fund="data.fund ?? null" :board="board" />
 
           <YearCompare :data="data" />
 
