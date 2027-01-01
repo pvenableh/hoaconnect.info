@@ -1,0 +1,87 @@
+# Plan: projects with phases
+
+A large project made of smaller ones, with its own special assessment and loan. The worked example is
+1033 Lenox's 40-year recertification (2022 to now). Builds on `docs/spec-project-story.md`.
+Status: proposed 2027-01-01. Nothing here is built.
+
+## 1. What the real project needed
+
+From the board's own budget sheet (August 2024), minutes and bank rows:
+
+| Phase | Budget | Paid by July 2024 | Added later |
+|---|---:|---:|---|
+| Concrete, paint and electrical (main contract, permits) | 745,502.86 | 150,932.93 | |
+| Electrical panels in units | 72,800.00 | 58,240.00 | |
+| Windows and doors | 145,000.00 | 80,678.60 | |
+| Fascia and stucco | 73,870.50 | 29,548.20 | yes |
+| Balcony railings | 190,500.00 | 95,000.00 | yes |
+| Elevator | 91,000.00 | 23,740.00 | 12,000 of it |
+| Gutters | 16,000.00 | 0.00 | |
+| Engineer and legal | 38,500.00 | 19,586.30 | |
+| Bank fees | 12,000.00 | 4,044.90 | |
+| **Total** | **1,385,173.36** | **461,770.93** | **276,370.50** |
+
+- One contractor was paid for most phases, so a vendor cannot decide the phase.
+- Phases overlapped. Two were found partway through.
+- Owners were assessed three times: January 2024 (the packet), July 2024 (railings), February 2025 (the gap).
+- A bank loan filled in until owners paid. It names the same fund as the assessment.
+
+## 2. What exists
+
+- `hoa_projects.parent_project` and `children`; `finance_funds.project`; `hoa_loans.fund`;
+  `project_payments` (one bank row may be split between projects).
+- No screen sets `parent_project`, and no project page reads its fund or loan.
+
+Faults to fix first:
+
+1. A resident who may see a project is sent the titles of its hidden sub-projects, and a visible
+   sub-project names its hidden parent (`projects/[id].get.ts`, the project list, `spawned_projects`).
+2. `projects/[id].patch.ts` lets a project be its own parent, or a loop.
+3. A resident's list asks for top-level projects only, so a visible phase of a hidden project is never listed.
+
+## 3. Rules
+
+- **Phase** is the word on screen. A phase is a project, with its own steps, vendors, files and budget.
+- **Two levels.** A phase cannot have phases; its steps are the next level down.
+- **A payment belongs to one place**: a phase, or the project itself ("Whole project"). A bank payment
+  that covers two phases is split. Totals add each part once.
+- **Cost** = the project's own + every phase's. **Budget** = the phases' budgets plus the project's own
+  line for shared costs. The project's typed budget is that shared line once it has phases, and the form says so.
+- **Loan principal is not a cost.** It is the same money twice. Interest and bank fees are shown as
+  "Cost of borrowing", outside the project's cost, unless the board budgeted them as a phase.
+- **Status.** Finishing a project with open phases asks first. Phases never finish it by themselves.
+- **Dates.** The project runs from its earliest phase to its latest, unless its own dates are set.
+- **Who sees it.** A phase has its own visibility. Residents get no count, name or total that gives
+  away a hidden one, and no money, as now.
+- **Deleting** a project keeps its phases as projects of their own, as now; the confirm says so.
+
+## 4. The project page
+
+1. Figures: how long, phases done, payments, files, vendors, all added up.
+2. **Phases**: one row each with status, dates, paid against budget. Opens the phase.
+3. Cost and Paid Over Time for the whole project; the cost groups are the phases.
+4. **How It Was Paid For**: from owners, from the loan, spent, left. Only for those who may read the books.
+5. What Happened: every phase's steps in one story, each marked with its phase, filtered by phase.
+
+A phase's page is today's page with a link back to its project. The projects list shows the project
+once, with "9 phases, 4 done".
+
+## 5. Order of work
+
+| | What | Database change |
+|---|---|---|
+| A | The three faults; add a phase, move a project in or out; totals; the Phases section; one story | none |
+| B | How It Was Paid For: link a fund to a project; read its assessments and loan | none |
+| C | Enter the recertification in 1033, hidden from owners until the board says otherwise | none (live data) |
+| D | Budget at the start against budget now; start a project from a template | one field, needs Peter's yes |
+
+A is checked on payments-test. C needs: which phase each contractor payment was for (from the
+invoices), whether the 2023 roof belongs inside, and what is still open.
+
+## 6. Known gaps in 1033's records
+
+- Contractor payments in the fund: 1,124,338.37 to the general contractor and 6,250.00 for gutters.
+  Engineer bills were paid from Operating.
+- 110 rows in the assessment and loan-proceeds accounts have no label, most of them money in. Until
+  they are labelled, "From owners" would read far too low, so B must say how much is unlabelled.
+- Elevator, engineering and testing payments of 2024 and 2025 in that account are among them.
