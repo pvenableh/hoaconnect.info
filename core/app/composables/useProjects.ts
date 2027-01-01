@@ -41,6 +41,10 @@ export interface ProjectRow {
   files?: any[] | null;
   /** Σ of payment_expenses.project rolled up server-side (elevated only). */
   expense_total?: number | null;
+  /** Past bank payments connected to it (GET /:id, elevated only); null when they were not read. */
+  payments?: import("#core/shared/projects/payments").ProjectPayment[] | null;
+  /** Connecting past payments is switched on. */
+  payments_ready?: boolean;
   /** The idea this project came from (GET /:id only; docs/spec-ideas.md). */
   idea?: { id: string; title: string } | null;
   /** The decision it came from (docs/spec-decision-track.md), when the board started it from one. */
@@ -52,7 +56,7 @@ export interface ProjectRow {
 export interface ProjectVendor {
   id: string;
   role?: string | null;
-  hoa_vendors_id?: { id: string; name?: string; category?: string | null } | string | null;
+  hoa_vendors_id?: { id: string; name?: string | null; company?: string | null; category?: string | null } | string | null;
 }
 
 export const PROJECT_STATUS_META: Record<

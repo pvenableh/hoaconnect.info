@@ -1,0 +1,147 @@
+<!--
+  ProjectOverview — one project at a glance (docs/spec-project-story.md §5):
+  what it cost and where the money went, what happened in order, the payments
+  behind the cost, its files and who did the work. A phone reads the same, in
+  that order.
+-->
+<script setup lang="ts">
+import { toast } from "vue-sonner";
+import type { ProjectRow } from "#core/app/composables/useProjects";
+import { formatCalendarDay } from "#core/shared/calendar-day";
+import { failureReason } from "#core/shared/failure-reason";
+import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
+import { projectCost, type ProjectPayment } from "#core/shared/projects/payments";
+import { dollars } from "./dollars";
+
+const props = defineProps<{ project: ProjectRow; orgId: string; canConnect?: boolean }>();
+const emit = defineEmits<{ changed: []; "open-step": [stepId: string | null]; files: [] }>();
+
+const { buildOrgPath } = useOrgNavigation();
+const { confirm } = useConfirm();
+const saving = useSaving();
+
+const cost = computed(() => projectCost(props.project));
+/** Against the budget, in words. */
+const against = computed(() => {
+  const { budget, over } = cost.value;
+  if (budget == null || over == null) return null;
+  if (over > 0) return `${dollars(over)} over the ${dollars(budget)} budget`;
+  return over < 0 ? `${dollars(-over)} left of the ${dollars(budget)} budget` : `On the ${dollars(budget)} budget`;
+});
+
+const PAYMENTS = 5;
+const allPayments = ref(false);
+const payments = computed(() => props.project.payments ?? []);
+const shownPayments = computed(() => (allPayments.value ? payments.value : payments.value.slice(0, PAYMENTS)));
+const connecting = ref(false);
+const offersConnect = computed(() => !!props.canConnect && !!props.project.payments_ready);
+
+async function disconnect(p: ProjectPayment) {
+  const ok = await confirm({
+    title: `Take ${dollars(p.amount)} for ${p.label} off this project?`,
+    body: "The bank payment and its label in Past Years stay as they are.",
+    confirmLabel: "Take Off",
+  });
+  if (!ok) return;
+  await saving.run(p.id, async () => {
+    try {
+      await $fetch(`/api/org/projects/${props.project.id}/payments/${p.id}`, { method: "DELETE", query: { orgId: props.orgId } });
+      emit("changed");
+    } catch (e) {
+      toast.error(failureReason(e, "Couldn't take that off. Try again."));
+    }
+  });
+}
+
+const FILES = 6;
+const files = computed(() => (props.project.files ?? []).map(projectFileOut).filter((f): f is ProjectFile => !!f));
+</script>
+
+<template>
+  <div :ref="saving.root" class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-4" data-testid="project-overview">
+    <!-- First on a phone, beside the story at the desk. -->
+    <section class="ios-card p-4 lg:col-start-2 lg:row-start-1 lg:p-5" aria-labelledby="project-cost" data-testid="project-cost">
+      <h2 id="project-cost" class="type-card">Cost</h2>
+      <p class="mt-1 text-3xl font-semibold tabular-nums t-text">{{ dollars(cost.paid) }}</p>
+      <p class="text-sm t-text-muted">
+        Paid<template v-if="against"> · <span :class="(cost.over ?? 0) > 0 ? 'text-destructive' : ''">{{ against }}</span></template>
+      </p>
+      <p v-if="project.payments === null" class="mt-2 text-sm t-text-muted">The connected payments didn't load, so this may be low.</p>
+
+      <ul v-if="cost.groups.length" class="mt-4 space-y-2.5" aria-label="Where the money went">
+        <li v-for="g in cost.groups" :key="g.label">
+          <p class="flex items-baseline justify-between gap-3 text-sm">
+            <span class="min-w-0 t-text-secondary">{{ g.label }}</span>
+            <span class="shrink-0 tabular-nums t-text">{{ dollars(g.amount) }}</span>
+          </p>
+          <span aria-hidden="true" class="mt-1 block h-1.5 overflow-hidden rounded-full t-bg-subtle">
+            <span class="block h-full min-w-1 rounded-full bg-[var(--theme-accent-primary)]" :style="{ width: `${g.pct}%` }" />
+          </span>
+        </li>
+      </ul>
+    </section>
+
+    <ProjectsProjectStory :project="project" class="lg:col-start-1 lg:row-span-2 lg:row-start-1" @open="emit('open-step', $event)" />
+
+    <div class="space-y-3 lg:col-start-2 lg:space-y-4">
+      <section v-if="payments.length || offersConnect" class="ios-card p-4 lg:p-5" aria-labelledby="project-payments" data-testid="project-payments">
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="project-payments" class="type-card">Payments</h2>
+          <ActionButton v-if="offersConnect" link variant="primary" class="text-xs" icon="lucide:plus" data-testid="payment-connect" @click="connecting = true">Connect</ActionButton>
+        </div>
+        <p v-if="!payments.length" class="mt-1 text-sm t-text-muted">Connect the bank payments that paid for this, and the cost adds up by itself.</p>
+        <ul v-else class="mt-2 divide-y divide-[var(--theme-border-light)]">
+          <li v-for="p in shownPayments" :key="p.id" class="flex items-center gap-2 py-2 text-sm" data-testid="project-payment">
+            <span class="min-w-0 flex-1">
+              <span class="block t-text">{{ p.label }}</span>
+              <span class="block text-xs t-text-muted">{{ formatCalendarDay(p.date) }}</span>
+            </span>
+            <span class="shrink-0 tabular-nums t-text">{{ dollars(p.amount) }}</span>
+            <ActionButton v-if="offersConnect" size="xs" icon="lucide:x" :saving="saving.is(p.id)" :title="`Take ${p.label}, ${dollars(p.amount)}, off this project`" @click="disconnect(p)" />
+          </li>
+        </ul>
+        <AppButton v-if="payments.length > PAYMENTS" variant="ghost" size="sm" class="mt-1" @click="allPayments = !allPayments">
+          {{ allPayments ? "Show Less" : `Show All ${payments.length} Payments` }}
+        </AppButton>
+      </section>
+
+      <section class="ios-card p-4 lg:p-5">
+        <ProjectsVendorChips :project-id="String(project.id)" :vendors="project.vendors" :can-write="true" @changed="emit('changed')" />
+      </section>
+
+      <section class="ios-card p-4 lg:p-5" aria-labelledby="project-papers">
+        <div class="flex items-center justify-between gap-3">
+          <h2 id="project-papers" class="type-card">Files</h2>
+          <ActionButton link variant="primary" class="text-xs" @click="emit('files')">{{ files.length > FILES ? `See All ${files.length}` : files.length ? "Manage" : "Add" }}</ActionButton>
+        </div>
+        <p v-if="!files.length" class="mt-1 text-sm t-text-muted">Keep the contract, invoices and warranty here.</p>
+        <ul v-else class="mt-2 space-y-1.5">
+          <li v-for="f in files.slice(0, FILES)" :key="f.id">
+            <a :href="f.url" target="_blank" rel="noopener" class="flex items-start gap-2 text-sm t-text hover:underline">
+              <Icon :name="f.isImage ? 'lucide:image' : 'lucide:file-text'" class="mt-0.5 size-4 shrink-0 t-text-muted" aria-hidden="true" />
+              <span class="min-w-0 break-words line-clamp-2">{{ f.filename || "File" }}</span>
+            </a>
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="project.children?.length" class="ios-card p-4 lg:p-5">
+        <h2 class="type-card mb-1">Sub-projects</h2>
+        <NuxtLink v-for="c in project.children" :key="c.id" :to="buildOrgPath(`/admin/projects/${c.id}`)" class="flex items-center gap-2 py-1.5 text-sm t-text hover:underline">
+          <span class="min-w-0 flex-1 truncate">{{ c.title }}</span>
+          <span class="text-xs capitalize t-text-muted">{{ (c.status as string)?.replace("_", " ") }}</span>
+        </NuxtLink>
+      </section>
+
+      <section v-if="project.requests?.length" class="ios-card p-4 lg:p-5">
+        <h2 class="type-card mb-1">Linked Requests</h2>
+        <NuxtLink v-for="r in project.requests" :key="r.id" :to="buildOrgPath(`/admin/requests/${r.id}`)" class="flex items-center gap-2 py-1.5 text-sm t-text hover:underline">
+          <span class="min-w-0 flex-1 truncate">{{ r.title }}</span>
+          <span class="text-xs capitalize t-text-muted">{{ r.status }}</span>
+        </NuxtLink>
+      </section>
+    </div>
+
+    <ProjectsConnectPaymentSheet v-if="offersConnect" v-model:open="connecting" :project="project" :org-id="orgId" @connected="emit('changed')" />
+  </div>
+</template>

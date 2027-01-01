@@ -90,6 +90,8 @@ export interface PastRow {
   notes?: RowNote[];
   /** Questions about the row not yet closed (§14.5), written on by the screen from its question read. */
   questions?: RowQuestion[];
+  /** The projects it is connected to. */
+  projects?: { id: string; title: string }[];
   /** Computed by the read for a row with no lines; never stored. */
   suggestion?: PastSuggestion | null;
   /** Why no home is suggested: the sender is on several. */

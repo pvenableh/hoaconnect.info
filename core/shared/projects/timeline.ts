@@ -4,10 +4,8 @@
  * Two questions live here, both of which used to be inline template logic in
  * three different files:
  *
- *   1. Is this worth OPENING on? The Gantt is the best thing on a project page
- *      — dependency connectors, drag-to-reschedule, approvals — and it sat
- *      behind the third of four tabs, so most people never saw it. Defaulting
- *      to it needs a rule, and the rule needs a test.
+ *   1. Does the projects list open on the timeline? One project opens on its
+ *      overview, which tells its steps in order (ProjectStory).
  *   2. How far along is a phase? A bar's LENGTH is when the work happens; its
  *      FILL is how much of it is done. Those are different facts and the chart
  *      should say both.
@@ -75,15 +73,6 @@ export function eventProgress(e: TimelineEventLike): EventProgress | null {
   const pct =
     e.status === "completed" ? 100 : Math.round((done / tasks.length) * 100);
   return { done, total: tasks.length, pct };
-}
-
-/** Does this project have enough dated milestones to be worth opening on? */
-export function projectOpensOnTimeline(
-  project: TimelineProjectLike | null | undefined,
-): boolean {
-  if (!project) return false;
-  const dated = (project.events || []).filter((e) => !!e.event_date).length;
-  return dated >= TIMELINE_MIN_DATED;
 }
 
 /** Is this project positioned on a date axis at all? */

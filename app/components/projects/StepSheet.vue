@@ -10,6 +10,8 @@
 <script setup lang="ts">
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
+import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
+import { formatCalendarDay } from "#core/shared/calendar-day";
 import { computeEndDate } from "#core/shared/projects/schedule";
 import { businessDaysInclusive, type BarPlan } from "#core/shared/projects/timeline";
 import {
@@ -28,6 +30,8 @@ const props = defineProps<{
   event: ProjectEventRow | null;
   events: ProjectEventRow[];
   canWrite?: boolean;
+  /** The project's files: a step's papers are some of them. */
+  files?: unknown[] | null;
 }>();
 
 const emit = defineEmits<{
@@ -60,6 +64,9 @@ function valuesOf(e: ProjectEventRow | null) {
     length: (duration > 1 ? "several" : "one") as Length,
     days: (duration > 1 ? duration : 5) as number | string,
     type: (e?.type as string) || "phase",
+    note: e?.description ?? "",
+    meeting: (e?.meeting && (typeof e.meeting === "object" ? e.meeting.id : e.meeting)) || "",
+    files: (e?.files ?? []).map((f) => projectFileOut(f)?.id).filter((id): id is string => !!id),
   };
 }
 
@@ -83,6 +90,27 @@ watch(
   },
   { immediate: true },
 );
+
+const papers = computed(() => (props.files ?? []).map(projectFileOut).filter((f): f is ProjectFile => !!f));
+/** The community's meetings, newest first; none for someone who doesn't work meetings. */
+const meetings = ref<{ id: string; title?: string | null; meeting_date?: string | null }[]>([]);
+const orgId = useScreenOrgId();
+watch([() => props.open, orgId], async ([open, org]) => {
+  if (!open || !org || !props.canWrite) return;
+  try {
+    const got = await $fetch<{ meetings?: any[] }>("/api/org/meetings", { query: { orgId: org } });
+    if (org === orgId.value) meetings.value = [...(got?.meetings ?? [])].sort((a, b) => String(b.meeting_date ?? "").localeCompare(String(a.meeting_date ?? "")));
+  } catch {
+    meetings.value = [];
+  }
+}, { immediate: true });
+/** The meeting already on the step is always an option, so saving never drops it. */
+const meetingChoices = computed(() =>
+  !form.meeting || meetings.value.some((m) => m.id === form.meeting) ? meetings.value : [{ id: form.meeting, title: "The meeting chosen now" }, ...meetings.value]
+);
+// A meeting's time is an instant: its day is the viewer's.
+const meetingName = (m: { title?: string | null; meeting_date?: string | null }) =>
+  [m.title || "Meeting", m.meeting_date ? formatCalendarDay(viewerDay(new Date(m.meeting_date))) : null].filter(Boolean).join(", ");
 
 const predecessors = computed(() => possiblePredecessors(props.events, props.event?.id ?? null));
 
@@ -118,6 +146,9 @@ async function add() {
     event_date: form.start || null,
     duration_days: durationOf(form),
     is_milestone: form.length === "one",
+    ...(form.note.trim() ? { description: form.note.trim() } : {}),
+    ...(form.meeting ? { meeting: form.meeting } : {}),
+    ...(form.files.length ? { files: form.files } : {}),
   });
   emit("changed");
 }
@@ -127,6 +158,9 @@ async function edit(e: ProjectEventRow) {
   const title = form.title.trim();
   if (title !== filled.title.trim()) patch.title = title;
   if (form.type !== filled.type) patch.type = form.type;
+  if (form.note.trim() !== filled.note.trim()) patch.description = form.note.trim() || null;
+  if (form.meeting !== filled.meeting) patch.meeting = form.meeting || null;
+  if ([...form.files].sort().join() !== [...filled.files].sort().join()) patch.files = [...form.files];
   if (form.after !== filled.after) patch.depends_on = form.after || null;
   if (form.length !== filled.length) patch.is_milestone = form.length === "one";
 
@@ -298,6 +332,27 @@ const facts = computed(() => {
           </select>
         </div>
 
+        <div>
+          <label for="step-note" class="block text-sm font-medium t-text-secondary mb-1">Note (optional)</label>
+          <textarea id="step-note" v-model="form.note" rows="3" placeholder="What happened, or what to know" class="t-input w-full resize-none rounded-xl px-3 py-2" />
+        </div>
+
+        <div v-if="meetingChoices.length">
+          <label for="step-meeting" class="block text-sm font-medium t-text-secondary mb-1">Decided at a meeting (optional)</label>
+          <select id="step-meeting" v-model="form.meeting" class="t-input w-full rounded-xl px-3 py-2">
+            <option value="">None</option>
+            <option v-for="m in meetingChoices" :key="m.id" :value="m.id">{{ meetingName(m) }}</option>
+          </select>
+        </div>
+
+        <fieldset v-if="papers.length">
+          <legend class="block text-sm font-medium t-text-secondary mb-1">Files for this step</legend>
+          <label v-for="f in papers" :key="f.id" class="flex cursor-pointer items-start gap-2 py-1 text-sm t-text">
+            <input v-model="form.files" type="checkbox" :value="f.id" class="mt-0.5 size-4 shrink-0" />
+            <span class="min-w-0 break-words">{{ f.filename || "File" }}</span>
+          </label>
+        </fieldset>
+
         <div class="flex justify-end gap-2">
           <AppButton type="button" variant="outline" size="sm" @click="close">Cancel</AppButton>
           <AppButton type="submit" size="sm" :saving="saving.is('save')" :disabled="!valid">
@@ -314,6 +369,7 @@ const facts = computed(() => {
             <dd class="t-text text-right">{{ f.value }}</dd>
           </div>
         </dl>
+        <p v-if="event.description" class="whitespace-pre-line text-sm t-text-secondary">{{ event.description }}</p>
       </template>
 
       <template v-if="event">

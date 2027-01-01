@@ -6,6 +6,9 @@ import { trackApprovalsSpec, trackDecisionIn, trackDecisionSpecs, TRACK_IDEA_FIE
 import { approvalFor, trackFacts } from "#core/shared/track/facts";
 import { refId } from "#core/shared/ideas/records";
 import { meetingViewerOf } from "#core/server/utils/meeting-audience";
+import { meetingVisibleTo } from "#core/shared/meetings/audience";
+import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
+import { projectPaymentOut, projectPaymentsReady, projectPaymentsSpec } from "#core/server/utils/project-payments";
 
 /**
  * Fetch one project with its events, tasks, attached requests, sub-projects,
@@ -28,16 +31,17 @@ const PROJECT_FIELDS = [
   "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
   "budget_amount", "actual_spend", "sort", "date_created", "date_updated",
   { assigned_to: [{ directus_users_id: ["id", "first_name", "last_name", "avatar", "email"] }] },
-  { vendors: ["id", "role", { hoa_vendors_id: ["id", "name", "category"] }] },
+  { vendors: ["id", "role", { hoa_vendors_id: ["id", "name", "company", "category"] }] },
   { files: ["id", { directus_files_id: ["id", "filename_download", "type", "filesize"] }] },
   { children: ["id", "title", "status", "due_date"] },
   { requests: ["id", "title", "type", "status"] },
   {
     events: [
-      "id", "status", "title", "type", "event_date", "duration_days",
-      "end_date", "is_milestone", "approval", "sort",
+      "id", "status", "title", "description", "type", "event_date", "duration_days",
+      "cost_amount", "end_date", "is_milestone", "approval", "sort",
       { assigned_to: ["id", "first_name", "last_name"] },
       { depends_on: ["id", "title"] },
+      { files: ["id", { directus_files_id: ["id", "filename_download", "type", "filesize"] }] },
     ],
   },
   {
@@ -48,6 +52,26 @@ const PROJECT_FIELDS = [
     ],
   },
 ] as const;
+
+/** The meeting a step was decided at (docs/spec-project-story.md), once the field is there. */
+const stepMeetingFields = () =>
+  liveFieldsOf("hoa_project_events", ["meeting"]).length
+    ? ["id", "title", "meeting_date", "is_published", "target_audience"].map((f) => `events.meeting.${f}`)
+    : [];
+
+/** What only the project's own people are told of a step. */
+const STEP_STAFF_FIELDS = ["cost_amount", "files", "meeting"] as const;
+
+/** Each step's meeting, for a caller who may see that meeting; else null. */
+async function showStepMeetings(event: any, orgId: string, steps: any[]) {
+  if (!steps.some((s) => s?.meeting)) return;
+  const { context } = await getRoleContextWith(event, orgId, {});
+  const viewer = meetingViewerOf(context);
+  for (const s of steps) {
+    const m = s.meeting && typeof s.meeting === "object" ? s.meeting : null;
+    s.meeting = m && meetingVisibleTo(m, viewer) ? { id: m.id, title: m.title, meeting_date: m.meeting_date } : null;
+  }
+}
 
 /** The nested REST field list as the dotted paths a batch spec takes. */
 function dottedFields(fields: readonly unknown[], prefix = ""): string[] {
@@ -94,10 +118,11 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
 
   const one = { filter: { id: { _eq: id }, organization: { _eq: orgId } }, limit: 1 };
-  const batched = await batchWithAccessSnapshot(event, orgId, {
-    pr_one: { collection: "hoa_projects", ...one, fields: dottedFields(PROJECT_FIELDS) },
+  const batched = await batchWithAccessSnapshot<string>(event, orgId, {
+    pr_one: { collection: "hoa_projects", ...one, fields: [...dottedFields(PROJECT_FIELDS), ...stepMeetingFields()] },
     pr_idea: { ...linkedIdeasSpec(orgId, "project", id), fields: [...TRACK_IDEA_FIELDS] },
     pr_approvals: trackApprovalsSpec(orgId, { project: { _eq: id } }, { idea: { project: { _eq: id } } }),
+    ...(projectPaymentsReady() ? { pr_payments: projectPaymentsSpec(orgId, id) } : {}),
   }).catch(() => null);
 
   const access = await getProjectAccess(event, orgId);
@@ -130,7 +155,17 @@ export default defineEventHandler(async (event) => {
     : null;
 
   // Its files are the project team's (project-files.ts): a resident is not told their names either.
-  if (!access.elevated) return stripBudgetFields(project, [...PROJECT_BUDGET_FIELDS, "files"]);
+  if (!access.elevated) {
+    project.events = (project.events ?? []).map((e: any) => stripBudgetFields(e, STEP_STAFF_FIELDS));
+    return stripBudgetFields(project, [...PROJECT_BUDGET_FIELDS, "files"]);
+  }
+  await showStepMeetings(event, orgId, project.events ?? []).catch((e: any) => {
+    console.warn("[projects] meetings not read:", e?.message ?? String(e));
+    for (const s of project!.events ?? []) s.meeting = null;
+  });
+  project.payments_ready = projectPaymentsReady();
+  // Null, not []: the page must not call a cost that was not read zero.
+  project.payments = batched ? (batched.pr_payments ?? []).map(projectPaymentOut) : null;
 
   // Budget rollup: Σ of expenses tagged to this project (elevated/board only).
   try {

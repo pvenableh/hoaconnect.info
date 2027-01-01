@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { axisDay, earliestStartAfter, possiblePredecessors, projectSteps, stepAxis, stepDates, viewerDay } from "#core/shared/projects/steps";
+import { axisDay, earliestStartAfter, possiblePredecessors, projectSteps, stepAxis, stepDates, todayInView, viewerDay } from "#core/shared/projects/steps";
 
 const TODAY = "2026-12-16";
 const events = [
@@ -70,4 +70,19 @@ describe("the chart's axis", () => {
 it("says a span in one month once, with its year when it is another", () => {
   expect(stepDates("2027-02-01", "2027-02-05", TODAY)).toBe("Feb 1 – 5, 2027");
   expect(viewerDay(new Date(2026, 11, 6, 23, 30))).toBe("2026-12-06");
+});
+
+describe("a calendar of work that finished long ago", () => {
+  const old = projectSteps([{ id: "a", status: "completed", event_date: "2022-11-29" }, { id: "b", status: "completed", event_date: "2023-05-25" }], TODAY);
+
+  it("leaves today out, so the years since are not the chart", () => {
+    expect(todayInView(old, TODAY)).toBe(false);
+    expect(stepAxis(old, TODAY, false).days).toBeLessThan(200);
+  });
+
+  it("keeps today while anything is open, or the work has only just ended", () => {
+    expect(todayInView(projectSteps([{ id: "a", status: "scheduled", event_date: "2022-11-29" }], TODAY), TODAY)).toBe(true);
+    expect(todayInView(projectSteps([{ id: "a", status: "completed", event_date: TODAY }], TODAY), TODAY)).toBe(true);
+    expect(todayInView([], TODAY)).toBe(true);
+  });
 });

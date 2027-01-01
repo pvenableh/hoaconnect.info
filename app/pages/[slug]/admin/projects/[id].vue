@@ -4,7 +4,6 @@ import { hasTrack } from "#core/shared/track/stage";
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { formatCalendarDay } from "#core/shared/calendar-day";
-import { projectOpensOnTimeline } from "#core/shared/projects/timeline";
 
 const { confirm } = useConfirm();
 
@@ -28,10 +27,20 @@ const threadAsStaff = computed(
 );
 
 const projectId = computed(() => route.params.id as string);
-const tab = ref<"overview" | "tasks" | "timeline" | "files" | "discussion">("overview");
-// Set once the person picks a tab themselves, so a background refresh never
-// yanks them back to the default.
+type ProjectTab = "overview" | "tasks" | "timeline" | "files" | "discussion";
+const tab = ref<ProjectTab>("overview");
+// Set once a tab is picked, so a background refresh never moves it.
 const tabPicked = ref(false);
+function pickTab(t: ProjectTab) {
+  tab.value = t;
+  tabPicked.value = true;
+}
+/** A step pressed on the overview opens in the Timeline tab, which edits it; null adds one. */
+const stepToOpen = ref<{ id: string | null } | null>(null);
+function openStep(id: string | null) {
+  stepToOpen.value = { id };
+  pickTab("timeline");
+}
 const editing = ref(false);
 // Phones (docs/plan-ux-rollout.md W11.2): the record reads as a page with its
 // verbs in the header's ⋯; tasks swipe done (TaskList); the timeline is its
@@ -49,31 +58,12 @@ const pending = computed(
   () => String(project.value?.id) !== projectId.value && (status.value === "idle" || status.value === "pending")
 );
 
-/**
- * A project with a real schedule opens ON the schedule: what is done, late and
- * next is what people come for, and as the third tab most never saw it.
- *
- * Two dated steps is the bar: one bar on a date axis is a fact, not a
- * timeline, and Overview says it better. Everything else still lands on
- * Overview, and the tab is one click away either way.
- */
+/** Every project opens on its overview, which tells its steps in order; the bell and the inbox open its thread at #comments. */
 watch(
-  [project, phone],
-  ([p, onPhone]) => {
-    if (!p) return;
-    if (tabPicked.value) return;
-    // The bell and the inbox open a project's thread at #comments.
-    if (route.hash === "#comments") {
-      tab.value = "discussion";
-      tabPicked.value = true;
-      return;
-    }
-    if (onPhone) {
-      // The phone reads as one only after mount: undo a tab picked as the desk.
-      tab.value = "overview";
-      return;
-    }
-    tab.value = projectOpensOnTimeline(p as any) ? "timeline" : "overview";
+  project,
+  (p) => {
+    if (!p || tabPicked.value || route.hash !== "#comments") return;
+    pickTab("discussion");
   },
   { immediate: true }
 );
@@ -106,24 +96,15 @@ const teamName = computed(() =>
   typeof project.value?.team === "object" ? project.value?.team?.name : null
 );
 
-const money = (v: number | string | null | undefined) =>
-  v != null && v !== "" ? `$${Number(v).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 })}` : "—";
-
-// Rolled-up spend: prefer the tagged-expense total, fall back to the manual
-// actual_spend field when no expenses are linked.
-const rolledSpend = computed(() => {
-  const exp = project.value?.expense_total;
-  if (exp != null && exp > 0) return exp;
-  return Number(project.value?.actual_spend) || 0;
-});
-const budgetPct = computed(() => {
-  const b = Number(project.value?.budget_amount) || 0;
-  if (!b) return 0;
-  return Math.min(999, Math.round((rolledSpend.value / b) * 100));
-});
-const overBudget = computed(() => {
-  const b = Number(project.value?.budget_amount) || 0;
-  return b > 0 && rolledSpend.value > b;
+/** When it is due, or when it was done: "Nov 29, 2022 to May 25, 2023". */
+const when = computed(() => {
+  const p = project.value;
+  if (!p) return null;
+  if (p.status === "completed" && p.completion_date) {
+    const end = formatCalendarDay(p.completion_date);
+    return p.start_date ? `${formatCalendarDay(p.start_date)} to ${end}` : `Finished ${end}`;
+  }
+  return p.due_date ? `Due ${formatCalendarDay(p.due_date)}` : null;
 });
 
 const STATUS_OPTS = ["planning", "active", "on_hold", "completed", "archived"].map((value) => ({
@@ -188,7 +169,6 @@ function onEdited(_p: ProjectRow) {
 }
 
 // Discussion = the project's comment thread, the one place to talk on the page.
-type ProjectTab = "overview" | "tasks" | "timeline" | "files" | "discussion";
 const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>(() => [
   { key: "overview", label: "Overview", icon: "lucide:layout-panel-left" },
   { key: "tasks", label: "Tasks", icon: "lucide:check-circle" },
@@ -230,9 +210,9 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm t-text-muted" data-testid="project-facts">
               <!-- No tooltip under a finger, so a phone says the word. -->
               <span class="sm:hidden" data-testid="project-status-word">{{ PROJECT_STATUS_META[shownStatus]?.label }}</span>
-              <span v-if="project.due_date" class="inline-flex items-center gap-1">
+              <span v-if="when" class="inline-flex items-center gap-1" data-testid="project-when">
                 <Icon name="lucide:calendar" class="w-3.5 h-3.5" aria-hidden="true" />
-                Due {{ formatCalendarDay(project.due_date) }}
+                {{ when }}
               </span>
               <span v-if="teamName" class="inline-flex items-center gap-1">
                 <Icon name="lucide:users" class="w-3.5 h-3.5" aria-hidden="true" />{{ teamName }}
@@ -274,77 +254,19 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           :model-value="tab"
           :items="TABS.map((t) => ({ value: t.key, label: t.label }))"
           label="Project sections"
-          @update:model-value="(v: string) => { tab = v as ProjectTab; tabPicked = true; }"
+          @update:model-value="(v: string) => pickTab(v as ProjectTab)"
         />
 
         <!-- Overview -->
-        <div v-if="tab === 'overview'" class="grid grid-cols-2 lg:grid-cols-3 gap-3 lg:gap-4">
-          <div class="ios-card p-4 lg:p-5 col-span-2 lg:col-span-1">
-            <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Budget</p>
-            <p class="text-2xl font-semibold t-text">{{ money(project.budget_amount) }}</p>
-            <p class="text-sm t-text-muted mt-0.5">
-              Spent {{ money(rolledSpend) }}
-              <span v-if="project.expense_total != null" class="t-text-tertiary">· {{ project.expense_total ? 'from expenses' : 'no expenses tagged' }}</span>
-            </p>
-            <div v-if="Number(project.budget_amount)" class="mt-3">
-              <div class="h-1.5 rounded-full t-bg-subtle overflow-hidden">
-                <div
-                  class="h-full rounded-full transition-all"
-                  :class="overBudget ? 'bg-red-500' : ''"
-                  :style="{ width: budgetPct + '%', background: overBudget ? undefined : 'var(--theme-accent-primary)' }"
-                />
-              </div>
-              <p class="text-xs mt-1" :class="overBudget ? 'text-red-600' : 't-text-muted'">
-                {{ budgetPct }}% of budget<span v-if="overBudget"> · over by {{ money(rolledSpend - Number(project.budget_amount)) }}</span>
-              </p>
-            </div>
-          </div>
-          <div class="ios-card p-4 lg:p-5">
-            <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Steps</p>
-            <p class="text-2xl font-semibold t-text">{{ project.events?.length || 0 }}</p>
-          </div>
-          <div class="ios-card p-4 lg:p-5">
-            <p class="text-xs uppercase tracking-wide t-text-tertiary mb-1">Tasks</p>
-            <p class="text-2xl font-semibold t-text">{{ project.tasks?.length || 0 }}</p>
-          </div>
-
-          <div class="ios-card p-4 lg:p-5 col-span-2 lg:col-span-3">
-            <ProjectsVendorChips
-              :project-id="projectId"
-              :vendors="project.vendors"
-              :can-write="true"
-              @changed="refresh"
-            />
-          </div>
-
-          <div v-if="project.children?.length" class="ios-card p-4 lg:p-5 col-span-2 lg:col-span-3">
-            <p class="text-sm font-semibold t-text-secondary mb-2">Sub-projects</p>
-            <NuxtLink
-              v-for="c in project.children"
-              :key="c.id"
-              :to="buildOrgPath(`/admin/projects/${c.id}`)"
-              class="flex items-center gap-2 py-1.5 hover:t-bg-subtle rounded-lg px-2 -mx-2 transition-colors"
-            >
-              <Icon name="lucide:git-branch" class="w-4 h-4 t-text-muted" />
-              <span class="text-sm t-text flex-1 truncate">{{ c.title }}</span>
-              <span class="text-xs t-text-muted capitalize">{{ (c.status as string)?.replace('_', ' ') }}</span>
-            </NuxtLink>
-          </div>
-
-          <div v-if="project.requests?.length" class="ios-card p-4 lg:p-5 col-span-2 lg:col-span-3">
-            <p class="text-sm font-semibold t-text-secondary mb-2">Linked requests</p>
-            <NuxtLink
-              v-for="r in project.requests"
-              :key="r.id"
-              :to="buildOrgPath(`/admin/requests/${r.id}`)"
-              class="flex items-center gap-2 py-1.5 hover:t-bg-subtle rounded-lg px-2 -mx-2 transition-colors"
-            >
-              <Icon name="lucide:clipboard-list" class="w-4 h-4 t-text-muted" />
-              <span class="text-sm t-text flex-1 truncate">{{ r.title }}</span>
-              <span class="text-xs t-text-muted capitalize">{{ r.status }}</span>
-            </NuxtLink>
-          </div>
-        </div>
+        <ProjectsProjectOverview
+          v-if="tab === 'overview' && selectedOrgId"
+          :project="project"
+          :org-id="selectedOrgId"
+          :can-connect="access.isAdminOfCurrentDomain.value || access.isBoardMemberOfCurrentDomain.value"
+          @changed="refresh"
+          @open-step="openStep"
+          @files="pickTab('files')"
+        />
 
         <!-- Tasks -->
         <div v-else-if="tab === 'tasks'" :class="phone ? '' : 'ios-card p-4'">
@@ -352,7 +274,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
         </div>
 
         <!-- Timeline: the steps as a list, with the chart beside it at the desk -->
-        <ProjectsProjectTimeline v-else-if="tab === 'timeline'" :project-id="projectId" :can-write="true" :compact="phone" @changed="refresh" />
+        <ProjectsProjectTimeline v-else-if="tab === 'timeline'" :project-id="projectId" :files="project.files" :asked-step="stepToOpen" :can-write="true" :compact="phone" @opened="stepToOpen = null" @changed="refresh" />
 
         <!-- Files -->
         <ProjectsProjectFiles

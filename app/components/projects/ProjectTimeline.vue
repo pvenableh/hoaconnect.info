@@ -12,8 +12,13 @@ import { useProjectEvents } from "#core/app/composables/useProjectEvents";
 import { projectSteps, stepDates, viewerDay } from "#core/shared/projects/steps";
 import type { BarPlan } from "#core/shared/projects/timeline";
 
-const props = defineProps<{ projectId: string; canWrite?: boolean; compact?: boolean }>();
-const emit = defineEmits<{ changed: [] }>();
+const props = defineProps<{ projectId: string; canWrite?: boolean; compact?: boolean;
+  /** The project's files, a step's papers are chosen from. */
+  files?: unknown[] | null;
+  /** Open this step once the steps are read; `{ id: null }` adds one. */
+  askedStep?: { id: string | null } | null;
+}>();
+const emit = defineEmits<{ changed: []; opened: [] }>();
 
 const { confirm } = useConfirm();
 const { list, previewShifts, applyReschedule } = useProjectEvents();
@@ -71,7 +76,10 @@ function load() {
   })();
   return reading;
 }
-onMounted(load);
+onMounted(() => {
+  void load();
+  void openAsked(props.askedStep);
+});
 watch(() => props.projectId, () => {
   events.value = [];
   void load();
@@ -85,6 +93,13 @@ function openStep(id: string | null) {
   openId.value = id;
   sheetOpen.value = true;
 }
+async function openAsked(ask: typeof props.askedStep) {
+  if (!ask) return;
+  await reading;
+  if (ask.id === null || events.value.some((e) => e.id === ask.id)) openStep(ask.id);
+  emit("opened");
+}
+watch(() => props.askedStep, openAsked);
 function onSheetChanged() {
   void load();
   emit("changed");
@@ -200,6 +215,7 @@ async function commitPlan(id: string, plan: BarPlan) {
       :project-id="projectId"
       :event="openEvent"
       :events="events"
+      :files="files"
       :can-write="canWrite"
       @changed="onSheetChanged"
       @reschedule="onSheetReschedule"

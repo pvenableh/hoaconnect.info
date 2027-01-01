@@ -1,0 +1,67 @@
+/**
+ * The project overview (app/components/projects/ProjectOverview.vue): the cost in
+ * words, where the money went, and who is offered Connect and Take Off.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { flushPromises, mount } from "@vue/test-utils";
+import { computed, defineComponent, h, ref } from "vue";
+import ProjectOverview from "../../app/components/projects/ProjectOverview.vue";
+
+vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+const confirm = vi.fn(async () => true);
+const fetched = vi.fn(async () => ({}));
+vi.stubGlobal("computed", computed);
+vi.stubGlobal("ref", ref);
+vi.stubGlobal("useConfirm", () => ({ confirm }));
+vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
+vi.stubGlobal("useSaving", () => ({ root: ref(null), is: () => false, run: (_: string, f: () => unknown) => f() }));
+vi.stubGlobal("$fetch", fetched);
+
+const button = defineComponent({
+  props: ["title"],
+  setup: (p, { slots }) => () => h("button", { type: "button", title: p.title }, slots.default?.()),
+});
+const pay = (id: string, amount: number, label: string) => ({ id, date: "2023-01-26", amount, label, stepId: null });
+const open = (project: object, canConnect = true) =>
+  mount(ProjectOverview, {
+    props: { orgId: "o1", canConnect, project: { id: "p1", title: "Roof", budget_amount: 100, payments_ready: true, payments: [], ...project } as any },
+    global: { stubs: { ActionButton: button, AppButton: button, Icon: true, NuxtLink: true, ProjectsProjectStory: true, ProjectsVendorChips: true, ProjectsConnectPaymentSheet: true } },
+  });
+const cost = (w: ReturnType<typeof open>) => w.get('[data-testid="project-cost"]').text();
+
+describe("ProjectOverview", () => {
+  beforeEach(() => { confirm.mockClear(); fetched.mockClear(); });
+
+  it("says how far over the budget it went, and adds payments of one label together", () => {
+    const w = open({ payments: [pay("a", 60, "Roof contract"), pay("b", 50, "roof contract"), pay("c", 10, "Permit fees")] });
+    expect(cost(w)).toContain("$120");
+    expect(cost(w)).toContain("$20 over the $100 budget");
+    expect(w.findAll('[aria-label="Where the money went"] li').map((l) => l.text())).toEqual([expect.stringContaining("$110"), expect.stringContaining("$10")]);
+  });
+
+  it("says so when the payments did not load, rather than showing a low cost as fact", () => {
+    expect(cost(open({ payments: null }))).toContain("didn't load");
+  });
+
+  it("offers Connect and Take Off only to someone who may, and only once the collection exists", () => {
+    const payments = [pay("a", 60, "Roof contract")];
+    expect(open({ payments }).find('[data-testid="payment-connect"]').exists()).toBe(true);
+    for (const w of [open({ payments }, false), open({ payments, payments_ready: false })]) {
+      expect(w.find('[data-testid="payment-connect"]').exists()).toBe(false);
+      expect(w.find('[title^="Take "]').exists()).toBe(false);
+      expect(w.text()).toContain("Roof contract");
+    }
+  });
+
+  it("takes a payment off only after a yes", async () => {
+    const w = open({ payments: [pay("a", 60, "Roof contract")] });
+    confirm.mockResolvedValueOnce(false);
+    await w.get('[title^="Take "]').trigger("click");
+    await flushPromises();
+    expect(fetched).not.toHaveBeenCalled();
+    await w.get('[title^="Take "]').trigger("click");
+    await flushPromises();
+    expect(fetched).toHaveBeenCalledWith("/api/org/projects/p1/payments/a", { method: "DELETE", query: { orgId: "o1" } });
+    expect(w.emitted("changed")).toHaveLength(1);
+  });
+});

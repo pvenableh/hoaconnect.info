@@ -31,6 +31,7 @@ const form = reactive({
   team: typeof props.project?.team === "object" ? props.project?.team?.id : (props.project?.team as string) || "",
   start_date: props.project?.start_date || "",
   due_date: props.project?.due_date || "",
+  completion_date: props.project?.completion_date || "",
   member_visible: props.project?.member_visible ?? false,
   budget_amount: props.project?.budget_amount != null ? String(props.project.budget_amount) : "",
   color: props.project?.color || "",
@@ -66,6 +67,8 @@ async function submit() {
       budget_amount: form.budget_amount ? Number(form.budget_amount) : null,
       color: form.color || null,
     };
+    // Blank: the server writes today for a project just completed.
+    if (form.status === "completed" && form.completion_date) payload.completion_date = form.completion_date;
     if (props.parentProject) payload.parent_project = props.parentProject;
     if (props.parentEvent) payload.parent_event = props.parentEvent;
 
@@ -125,6 +128,11 @@ async function submit() {
         <label class="block text-sm font-medium t-text-secondary mb-1">Due date</label>
         <DateInput v-model="form.due_date" class="w-full" />
       </div>
+    </div>
+
+    <div v-if="form.status === 'completed'">
+      <label class="block text-sm font-medium t-text-secondary mb-1">Finished on</label>
+      <DateInput v-model="form.completion_date" class="w-full" aria-label="Finished on" />
     </div>
 
     <div class="grid grid-cols-2 gap-3">

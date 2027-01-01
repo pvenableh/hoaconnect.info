@@ -170,9 +170,22 @@ export interface StepAxis {
   weeks: { at: number; label: string }[];
 }
 
-/** The chart's days: every dated step and today, with a little room either side. */
-export function stepAxis(steps: readonly Pick<Step, "start" | "end">[], today: string): StepAxis {
-  const all = [today, ...steps.flatMap((s) => [s.start, s.end])].filter((d): d is string => !!d).sort();
+/** Days after its last step that finished work still has today on its calendar. */
+export const TODAY_ROOM_DAYS = 60;
+
+/**
+ * Whether today belongs on a calendar of these dates: not when all of it is
+ * finished and long past, where the years since would be all there is to see.
+ */
+export function todayInView(steps: readonly (Pick<Step, "start" | "end"> & { state?: StepState })[], today: string, finished = steps.every((s) => !s.start || s.state === "done")): boolean {
+  const last = steps.flatMap((s) => s.end ?? s.start ?? []).sort().at(-1);
+  return !finished || !last || daysBetween(last, today) <= TODAY_ROOM_DAYS;
+}
+
+/** The chart's days: every dated step, and today unless left out, with a little room either side. */
+export function stepAxis(steps: readonly Pick<Step, "start" | "end">[], today: string, withToday = true): StepAxis {
+  const all = [withToday ? today : null, ...steps.flatMap((s) => [s.start, s.end])].filter((d): d is string => !!d).sort();
+  if (!all.length) all.push(today);
   const from = parseDateOnly(all[0])!.getTime() - 3 * MS_DAY;
   const days = Math.round((parseDateOnly(all[all.length - 1])!.getTime() - from) / MS_DAY) + 1 + 5;
   const months: StepAxis["months"] = [];

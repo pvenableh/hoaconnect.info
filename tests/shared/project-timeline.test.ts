@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   eventProgress,
-  projectOpensOnTimeline,
   isScheduled,
   listOpensOnTimeline,
   TIMELINE_MIN_DATED,
@@ -38,27 +37,6 @@ describe("eventProgress", () => {
     // Whoever closed the phase outranks a checkbox nobody ticked.
     const p = eventProgress({ status: "completed", tasks: [{ status: "todo" }, { status: "todo" }] });
     expect(p).toEqual({ done: 0, total: 2, pct: 100 });
-  });
-});
-
-describe("projectOpensOnTimeline", () => {
-  it("needs two dated events — one bar is a fact, not a timeline", () => {
-    expect(projectOpensOnTimeline({ events: [{ event_date: "2026-06-01" }] })).toBe(false);
-    expect(
-      projectOpensOnTimeline({ events: [{ event_date: "2026-06-01" }, { event_date: "2026-07-01" }] })
-    ).toBe(true);
-  });
-
-  it("ignores events with no date", () => {
-    expect(
-      projectOpensOnTimeline({ events: [{ event_date: "2026-06-01" }, { event_date: null }, {}] })
-    ).toBe(false);
-  });
-
-  it("is false for a project with no events at all, and for nothing", () => {
-    expect(projectOpensOnTimeline({})).toBe(false);
-    expect(projectOpensOnTimeline(null)).toBe(false);
-    expect(projectOpensOnTimeline(undefined)).toBe(false);
   });
 });
 
