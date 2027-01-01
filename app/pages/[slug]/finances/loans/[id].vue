@@ -180,8 +180,8 @@ async function remove() {
         </div>
       </div>
 
-      <RecordSheet v-if="data.canManage" v-model:open="recording" :org-id="selectedOrgId!" :loan="loan" :what="what" :today="data.today" :books-start="data.booksStart" :accounts="data.options.accounts" @saved="refresh()" />
-      <LoanSheet v-if="data.canManage" v-model:open="editing" :org-id="selectedOrgId!" :options="data.options" :loan="loan" @saved="refresh()" />
+      <RecordSheet v-if="data.canManage" v-model:open="recording" :org-id="selectedOrgId!" :loan="loan" :what="what" :today="data.today" :books-start="data.booksStart" :accounts="data.options.accounts" :reread="refresh" />
+      <LoanSheet v-if="data.canManage" v-model:open="editing" :org-id="selectedOrgId!" :options="data.options" :loan="loan" :reread="refresh" />
     </div>
   </PageContainer>
 </template>

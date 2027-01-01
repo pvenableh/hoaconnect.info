@@ -9,7 +9,10 @@ import type { LoanList, LoanView } from "#core/server/utils/loans";
 import { cents, selectClass } from "./words";
 
 const open = defineModel<boolean>("open", { required: true });
-const props = defineProps<{ orgId: string; options: LoanList["options"]; loan?: LoanView | null }>();
+const props = defineProps<{ orgId: string; options: LoanList["options"]; loan?: LoanView | null;
+  /** Rereads what the page shows. The sheet says "Saving…" until it is done. */
+  reread?: () => Promise<unknown>;
+}>();
 const emit = defineEmits<{ saved: [id: string] }>();
 
 const STEPS = ["What is it for, and who lent it?", "How much was borrowed?", "The rate and payments now", "Promises to the bank"];
@@ -79,6 +82,7 @@ async function save() {
   await saving.run("loan", async () => {
   try {
     const done = await $fetch<{ id: string }>(props.loan ? `/api/org/loans/${props.loan.id}` : "/api/org/loans", { method: props.loan ? "PATCH" : "POST", body });
+    await props.reread?.();
     open.value = false;
     emit("saved", done.id);
   } catch (e) {

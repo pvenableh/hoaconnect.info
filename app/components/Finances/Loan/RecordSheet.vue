@@ -8,8 +8,10 @@ import { cents, FILE_WORDS, selectClass } from "./words";
 export type RecordWhat = "payment" | "draw" | "added" | "statement" | "terms" | "earlier" | "file" | "schedule";
 
 const open = defineModel<boolean>("open", { required: true });
-const props = defineProps<{ orgId: string; loan: LoanView; what: RecordWhat; today: string; booksStart?: string | null; accounts?: Array<{ id: string; name: string }> }>();
-const emit = defineEmits<{ saved: [] }>();
+const props = defineProps<{ orgId: string; loan: LoanView; what: RecordWhat; today: string; booksStart?: string | null; accounts?: Array<{ id: string; name: string }>;
+  /** Rereads the loan. The sheet says "Saving…" until it is done, so it never closes on an old list. */
+  reread: () => Promise<unknown>;
+}>();
 
 const TITLES: Record<RecordWhat, string> = { payment: "Record a Payment", draw: "Record a Draw", added: "Added by the Lender", earlier: "Add an Earlier Rate", statement: "Add a Lender Statement", terms: "Change the Terms", file: "Add a Document", schedule: "Upload the Lender's List of Payments" };
 const saving = useSaving();
@@ -81,8 +83,8 @@ async function save(confirmed = false) {
     } else {
       await $fetch(url, { method: "POST", body: { ...body(), confirmed } });
     }
+    await props.reread();
     open.value = false;
-    emit("saved");
   } catch (e) {
     const data = (e as { data?: { data?: { code?: string } } }).data?.data;
     if (data?.code === "maybe_bank_row") ask.value = failureReason(e, "Is it this one?");
