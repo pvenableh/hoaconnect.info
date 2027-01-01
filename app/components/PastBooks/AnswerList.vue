@@ -10,8 +10,8 @@
 import { onBeforeUnmount } from "vue";
 import { money } from "~/components/Bank/bank";
 import type { Question, RateDraft } from "#core/shared/bank/past-questions";
-import { SAY_MAX_CHARS } from "#core/shared/bank/past-say";
-import { namesOf, type SaidAnswer, type SayResult, type YearAnswer } from "./past-years";
+import { SAY_MAX_CHARS, type SaidAnswer } from "#core/shared/bank/past-say";
+import { namesOf, type SayResult, type YearAnswer } from "./past-years";
 import {
   answerList, inOrder, leaveOutGroups, partsOf, rowsWord, sayItems, suggestionText, transfersWord,
   type AnswerItem, type Part,

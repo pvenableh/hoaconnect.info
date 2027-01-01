@@ -12,7 +12,8 @@ import LoanSheet from "~/components/Finances/Loan/LoanSheet.vue";
 import SplitPreview from "~/components/Finances/Loan/SplitPreview.vue";
 import type { LoanList } from "#core/server/utils/loans";
 import { planAnswer, rateDraftFor, type QuestionAnswer, type RateDraft } from "#core/shared/bank/past-questions";
-import { EXPENSE_CATEGORIES, lineSummary, namesOf, suggestedRowLines, wireLine, type SaidAnswer, type YearAnswer } from "./past-years";
+import type { SaidAnswer } from "#core/shared/bank/past-say";
+import { EXPENSE_CATEGORIES, lineSummary, namesOf, suggestedRowLines, wireLine, type YearAnswer } from "./past-years";
 import { choicesFor, chosenLoan, firstChoice, rowsWord, suggestionText, transfersWord, type AnswerItem, type ChoiceKey, type Part } from "./answer-list";
 
 const props = defineProps<{
@@ -80,6 +81,8 @@ const suggested = computed(() => (props.item.suggestion ? `Suggested: ${suggesti
 const askedOnLine = computed(() => !suggested.value && !props.item.held && !props.item.loan && !props.item.homeChoice);
 const onceSentence = computed(() => props.once(props.item.rowIds));
 
+/** Confirm is on the closed line, so what it cannot undo is said there too. */
+const confirms = computed(() => props.item.kind === "transfers" || props.item.ready);
 const hasButton = computed(() => props.item.kind !== "payee" || !props.item.bank || !props.phone);
 /** A phone's bank item with no Confirm has no choices: its rows are labelled one by one. */
 const onlySee = computed(() => !hasButton.value && !props.item.ready);
@@ -209,18 +212,28 @@ async function back() {
   await nextTick();
   root.value?.querySelector<HTMLElement>('[data-testid="question-preview"]')?.focus();
 }
+/**
+ * The question is answered and only its payee's other rows are left: they name
+ * their own home or vendor, so the answer just given is not kept for them.
+ */
+function answered(wasAsked: boolean) {
+  if (wasAsked && !props.item.asked) start();
+  else previewing.value = false;
+}
 async function confirmPlan() {
   const made = plan.value?.rows ?? [];
   if (!made.length || props.saving || props.resting) return;
-  if (await props.label([{ rows: made.map((r) => ({ rowId: r.rowId, lines: r.lines.map(wireLine) })) }])) previewing.value = false;
+  const wasAsked = props.item.asked;
+  if (await props.label([{ rows: made.map((r) => ({ rowId: r.rowId, lines: r.lines.map(wireLine) })) }])) answered(wasAsked);
 }
 async function labelLoan(made: Array<{ rowId: string; lines: Array<Record<string, unknown>> }>) {
   const asked = new Set(loanRows.value);
+  const wasAsked = props.item.asked;
   if (!(await props.label([{ rows: made }]))) return false;
   // Nothing of what was previewed is left: the rows that stay are another question.
   await nextTick();
   const sent = new Set(made.map((r) => r.rowId));
-  if (!loanRows.value.some((id) => asked.has(id) && !sent.has(id))) previewing.value = false;
+  if (!loanRows.value.some((id) => asked.has(id) && !sent.has(id))) answered(wasAsked);
   return true;
 }
 function save(lines: Array<ReturnType<typeof wireLine>>) {
@@ -277,14 +290,14 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
             <p v-if="item.held" class="text-xs t-text-muted" data-testid="payee-held">{{ item.held }}</p>
           </template>
           <p v-if="askedOnLine && asks" class="text-xs t-text-muted">{{ asks }}</p>
-          <p v-if="item.ready && onceSentence && !open" class="text-xs text-warning" data-testid="label-once">{{ onceSentence }}</p>
         </template>
         <p v-else-if="item.kind === 'amount'" class="text-xs t-text-muted">Was there an assessment of this amount?</p>
         <p v-else-if="item.kind === 'assessment'" class="text-xs t-text-muted">These match an assessment. Label them?</p>
         <p v-else-if="item.kind === 'transfers'" class="text-xs t-text-muted">Each one left one account and reached another.</p>
+        <p v-if="confirms && onceSentence && !open" class="text-xs text-warning" data-testid="label-once">{{ onceSentence }}</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <AppButton v-if="item.kind === 'transfers' || item.ready" size="sm" variant="outline" :saving="saving && pressed" :disabled="saving" :aria-disabled="resting || undefined" :class="resting && 'opacity-50'" :aria-label="`Confirm ${item.label}`" :data-testid="item.kind === 'transfers' ? 'transfers-confirm' : 'payee-confirm'" @click="emit('confirm')">Confirm</AppButton>
+        <AppButton v-if="confirms" size="sm" variant="outline" :saving="saving && pressed" :disabled="saving" :aria-disabled="resting || undefined" :class="resting && 'opacity-50'" :aria-label="`Confirm ${item.label}`" :data-testid="item.kind === 'transfers' ? 'transfers-confirm' : 'payee-confirm'" @click="emit('confirm')">Confirm</AppButton>
         <AppButton v-if="onlySee" size="sm" variant="ghost" :aria-label="`See the Rows ${item.label}`" data-testid="payee-see" @click="emit('see')">See the Rows</AppButton>
         <AppButton v-else-if="hasButton" size="sm" variant="ghost" :aria-expanded="open" :aria-label="`${open ? 'Close' : verb} ${item.label}`" data-testid="payee-change" @click="emit('toggle')">{{ open ? "Close" : verb }}</AppButton>
       </div>

@@ -812,44 +812,74 @@ snapshot:layout`.
 
 ## 14. Screens, at 375 and 1280
 
-Search, the form beside the rows on wide screens, ticking by amount and Confirm All Ready:
-`docs/plan-past-years-labelling-speed.md`.
+As built by `docs/plan-past-years-simpler.md` (SP.1 to SP.6, 2027-01-01). Other sections of this file that say
+"the Homes, Rates or Compare tab" mean those parts of Summary and Setup below. The answer list has its own spec,
+`spec-past-years-answer-list.md`. Faster labelling: `docs/plan-past-years-labelling-speed.md`.
 
 **Upload Statements** (`docs/plan-bank-pdf-wizard.md`, "Wizard design") opens a wizard for every
 file: all accounts' monthly PDFs in one drop (Files, then Check and fix), each read once, the account
 asked and never guessed. A CSV, OFX, QFX or QBO goes to the upload sheet. On a phone PDFs, CSV and
 OFX all go in through **Choose Files**; adding an account and mapping columns are for a computer.
 
-Money › Bank gains a pill **Past Years** (registry row beside the feed, `section: "payments"`,
-needs `money:read` or the bookkeeper grant, `mod("payments")` or `mod("funds")`). Built on the
-feed's row component; shadcn only through project components; `AppTabLine` for the year's tabs.
+Money › Bank has a pill **Past Years** (registry row beside the feed, `section: "payments"`,
+needs `money:read` or the bookkeeper grant, `mod("payments")` or `mod("funds")`). shadcn only through
+project components; `AppTabLine` for the sections and the views.
 
 ### 14.1 Desk, 1280
 
 ```
-Money › Bank › Past Years                                   [2026 ▾]   [Upload Statement]
-From bank statements. Not reviewed.                         Start of your books: Jan 1, 2027
-┌ Rows · Summary · Homes · Rates · Compare ──────────────────────────────────────────────┐
-│ Operating ••6789   J ● F ● M ● A ● M ● J ● J ● A ◐ S ○ O ○ N ○ D ○     812 of 1,040 rows│
-│ ● adds up  ◐ partly labelled  ○ not proved                      $96,210 of $118,400    │
-├────────────────────────────────────────────────────────────────────────────────────────┤
-│ [Unlabelled ▾] [Home ▾] [Fund ▾] [Month ▾]      ☐ 11 selected  [Label 11 Like This] [Split by Fund]│
-│ ☐ Mar 3  ZELLE FROM J SMITH          +$1,280.00  Unit 4B · Mar–Apr dues $800 · Assessment $480 ✓ │
-│ ☐ Mar 3  ZELLE FROM PAT LEE          +$400.00    Suggested: Unit 7 (same payee as Feb)  [Confirm]│
-│ ☐ Mar 4  DEPOSIT                     +$5,600.00  Split…                                 │
-│ ☐ Mar 9  FPL                         −$312.18    Utilities · Operating ✓               │
-└────────────────────────────────────────────────────────────────────────────────────────┘
+Past Years                                                            [⋯]  [Upload Statements]
+[2023 ▾]  170 of 204 to do
+Rows · Summary · Setup 1
+┌ All 204 · To do 170 · Money in 120 · Money out 84 ───────┐ ┌ Help label these rows ────────┐
+│ [Filter]                                                 │ │ 11 to answer · most money first│
+│ [Search by name, amount or date                        ] │ │ Say it in a sentence [       ] │
+│ ☐ Mar 3  ZELLE FROM PAT LEE   +$400.00                   │ │ [Confirm All 4 Ready]          │
+│   ○ Not labelled               [Note or Ask]  [Label]    │ │ Harbor Pool Service · 12 rows  │
+│ ☐ Mar 9  FPL                  −$312.18                   │ │ Suggested: Pool                │
+│   ● Labelled · 1 note          [Note or Ask]  [Change]   │ │ [Confirm] [Change]             │
+└──────────────────────────────────────────────────────────┘ └────────────────────────────────┘
 ```
 
-A row opens an inline editor below it (not a sheet): kind, home (search), months (chips, proposed),
-fund lines, category, note; **Add Line** for a split, the remainder shown live ("$0.00 left").
-**Add a Home** and **Split Evenly** share a deposit across homes, and **Still to explain** lists the rows
-the bank gives no name for (`docs/spec-bank-history-import.md` §8).
-Keyboard: ↑/↓ rows, Enter opens, `h` home, `c` category, ⌘Enter confirms and moves on.
+**Header.** Upload Statements, and a ⋯ menu with what the viewer may open, in this order: Statements and
+Accounts, Earlier Records (computer only), Helpers, Open Questions, How This Works, and Review with the
+Assistant (on Rows, for who may use it). With no year yet, Statements and Accounts is open on the page and the
+upload button is there, not in the header.
 
-**Summary** tab: per account and month table (opening, in, out, closing, proof dot); per fund and
-category; the fund figures card ("Special assessment should hold $41,300.00 · Moved: $0.00 ·
-Operating checking holds it") with **Ask for an Adjustment** per fund; Download PDF, CSV.
+**Year bar.** One line: the year and "170 of 204 to do". To do is a row not labelled, partly labelled, only
+suggested, "Not explained yet" or still to explain, counted once. A closed year adds "Closed Feb 2, 2027 by Pat
+Lee. It is read only." with Reopen Year; a year with shared months adds "Owners see …".
+
+**Rows.** Four views: **All**, **To do**, **Money in**, **Money out**. Money in and out go by the bank's plus or
+minus, labelled or not, loan rows too; Summary lists loan money apart and says why the two differ. A row of $0.00
+is only in All and To do. Everything else is in **Filter**: account, home, fund, month, and **Show only** (No home
+yet, Ignored, Has a note, Has an open question; all but Ignored are offered only when a row has it). Rows still
+to explain are reached by See Them in the answer list and show as a chip.
+
+- **A row** has one button: Label, Change, or View when it is read only (a helper who may suggest: Suggest or
+  Change Suggestion). A suggested row also has Confirm. **Note or Ask** is beside it: a menu of Write a Note and
+  Ask Someone, or just the one the viewer may do. A note or an open question shows as a mark on the row.
+- **The form** is a panel on the right from 1200 px, in the answer list's place; below that it opens under the row. It
+  has kind, home (search), months, fund lines, category and note. **Add Line** splits, with the remainder live.
+  **Add a Home** and **Split Evenly** share a deposit across homes (`docs/spec-bank-history-import.md` §8).
+- **Ticking.** Each row has its box. Select all shown, Select All N, Label N Rows, Ask About N Rows, Split by Fund
+  and Clear Selection show only after a search, a one-payee filter or a tick; Tick by amount after the first two.
+- **Keys:** ↑/↓ rows, Enter opens, Space ticks, `h` home, `c` category, ⌘Enter saves and moves on.
+
+**Summary**, one page with Go to links:
+
+1. Download PDF, Download Summary CSV, See Where the Money Went, Close Year; "From bank statements. Not
+   reviewed."; the start of your books; each account's rows labelled, with **Rows for QuickBooks**.
+2. **The year's figures:** per account and month (opening, in, out, closing, proof); per fund and category; loans; the
+   fund figures card with **Ask for an Adjustment** per fund.
+3. **Homes:** the grid (§7.3), with Bring Forward Balances and Post Paid-Ahead Credits.
+4. **Compare with your old records:** paste or upload, the table (§8.2), the foot.
+
+**Setup**, never for a helper: **Rates** (the rate list, Add Rate, Suggest From Payments), then **What owners
+see** (months shared one at a time, and owners' messages). The Setup tab counts the messages that need an answer
+**in the year on screen**, and a line at its top goes to them. Another year's messages count only once that year is
+chosen.
+
 **Money through another fund's account** (derived on read, nothing stored): a confirmed line whose
 fund is not its bank account's fund (else Operating) is marked on its row, "Paid from Operating
 checking ••1234" for money out, "Received in …" for money in. Transfers, paid ahead, Not ours and
@@ -859,54 +889,52 @@ principal are marked by the loan's fund (none: Operating), as the fund figures c
 them, and `past-<year>.csv` has the same words in its last column. The year summary PDF says only how many rows there are ("14 payments moved through
 another fund's account. The year's CSV lists them."). It is a note for reference, not a fault.
 
-**Homes**: the grid (§7.3), with **Bring Forward Balances** and **Post Paid-Ahead Credits**.
-**Rates**: the rate list, Add Rate, Suggest From Payments. **Compare**: paste or upload, the table
-(§8.2), the foot.
-
 ### 14.2 Phone, 375
 
 ```
-Past Years           2026 ▾
-From bank statements. Not reviewed.
-Operating ••6789
-812 of 1,040 rows labelled
-[ Unlabelled · 228 ]  [ Filters ]
-────────────────────────────
-Mar 3 · ZELLE FROM PAT LEE
-+$400.00
-Suggested: Unit 7 — same payee as Feb
-[ Confirm ]          [ Change ]
-────────────────────────────
-Mar 4 · DEPOSIT       +$5,600.00
-Not labelled          [ Label ]
+Past Years                 [⋯]  [Upload]
+[2023 ▾]  170 of 204 to do
+Rows · Summary · Setup
+11 to answer                     [Open]
+[Name, amount or date]  [Filter]
+────────────────────────────────
+Mar 3 · ZELLE FROM PAT LEE  +$400.00
+Suggested: Unit 7
+○ Suggested, not counted  [Confirm] [Note or Ask] [Change]
 ```
 
-One primary action per row, 44 px targets. **Label** opens a full-height sheet (kind, home, months,
-lines) with the remainder fixed at the bottom above **Save Lines**. Bulk selection, the column map
-and the Compare paste are desk only on the phone ("Open on a computer to map columns"); the
-summary, the grid and confirming suggestions work on the phone. Upload on the phone accepts OFX and a
-CSV whose account already has a column map.
+- The answer list is one line that opens (`spec-past-years-answer-list.md` §10). The views are inside Filter, and any
+  but All shows as a chip.
+- **Label** opens a full-height sheet with the remainder fixed at the bottom. Targets are 44 px.
+- Only on a computer: ticking, Earlier Records, the column map and the Compare paste. Upload takes OFX, PDFs and a
+  CSV whose account already has a column map.
+
+Between 768 and 1199 px the answer list is above the rows, held to 45% of the screen's height (70% with an item
+open).
 
 ### 14.3 States and copy
 
-- No start and no draft opening: "Set your start date first. Past Years holds what happened before it." → the opening record.
+- No start and no draft opening: "When do your books start?" with **Choose the Start Date** → the opening record.
 - Upload refused: "This statement does not add up: it starts at $12,400.00, its rows add $3,210.00,
   and it ends at $15,580.00 (−$30.00). The balance jumps after Mar 14."
-- A suggestion counts as unlabelled: "Suggested by the assistant · not counted until confirmed".
-- Closed year: read only, "Closed Feb 2, 2027 by Pat Lee".
+- A suggestion is not counted until a person confirms it: "Suggested, not counted".
+- Closed year: read only. No answer list; rows have View and Note or Ask.
+- A year from earlier records has no answer list, no charts, no Close Year and no Rows for QuickBooks.
+- Past Years switched off: "Past Years is off", with the button to turn it on for who may.
 
-### 14.4 Questions for you
+### 14.4 Questions about the rows
 
-The card and the other two panels are now one list: `spec-past-years-answer-list.md`.
+`core/shared/bank/past-questions.ts` (pure, no model call) finds them; they are shown as items of the one answer list
+(`AnswerList.vue`, `AnswerItem.vue`; `spec-past-years-answer-list.md`). Rows with lines, transfers and the bank's own
+interest and fees are never asked about.
 
-`core/shared/bank/past-questions.ts` (pure, no model call) and `PastBooks/Questions.vue`. Above the
-rows of an open year, for those who label (never a helper): one question at a time, the one covering
-the most money first, with its rows one press away. Rows with lines, rows in months shared with
-owners, transfers and the bank's own interest and fees are never asked about.
+**Rows in months shared with owners are asked about.** One with no label may be labelled once
+(`spec-finance-year-parts.md` §4.2), so it stays in the list, and "Owners already see …" says so before the press.
+Only Review with the Assistant leaves those months out.
 
 | Kind | Raised when | Answers |
 |---|---|---|
-| amount | 3+ deposits of one amount of $100 or more that no past rate reads as dues or an assessment | Opens the rate form filled in: assessment (once, to the special assessment fund when there is one) or monthly dues, from the earliest row's month |
+| amount | 3+ deposits of one amount of $100 or more that no past rate reads as dues or an assessment | Opens the rate form in Setup, filled in: assessment (once, to the special assessment fund when there is one) or monthly dues, from the earliest row's month |
 | assessment | 3+ rows of one amount the rates read as an assessment, naming a home or nobody | Labels them as suggested |
 | home | A named payer of money in with no suggested home | A home; other income; a loan; our own account |
 | payee | A payee of money out with nothing to confirm, on 2+ rows or $1,000+ | Category and vendor; a loan payment; our own account |
@@ -917,23 +945,22 @@ owners, transfers and the bank's own interest and fees are never asked about.
   a home answer also saves the payer's name.
 - A home answer reads each amount as a suggestion would (§6.4): dues, assessment or both. A misfit
   is left out.
-- "A loan" or "A loan payment" picks the loan and shows its split preview: money in is loan money
-  received, money out is interest and principal (`plan-loan-tracking.md` §4.3).
+- "A Loan" or "A Loan Payment" picks the loan and shows its split preview: money in is loan money
+  received, money out is interest and principal (`plan-loan-tracking.md` §4.3). Confirm All never takes one.
 - An assessment answer may save deposits with no home. The preview says how many; Confirm All still
   never does (D1).
-- **Ask Me Later** and **I Don't Know** put the question away until the page is left.
-- **Undo:** Show Them lists the rows just labelled; Clear Label on each removes it. The payer's saved
-  name stays, so those rows are then suggested for that home.
+- **Ask Me Later** and **I Don't Know** put the item away until the page is left.
+- **Undo:** Show Them lists the rows just labelled; Clear Label on each removes it, except in a month owners see.
+  The payer's saved name stays, so those rows are then suggested for that home.
 - The year's read sends `charges` (each home's past bills) to those who label an open year, and each
   fund's `kind`.
 
-**Say it in a sentence** (Q3, `past-say.ts`, `POST say`). A box on the card, for who may review with
+**Say it in a sentence** (Q3, `past-say.ts`, `POST say`). A box in the answer list, for who may review with
 the Assistant (admin, Treasurer, Secretary, with the assistant on). "Jane pays for unit 312" fills
 the answer in and shows the same preview; nothing is saved until Label N Rows.
 
-- The screen sends the sentence (300 characters) and up to 40 open questions, the one on screen
-  first, as kind and row ids. The server rebuilds each from its own rows. A sentence may answer any
-  of them; the card moves to it.
+- The screen sends the sentence (300 characters) and up to 40 items, the open one first, as kind and row ids.
+  The server rebuilds each from its own rows. A sentence may answer any of them; the list moves to it.
 - The model reads stripped words, homes with owners and payer names, and vendors, all under short
   keys. It answers one tool call, taking only an answer that question offers: home, vendor and
   category, loan, our own account, other income, yes to an assessment, or for a repeated amount the
@@ -959,14 +986,13 @@ All in `app/components/PastBooks/`. Nothing in `components/ui` changes.
 |---|---|---|
 | `open-questions.ts` | Types of the route's answer; the pure words and grouping below | — |
 | `use-open-questions.ts` | One store, made in `Worksheet.vue` and passed as `:store`: `answer`, `failed`, `load()`, `replace(question)`, `drafts`, `kept` | — |
-| `QuestionsWaiting.vue` | "Waiting for you" | `ios-card p-4 space-y-3`, as `Questions.vue` |
+| `QuestionsWaiting.vue` | "Waiting for you" | `ios-card p-4 space-y-3` |
 | `QuestionList.vue` | "Open questions" | `ios-card p-4 sm:p-6 space-y-4`, as `Helpers.vue` |
 | `QuestionCard.vue` | One question, its buttons and its forms. The same card in both lists and in a row's Notes panel (`compact`) | `AppButton`, `AppTextarea`, `Label`, native `<select>`, `useSaving` |
 | `QuestionKept.vue` | Words that could not be saved | `ios-card card-attention p-4` |
 | `AskForm.vue` | Ask a Question, and a follow-up | `AppBottomSheet`, `:detents="['large']"` |
 
-`Questions.vue` (§14.4) stays. Its title becomes "Help label these rows" (D9) and its count
-"{n} left · most money first".
+The answer list (§14.4) is a different thing: it asks the person labelling about rows, and puts nothing to anyone.
 
 #### Reading
 
@@ -980,15 +1006,14 @@ All in `app/components/PastBooks/`. Nothing in `components/ui` changes.
 
 #### Order on the page
 
-Header → helper banner → failed line → kept words → **Waiting for you** → **Open questions** → Helpers →
-start line and the rest, as today. While Open questions is open, Waiting for you is not drawn: its
+Header → helper banner → failed line → kept words → **Waiting for you** or **Open questions** → Helpers →
+Statements and Accounts → year bar → sections. While Open questions is open, Waiting for you is not drawn: its
 questions are in that list, so none shows twice there. These sections also show when there is no start date or
 no past year yet.
 
-#### Header button
+#### In the ⋯ menu
 
-"Open Questions · 5", just before **Helpers**: `variant="ghost" size="sm"`, `aria-expanded`,
-`data-testid="questions-toggle"`. The number is every question not closed; at zero it reads "Open
+"Open Questions · 5", after **Helpers**, `data-testid="questions-toggle"`. The number is every question not closed; at zero it reads "Open
 Questions". Shown when `ready` and the viewer is not a helper (`!helperView`). It opens the section in
 the page, as Helpers does. Opening moves focus to the section's heading (`tabindex="-1"`).
 
@@ -1150,8 +1175,8 @@ from an open form does the same.
 
 #### On a row (OQ.5)
 
-- **Ask**: `AppButton size="sm" variant="ghost"`, just before **Notes**, `min-h-11` on a phone,
-  `aria-label="Ask about {date}, {name}"`. Shown when `ready`, `canAsk` and the year is not earlier
+- **Ask Someone**, in the row's **Note or Ask** menu (`NoteOrAsk.vue`), or an **Ask** button for someone who
+  cannot leave notes. `min-h-11` on a phone, `aria-label` with the date and name. Shown when `ready`, `canAsk` and the year is not earlier
   records (`source !== 'reference_ledger'`). It works in a closed year and on a locked row.
 - **Mark**, beside "2 notes", same style: "Question for Sam Ortiz", "Question for you", or "Sam Ortiz
   answered". Two or more not closed: "2 open questions". Closed ones leave no mark.
@@ -1163,8 +1188,8 @@ from an open form does the same.
 
 **Ticked rows.** In the bar, after Label: **Ask About 4 Rows** (outline, `size="sm"`). Over 100 ticked it
 is disabled and the bar adds "Ask about 100 rows or fewer." After the question is saved the ticks are
-cleared. An open year ticks as today. In a **closed year** an asker on the desk may now tick, every row,
-and the bar shows only Select all shown, the count, Ask About N Rows and Clear Selection: no labelling,
+cleared. An open year ticks as today. In a **closed year** an asker on the desk may tick every row,
+and once one is ticked the bar shows only Select all shown, the count, Ask About N Rows and Clear Selection: no labelling,
 no Split by Fund, no Tick by amount, and the label form never docks. No ticking on a phone.
 
 **See the Rows.** Goes to Rows, view All, clears the filters and sets `only` to the `here` rows. Rows in
@@ -1175,7 +1200,7 @@ gate already reads): the one route change in OQ.5, with its test. Changing year 
 **The `only` chip** takes its words from what set it, in `onlyText`: labelling "Rows you just labelled";
 a question "Question: {first 40 characters}", with "…" when cut. Clearing `only` clears `onlyText`.
 
-**View** `question`, "Has an open question", after `notes` in `VIEWS` and in `VIEWS_WHEN_ANY`. Keeps a row
+**Show only** `question`, "Has an open question", in `SHOWS` (in Filter), offered when a row has one. Keeps a row
 whose `questions` is not empty.
 
 #### A link to one question
@@ -1207,16 +1232,15 @@ target is in `[data-question-card]`. Targets are 44 px on a phone. No state is s
 
 #### Widths
 
-- **375:** one column. Card buttons wrap; the form's buttons sit on the right. The header's buttons wrap as
-  today. Ask is a full-height sheet. No ticking.
+- **375:** one column. Card buttons wrap; the form's buttons sit on the right. Ask is a full-height sheet. No ticking.
 - **1280:** the same sections across the page; text columns and forms are at most `max-w-2xl`. In the ask
-  dialog Year and Account share a row. Nothing is docked beside the rows.
+  dialog Year and Account share a row. The questions are never beside the rows.
 
 #### What each person sees
 
 | | Asker | Rest of the board, bookkeeper, admitted manager | Helper |
 |---|---|---|---|
-| Open Questions button and list | Yes | Yes, no Ask, Close or Ask Someone Else | No |
+| Open Questions in the ⋯ menu, and its list | Yes | Yes, no Ask, Close or Ask Someone Else | No |
 | Waiting for you | Put to them, answers to theirs, and answers whose asker can no longer ask | Put to them | Put to them |
 | Ask on rows | Yes | No | No |
 | Row mark, Notes panel | Every question | Every question | Only their own |
@@ -1272,7 +1296,7 @@ OQ.4: loading, not ready and failed draw no section and never hide the years; ca
 waits; the list grouped by person; ended access shows both ways on; a helper sees no button and no
 people read is made; each refusal reason keeps the words (form or `QuestionKept`) and the next save sends
 the new `version`; parking a question for Helpers brings it back with the person chosen.
-OQ.5: `VIEWS` keeps open and answered, not closed; ticked rows send those ids; a closed year ticks but
+OQ.5: the `question` Show only keeps open and answered, not closed; ticked rows send those ids; a closed year ticks but
 never docks the label form; the chip names what set it; a removed row shows its words; rows in two years.
 
 ---
