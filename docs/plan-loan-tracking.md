@@ -8,7 +8,8 @@ Other" (`spec-bank-history-import.md` F18). Every name and figure here is made u
 **Run by a Sonnet conductor that hands each package to a nested session** (§12). Never Fable. Start with the
 first sentence in [prompts/loan-tracking-conductor.md](prompts/loan-tracking-conductor.md).
 
-**Status:** run 1 done and gate A passed on 2026-12-31. The schema is applied. Run 2 under way.
+**Status:** run 1 done and gate A passed on 2026-12-31. The schema is applied. Run 2
+done on local `main` the same day, not pushed or deployed (§13).
 
 **Aim:** a board records a bank loan once, says which bank rows belong to it, and can always see what
 is owed, what it costs and when it ends. Principal is never counted as spending. Interest and fees are.
@@ -502,7 +503,7 @@ named sections. The two big specs are about 40,000 tokens together, so nobody re
 | **LN.8** | Opus | Fund balances and the ledger: L38 to L40, `5120`, the opening entry, the cash report, R-L11, rules version 2 | §5.5; `spec-fund-ledger.md` §2, §4.0, L18, L28, L29, §7, §8; `spec-month-close.md` §6.3 | A worked example per rule, zero in every fund. Rebuild twice gives the same ledger. Fund balance equals bank after draw, payment and paydown, also across funds. The cash report ties to cash. A loan already entered by hand stops the save. A community with no loan rebuilds to the same lines | Done `223f92f1`, merged `59fc1f1f` |
 | **LN.9** | Sonnet | Warnings and the Finances line | §7 | Each warning just before, on and after its limit. An old balance says "can't check", never fine. Owners get none | Done `6b3e8273`. Not yet seen |
 | **LN.10** | Sonnet | Upload the lender's list of payments as a CSV; the pledged-assessments reminder; the budget page's principal note (D9); the loan page's assessments comparison (§9); the guide and release notes | §4.3, §7, §9 | A list that does not add up is refused with the row. Uploading a new list keeps confirmed splits. No em dash or accounting word from §6.3's list on screen | Done `24c3f0c5`. Not yet seen |
-| **LN.11** | Opus | Review of the whole for leaks and double counting, the full test suite and typecheck, `check:books`, and a walk as admin, Treasurer, director, bookkeeper, helper and owner through §2's example | §2, §4, §5, §6.2 | Everything passes, the example ends at $430,136.89, and the owner finds nothing they should not | |
+| **LN.11** | Opus | Review of the whole for leaks and double counting, the full test suite and typecheck, `check:books`, and a walk as admin, Treasurer, director, bookkeeper, helper and owner through §2's example | §2, §4, §5, §6.2 | Everything passes, the example ends at $430,136.89, and the owner finds nothing they should not | Done `5827f2ac`, `0569998f`, `8fe061b5` |
 
 **Why LN.8 comes before LN.7.** Without LN.8, fund balances would miss loan money recorded after the books
 start. Building it first means no button has to be hidden, and LN.4's refusal covers the gap.
@@ -715,7 +716,7 @@ requests until Peter has looked. `8fe061b5` fixes both loan pages saying "Unauth
 confirmed on the list only. The example ends at $430,136.89. Two "Walk" loans, their rows, expenses and a
 vendor are still in `payments-test`.
 
-**S9, part done and on hold (2026-12-31).** LN.11 `5827f2ac`, `0569998f`, `8fe061b5`. Typecheck and eslint
+**S9 is in (2026-12-31).** LN.11 `5827f2ac`, `0569998f`, `8fe061b5`. Typecheck and eslint
 pass. Full suite: 17,904 pass and 3 fail, in `my-account-route` and `payment-notify`; both files pass with the
 clock set to Dec 15, so the date breaks them, not the loans. `check:books` was run on `payments-test` only:
 rule 23 fails on 198 items, the ones seen being uploaded rows dated after the books start.
@@ -734,8 +735,15 @@ ends at $430,136.89 and matches the lender. Undo, a second press and a removed r
 changes; bookkeeper and director read only; owner and a manager without the grant are refused; the owner's
 card shows only once switched on. Not walked: the past books helper.
 
-**On hold:** Directus returned 502 twice, both times around the walk's requests. The cause is not known. The
-live site shares that server, so nothing more is sent to it until Peter says so. **Left:** every loan screen at
-375 and 1280 (the `8fe061b5` fix was seen on the list only), and removing the walk's data from `payments-test`:
-the "Walk" loans with their entries, terms, expenses and bank rows, and the vendor "Walk First Harbor Bank".
-"Walk roof loan" is switched on for owners there.
+**Screens (S9), after Peter said to go on:** the list, the four-step form, the loan's page, the payment, draw,
+statement and terms sheets, the split, Finances for the board and for an owner, and an owner opening a loan's
+address all fit and work at 375 and 1280. Record for a Loan was walked at 1280 only: on a phone the Bank page
+says to match on a computer. The walk's data is removed from `payments-test` and its Reserve is back to $730.
+Lines the walk wrote to the audit log stay.
+
+**Directus:** it returned 502 twice during the walk, each time just after four sign-ins at once. The cause is
+not known. The rest of the walk, one sign-in and one page at a time, ran with no fault.
+
+**Left:** the past books helper was not walked (the refusal is covered by a test); the fund ledger was not
+walked with a loan, as `payments-test` keeps none; three date-bound tests outside the loans; rule 23 in
+`payments-test`; and, after a deploy, `pnpm ledger:rebuild` for each community with a ledger.
