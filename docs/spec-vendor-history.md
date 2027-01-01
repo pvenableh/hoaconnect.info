@@ -37,6 +37,10 @@ All three collections are server token only.
   is for one with no payment in the books.
 - Connecting a payment changes no figure and no label in Finances.
 
+- A project lists its proposals and contracts on its Overview (admin project page,
+  `projectRecords`), for those who may read a vendor's page. A project file that is
+  the same document is not listed there a second time; the Files tab still has it.
+
 ## Who
 
 Read by admins and board seats, written by admins (`vendor-history.ts`). A file

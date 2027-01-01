@@ -11,7 +11,7 @@ import { failureReason } from "#core/shared/failure-reason";
 import { formatDay } from "#core/shared/ledger/entries";
 import { webLink } from "#core/shared/projects/figures";
 import type { VendorProfile } from "#core/server/utils/vendor-history";
-import { AMOUNT_PER_LABELS, RECORD_KIND_LABELS, RECORD_OUTCOME_LABELS, REFERENCE, STANDING_LABELS, hasOutcome, totalsOf, type VendorContact, type VendorPayment, type VendorRecord } from "#core/shared/vendors/history";
+import { OUTCOME_TONES, RECORD_KIND_LABELS, RECORD_OUTCOME_LABELS, REFERENCE, STANDING_LABELS, hasOutcome, priceOf, totalsOf, type VendorContact, type VendorPayment, type VendorRecord } from "#core/shared/vendors/history";
 
 definePageMeta({ middleware: ["admin", "subscription"], layout: "auth" });
 
@@ -90,16 +90,14 @@ function openPayments(r: VendorRecord) {
   paymentsOpen.value = true;
 }
 
-const TONE = { unknown: "neutral", open: "info", accepted: "good", declined: "neutral" } as const;
 const SECTIONS = [
   { key: "agreements", title: "Proposals and Contracts", empty: "No proposals or contracts yet." },
   { key: "papers", title: "Other Documents", empty: "" },
 ] as const;
 const recordsIn = (key: string) => (data.value?.records ?? []).filter((r) => hasOutcome(r.kind) === (key === "agreements"));
-const price = (r: VendorRecord) => (r.amount == null ? null : `${money(r.amount)}${r.amountPer === "once" ? "" : ` ${AMOUNT_PER_LABELS[r.amountPer].toLowerCase()}`}`);
 const term = (r: VendorRecord) =>
   r.startsOn && r.endsOn ? `${formatDay(r.startsOn)} to ${formatDay(r.endsOn)}` : r.endsOn ? `Ends ${formatDay(r.endsOn)}` : r.startsOn ? `From ${formatDay(r.startsOn)}` : null;
-const meta = (r: VendorRecord) => [RECORD_KIND_LABELS[r.kind], r.datedOn ? formatDay(r.datedOn) : null, price(r), term(r)].filter(Boolean).join(" · ");
+const meta = (r: VendorRecord) => [RECORD_KIND_LABELS[r.kind], r.datedOn ? formatDay(r.datedOn) : null, priceOf(r), term(r)].filter(Boolean).join(" · ");
 const paidUnder = (r: VendorRecord) => {
   const mine = (data.value?.payments ?? []).filter((p) => r.payments.includes(p.id));
   const t = totalsOf(mine);
@@ -180,11 +178,11 @@ const years = computed(() => {
               <li v-for="r in recordsIn(s.key)" :key="r.id" class="px-4 py-3 space-y-1.5" data-testid="vendor-record">
                 <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <h3 class="type-body break-words">{{ r.title }}</h3>
-                  <AppStatusDot v-if="hasOutcome(r.kind)" :tone="TONE[r.outcome]" :label="RECORD_OUTCOME_LABELS[r.outcome]" />
+                  <AppStatusDot v-if="hasOutcome(r.kind)" :tone="OUTCOME_TONES[r.outcome]" :label="RECORD_OUTCOME_LABELS[r.outcome]" />
                 </div>
                 <p class="type-meta">{{ meta(r) }}</p>
                 <p v-if="r.summary" class="text-sm whitespace-pre-line">{{ r.summary }}</p>
-                <p v-if="r.project" class="text-sm">For <NuxtLink :to="buildOrgPath(`/projects/${r.project.id}`)" class="underline">{{ r.project.title }}</NuxtLink></p>
+                <p v-if="r.project" class="text-sm">For <NuxtLink :to="buildOrgPath(`/admin/projects/${r.project.id}`)" class="underline">{{ r.project.title }}</NuxtLink></p>
                 <p v-if="r.payments.length" class="type-meta tabular-nums" data-testid="record-paid">{{ paidUnder(r) }}</p>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                   <a v-if="r.file" :href="recordFile(r)" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center underline sm:min-h-0" data-testid="record-open">Open document</a>
@@ -200,7 +198,7 @@ const years = computed(() => {
         <section v-if="data.projects.length" class="space-y-2" aria-label="Projects">
           <h2 class="type-card px-4">Projects</h2>
           <AppGroupedList>
-            <AppGroupedRow v-for="p in data.projects" :key="p.id" :title="p.title" :meta="p.role ?? undefined" :to="buildOrgPath(`/projects/${p.id}`)" />
+            <AppGroupedRow v-for="p in data.projects" :key="p.id" :title="p.title" :meta="p.role ?? undefined" :to="buildOrgPath(`/admin/projects/${p.id}`)" />
           </AppGroupedList>
         </section>
 

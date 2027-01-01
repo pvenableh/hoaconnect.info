@@ -60,6 +60,12 @@ export interface VendorRecord {
   payments: string[];
 }
 
+/** A proposal or contract as its project shows it. */
+export interface ProjectRecord extends VendorRecord {
+  vendor: { id: string; label: string };
+  fileSize: number | null;
+}
+
 export interface VendorPayment {
   /** `row:<id>` for a past bank row, `expense:<id>` for an expense. */
   id: string;
@@ -79,6 +85,14 @@ export function standingOf(v: { status?: string | null; paid?: boolean; records?
   if (v.status !== REFERENCE || v.paid || records.some((r) => r.outcome === "accepted")) return "hired";
   return records.some((r) => r.kind === "proposal") ? "quoted" : "contact";
 }
+
+const money = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: Number.isInteger(n) ? 0 : 2 });
+/** "$150 a month", "$900", or null with no price on it. */
+export const priceOf = (r: Pick<VendorRecord, "amount" | "amountPer">): string | null =>
+  r.amount == null ? null : `${money(r.amount)}${r.amountPer === "once" ? "" : ` ${AMOUNT_PER_LABELS[r.amountPer].toLowerCase()}`}`;
+
+/** The dot beside each outcome. */
+export const OUTCOME_TONES = { unknown: "neutral", open: "info", accepted: "good", declined: "neutral" } as const;
 
 const cents = (n: number) => Math.round(n * 100);
 /** Paid to them and received from them, in dollars. */

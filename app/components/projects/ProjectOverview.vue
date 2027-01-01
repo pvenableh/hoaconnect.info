@@ -12,9 +12,10 @@ import { failureReason } from "#core/shared/failure-reason";
 import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
 import { eventsByKind, paidByVendor, spendOverTime } from "#core/shared/projects/figures";
 import { projectCost, type ProjectPayment } from "#core/shared/projects/payments";
+import type { ProjectRecord } from "#core/shared/vendors/history";
 import { dollars } from "./dollars";
 
-const props = defineProps<{ project: ProjectRow; orgId: string; canConnect?: boolean }>();
+const props = defineProps<{ project: ProjectRow; orgId: string; canConnect?: boolean; linkVendors?: boolean }>();
 const emit = defineEmits<{ changed: []; "open-step": [stepId: string | null]; files: [] }>();
 
 const { buildOrgPath } = useOrgNavigation();
@@ -72,7 +73,13 @@ async function disconnect(p: ProjectPayment) {
 }
 
 const FILES = 6;
-const files = computed(() => (props.project.files ?? []).map(projectFileOut).filter((f): f is ProjectFile => !!f));
+const allFiles = computed(() => (props.project.files ?? []).map(projectFileOut).filter((f): f is ProjectFile => !!f));
+/** A document under Proposals and Contracts is not listed again here (the same file, to the byte); the Files tab still has it. */
+const proposals = ref<ProjectRecord[]>([]);
+const files = computed(() => {
+  const shown = new Set(proposals.value.map((r) => r.fileSize).filter(Boolean));
+  return allFiles.value.filter((f) => !f.filesize || !shown.has(f.filesize));
+});
 </script>
 
 <template>
@@ -134,6 +141,8 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
         <ProjectsVendorChips :project-id="String(project.id)" :vendors="project.vendors" :paid="vendorPaid" :can-write="true" @changed="emit('changed')" />
       </section>
 
+      <ProjectsProjectProposals :project-id="String(project.id)" :org-id="orgId" :link-vendors="linkVendors" @loaded="proposals = $event" />
+
       <section v-if="payments.length || offersConnect" class="ios-card p-4 lg:p-5" aria-labelledby="project-payments" data-testid="project-payments">
         <div class="flex items-center justify-between gap-3">
           <h2 id="project-payments" class="type-card">Payments</h2>
@@ -160,9 +169,9 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
       <section class="ios-card p-4 lg:p-5" aria-labelledby="project-papers">
         <div class="flex items-center justify-between gap-3">
           <h2 id="project-papers" class="type-card">Files</h2>
-          <ActionButton link variant="primary" class="text-xs" @click="emit('files')">{{ files.length > FILES ? `See All ${files.length}` : files.length ? "Manage" : "Add" }}</ActionButton>
+          <ActionButton link variant="primary" class="text-xs" @click="emit('files')">{{ files.length > FILES ? `See All ${allFiles.length}` : allFiles.length ? "Manage" : "Add" }}</ActionButton>
         </div>
-        <p v-if="!files.length" class="mt-1 text-sm t-text-muted">Keep the contract, invoices and warranty here.</p>
+        <p v-if="!files.length" class="mt-1 text-sm t-text-muted">{{ allFiles.length ? "Its files are listed under Proposals and Contracts." : "Keep the contract, invoices and warranty here." }}</p>
         <ul v-else class="mt-2 space-y-1.5">
           <li v-for="f in files.slice(0, FILES)" :key="f.id">
             <a :href="f.url" target="_blank" rel="noopener" class="flex items-start gap-2 text-sm t-text hover:underline">

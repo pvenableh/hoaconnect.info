@@ -104,6 +104,33 @@ it("says where each vendor stands", async () => {
   expect(vendors[V.theirs]).toBeUndefined();
 });
 
+describe("a project's proposals and contracts", () => {
+  const P = uuid(8201);
+  beforeEach(() => {
+    const of = (r: object) => ({ organization: ORG, project: P, kind: "proposal", outcome: "declined", ...r });
+    state.db.vendor_records = [
+      of({ id: "a", vendor: { id: V.bid, company: "Bid Co" }, title: "Old", dated_on: "2023-01-01", amount: "900" }),
+      of({ id: "b", vendor: { id: V.bid, company: "Bid Co" }, title: "New", dated_on: "2024-01-01" }),
+      of({ id: "c", vendor: { id: V.lift, company: "Lift Co" }, title: "Done", kind: "contract", outcome: "accepted", file: { id: "f", filename_download: "c.pdf", filesize: "123" } }),
+      of({ id: "d", vendor: { id: V.lift, company: "Lift Co" }, title: "Bill", kind: "invoice" }),
+      of({ id: "e", vendor: { id: V.lift, company: "Lift Co" }, title: "Elsewhere", project: uuid(8202) }),
+      of({ id: "f", organization: OTHER, vendor: { id: V.theirs, company: "Theirs" }, title: "Theirs" }),
+    ];
+  });
+  it("lists this project's, what went ahead first, then the newest", async () => {
+    const { records } = await api.projectRecords(e(), ORG, P);
+    expect(records.map((r) => r.id)).toEqual(["c", "b", "a"]);
+    expect(records[0]).toMatchObject({ vendor: { id: V.lift, label: "Lift Co" }, fileSize: 123 });
+  });
+  it("is the board's, and empty before the schema is there", async () => {
+    state.who = PERSONAS.owner;
+    await expect(api.projectRecords(e(), ORG, P)).rejects.toMatchObject({ statusCode: 403 });
+    state.who = PERSONAS.admin;
+    state.notReady = true;
+    expect(await api.projectRecords(e(), ORG, P)).toEqual({ records: [] });
+  });
+});
+
 describe("writing", () => {
   it("adds a person, and refuses a blank name or a bad email", async () => {
     await api.saveContact(e(), ORG, V.lift, { name: " Pat  Diaz ", phone: "305" });

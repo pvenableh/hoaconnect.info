@@ -20,8 +20,8 @@ import { fileKindLabel } from "#core/shared/bank/transaction-files";
 import { vendorLabel } from "#core/shared/finance/vendors";
 import { RECORD_FILE_MARKS } from "#core/shared/records/files";
 import {
-  REFERENCE, hasOutcome, isAmountPer, isOutcome, isRecordKind, standingOf, totalsOf,
-  type RecordKind, type Standing, type VendorContact, type VendorPayment, type VendorRecord,
+  RECORD_KINDS, REFERENCE, hasOutcome, isAmountPer, isOutcome, isRecordKind, standingOf, totalsOf,
+  type ProjectRecord, type RecordKind, type Standing, type VendorContact, type VendorPayment, type VendorRecord,
 } from "#core/shared/vendors/history";
 
 const MAX_BYTES = 4 * 1024 * 1024;
@@ -218,6 +218,34 @@ export async function vendorProfile(event: H3Event, orgId: string, id: string) {
   };
 }
 export type VendorProfile = Awaited<ReturnType<typeof vendorProfile>>;
+
+// ── One project ─────────────────────────────────────────────────────────────
+
+const AGREEMENTS = RECORD_KINDS.filter(hasOutcome);
+
+/**
+ * The proposals and contracts kept for one project, what went ahead first, then
+ * the newest. The same readers as the vendor page: the project page is open to
+ * people who may not see what was quoted.
+ */
+export async function projectRecords(event: H3Event, orgId: string, projectId: string): Promise<{ records: ProjectRecord[] }> {
+  await readGate(event, orgId);
+  if (!vendorHistoryReady() || !projectId) return { records: [] };
+  const { records } = (await readItemsBatch({
+    records: {
+      collection: "vendor_records",
+      fields: [...RECORD_FIELDS, "file.filesize", "vendor.id", "vendor.company", "vendor.name"],
+      filter: { organization: { _eq: orgId }, project: { _eq: projectId }, kind: { _in: AGREEMENTS } },
+      limit: -1,
+    },
+  })) as Record<string, any[]>;
+  const first = (r: ProjectRecord) => (r.outcome === "accepted" ? 0 : 1);
+  return {
+    records: (records ?? [])
+      .map((r) => ({ ...recordOut(r, []), vendor: { id: String(bankRefId(r.vendor)), label: vendorLabel(r.vendor) }, fileSize: Number(r.file?.filesize) || null }))
+      .sort((a, b) => first(a) - first(b) || (b.datedOn ?? "").localeCompare(a.datedOn ?? "") || a.title.localeCompare(b.title)),
+  };
+}
 
 // ── Writing ─────────────────────────────────────────────────────────────────
 
