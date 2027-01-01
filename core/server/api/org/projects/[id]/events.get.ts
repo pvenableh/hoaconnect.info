@@ -1,4 +1,5 @@
 import { readItems } from "@directus/sdk";
+import { liveFieldsOf } from "#core/server/utils/directus-graphql";
 
 /** List a project's events (milestones/phases) in timeline order. */
 export default defineEventHandler(async (event) => {
@@ -28,6 +29,8 @@ export default defineEventHandler(async (event) => {
         { depends_on: ["id", "title"] },
         { tasks: ["id", "status", "title"] },
         { spawned_projects: ["id", "title", "status"] },
+        { files: ["id", { directus_files_id: ["id", "filename_download"] }] },
+        ...(liveFieldsOf("hoa_project_events", ["meeting"]) as "meeting"[]),
       ],
       sort: ["sort", "event_date"],
       limit: 200,
@@ -37,5 +40,5 @@ export default defineEventHandler(async (event) => {
   const list = (rows || []) as Record<string, any>[];
   if (access.elevated) return list;
   // Members never see cost, the approver's note, or the live link expiry.
-  return list.map((r) => stripBudgetFields(r, [...EVENT_BUDGET_FIELDS, "approval_note", "approval_token_expires"]));
+  return list.map((r) => stripBudgetFields(r, [...EVENT_BUDGET_FIELDS, "approval_note", "approval_token_expires", "files", "meeting"]));
 });

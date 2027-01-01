@@ -33,6 +33,10 @@ export interface ProjectEventRow {
   tasks?: any[] | null;
   spawned_projects?: { id: string; title?: string; status?: string }[] | null;
   date_created?: string | null;
+  /** The meeting it was decided at: expanded on the project read, an id on the steps read. Staff only. */
+  meeting?: { id: string; title?: string | null; meeting_date?: string | null } | string | null;
+  /** Its papers, out of the project's files. Written as file ids. Staff only. */
+  files?: any[] | null;
 }
 
 export const EVENT_TYPE_META: Record<string, { label: string; icon: string }> = {

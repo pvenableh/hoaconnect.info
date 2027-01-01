@@ -14,7 +14,7 @@ import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { computeEndDate } from "#core/shared/projects/schedule";
-import { axisDay, stepAxis, stepDates, type Step, type StepState } from "#core/shared/projects/steps";
+import { axisDay, stepAxis, stepDates, todayInView, type Step, type StepState } from "#core/shared/projects/steps";
 import { barKeyAction, daysFromPixels, planBarMove, planBarResize, type BarPlan } from "#core/shared/projects/timeline";
 
 type Row = Step<ProjectEventRow>;
@@ -51,15 +51,17 @@ const hovered = ref<string | null>(null);
 const focused = ref<string | null>(null);
 const isLit = (id: string) => hovered.value === id || focused.value === id;
 
+/** Off for work that finished long ago: the years since would be most of the chart. */
+const showToday = computed(() => todayInView(props.steps, props.today));
 const todayLabel = computed(() => `Today, ${formatCalendarDay(props.today, { month: "short", day: "numeric" })}`);
 /** Compact: the row "Today" is drawn above; the steps' length puts it last, -1 draws none. */
 const todayAt = computed(() => {
-  if (!props.compact || !props.steps.some((s) => s.start)) return -1;
+  if (!props.compact || !showToday.value || !props.steps.some((s) => s.start)) return -1;
   return props.steps.filter((s) => s.start && s.start <= props.today).length;
 });
 
 // ── The chart ────────────────────────────────────────────────────────────────
-const axis = computed(() => stepAxis(props.steps, props.today));
+const axis = computed(() => stepAxis(props.steps, props.today, showToday.value));
 const paneWidth = ref(0);
 /** A short project spreads out to fill the pane; a long one scrolls. */
 const px = computed(() => Math.min(MAX_PX, Math.max(MIN_PX, paneWidth.value / axis.value.days)));
@@ -68,7 +70,7 @@ const width = computed(() => axis.value.days * px.value);
 const todayX = computed(() => (axisDay(axis.value, props.today) + 0.5) * px.value);
 
 /** The Mondays' dates, less one that "Today" would sit on top of. */
-const weekLabels = computed(() => axis.value.weeks.filter((w) => Math.abs((w.at + 0.5) * px.value - todayX.value) >= 30));
+const weekLabels = computed(() => axis.value.weeks.filter((w) => !showToday.value || Math.abs((w.at + 0.5) * px.value - todayX.value) >= 30));
 
 /** "December", "Dec" when only a few of its days are drawn, nothing for a sliver. */
 const monthLabel = (m: { label: string; days: number }) => {
@@ -131,7 +133,7 @@ async function measure() {
   if (scrolled) return;
   scrolled = true;
   await nextTick();
-  el.scrollLeft = Math.max(0, todayX.value - el.clientWidth / 3);
+  el.scrollLeft = !showToday.value ? 0 : Math.max(0, todayX.value - el.clientWidth / 3);
 }
 watch(paneRef, (el) => {
   observer?.disconnect();
@@ -297,6 +299,7 @@ const markName = (s: Row) =>
               :style="{ left: (w.at + 0.5) * px + 'px' }"
             >{{ w.label }}</span>
             <span
+              v-if="showToday"
               data-today-label
               class="absolute bottom-0 -translate-x-1/2 t-bg-elevated px-1 text-[11px] font-semibold leading-6 t-text"
               :style="{ left: todayX + 'px' }"
@@ -407,6 +410,7 @@ const markName = (s: Row) =>
                 :style="{ left: w.at * px + 'px' }"
               />
               <span
+                v-if="showToday"
                 data-today-line
                 class="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[var(--theme-text-primary)]"
                 :style="{ left: todayX + 'px' }"

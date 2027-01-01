@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { projectLanes } from "#core/shared/projects/lanes";
+import { longFinished, projectLanes } from "#core/shared/projects/lanes";
 
 const today = "2026-12-20";
 const paint = {
@@ -36,4 +36,10 @@ describe("projectLanes", () => {
     expect(projectLanes([{ id: "x", due_date: today, parent_event: { title: "Board vote" } }], today)[0]!.from).toBe("Board vote");
     expect(projectLanes([{ id: "x", due_date: today, parent_event: "e1" }], today)[0]!.from).toBeNull();
   });
+});
+
+it("calls a project long finished only when it is completed and well past", () => {
+  expect(longFinished({ status: "completed" }, "2023-05-25", "2027-01-01")).toBe(true);
+  expect(longFinished({ status: "completed" }, "2026-12-20", "2027-01-01")).toBe(false);
+  expect(longFinished({ status: "active" }, "2023-05-25", "2027-01-01")).toBe(false);
 });

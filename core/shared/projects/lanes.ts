@@ -4,7 +4,8 @@
  * as a single project's steps (./steps.ts), so a step sits on the same day in both.
  */
 import { parseDateOnly } from "./schedule";
-import { stepDates, stepSpan, type StepEventLike } from "./steps";
+import { addCalendarDays } from "./timeline";
+import { TODAY_ROOM_DAYS, stepDates, stepSpan, type StepEventLike } from "./steps";
 
 export interface LaneProjectLike {
   id: string;
@@ -42,6 +43,10 @@ export interface ProjectLane<P extends LaneProjectLike = LaneProjectLike> {
 }
 
 const day = (v: string | null | undefined) => (parseDateOnly(v) ? String(v).slice(0, 10) : null);
+
+/** Completed, and its last day well behind today: history, not something on the community's calendar now. */
+export const longFinished = (p: { status?: string | null }, end: string | null | undefined, today: string): boolean =>
+  p.status === "completed" && !!end && end.slice(0, 10) < addCalendarDays(today, -TODAY_ROOM_DAYS)!;
 
 /** The projects with a date anywhere, earliest first. One with none has no place on a calendar. */
 export function projectLanes<P extends LaneProjectLike>(projects: readonly P[], today: string): ProjectLane<P>[] {

@@ -153,6 +153,7 @@ const markClass = "relative h-auto p-0 text-xs font-medium after:absolute after:
         </p>
         <p v-if="row.bankNote" class="text-xs t-text-muted" data-testid="row-bank-note">{{ row.bankNote }}</p>
         <p v-if="summary" class="text-xs t-text-muted" data-testid="row-summary">{{ summary }}</p>
+        <p v-if="row.projects?.length" class="text-xs t-text-muted" data-testid="row-projects">For the project: {{ row.projects.map((p) => p.title).join(", ") }}</p>
         <p v-if="through" class="text-xs t-text-muted" data-testid="row-through">{{ through }}</p>
         <p v-if="reason" class="text-xs t-text-muted" data-testid="row-reason">{{ reason }}</p>
         <p v-if="waiting" class="text-xs t-text-muted" data-testid="row-who-confirms">{{ HELPER_CONFIRM_TEXT }}</p>

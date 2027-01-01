@@ -25,6 +25,16 @@ export interface TransactionFilesOptions {
   api: TransactionFilesApi;
   apply: boolean;
   log?: (line: string) => void;
+  /** Another change made the same way (scripts/lib/project-payments-fields.ts): its collections, and fields on ones that exist. */
+  collections?: readonly NewCollection[];
+  extraFields?: ReadonlyArray<{ collection: string; fields: () => FieldSpec[] }>;
+}
+
+export interface NewCollection {
+  collection: string;
+  icon: string;
+  note: string;
+  fields: () => FieldSpec[];
 }
 
 export interface TransactionFilesResult {
@@ -36,7 +46,7 @@ export const SERVER_ONLY_COLLECTIONS: readonly string[] = ["transaction_files", 
 
 // ── Field shapes ─────────────────────────────────────────────────────────────
 
-interface FieldSpec {
+export interface FieldSpec {
   field: string;
   type: string;
   schema?: Record<string, unknown>;
@@ -51,7 +61,7 @@ const pick = (field: string, note: string, pairs: ReadonlyArray<readonly [string
   schema: { is_nullable: false, default_value: fallback },
   meta: { interface: "select-dropdown", display: "labels", width: "half", note, options: { choices: pairs.map(([value, text]) => ({ value, text })) } },
 });
-const m2o = (field: string, to: string, note: string, onDelete: "SET NULL" | "CASCADE" = "SET NULL", required = false): FieldSpec => ({
+export const m2o = (field: string, to: string, note: string, onDelete: "SET NULL" | "CASCADE" = "SET NULL", required = false): FieldSpec => ({
   field,
   type: "uuid",
   schema: { is_nullable: !required },
@@ -75,17 +85,17 @@ const dateField = (field: string, special: "date-created" | "date-updated"): Fie
   schema: { is_nullable: true },
   meta: { special: [special], interface: "datetime", readonly: true, width: "half" },
 });
-const authorFields = (): FieldSpec[] => [
+export const authorFields = (): FieldSpec[] => [
   userField("user_created", "user-created"),
   dateField("date_created", "date-created"),
   userField("user_updated", "user-updated"),
   dateField("date_updated", "date-updated"),
 ];
-const organization = () => m2o("organization", "hoa_organizations", "The community.", "CASCADE", true);
+export const organization = () => m2o("organization", "hoa_organizations", "The community.", "CASCADE", true);
 
 // ── What is made ─────────────────────────────────────────────────────────────
 
-export const NEW_COLLECTIONS: ReadonlyArray<{ collection: string; icon: string; note: string; fields: () => FieldSpec[] }> = [
+export const NEW_COLLECTIONS: readonly NewCollection[] = [
   {
     collection: "transaction_files",
     icon: "attach_file",
@@ -116,7 +126,8 @@ export const NEW_COLLECTIONS: ReadonlyArray<{ collection: string; icon: string; 
 
 // ── The run ──────────────────────────────────────────────────────────────────
 
-export async function runTransactionFilesFields({ api, apply, log = console.log }: TransactionFilesOptions): Promise<TransactionFilesResult> {
+export async function runTransactionFilesFields({ api, apply, log = console.log, collections: newCollections = NEW_COLLECTIONS, extraFields = [] }: TransactionFilesOptions): Promise<TransactionFilesResult> {
+  const serverOnly = newCollections.map((c) => c.collection);
   const changes: string[] = [];
   const change = async (what: string, run: () => Promise<unknown>) => {
     changes.push(what);
@@ -137,13 +148,14 @@ export async function runTransactionFilesFields({ api, apply, log = console.log 
   const policies = await list("/policies?fields=id,name,admin_access&limit=-1");
   const policyName = (id: string | null) => policies.find((p) => String(p.id) === id)?.name ?? id ?? "public";
   const rules = (
-    await list(`/permissions?filter=${encodeURIComponent(JSON.stringify({ collection: { _in: [...SERVER_ONLY_COLLECTIONS] } }))}&fields=id,policy,collection,action&limit=-1`)
+    await list(`/permissions?filter=${encodeURIComponent(JSON.stringify({ collection: { _in: serverOnly } }))}&fields=id,policy,collection,action&limit=-1`)
   ).filter((r) => !policies.find((p) => String(p.id) === idOf(r.policy))?.admin_access);
 
-  const all = NEW_COLLECTIONS;
-  const made = new Set(NEW_COLLECTIONS.map((c) => c.collection));
+  const all = [...newCollections, ...extraFields];
+  const made = new Set(serverOnly);
   const needed = new Set<string>();
   const problems: string[] = [];
+  for (const { collection } of extraFields) if (!collections.has(collection)) problems.push(`${collection} does not exist`);
   for (const group of all) {
     for (const spec of group.fields()) {
       const current = fieldOf(group.collection, spec.field);
@@ -160,11 +172,11 @@ export async function runTransactionFilesFields({ api, apply, log = console.log 
   if (problems.length) throw new Error(`Stopped, nothing written:\n  ${problems.join("\n  ")}`);
 
   log(`\n🔒 Permissions`);
-  skip(`no policy rows on ${SERVER_ONLY_COLLECTIONS.join(", ")}, and none is made`);
+  skip(`no policy rows on ${serverOnly.join(", ")}, and none is made`);
 
   // ── Collections and fields ─────────────────────────────────────────────────
   log("\n📁 New collections");
-  for (const c of NEW_COLLECTIONS) {
+  for (const c of newCollections) {
     if (collections.has(c.collection)) skip(`collection ${c.collection} exists`);
     else {
       await change(`create collection ${c.collection} (no policy)`, () =>

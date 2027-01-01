@@ -1,5 +1,6 @@
 import { readItems, updateItem } from "@directus/sdk";
 import { computeEndDate } from "#core/shared/projects/schedule";
+import { stepLinksFrom } from "#core/server/utils/step-links";
 
 /** Update an event. Write access checked via its parent project's team. */
 export default defineEventHandler(async (event) => {
@@ -35,6 +36,9 @@ export default defineEventHandler(async (event) => {
     await requireInOrg("hoa_project_events", String(patch.depends_on), orgId, "Milestone not found");
   }
   if (patch.assigned_to) await requireOrgMembers(orgId, [String(patch.assigned_to)]);
+
+  const projectId = typeof ev.project === "string" ? ev.project : ev.project?.id;
+  Object.assign(patch, await stepLinksFrom(event, orgId, String(projectId ?? ""), body, id));
 
   // Recompute end_date whenever the start or duration shifts.
   const nextStart = "event_date" in body ? body.event_date : ev.event_date;

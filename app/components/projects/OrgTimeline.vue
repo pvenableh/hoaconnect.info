@@ -9,7 +9,7 @@
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { isProjectOverdue } from "#core/shared/home/team-queue";
-import { projectLanes } from "#core/shared/projects/lanes";
+import { longFinished, projectLanes } from "#core/shared/projects/lanes";
 import { axisDay, stepAxis, viewerDay } from "#core/shared/projects/steps";
 
 const emit = defineEmits<{ (e: "open", id: string): void }>();
@@ -34,13 +34,19 @@ const { data: projects, pending } = await useAsyncData(`org-timeline-${selectedO
 });
 
 const today = viewerDay();
-const lanes = computed(() => projectLanes((projects.value ?? []) as (ProjectRow & { events?: any[] })[], today));
+// Projects finished long ago would stretch the calendar over years: they stay on
+// the board and the list, unless they are all there is.
+const allLanes = computed(() => projectLanes((projects.value ?? []) as (ProjectRow & { events?: any[] })[], today));
+const recent = computed(() => allLanes.value.filter((l) => !longFinished(l.project, l.end, today)));
+const showToday = computed(() => recent.value.length > 0 || !allLanes.value.length);
+const lanes = computed(() => (showToday.value ? recent.value : allLanes.value));
+const older = computed(() => allLanes.value.length - lanes.value.length);
 const statusOf = (p: ProjectRow) => PROJECT_STATUS_META[(p.status as string) || "planning"] ?? PROJECT_STATUS_META.planning!;
 
 // ── The calendar ─────────────────────────────────────────────────────────────
 const paneRef = ref<HTMLElement | null>(null);
 const paneWidth = ref(0);
-const axis = computed(() => stepAxis(lanes.value, today));
+const axis = computed(() => stepAxis(lanes.value, today, showToday.value));
 const px = computed(() => Math.min(MAX_PX, Math.max(MIN_PX, paneWidth.value / axis.value.days)));
 const width = computed(() => axis.value.days * px.value);
 /** The middle of a day's column: lines, dots and today all sit on it. */
@@ -48,7 +54,7 @@ const xOf = (day: string) => (axisDay(axis.value, day) + 0.5) * px.value;
 const todayX = computed(() => xOf(today));
 
 /** The Mondays' dates, less one that "Today" would sit on top of. */
-const weekLabels = computed(() => axis.value.weeks.filter((w) => Math.abs((w.at + 0.5) * px.value - todayX.value) >= 30));
+const weekLabels = computed(() => axis.value.weeks.filter((w) => !showToday.value || Math.abs((w.at + 0.5) * px.value - todayX.value) >= 30));
 /** "December", "Dec" when only a few of its days are drawn, nothing for a sliver. */
 const monthLabel = (m: { label: string; days: number }) => {
   const room = m.days * px.value;
@@ -65,7 +71,7 @@ async function measure() {
   if (scrolled) return;
   scrolled = true;
   await nextTick();
-  el.scrollLeft = Math.max(0, todayX.value - el.clientWidth / 3);
+  el.scrollLeft = !showToday.value ? 0 : Math.max(0, todayX.value - el.clientWidth / 3);
 }
 watch(paneRef, (el) => {
   observer?.disconnect();
@@ -156,6 +162,7 @@ const hovered = ref<string | null>(null);
                 :style="{ left: (w.at + 0.5) * px + 'px' }"
               >{{ w.label }}</span>
               <span
+                v-if="showToday"
                 class="absolute bottom-0 -translate-x-1/2 t-bg-elevated px-1 text-[11px] font-semibold leading-6 t-text"
                 :style="{ left: todayX + 'px' }"
               >Today</span>
@@ -206,6 +213,7 @@ const hovered = ref<string | null>(null);
                   :style="{ left: w.at * px + 'px' }"
                 />
                 <span
+                  v-if="showToday"
                   data-today-line
                   class="absolute inset-y-0 w-0.5 -translate-x-1/2 bg-[var(--theme-text-primary)]"
                   :style="{ left: todayX + 'px' }"
@@ -216,6 +224,9 @@ const hovered = ref<string | null>(null);
         </div>
       </div>
     </div>
+    <p v-if="older" class="mt-2 px-1 text-sm t-text-muted" data-testid="timeline-older">
+      {{ older === 1 ? "1 project that finished earlier is" : `${older} projects that finished earlier are` }} on the Board and List.
+    </p>
   </div>
 </template>
 

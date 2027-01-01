@@ -33,6 +33,7 @@ import { addMonths, duesPerBill, monthsBetween, owedTable, pastRateOf } from "#c
 import { chargesByHome } from "#core/shared/bank/past-charges";
 import { overridesOf } from "#core/server/utils/past-rate-routes";
 import { PAYMENT_NAME_FIELDS, partyUnitLabel, partyVendorLabel, paymentNameFacts } from "#core/server/utils/payment-names";
+import { projectPaymentsReady } from "#core/server/utils/project-payments";
 import { isSchemaMissing } from "#core/server/bank/sync";
 import { homeOfSender, isPastLink, type HomeAnswer, type HomePerson } from "#core/shared/bank/past-homes";
 
@@ -64,6 +65,8 @@ export default defineEventHandler(async (event) => {
       // The payee memory rides in this batch: one more spec, no more requests (spec §6.3).
       memory: memorySpec(orgId),
       ...(helpersReady() ? { notes: { collection: "past_row_notes", fields: [...ROW_NOTE_FIELDS], filter: org, sort: ["date_created"], limit: -1 } } : {}),
+      // The project a payment was for (docs/spec-project-story.md): not a helper's to see.
+      ...(seesLoans && projectPaymentsReady() ? { projects: { collection: "project_payments", fields: ["row", "project.id", "project.title"], filter: { ...org, row: { _nnull: true } }, limit: -1 } } : {}),
       units: { collection: "hoa_units", fields: [...UNIT_FACT_FIELDS], filter: org, sort: ["unit_number"], limit: -1 },
       rates: { collection: "past_rates", fields: [...RATE_FIELDS], filter: org, sort: ["from_month", "id"], limit: -1 },
       funds: { collection: "finance_funds", fields: ["id", "name", "kind"], filter: org, limit: -1 },
@@ -102,6 +105,11 @@ export default defineEventHandler(async (event) => {
   for (const n of data.notes ?? []) {
     const row = String(bankRefId(n.row));
     notesOf.set(row, [...(notesOf.get(row) ?? []), n]);
+  }
+  const projectsOf = new Map<string, Map<string, string>>();
+  for (const p of data.projects ?? []) {
+    const row = String(bankRefId(p.row));
+    if (p.project?.id) projectsOf.set(row, (projectsOf.get(row) ?? new Map()).set(String(p.project.id), String(p.project.title ?? "Project")));
   }
   const nameOf = memberNameByUser(read.members ?? []);
   const made = (read.years ?? []).find((y) => Number(y.year) === year);
@@ -219,6 +227,7 @@ export default defineEventHandler(async (event) => {
           return { ...lineOut(l), ...(seesLoans ? {} : { loan: null }), suggestedBy: by ? (nameOf(by) ?? "A helper") : null };
         }),
         notes: (notesOf.get(String(r.id)) ?? []).map((n) => rowNoteOut(n, nameOf)),
+        projects: [...(projectsOf.get(String(r.id)) ?? [])].map(([id, title]) => ({ id, title })),
         payeeKey: keyOf(r),
         suggestion: suggestions?.get(String(r.id)) ?? null,
         afterSharing: afterSharingOf(r),

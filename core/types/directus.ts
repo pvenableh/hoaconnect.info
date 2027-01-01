@@ -3207,6 +3207,8 @@ export interface HoaProjectEvent {
 	approval_token_expires?: string | null;
 	/** @description Note left by the approver/rejecter */
 	approval_note?: string | null;
+	/** @description The meeting this step was decided at. */
+	meeting?: HoaMeeting | string | null;
 	tasks?: HoaTask[] | string[];
 	spawned_projects?: HoaProject[] | string[];
 	files?: HoaProjectEventsFile[] | string[];
@@ -5280,6 +5282,29 @@ export interface PhoneLine {
 	date_updated?: string | null;
 }
 
+export interface ProjectPayment {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The project it paid for. @required */
+	project: HoaProject | string;
+	/** @description The past bank row; empty once its statement is removed. */
+	row?: BankTransaction | string | null;
+	/** @description The step it belongs to. */
+	step?: HoaProjectEvent | string | null;
+	/** @description The bank's date. */
+	paid_on?: string;
+	/** @description What of the row was for this project, in dollars, above zero. */
+	amount?: number;
+	/** @description What it was for: Roof contract, Permits. */
+	label?: string;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface PushSubscription {
 	/** @primaryKey */
 	id: string;
@@ -6448,6 +6473,7 @@ export interface Schema {
 	phone_calls: PhoneCall[];
 	phone_directory_entries: PhoneDirectoryEntry[];
 	phone_lines: PhoneLine[];
+	project_payments: ProjectPayment[];
 	push_subscriptions: PushSubscription[];
 	quickbooks_account_map: QuickbooksAccountMap[];
 	quickbooks_customer_map: QuickbooksCustomerMap[];
@@ -6685,6 +6711,7 @@ export enum CollectionNames {
 	phone_calls = 'phone_calls',
 	phone_directory_entries = 'phone_directory_entries',
 	phone_lines = 'phone_lines',
+	project_payments = 'project_payments',
 	push_subscriptions = 'push_subscriptions',
 	quickbooks_account_map = 'quickbooks_account_map',
 	quickbooks_customer_map = 'quickbooks_customer_map',

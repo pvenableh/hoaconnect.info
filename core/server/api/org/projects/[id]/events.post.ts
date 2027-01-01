@@ -1,5 +1,6 @@
 import { computeEndDate } from "#core/shared/projects/schedule";
 import { createAsCaller } from "#core/server/utils/create-as";
+import { stepLinksFrom } from "#core/server/utils/step-links";
 
 /** Create an event (milestone/phase) on a project. Write access required. */
 export default defineEventHandler(async (event) => {
@@ -22,6 +23,8 @@ export default defineEventHandler(async (event) => {
   }
   if (body.assigned_to) await requireOrgMembers(orgId, [String(body.assigned_to)]);
 
+  const links = await stepLinksFrom(event, orgId, id, body);
+
   const end_date =
     body.event_date && body.duration_days
       ? computeEndDate(body.event_date, Number(body.duration_days))
@@ -43,6 +46,7 @@ export default defineEventHandler(async (event) => {
       approval: body.approval || "none_needed",
       cost_amount: body.cost_amount ?? null,
       sort: body.sort ?? null,
+      ...links,
   });
   return created;
 });

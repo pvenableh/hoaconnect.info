@@ -28,6 +28,15 @@ export default defineEventHandler(async (event) => {
   if (!links?.length) throw createError({ statusCode: 404, message: "That file isn't on this project." });
 
   await directus.request(deleteItems("hoa_projects_files" as never, links.map((l) => l.id) as never));
+  // Off the project's steps too: a step shows only papers the project still has.
+  const onSteps = (await directus.request(
+    readItems("hoa_project_events_files" as never, {
+      filter: { directus_files_id: { _eq: fileId }, hoa_project_events_id: { project: { _eq: id } } },
+      fields: ["id"],
+      limit: -1,
+    } as never)
+  )) as { id: number | string }[];
+  if (onSteps?.length) await directus.request(deleteItems("hoa_project_events_files" as never, onSteps.map((l) => l.id) as never));
   const deleted = await removeProjectFiles(orgId, [fileId]);
   return { detached: fileId, deleted: deleted.includes(fileId) };
 });

@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import type { ProjectVendor } from "#core/app/composables/useProjects";
 import { useProjects } from "#core/app/composables/useProjects";
+import { vendorLabel } from "#core/shared/finance/vendors";
 
 const props = defineProps<{
   projectId: string;
@@ -23,7 +24,7 @@ const adding = ref(false);
 const saving = useSaving();
 const pickVendor = ref("");
 const pickRole = ref("");
-const directory = ref<{ id: string; name: string; category?: string | null }[]>([]);
+const directory = ref<{ id: string; name?: string | null; company?: string | null }[]>([]);
 
 const current = computed<ProjectVendor[]>(() => props.vendors || []);
 
@@ -31,17 +32,16 @@ function vendorId(v: ProjectVendor): string {
   return typeof v.hoa_vendors_id === "object" ? v.hoa_vendors_id?.id || "" : v.hoa_vendors_id || "";
 }
 function vendorName(v: ProjectVendor): string {
-  return typeof v.hoa_vendors_id === "object" ? v.hoa_vendors_id?.name || "Vendor" : "Vendor";
+  return typeof v.hoa_vendors_id === "object" ? vendorLabel(v.hoa_vendors_id) : "Vendor";
 }
 
 async function loadDirectory() {
   if (directory.value.length || !selectedOrgId.value) return;
   try {
     directory.value = (await listVendors({
-      fields: ["id", "name", "category"],
+      fields: ["id", "name", "company"],
       filter: { organization: { _eq: selectedOrgId.value } },
-      sort: ["name"],
-      limit: 200,
+      limit: -1,
     })) as any[];
   } catch {
     directory.value = [];
@@ -50,7 +50,7 @@ async function loadDirectory() {
 
 const available = computed(() => {
   const assigned = new Set(current.value.map(vendorId));
-  return directory.value.filter((d) => !assigned.has(d.id));
+  return directory.value.filter((d) => !assigned.has(d.id)).sort((a, b) => vendorLabel(a).localeCompare(vendorLabel(b)));
 });
 
 function startAdd() {
@@ -88,7 +88,7 @@ async function removeVendor(v: ProjectVendor) {
 <template>
   <div :ref="saving.root">
     <div class="flex items-center justify-between mb-2">
-      <p class="text-sm font-semibold t-text-secondary">Vendors</p>
+      <h2 class="type-card">Vendors</h2>
       <ActionButton v-if="canWrite && !adding" link variant="primary" class="text-xs" icon="lucide:plus" @click="startAdd">Add</ActionButton>
     </div>
 
@@ -119,7 +119,7 @@ async function removeVendor(v: ProjectVendor) {
     <div v-if="adding" class="mt-3 flex flex-wrap items-center gap-2">
       <select v-model="pickVendor" class="t-input rounded-lg px-2.5 py-1.5 text-sm">
         <option value="">Select vendor…</option>
-        <option v-for="d in available" :key="d.id" :value="d.id">{{ d.name }}</option>
+        <option v-for="d in available" :key="d.id" :value="d.id">{{ vendorLabel(d) }}</option>
       </select>
       <input v-model="pickRole" type="text" placeholder="Role (optional)" class="t-input rounded-lg px-2.5 py-1.5 text-sm" />
       <AppButton size="sm" :saving="saving.is('add')" :disabled="!pickVendor" @click="addVendor">Add</AppButton>

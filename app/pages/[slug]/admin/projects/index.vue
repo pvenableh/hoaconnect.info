@@ -5,6 +5,7 @@ import { formatCalendarDay } from "#core/shared/calendar-day";
 import { isProjectOverdue } from "#core/shared/home/team-queue";
 import { projectTone } from "#core/shared/projects/resident-view";
 import { viewerDay } from "#core/shared/projects/steps";
+import { longFinished } from "#core/shared/projects/lanes";
 import { listOpensOnTimeline } from "#core/shared/projects/timeline";
 
 // nav-gate: admins, and a manager with the Projects area (the server's
@@ -66,7 +67,7 @@ watch(
   projects,
   (rows) => {
     if (viewPicked.value) return;
-    view.value = listOpensOnTimeline(rows as any) ? "timeline" : "board";
+    view.value = listOpensOnTimeline((rows ?? []).filter((p) => !longFinished(p, p.completion_date, today)) as any) ? "timeline" : "board";
   },
   { immediate: true }
 );
