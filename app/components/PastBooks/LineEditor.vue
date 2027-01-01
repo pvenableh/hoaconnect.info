@@ -201,7 +201,7 @@ defineExpose({ focusField, submit, form: root });
 <template>
   <component
     :is="sheet ? Sheet : 'div'"
-    v-bind="sheet ? { open: true, title: bulk ? `Label ${rows.length} rows` : suggest ? 'Suggest a label' : 'Label this row', detents: ['large'] } : {}"
+    v-bind="sheet ? { open: true, title: bulk ? `Label ${rows.length} rows` : readOnly ? 'This row' : suggest ? 'Suggest a label' : 'Label this row', detents: ['large'], closeButton: readOnly } : {}"
     @update:open="(v: boolean) => !v && emit('close')"
   >
     <form :id="`pb-lines-${id}`" ref="root" class="space-y-4" data-testid="line-editor" @submit.prevent="submit(!sheet)" @keydown="onKeydown">
@@ -316,7 +316,7 @@ defineExpose({ focusField, submit, form: root });
           </div>
         </fieldset>
 
-        <p v-if="bulk" class="text-sm t-text-muted">Each of the {{ rows.length }} rows gets this as one line, for its whole amount.</p>
+        <p v-if="bulk" class="text-sm t-text-muted">{{ rows.length === 1 ? "The row gets" : `Each of the ${rows.length} rows gets` }} this as one line, for its whole amount.</p>
         <div v-else class="flex flex-wrap items-center gap-2">
           <AppButton type="button" size="sm" variant="ghost" data-testid="add-line" @click="addLine">Add Line</AppButton>
           <AppButton v-if="acrossHomes" type="button" size="sm" variant="ghost" data-testid="add-home" @click="addHome">Add a Home</AppButton>

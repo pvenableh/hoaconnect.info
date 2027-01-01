@@ -26,7 +26,7 @@ const LABEL_W = 260;
 // Keyed and watched on the org. This is the DEFAULT view for any community with
 // a schedule, so a property manager switching orgs would otherwise sit looking
 // at the previous community's projects under the new community's name.
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 const { data: projects, pending } = await useAsyncData(`org-timeline-${selectedOrgId.value}`, () => timeline(), {
   watch: [selectedOrgId],
   server: false,

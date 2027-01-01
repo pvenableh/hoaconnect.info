@@ -147,8 +147,9 @@ const markClass = "relative h-auto p-0 text-xs font-medium after:absolute after:
       <div class="min-w-0 flex-1 space-y-0.5" :class="opens && !phone ? 'cursor-pointer' : ''" @click="opens && !phone && emit('open')">
         <p class="flex flex-wrap items-baseline gap-x-3 text-sm t-text">
           <span class="tabular-nums t-text-muted">{{ fdate(row.date) }}</span>
-          <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
-          <span class="tabular-nums font-medium">{{ amount }}</span>
+          <!-- A phone gives the name its own lines: what tells payers apart is at its end. -->
+          <span class="min-w-0" :class="phone ? 'order-last line-clamp-3 basis-full break-words' : 'flex-1 truncate'">{{ row.name }}</span>
+          <span class="tabular-nums font-medium" :class="phone && 'ml-auto'">{{ amount }}</span>
         </p>
         <p v-if="row.bankNote" class="text-xs t-text-muted" data-testid="row-bank-note">{{ row.bankNote }}</p>
         <p v-if="summary" class="text-xs t-text-muted" data-testid="row-summary">{{ summary }}</p>

@@ -36,7 +36,8 @@ export interface AiBulkResult {
 
 export function useAiActions(orgId: Ref<string | null | undefined>) {
   // Shared across the badge + the panel so a decision updates both.
-  const pendingCount = useState<number>("aiPendingCount", () => 0);
+  const badge = useAiPendingBadge();
+  const pendingCount = useAiPendingCount();
   const actions = ref<AiActionRow[]>([]);
   const loading = ref(false);
   // Every decision on its way, by proposal. One shared id let a press on card B
@@ -47,39 +48,56 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
   const busyId = computed<string | null>(() => busyIds.value.at(-1) ?? null);
   const { can, load: loadAiAccess } = useAiAccess();
 
+  // The panel outlives the page: the last community's cards go with it.
+  watch(
+    () => orgId.value,
+    () => {
+      actions.value = [];
+    },
+  );
+
+  // A page that was left does not take the shared badge back.
+  let left = false;
+  if (getCurrentScope()) onScopeDispose(() => (left = true));
+
   async function refreshPendingCount() {
+    if (left) return;
+    const org = orgId.value ?? null;
+    badge.claim(org);
     await loadAiAccess();
     // The queue is a notices surface: nothing to count for someone without it.
     if (!can("notices")) {
-      pendingCount.value = 0;
+      badge.put(org, 0);
       return;
     }
-    if (!orgId.value) return;
+    if (!org) return;
     try {
       const res = await $fetch<{ count: number }>("/api/ai/actions/pending-count", {
-        query: { orgId: orgId.value },
+        query: { orgId: org },
       });
-      pendingCount.value = res.count ?? 0;
+      badge.put(org, res.count ?? 0);
     } catch {
       /* leave as-is */
     }
   }
 
   async function fetchActions(opts: { status?: string; entityType?: string; entityId?: string; limit?: number } = {}) {
+    const org = orgId.value;
     await loadAiAccess();
+    if (orgId.value !== org) return;
     if (!can("notices")) {
       actions.value = [];
       return;
     }
-    if (!orgId.value) return;
+    if (!org) return;
     loading.value = true;
     try {
       const res = await $fetch<{ actions: AiActionRow[] }>("/api/ai/actions", {
-        query: { orgId: orgId.value, ...opts },
+        query: { orgId: org, ...opts },
       });
-      actions.value = res.actions || [];
+      if (orgId.value === org) actions.value = res.actions || [];
     } catch {
-      actions.value = [];
+      if (orgId.value === org) actions.value = [];
     } finally {
       loading.value = false;
     }
@@ -145,6 +163,25 @@ export function useAiActions(orgId: Ref<string | null | undefined>) {
     reject: (id: string) => decide(id, "reject"),
     edit,
     undo,
+  };
+}
+
+/**
+ * Writing the shared badge: a read claims it for its community first (another's
+ * count goes at once), and its answer counts only while that claim stands.
+ */
+export function useAiPendingBadge() {
+  const count = useAiPendingCount();
+  const heldFor = useState<string | null>("aiPendingOrg", () => null);
+  return {
+    claim(org: string | null) {
+      if (heldFor.value === org) return;
+      heldFor.value = org;
+      count.value = 0;
+    },
+    put(org: string | null, n: number) {
+      if (heldFor.value === org) count.value = n;
+    },
   };
 }
 

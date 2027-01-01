@@ -37,7 +37,7 @@ async function flush() {
 }
 
 export function useMemberNames() {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
 
   /** The name others should see for this login, in the community on screen. */
   const nameOf = (login: Login, fallback = "Member"): string => {

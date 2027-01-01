@@ -10,8 +10,8 @@
 import { onBeforeUnmount } from "vue";
 import { money } from "~/components/Bank/bank";
 import type { Question, RateDraft } from "#core/shared/bank/past-questions";
-import { SAY_MAX_CHARS } from "#core/shared/bank/past-say";
-import { namesOf, type SaidAnswer, type SayResult, type YearAnswer } from "./past-years";
+import { SAY_MAX_CHARS, type SaidAnswer } from "#core/shared/bank/past-say";
+import { namesOf, type SayResult, type YearAnswer } from "./past-years";
 import {
   answerList, inOrder, leaveOutGroups, partsOf, rowsWord, sayItems, suggestionText, transfersWord,
   type AnswerItem, type Part,
@@ -151,6 +151,11 @@ const PAUSE_MS = 800;
 const resting = ref(false);
 let restTimer: ReturnType<typeof setTimeout> | undefined;
 onBeforeUnmount(() => clearTimeout(restTimer));
+function rest() {
+  clearTimeout(restTimer);
+  resting.value = true;
+  restTimer = setTimeout(() => (resting.value = false), PAUSE_MS);
+}
 
 /** The rows the last answer labelled, and whether owners see any of them. */
 const done = ref<{ ids: string[]; shared: boolean } | null>(null);
@@ -170,7 +175,7 @@ async function write(id: string, rowIds: readonly string[], run: () => Promise<W
   resting.value = true;
   const took = await run();
   // A refused answer keeps its item where it is, so there is nothing to wait for.
-  if (took.all) restTimer = setTimeout(() => (resting.value = false), PAUSE_MS);
+  if (took.all) rest();
   else resting.value = false;
   if (took.ids.length) {
     done.value = { ids: took.ids, shared };
@@ -199,11 +204,19 @@ function setAside(item: AnswerItem) {
   const wasOpen = openId.value === item.id;
   if (saidFor.value === item.id) sentence.value = sayNote.value = "";
   emit("put-away", `${props.year.year}|${item.id}`);
+  // The focus may land on the next one's Confirm: it rests, as after an answer.
+  if (!props.saving) rest();
   void after(item.id, at, wasOpen);
 }
-function bringBack() {
+async function bringBack() {
   order.value = [];
   emit("bring-back");
+  await nextTick();
+  heading.value?.focus();
+}
+/** A held Enter presses again and again, past the pause: one press a button. */
+function onceOnly(event: KeyboardEvent) {
+  if (event.repeat && (event.target as HTMLElement).closest("button")) event.preventDefault();
 }
 function see(item: AnswerItem) {
   if (item.whole) emit("see", item.id);
@@ -221,10 +234,18 @@ const ticked = computed(() => ready.value.filter((i) => !unticked.value.has(i.id
 const tickedRows = computed(() => ticked.value.reduce((n, i) => n + i.rowIds.length, 0));
 const readyOnce = computed(() => props.once(ready.value.flatMap((i) => i.rowIds)));
 const textOf = (i: AnswerItem) => suggestionText(i.suggestion!, i.rowIds.map((id) => byId.value.get(id)!), names.value);
-function review() {
+const reviewHead = ref<HTMLElement | null>(null);
+async function review() {
   openId.value = null;
   unticked.value = new Set();
   reviewing.value = true;
+  await nextTick();
+  reviewHead.value?.focus();
+}
+async function cancelReview() {
+  reviewing.value = false;
+  await nextTick();
+  (root.value?.querySelector<HTMLElement>('[data-testid="payees-review-open"]') ?? heading.value)?.focus();
 }
 function tick(id: string) {
   const next = new Set(unticked.value);
@@ -287,7 +308,7 @@ const id = useId();
 </script>
 
 <template>
-  <section v-show="!silent" ref="root" class="ios-card" :class="collapsed ? 'px-4 py-1' : 'space-y-3 p-4'" :aria-labelledby="`${id}-title`" :data-silent="silent || undefined" data-testid="answer-list">
+  <section v-show="!silent" ref="root" class="ios-card" :class="collapsed ? 'px-4 py-1' : 'space-y-3 p-4'" :aria-labelledby="`${id}-title`" :data-silent="silent || undefined" data-testid="answer-list" @keydown.enter="onceOnly">
     <!-- allow-raw-button: the card closed is this whole row, not a pill. -->
     <button v-if="collapsed" ref="lineButton" type="button" class="flex min-h-[44px] w-full items-center justify-between gap-3 text-left text-sm" :aria-expanded="opened" :aria-controls="`${id}-card`" data-testid="answers-line" @click="toggleCard">
       <span class="min-w-0 font-medium t-text tabular-nums">{{ line || "Nothing to answer" }}</span>
@@ -309,7 +330,7 @@ const id = useId();
       </p>
 
       <div v-if="reviewing" class="space-y-2" data-testid="payees-review">
-        <p class="text-sm t-text">Look these over. Untick any that is wrong.</p>
+        <p ref="reviewHead" tabindex="-1" class="text-sm t-text">Look these over. Untick any that is wrong.</p>
         <p v-if="readyOnce" class="text-sm text-warning" data-testid="label-once">{{ readyOnce }}</p>
         <ul class="divide-y rounded-xl border" :class="side ? '' : 'max-h-[60vh] overflow-y-auto'">
           <li v-for="i in ready" :key="i.id" :data-review="i.id">
@@ -325,7 +346,7 @@ const id = useId();
         <p v-if="serverError" role="alert" class="text-sm text-destructive">{{ serverError }}</p>
         <div class="flex flex-wrap gap-2">
           <AppButton size="sm" :saving="saving" :disabled="saving || !ticked.length" :aria-disabled="resting || undefined" data-testid="payees-confirm-all" @click="confirmAll">Confirm {{ ticked.length }} {{ ticked.length === 1 ? "Name" : "Names" }} · {{ rowsWord(tickedRows) }}</AppButton>
-          <AppButton size="sm" variant="ghost" @click="reviewing = false">Cancel</AppButton>
+          <AppButton size="sm" variant="ghost" @click="cancelReview">Cancel</AppButton>
         </div>
       </div>
 

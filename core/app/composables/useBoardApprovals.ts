@@ -191,7 +191,7 @@ export interface StartProjectInput {
 export const approvalRefusal = (e: any): string | null => e?.data?.data?.reason ?? e?.data?.reason ?? null;
 
 export const useBoardApprovals = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const route = useRoute();
 
   /** The URL's community wins over the stored selection, as in usePolls. */

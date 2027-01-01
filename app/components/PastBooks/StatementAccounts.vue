@@ -13,9 +13,9 @@ import { accountLabel, errorOf, fdate, reasonOf } from "~/components/Bank/bank";
 import { rowsCsvUrl, type PastAccount, type PastAccountsAnswer, type PastImport } from "./past-books";
 
 /** `addMask`: open the add form with these last four digits (a transfer named an account that is not here). */
-const props = defineProps<{ orgId: string; past: PastAccountsAnswer; addMask?: string | null; /** Months shared with owners, any year. */ lockedMonths?: readonly string[] }>();
+const props = defineProps<{ orgId: string; past: PastAccountsAnswer; addMask?: string | null; /** Months shared with owners, any year. */ lockedMonths?: readonly string[]; /** Opened from the ⋯ menu, so it can be closed. */ closable?: boolean }>();
 /** `upload`: the host opens the upload wizard, which outlives this list's reloads. */
-const emit = defineEmits<{ changed: []; "add-opened": []; upload: [] }>();
+const emit = defineEmits<{ changed: []; "add-opened": []; upload: []; close: [] }>();
 const { confirm } = useConfirm();
 const phone = usePhoneLayout();
 
@@ -115,15 +115,16 @@ async function removeAccount(a: PastAccount) {
   <section class="ios-card p-4 sm:p-6 space-y-4" aria-labelledby="past-statements" data-testid="past-statements">
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="min-w-0 space-y-1">
-        <h2 id="past-statements" class="type-card t-text">Past statements</h2>
+        <h2 id="past-statements" tabindex="-1" class="type-card t-text">Past statements</h2>
         <p class="text-sm t-text-muted">
           <template v-if="past.startDate">Upload statements from before your books start on {{ fdate(past.startDate) }}. Nothing here goes into your books.</template>
           <template v-else>Choose your books' start date first. Only the months before it are uploaded.</template>
         </p>
       </div>
-      <div v-if="past.canUpload" class="flex flex-wrap gap-2">
-        <AppButton v-if="!phone" size="sm" variant="outline" data-testid="past-add-account" @click="openAdd()">Add an Account</AppButton>
-        <AppButton size="sm" variant="outline" :disabled="!past.startDate" data-testid="past-upload" @click="emit('upload')">Upload Statements</AppButton>
+      <div v-if="past.canUpload || closable" class="flex flex-wrap gap-2">
+        <AppButton v-if="past.canUpload && !phone" size="sm" variant="outline" data-testid="past-add-account" @click="openAdd()">Add an Account</AppButton>
+        <AppButton v-if="past.canUpload" size="sm" variant="outline" :disabled="!past.startDate" data-testid="past-upload" @click="emit('upload')">Upload Statements</AppButton>
+        <AppButton v-if="closable" size="sm" variant="ghost" class="min-h-11 sm:min-h-0" aria-label="Close Statements and Accounts" data-testid="past-statements-close" @click="emit('close')">Close</AppButton>
       </div>
     </div>
 

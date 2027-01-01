@@ -112,7 +112,7 @@ export const APP_BOOKS_GUIDES: readonly Guide[] = [
     steps: [
       { text: "Add the loan: what it paid for, the lender, and the rate. An admin or the Treasurer can do this.", link: { label: "Open Bank Loans", path: "/finances/loans" } },
       { text: "Upload the lender's list of payments if you have one, so each payment splits the way the lender splits it." },
-      { text: "Before your books start, answer \u201cIt's a loan\u201d in Past Years. After that, use Record for a Loan on the bank line." },
+      { text: "Before your books start, choose A Loan or A Loan Payment in Past Years. After that, use Record for a Loan on the bank line." },
       { text: "Type each lender statement. HOA Connect says whether your records match it." },
       { text: "Principal (what you borrowed) is not spending. Interest and fees are." },
       { text: "If an owner paid interest on an assessment, label the whole payment Assessment, note it, and include the interest in what the home owes." },

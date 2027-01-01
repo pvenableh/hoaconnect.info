@@ -17,7 +17,7 @@ interface LessonRow {
 }
 
 const { can } = useAiAccess();
-const orgId = useState<string | null>("selectedOrgId", () => null);
+const orgId = useScreenOrgId();
 const lessons = ref<LessonRow[]>([]);
 const loaded = ref(false);
 const saving = useSaving({ rows: true });

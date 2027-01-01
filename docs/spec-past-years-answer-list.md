@@ -234,9 +234,12 @@ Out", which sends today's two notes (`Transfers.vue:85-88`).
 - If the answer was made in an open item and the next one's button is Answer, the next opens, with focus on its
   heading. If not, focus goes to the next item's first button.
 - When some rows were left out, the item stays in its place, open, with what is left. Focus goes to its heading.
+  When the item's question is answered and only the name's other rows are left, the form starts again for them: the
+  home or vendor just given is not kept.
   A loan stays on its split preview, which reads itself again.
 - Confirm and every Label button take no press while saving and for 800 ms after, and keep focus (F33:
-  `aria-disabled`, `Payees.vue:107`). Leave It Out is neither, and waits only for a save.
+  `aria-disabled`, `Payees.vue:107`). Leave It Out is neither, and waits only for a save. Ask Me Later and I Don't
+  Know start the same 800 ms, and a held Enter presses a button once.
 - Below 1200, if the card's top moved, the page scrolls by the same amount (`Payees.vue:121-137`).
 - After the last item, focus goes to the card's heading.
 
@@ -303,7 +306,7 @@ The card shows when `editable` (`Worksheet.vue:373`), the year has rows, and `so
 | Anyone, in a year from earlier records | No card. New: today's shows, and every save is refused (`other_source`) |
 
 Months shared with owners: their unlabelled rows stay in the list and take one label. The sentence in §5 says so
-before the press, on a line too: a ready item with such a row shows it under the suggestion. The split preview
+before the press, on a line too: a ready item, or transfers, with such a row shows it above its Confirm. The split preview
 leaves those rows and says why, as today.
 
 ## 10. Layout

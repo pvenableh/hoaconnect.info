@@ -15,6 +15,7 @@ import { dueNowCount, type ChargeRow } from "#core/shared/home/glances";
 
 export function useMyChargesDue() {
   const rows = useState<ChargeRow[]>("my-charges-due-rows", () => []);
+  const rowsFor = useState<string | null>("my-charges-due-org", () => null);
   const now = useState<number>("my-charges-due-now", () => Date.now());
   const { currentDomainOrgId, currentDomainMembership } = useCurrentDomainAccess();
   const memberId = computed(() => (currentDomainMembership.value?.id as string | undefined) ?? null);
@@ -22,12 +23,19 @@ export function useMyChargesDue() {
   async function refresh() {
     const organization = currentDomainOrgId.value;
     if (!organization || !memberId.value) {
+      rowsFor.value = null;
       rows.value = [];
       return;
+    }
+    if (rowsFor.value !== organization) {
+      rowsFor.value = organization;
+      rows.value = [];
     }
     try {
       // The server read says which charges count (`counted`, spec-quickbooks Decided 12).
       const res = await $fetch<{ charges: ChargeRow[] }>("/api/org/money/my-charges", { query: { orgId: organization } });
+      // Another community is on screen now: these are not its charges.
+      if (rowsFor.value !== organization) return;
       rows.value = (res.charges ?? []).filter((c) => ["active", "partially_paid", "overdue"].includes(String(c.status)) && Number(c.amount_remaining) > 0);
     } catch {
       /* keep the last rows */

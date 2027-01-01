@@ -16,7 +16,7 @@ export function greetingFor(hour: number, firstName?: string | null): string {
 }
 
 export function useHomeShell() {
-  const orgId = useState<string | null>("selectedOrgId", () => null);
+  const orgId = useScreenOrgId();
   const { user } = useDirectusAuth();
   const { context, capabilities, billed } = useRoleContext();
   const { isEnabled } = useModules();

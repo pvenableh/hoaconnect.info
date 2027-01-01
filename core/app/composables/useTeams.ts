@@ -56,7 +56,7 @@ export const DOMAIN_LABELS: Record<TeamDomain, string> = {
 };
 
 export const useTeams = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { list: listTeams, create: createTeam, update: updateTeam, remove: removeTeam } =
     useDirectusItems<Team>("hoa_teams");
   const { list: listMembers } = useDirectusItems<TeamMember>("hoa_team_members");

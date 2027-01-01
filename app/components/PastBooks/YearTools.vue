@@ -4,9 +4,9 @@
   from and how far each account is labelled.
 -->
 <script setup lang="ts">
-import { accountLabel, fdate, money } from "~/components/Bank/bank";
+import { accountLabel, fdate } from "~/components/Bank/bank";
 import { rowsCsvUrl } from "./past-books";
-import { openCents, stateOf, type YearAnswer } from "./past-years";
+import { inAndOut, openCents, stateOf, type YearAnswer } from "./past-years";
 
 const props = defineProps<{
   data: YearAnswer;
@@ -25,7 +25,8 @@ const progress = computed(() =>
   props.data.accounts
     .map((a) => {
       const mine = props.data.rows.filter((r) => r.account === a.id);
-      const left = mine.reduce((s, r) => s + openCents(r), 0) / 100;
+      const sum = (list: typeof mine) => list.reduce((s, r) => s + openCents(r), 0) / 100;
+      const left = inAndOut(sum(mine.filter((r) => r.amount > 0)), sum(mine.filter((r) => r.amount < 0)));
       return { id: a.id, label: accountLabel(a), rows: mine.length, labelled: mine.filter((r) => stateOf(r) === "labelled").length, left };
     })
     .filter((a) => a.rows),
@@ -59,7 +60,7 @@ const progress = computed(() =>
       <p v-if="startDate">Start of your books: {{ fdate(startDate) }}</p>
       <ul class="space-y-0.5 tabular-nums" data-testid="progress">
         <li v-for="a in progress" :key="a.id">
-          {{ a.label }}: {{ a.labelled.toLocaleString("en-US") }} of {{ a.rows.toLocaleString("en-US") }} rows labelled<template v-if="a.left"> · {{ money(a.left) }} not yet</template>
+          {{ a.label }}: {{ a.labelled.toLocaleString("en-US") }} of {{ a.rows.toLocaleString("en-US") }} rows labelled<template v-if="a.left"> · {{ a.left }} not yet</template>
           <a v-if="!reference" :href="rowsCsvUrl(orgId, a.id, { year: data.year })" download class="ml-2 inline-block py-1 t-text-accent hover:underline" :aria-label="`Rows for QuickBooks, ${a.label}, ${data.year}`" data-testid="progress-csv">Rows for QuickBooks</a>
         </li>
       </ul>

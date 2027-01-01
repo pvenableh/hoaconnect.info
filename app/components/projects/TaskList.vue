@@ -22,7 +22,7 @@ const { list, create, update, buildTree } = useTasks();
 // (useTaskQuickDone: the write waits out the window, so Undo writes nothing).
 // The desk keeps its rows, the inline subtask add and the immediate check.
 const phone = usePhoneLayout();
-const orgId = useState<string | null>("selectedOrgId", () => null);
+const orgId = useScreenOrgId();
 const quick = useTaskQuickDone({ orgId, onCommitted: () => load() });
 
 // Who has each task, by the community's name for them.

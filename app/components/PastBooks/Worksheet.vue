@@ -43,7 +43,7 @@ import { accountLabel, errorOf, fdate, money, reasonOf } from "~/components/Bank
 import { financeLevelOf } from "#core/shared/finance/levels";
 import { isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { HOME_KINDS, singleHomeOf } from "#core/shared/bank/row-lines";
-import { monthSharedText, monthSpan, monthSpans } from "#core/shared/bank/past-sharing";
+import { monthSharedText, monthSpans } from "#core/shared/bank/past-sharing";
 import type { HeaderMoreItem } from "~/components/App/header-types";
 import type { RateDraft } from "#core/shared/bank/past-questions";
 import type { PastAccountsAnswer } from "./past-books";
@@ -124,9 +124,9 @@ const questionCount = computed(() => questions.answer?.questions.filter((q) => q
 watch(() => questions.helperStart, (start) => {
   if (start) helpersShown.value = true;
 });
-function toggleHelpers() {
-  helpersShown.value = !helpersShown.value;
-  if (!helpersShown.value) questions.helperStart = null;
+function closeHelpers() {
+  helpersShown.value = false;
+  questions.helperStart = null;
 }
 
 /** Back to the question a form was left on, to give someone access. */
@@ -380,7 +380,7 @@ const confirmsHelper = computed(() => !!data.value?.canConfirmHelper && !closed.
 const lockedMonths = computed(() => new Set(data.value?.lockedMonths ?? []));
 const rowShared = (r: PastRow) => lockedMonths.value.has(r.date.slice(0, 7));
 const rowLocked = (r: PastRow) => rowShared(r) && r.lines.some((l) => l.confirmed);
-const lockedWhy = (r: PastRow) => (rowLocked(r) ? monthSharedText([r.date.slice(0, 7)]) : null);
+const lockedWhy = (r: PastRow) => (closed.value ? `${data.value!.year} is closed, so its rows are read only.` : rowLocked(r) ? monthSharedText([r.date.slice(0, 7)]) : null);
 /** Said above the form of a row that can be labelled only once. */
 const onceText = (list: readonly PastRow[]) => {
   const months = list.filter((r) => rowShared(r) && !rowLocked(r)).map((r) => r.date.slice(0, 7));
@@ -394,7 +394,8 @@ const sharedSeen = computed(() => {
   const first = rows.value.map((r) => r.date.slice(0, 7)).sort()[0];
   return first ? [...lockedMonths.value].filter((m) => m >= first).sort() : [];
 });
-const sharedSpan = computed(() => (sharedSeen.value.length ? monthSpan(sharedSeen.value[0]!, sharedSeen.value.at(-1)!) : null));
+/** A whole year shared reads as Setup says it, whatever month its first row is in. */
+const sharedSpan = computed(() => (!sharedSeen.value.length ? null : lockedMonths.value.size === 12 ? `all of ${data.value!.year}` : monthSpans(sharedSeen.value)));
 const lockedEverywhere = computed(() => (years.value?.years ?? []).flatMap((y) => y.lockedMonths ?? []));
 /** Here as a past books helper only (PB.11). */
 const helperView = computed(() => data.value?.helper ?? years.value?.helper ?? null);
@@ -848,6 +849,9 @@ async function tickFiltered() {
   void bringUp();
   await nextTick();
   if (side.value && selectable.value) rowList.value?.selectEvery();
+  // The press that asked for them is put away with the answer list.
+  await nextTick();
+  if (shown.value[0] && (!document.activeElement || document.activeElement === document.body || !(document.activeElement as HTMLElement).getClientRects().length)) rowEl(shown.value[0].id)?.focus({ preventScroll: true });
 }
 async function seeRows(id: string) {
   view.value = "all";
@@ -928,17 +932,25 @@ const pastOff = computed(() => {
 const guide = shallowRef<{ show: () => void; available: boolean } | null>(null);
 const setGuide = (el: unknown) => (guide.value = el as never);
 const focusMore = () => document.querySelector<HTMLElement>("[data-header-more][aria-label='More actions']")?.focus();
+const focusOn = (selector: string) => document.querySelector<HTMLElement>(selector)?.focus();
+/** A panel the menu opened, closed from its own button. */
+async function closePanel(close: () => void) {
+  close();
+  await nextTick();
+  focusMore();
+}
 /** Put away from the header: each shows to those who had its button (docs/plan-past-years-simpler.md, change 4). */
 const moreItems = computed<HeaderMoreItem[]>(() => {
   const y = years.value;
   if (!y) return [];
   const items: HeaderMoreItem[] = [];
   if (y.canUpload && past.value && y.years.length) {
-    items.push({ label: "Statements and Accounts", icon: "lucide:landmark", testid: "statements-toggle", onSelect: () => { statementsShown.value = !statementsShown.value; } });
+    items.push({ label: statementsShown.value ? "Hide Statements and Accounts" : "Statements and Accounts", icon: "lucide:landmark", testid: "statements-toggle", focusAfter: statementsShown.value ? undefined : () => focusOn("#past-statements"), onSelect: () => { statementsShown.value = !statementsShown.value; } });
   }
+  // Opened once the menu is away, so the sheet takes the focus and gives it back to ⋯.
   // Loading them is column work: its sheet says "Open on a computer" on a phone.
-  if (y.canUpload && y.startDate && !phone.value) items.push({ label: "Earlier Records", icon: "lucide:archive", testid: "load-earlier-records", onSelect: () => { referenceOpen.value = true; } });
-  if (y.canGrant) items.push({ label: "Helpers", icon: "lucide:users", testid: "helpers-toggle", onSelect: toggleHelpers });
+  if (y.canUpload && y.startDate && !phone.value) items.push({ label: "Earlier Records", icon: "lucide:archive", testid: "load-earlier-records", focusAfter: () => { focusMore(); referenceOpen.value = true; } });
+  if (y.canGrant) items.push({ label: helpersShown.value ? "Hide Helpers" : "Helpers", icon: "lucide:users", testid: "helpers-toggle", focusAfter: helpersShown.value ? undefined : () => focusOn("#past-helpers"), onSelect: () => { if (helpersShown.value) closeHelpers(); else helpersShown.value = true; } });
   if (questions.answer?.ready && !helperView.value) {
     items.push({
       label: `Open Questions${questionCount.value ? ` · ${questionCount.value}` : ""}`,
@@ -1000,6 +1012,7 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
           @changed="questions.load()"
           @granted="accessGiven"
           @back="backToQuestion"
+          @close="closePanel(closeHelpers)"
         />
         <!-- With a year on screen the start date is read in Summary. -->
         <p v-if="years.startDate && !data" class="text-sm t-text-muted">Start of your books: {{ fdate(years.startDate) }}</p>
@@ -1017,7 +1030,9 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
           :locked-months="lockedEverywhere"
           @add-opened="addMask = null"
           @changed="load(true)"
+          :closable="statementsShown && !!years.years.length"
           @upload="uploadOpen = true"
+          @close="closePanel(() => (statementsShown = false))"
         />
 
         <div v-if="years.startDate && !years.years.length" class="ios-card">
@@ -1031,7 +1046,6 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
             :data="data"
             :org-id="selectedOrgId!"
             :helper="!!helperView"
-            :shared-seen="sharedSeen"
             :shared-span="sharedSpan"
             :reread="refreshYear"
             @choose="chooseYear"
@@ -1182,8 +1196,8 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
 
             <div v-if="docked" :class="side ? panelClass : 'sticky bottom-[calc(var(--app-dock-h,5.5rem)+var(--float-gap,0px)+var(--safe-bottom,0px))] z-20 max-h-[55dvh] overflow-y-auto rounded-xl shadow-lg'" data-testid="past-dock">
               <section v-if="docked === 'split' && splitShown" class="ios-card p-4 space-y-2" data-testid="split-proposal">
-                <h2 class="type-card t-text">Split {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "row" : "rows" }} by fund</h2>
-                <p class="text-sm t-text-muted">From the past rates, each payment for the months it covers. Nothing is saved until you confirm.</p>
+                <h2 class="type-card t-text">{{ splitShown.rows.length ? `Split ${splitShown.rows.length} ${splitShown.rows.length === 1 ? "row" : "rows"} by fund` : "None of these can be split by fund" }}</h2>
+                <p v-if="splitShown.rows.length" class="text-sm t-text-muted">From the past rates, each payment for the months it covers. Nothing is saved until you confirm.</p>
                 <ul class="text-sm tabular-nums space-y-0.5">
                   <li v-for="f in splitShown.totals.funds" :key="f.fund ?? ''">{{ f.fund ? names.fund(f.fund) : "No fund set on the rate" }}: {{ money(f.amount) }}</li>
                   <li v-if="splitShown.totals.paidAhead">Paid ahead for after your start: {{ money(splitShown.totals.paidAhead) }}</li>
@@ -1197,8 +1211,8 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
                 </details>
                 <p v-if="serverError" class="text-sm text-destructive" role="alert">{{ serverError }}</p>
                 <div class="flex flex-wrap gap-2">
-                  <AppButton size="sm" :saving="saving.is('split')" :disabled="!splitShown.rows.length" data-testid="split-confirm" @click="confirmSplit">Confirm {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "Row" : "Rows" }}</AppButton>
-                  <AppButton size="sm" variant="ghost" @click="splitShown = null">Cancel</AppButton>
+                  <AppButton v-if="splitShown.rows.length" size="sm" :saving="saving.is('split')" data-testid="split-confirm" @click="confirmSplit">Confirm {{ splitShown.rows.length }} {{ splitShown.rows.length === 1 ? "Row" : "Rows" }}</AppButton>
+                  <AppButton size="sm" variant="ghost" @click="splitShown = null">{{ splitShown.rows.length ? "Cancel" : "Close" }}</AppButton>
                 </div>
               </section>
               <div v-else-if="docked === 'bulk'" class="ios-card p-4 space-y-3" data-testid="bulk-editor">

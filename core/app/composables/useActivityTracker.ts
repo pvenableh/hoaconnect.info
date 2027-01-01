@@ -12,13 +12,15 @@
 // used client-side, via the .client plugin and explicit calls).
 
 import { isPayLinkPath, type RawActivityEvent, type ActivityEventType } from "#core/shared/activity/events";
+import { useScreenOrg, type AddressOf } from "./useScreenOrgId";
 
-const queue: RawActivityEvent[] = [];
+/** Each event with the community it happened in: the queue can outlive the page. */
+const queue: Array<{ org: string; ev: RawActivityEvent }> = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let sessionId: string | null = null;
 
 function getSessionId(): string | undefined {
-  if (!import.meta.client) return undefined;
+  if (import.meta.server) return undefined;
   if (sessionId) return sessionId;
   try {
     const key = "hoa_activity_session";
@@ -42,17 +44,16 @@ export interface TrackDownloadOptions {
 }
 
 export function useActivityTracker() {
-  const orgId = useState<string | undefined>("selectedOrgId");
+  const { orgId, orgIdAt } = useScreenOrg();
   const { loggedIn } = useUserSession();
   const { isPreviewingMember } = useViewAs();
 
-  const enabled = computed(
-    () => import.meta.client && !!loggedIn.value && !!orgId.value && !isPreviewingMember.value
-  );
+  const allowed = () => !import.meta.server && !!loggedIn.value && !isPreviewingMember.value;
+  const enabled = computed(() => allowed() && !!orgId.value);
 
-  function enqueue(ev: RawActivityEvent) {
-    if (!enabled.value) return;
-    queue.push({ ...ev, sessionId: getSessionId() });
+  function enqueue(ev: RawActivityEvent, org = orgId.value) {
+    if (!allowed() || !org) return;
+    queue.push({ org, ev: { ...ev, sessionId: getSessionId() } });
     if (!flushTimer) {
       flushTimer = setTimeout(() => {
         flushTimer = null;
@@ -62,9 +63,14 @@ export function useActivityTracker() {
   }
 
   async function flush(useBeacon = false) {
-    if (!import.meta.client || !queue.length || !orgId.value) return;
-    const events = queue.splice(0, queue.length);
-    const payload = JSON.stringify({ orgId: orgId.value, events });
+    if (import.meta.server || !queue.length) return;
+    const byOrg = new Map<string, RawActivityEvent[]>();
+    for (const { org, ev } of queue.splice(0, queue.length)) byOrg.set(org, [...(byOrg.get(org) ?? []), ev]);
+    await Promise.all([...byOrg].map(([org, events]) => send(org, events, useBeacon)));
+  }
+
+  async function send(org: string, events: RawActivityEvent[], useBeacon: boolean) {
+    const payload = JSON.stringify({ orgId: org, events });
     if (useBeacon && typeof navigator !== "undefined" && navigator.sendBeacon) {
       navigator.sendBeacon("/api/org/activity", new Blob([payload], { type: "application/json" }));
       return;
@@ -83,7 +89,8 @@ export function useActivityTracker() {
   const trackEvent = (type: ActivityEventType, payload: Partial<RawActivityEvent> = {}) =>
     enqueue({ type, ...payload });
   // A pay link's page is public and its path is the credential: never sent.
-  const trackPageView = (path: string) => (isPayLinkPath(path) ? undefined : enqueue({ type: "page_view", path }));
+  // `to`: the router says so before the page on screen has changed.
+  const trackPageView = (path: string, to: AddressOf) => (isPayLinkPath(path) ? undefined : enqueue({ type: "page_view", path }, orgIdAt(to)));
   const trackSessionStart = () => enqueue({ type: "session_start" });
   const trackDownload = (opts: TrackDownloadOptions) =>
     enqueue({

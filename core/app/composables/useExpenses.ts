@@ -127,6 +127,6 @@ export function useExpenses() {
 // need the reactive selected-org id, which is shared useState — read it directly
 // to avoid awaiting here.
 function useSelectedOrgState() {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   return { selectedOrgId: computed(() => selectedOrgId.value) };
 }

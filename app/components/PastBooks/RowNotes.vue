@@ -16,6 +16,9 @@ const props = defineProps<{ orgId: string; row: PastRow; store?: OpenQuestionsSt
 const emit = defineEmits<{ added: [note: RowNote]; close: [] }>();
 
 const text = ref("");
+/** Opened to write one. */
+const form = ref<HTMLElement | null>(null);
+onMounted(() => form.value?.querySelector<HTMLElement>("textarea")?.focus());
 const saving = useSaving();
 const error = ref("");
 const id = useId();
@@ -57,6 +60,7 @@ async function add() {
     </ul>
     <!-- allow-bare-empty: a line above the note box under one row, not a page collection -->
     <p v-else class="text-sm t-text-muted">No notes yet.</p>
+    <div ref="form">
     <form :ref="saving.root" class="space-y-2" @submit.prevent="add">
       <Label :for="`note-${id}`">Add a note</Label>
       <AppTextarea :id="`note-${id}`" v-model="text" rows="2" :maxlength="MAX_ROW_NOTE" placeholder="What you remember about this payment" data-testid="row-note-text" />
@@ -66,5 +70,6 @@ async function add() {
         <AppButton type="submit" size="sm" class="min-h-11 sm:min-h-0" :saving="saving.is()" :disabled="!text.trim()" data-testid="row-note-add">Add Note</AppButton>
       </div>
     </form>
+    </div>
   </div>
 </template>

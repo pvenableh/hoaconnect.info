@@ -1,7 +1,7 @@
 # Plan — A simpler Past Years
 
 Asked 2027-01-01: "I want this to be simple and as easy as possible for financial management."
-Status: **Peter answered C1 to C6 on 2027-01-01 (see "Answers"). Being built, one package at a time.**
+Status: **Peter answered C1 to C6 on 2027-01-01 (see "Answers"). Built, SP.0 to SP.6. See "As built".**
 
 Builds on `plan-past-years-labelling-speed.md` (2026-12-30), which made labelling faster. This plan
 makes the screen smaller. Nothing stored changes, no route is removed, and no schema is touched.
@@ -159,15 +159,37 @@ Also settled:
 
 Each package is its own nested session. Sonnet builds, Opus designs and reviews, Haiku sweeps.
 
-| Pkg | Model | What | Done when |
-|---|---|---|---|
-| SP.0 | Opus | A mockup of the Rows screen at 375 and 1280 (`docs/mockup-past-years-simpler.html`) after walking every section on `payments-test`. The walk includes the loan screens (see "Loans"). Peter answers C1 to C6 on it | Peter has said yes or no to each choice |
-| SP.1 | Sonnet | Changes 4, 5, 7: header, year bar, list tools. Small, no design risk | Component tests; walked at 375 and 1280 |
-| SP.2 | Sonnet | Changes 2 and 6: views and the row | The same rows are reachable as before; a test for each old view's filter; loan rows as C6 says |
-| SP.3 | Sonnet | Change 3: sections | The `?year=` and `?question=` links still land where they did; How This Works names the new sections |
-| SP.4 | Opus, then Sonnet | Change 1: the answer list. Spec first (`docs/spec-past-years-answer-list.md`), then build | Every question kind and every payee group is in the one list; preview before any write, as now; the loan answers, the split preview and Add the Loan kept, and Confirm All takes no loan row |
-| SP.5 | Sonnet | Change 8: the phone | First row above 500 px at 375 |
-| SP.6 | Opus | Review against `spec-past-books.md` §14 and `plan-loan-tracking.md` §4; update the spec and How This Works | Full suite and typecheck once, here |
+| Pkg | Model | What | Done when | Status |
+|---|---|---|---|---|
+| SP.0 | Opus | A mockup of the Rows screen at 375 and 1280 (`docs/mockup-past-years-simpler.html`) after walking every section on `payments-test`. The walk includes the loan screens (see "Loans"). Peter answers C1 to C6 on it | Peter has said yes or no to each choice | **Done:** `ecbd031c` |
+| SP.1 | Sonnet | Changes 4, 5, 7: header, year bar, list tools. Small, no design risk | Component tests; walked at 375 and 1280 | **Done:** `1d695661`, merged `84a28126` |
+| SP.2 | Sonnet | Changes 2 and 6: views and the row | The same rows are reachable as before; a test for each old view's filter; loan rows as C6 says | **Done:** `15b0d250`, merged `fc2da7fd` |
+| SP.3 | Sonnet | Change 3: sections | The `?year=` and `?question=` links still land where they did; How This Works names the new sections | **Done:** `81456b97`, merged `55c781fe` |
+| SP.4 | Opus, then Sonnet | Change 1: the answer list. Spec first (`docs/spec-past-years-answer-list.md`), then build | Every question kind and every payee group is in the one list; preview before any write, as now; the loan answers, the split preview and Add the Loan kept, and Confirm All takes no loan row | **Done:** spec `3c890a98`, rules `a9d563fa`, list `0bf44ec8`, merged `2643654a` |
+| SP.5 | Sonnet | Change 8: the phone | First row above 500 px at 375 | **Done:** `16e5cdff`, merged `5ee092f5` |
+| SP.6 | Opus | Review against `spec-past-books.md` §14 and `plan-loan-tracking.md` §4; update the spec and How This Works | Full suite and typecheck once, here | **Done:** the commit that adds this line |
 
 Change 9 rides with SP.1 to SP.4. Walks use `payments-test` only, one sign-in at a time, no email.
 Never 605 Lincoln or 1033 Lenox.
+
+## As built
+
+The screen is described in `spec-past-books.md` §14, the answer list in `spec-past-years-answer-list.md`.
+
+**SP.6 found and fixed:** after answering part of a name's rows, the form kept that answer for the rows left, which
+each name their own home; the transfers item had Confirm with no word that owners already see the month; three type
+errors; three How This Works lines. Questions about rows in shared months were right in the code and wrong in
+the spec.
+
+**Left for Peter to decide**
+
+- At 900 px wide the first row starts about 1,134 px down: the answer list is above the rows there.
+- Setup counts owners' messages for the year on screen only.
+- A helper who may suggest has an empty column on the right of a wide screen until a row is opened.
+- A year from earlier records has a Rows section, normally empty, that says "No rows match".
+
+**Nobody has checked on screen.** SP.6's walk stopped before any press, because the screen showed another
+community's books under the `payments-test` address. Still unseen: a helper's view; an earlier-records year; the
+keys; Tick by amount; the Helpers and Statements panels; dark mode; the Setup count; an amount answer's way to
+Rates; links from the bell; See Them and See the Row; loan rows and loan answers in the new list; a real closed
+year on a phone; and how long the years list takes with the owners' messages read SP.3 added.

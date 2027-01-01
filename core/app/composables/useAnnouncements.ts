@@ -23,7 +23,7 @@ export const useAnnouncements = () => {
   const { list: listAnnouncements } = useDirectusItems("hoa_announcements");
 
   // Access shared state from useSelectedOrg
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
 
   // Build storage key with org ID for multi-org support
   const getStorageKey = () =>

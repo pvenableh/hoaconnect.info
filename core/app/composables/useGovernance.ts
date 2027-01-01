@@ -35,7 +35,7 @@ const LIST_FIELDS = [
 const DETAIL_FIELDS = [...LIST_FIELDS, "content"];
 
 export const useGovernance = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { list, get, create, update, remove } = useDirectusItems<GovernanceItem>("hoa_governance");
 
   const orgFilter = () => ({ organization: { _eq: selectedOrgId.value } });

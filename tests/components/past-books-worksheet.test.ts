@@ -222,7 +222,7 @@ const { default: Helpers } = await import("../../app/components/PastBooks/Helper
 const { default: RowNotes } = await import("../../app/components/PastBooks/RowNotes.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
-const AppHeaderMore = defineComponent({ props: ["items"], setup: (p) => () => h("div", { "data-testid": "header-more" }, (p.items as { label: string; testid: string; onSelect: () => void }[]).map((i) => h("button", { "data-testid": i.testid, onClick: i.onSelect }, i.label))) });
+const AppHeaderMore = defineComponent({ props: ["items"], setup: (p) => () => h("div", { "data-testid": "header-more" }, (p.items as { label: string; testid: string; onSelect?: () => void; focusAfter?: () => void }[]).map((i) => h("button", { "data-testid": i.testid, onClick: async () => { i.onSelect?.(); await nextTick(); i.focusAfter?.(); } }, i.label))) });
 const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots["after-title"]?.(), slots.actions?.()]) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
 const AppInput = defineComponent({
@@ -604,6 +604,18 @@ describe("the editor", () => {
     expect(w.get('[data-testid="editor-readonly"]').text()).toContain("Utilities");
     expect(w.find('[data-testid="editor-save"]').exists()).toBe(false);
     expect(editor(w).find("select").exists()).toBe(false);
+    expect(w.get('[data-testid="editor-why"]').text()).toBe("2026 is closed, so its rows are read only.");
+  });
+
+  it("a closed year owners see says only what they see, and a whole year as Setup does", async () => {
+    world.state = "closed";
+    world.lockedMonths = ["2026-03", "2026-04"];
+    let w = await open();
+    expect(w.get('[data-testid="year-shared"]').text()).toBe("Owners see March to April 2026.");
+    w.unmount();
+    world.lockedMonths = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
+    w = await open();
+    expect(w.get('[data-testid="year-shared"]').text()).toBe("Owners see all of 2026.");
   });
 });
 
@@ -843,6 +855,7 @@ describe("who sees the upload (§11)", () => {
     expect(w.find('[data-stub="upload"]').exists()).toBe(true);
     await w.get('[data-testid="statements-toggle"]').trigger("click");
     expect(w.find('[data-stub="statements"]').exists()).toBe(true);
+    expect(w.get('[data-testid="statements-toggle"]').text()).toBe("Hide Statements and Accounts");
   });
 
   it("a bookkeeper labels and sees no upload", async () => {
@@ -2460,6 +2473,20 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     expect(item(w, key(JANE)).find('[data-testid="question-changes"]').exists()).toBe(false);
     expect(item(w, key(JANE)).get('[data-testid="payee-change"]').attributes("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(head(w, key(JANE)));
+    // The one left names its own home: the home just answered is not kept for it.
+    expect(item(w, key(JANE)).get('[data-choice="all"]').attributes("aria-pressed")).toBe("true");
+    expect((item(w, key(JANE)).get('[data-testid="line-editor"] select[data-combobox]').element as HTMLSelectElement).value).toBe("u5a");
+  });
+
+  it("a phone fills in the home the rows left already name, not the one just answered (13)", async () => {
+    phone.value = true;
+    world.rows = [...jane(), paid("q3", 500, JANE, { suggestion: suggested({ amount: 500, kind: "owner_payment", unit: "u5a", category: "dues" }) })] as ReturnType<typeof freshRows>;
+    const w = await open();
+    await openItem(w, key(JANE));
+    await item(w, key(JANE)).get('[data-testid="question-home"]').setValue("u4b");
+    await press(w, key(JANE), '[data-testid="question-preview"]');
+    await press(w, key(JANE), '[data-testid="question-confirm"]');
+    expect((item(w, key(JANE)).get('[data-testid="question-home"]').element as HTMLSelectElement).value).toBe("u5a");
   });
 
   it.each([
@@ -2586,6 +2613,11 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     await press(w, key(ROOFER, "out"), '[data-testid="question-later"]');
     // The next has Confirm: it is not opened, and its button takes the focus.
     expect(document.activeElement).toBe(item(w, "out|alpha").get("button").element);
+    // It rests, so a second Enter labels nothing.
+    calls = [];
+    await press(w, "out|alpha", '[data-testid="payee-confirm"]');
+    expect(writes()).toEqual([]);
+    await rest();
     await press(w, "out|alpha", '[data-testid="payee-confirm"]');
     expect(document.activeElement).toBe(card(w).get("h2").element);
   });
@@ -2608,6 +2640,7 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     await away.get("button").trigger("click");
     await flushPromises();
     expect(order()).toEqual(was);
+    expect(document.activeElement).toBe(card(w).get("h2").element);
     expect(writes()).toEqual([]);
   });
 
@@ -2731,6 +2764,20 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     const done = card(w).get('[data-testid="question-done"]').text();
     expect(done).toContain("Labelled 1 row.");
     expect(done).not.toContain("Clear Label");
+  });
+
+  it("says a shared month on the transfers' line too, where Confirm is (22)", async () => {
+    const pair = (otherRow: string, amount: number) => suggested({ amount, kind: "transfer", otherRow, suggestedFrom: "pairing" });
+    world.lockedMonths = ["2026-03"];
+    world.rows = [
+      row("t1", "2026-03-03", -500, "Online Transfer to MMA ...2222 transaction#: 1 03/03", { suggestion: pair("t2", -500) }),
+      row("t2", "2026-03-03", 500, "Online Transfer from CHK ...6789 transaction#: 1", { account: "sav", suggestion: pair("t1", 500) }),
+    ] as ReturnType<typeof freshRows>;
+    const w = await open();
+    expect(item(w, "transfers").find('[data-testid="transfers-confirm"]').exists()).toBe(true);
+    expect(item(w, "transfers").findAll('[data-testid="label-once"]')).toHaveLength(1);
+    await openItem(w, "transfers");
+    expect(item(w, "transfers").findAll('[data-testid="label-once"]')).toHaveLength(1);
   });
 
   it("a refused write says why in the open item and moves nothing (23)", async () => {

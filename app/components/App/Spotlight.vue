@@ -74,7 +74,7 @@ const { buildOrgPath } = useOrgNavigation();
 const { isEnabled } = useModules();
 const access = useCurrentDomainAccess();
 const { isPreviewingMember } = useViewAs();
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 const aiAssistant = useAiAssistant();
 const { can: canUseAi } = useAiAccess();
 

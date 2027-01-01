@@ -34,7 +34,8 @@ export const lastPastYear = (startDate: string, startMonth: number): number => f
 
 // ── Adjustments per fund (§7.4) ─────────────────────────────────────────────
 
-export type AdjustmentState = "ask" | "matches" | "waiting" | "closed_fund";
+/** `capped`: it does not match, and nothing can be moved to make it. */
+export type AdjustmentState = "ask" | "matches" | "capped" | "waiting" | "closed_fund";
 
 export interface AdjustmentProposal {
   fundId: string;
@@ -80,7 +81,7 @@ export function adjustmentProposals(input: {
       .filter((a) => a.kind === "fund" && a.status === "posted" && a.fundId === f.fundId && input.pastYearId && a.pastYearId === input.pastYearId)
       .sort((a, b) => String(a.postedAt ?? "").localeCompare(String(b.postedAt ?? "")))
       .map((a) => ({ id: a.id, cents: a.amountCents, postedAt: a.postedAt }));
-    const state: AdjustmentState = (statusOf.get(f.fundId) ?? "active") !== "active" ? "closed_fund" : waiting ? "waiting" : proposed === 0 ? "matches" : "ask";
+    const state: AdjustmentState = (statusOf.get(f.fundId) ?? "active") !== "active" ? "closed_fund" : waiting ? "waiting" : difference === 0 ? "matches" : proposed === 0 ? "capped" : "ask";
     return { fundId: f.fundId, name: f.name, shouldHoldCents: f.shouldHoldCents, openingNowCents: now, differenceCents: difference, proposedCents: proposed, cappedBy, state, waitingId: waiting?.id ?? null, posted };
   });
   return { funds, availableCents: available };

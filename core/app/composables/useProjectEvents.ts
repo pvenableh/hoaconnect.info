@@ -45,7 +45,7 @@ export const EVENT_TYPE_META: Record<string, { label: string; icon: string }> = 
 };
 
 export const useProjectEvents = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const orgId = () => {
     const id = selectedOrgId.value;
     if (!id) throw new Error("No organization selected");
