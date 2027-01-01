@@ -165,7 +165,7 @@ Each package is its own nested session. Sonnet builds, Opus designs and reviews,
 | SP.1 | Sonnet | Changes 4, 5, 7: header, year bar, list tools. Small, no design risk | Component tests; walked at 375 and 1280 |
 | SP.2 | Sonnet | Changes 2 and 6: views and the row | The same rows are reachable as before; a test for each old view's filter; loan rows as C6 says |
 | SP.3 | Sonnet | Change 3: sections | The `?year=` and `?question=` links still land where they did; How This Works names the new sections |
-| SP.4 | Opus, then Sonnet | Change 1: the answer list. Spec first, then build | Every question kind and every payee group is in the one list; preview before any write, as now; the loan answers, the split preview and Add the Loan kept, and Confirm All takes no loan row |
+| SP.4 | Opus, then Sonnet | Change 1: the answer list. Spec first (`docs/spec-past-years-answer-list.md`), then build | Every question kind and every payee group is in the one list; preview before any write, as now; the loan answers, the split preview and Add the Loan kept, and Confirm All takes no loan row |
 | SP.5 | Sonnet | Change 8: the phone | First row above 500 px at 375 |
 | SP.6 | Opus | Review against `spec-past-books.md` §14 and `plan-loan-tracking.md` §4; update the spec and How This Works | Full suite and typecheck once, here |
 
