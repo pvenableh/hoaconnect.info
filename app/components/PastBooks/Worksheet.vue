@@ -429,6 +429,11 @@ const suggestMode = computed(() => !editable.value && !!data.value?.canSuggest &
 const suggestable = (r: PastRow) => suggestMode.value && !rowShared(r) && ["unlabelled", "suggested"].includes(stateOf(r));
 const canNote = computed(() => !!data.value?.canNote);
 const toggleNotes = (id: string) => (notesId.value = notesId.value === id ? null : id);
+/** Closed from its own panel: back to the row's button, or the row where it has none. */
+function closeNotes(id: string) {
+  notesId.value = null;
+  void nextTick(() => (rowEl(id)?.querySelector<HTMLElement>("[data-row-note-or-ask]") ?? rowEl(id))?.focus());
+}
 function noteAdded(row: PastRow, note: RowNote) {
   row.notes = [...(row.notes ?? []), note];
 }
@@ -452,7 +457,8 @@ const rowProps = (r: PastRow) => ({
   through: markOf(r),
   phone: phone.value,
   editable: rowEditable(r),
-  locked: rowLocked(r),
+  // A closed year's rows open to read only, as a shared month's do.
+  locked: closed.value || rowLocked(r),
   confirmsHelper: confirmsHelper.value && !rowLocked(r),
   suggestable: suggestable(r),
   canNote: canNote.value,
@@ -889,9 +895,10 @@ function seeMonth(month: string) {
   void bringUp();
 }
 
+/** The rows the bank gives no name for: a filter with its own chip. */
 function seeNameless() {
-  view.value = "explain";
-  Object.assign(filters, emptyFilters());
+  view.value = "all";
+  Object.assign(filters, emptyFilters(), { explain: "yes" });
   void bringUp();
 }
 
@@ -1228,7 +1235,7 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
               </template>
               <template #under="{ row: r }">
                 <li v-if="canNote && notesId === r.id" class="px-3 py-3 sm:px-4">
-                  <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" :store="questions" :can-grant="years.canGrant" @added="(n) => noteAdded(r, n)" @close="notesId = null" />
+                  <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" :store="questions" :can-grant="years.canGrant" @added="(n) => noteAdded(r, n)" @close="closeNotes(r.id)" />
                 </li>
                 <li v-if="!phone && !side && openId === r.id" class="px-3 py-3 sm:px-4">
                   <p v-if="onceText([r])" class="pb-2 text-sm text-warning" data-testid="label-once">{{ onceText([r]) }}</p>

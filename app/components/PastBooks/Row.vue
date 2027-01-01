@@ -3,14 +3,18 @@
   what the bank says, the amount, what it is labelled as, and the one thing to
   do with it. The list owns the keys; the row is focusable.
 
-  PB.11: its notes' count and a Notes button for whoever may note; a past
-  books helper who may suggest gets Suggest on a row not yet labelled.
+  PB.11: its notes' count for whoever may note; a past books helper who may
+  suggest gets Suggest on a row not yet labelled.
   PB.11a: a helper's suggestion has Confirm only for those who may confirm it;
   everyone else reads who can.
-  §14.5: an asker has Ask, and a row with a question not yet closed says so. On
-  a phone the buttons then go under the words.
+
+  One main button (Label, Change or View), with writing a note and asking
+  behind one press (`NoteOrAsk`, docs/plan-past-years-simpler.md change 6). A
+  row with a note or a question says so, and pressing that opens the notes. On
+  a phone the buttons share the line with the row's state.
 -->
 <script setup lang="ts">
+import { createReusableTemplate } from "@vueuse/core";
 import { fdate, money } from "~/components/Bank/bank";
 import { HELPER_CONFIRM_TEXT, isOpenHelperSuggestion } from "#core/shared/bank/past-helpers";
 import { rowMark } from "./open-questions";
@@ -42,6 +46,8 @@ const props = defineProps<{
   saving?: boolean;
 }>();
 const emit = defineEmits<{ open: []; toggle: [shift: boolean]; confirm: []; notes: []; ask: [] }>();
+const [DefineState, StateLine] = createReusableTemplate();
+const [DefineActions, RowActions] = createReusableTemplate();
 /** Shift held on the box: tick the run of rows from the last one. */
 const shift = ref(false);
 
@@ -70,9 +76,10 @@ const canConfirm = computed(() => state.value === "suggested" && (fromHelper.val
 const waiting = computed(() => fromHelper.value && !props.confirmsHelper);
 const noteCount = computed(() => props.row.notes?.length ?? 0);
 const mark = computed(() => rowMark(props.row.questions));
-/** Three buttons do not fit beside a phone's row. */
-const below = computed(() => !!props.phone && !!props.canAsk);
 const opens = computed(() => props.editable || props.suggestable || props.locked);
+const acts = computed(() => !!(opens.value || props.canNote || canConfirm.value || props.canAsk));
+/** A press area 44px tall on a mark the size of its words. */
+const markClass = "relative h-auto p-0 text-xs font-medium after:absolute after:-inset-x-1.5 after:-inset-y-3.5";
 </script>
 
 <template>
@@ -84,7 +91,45 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
     :aria-selected="selectable ? selected : undefined"
     :aria-label="`${fdate(row.date)}, ${row.name}, ${amount}, ${STATE_DOTS[state].label}${through ? `, ${through}` : ''}`"
   >
-    <div class="flex items-start gap-3" :class="below ? 'flex-wrap' : ''">
+    <DefineState>
+      <div class="flex min-w-0 flex-wrap items-center gap-x-3">
+        <AppStatusDot :tone="STATE_DOTS[state].tone" :label="STATE_DOTS[state].label" />
+        <template v-if="noteCount">
+          <AppButton v-if="canNote" type="button" variant="link" size="sm" :class="markClass" :aria-expanded="notesOpen" data-testid="row-note-count" @click.stop="emit('notes')">{{ noteCount }} {{ noteCount === 1 ? "note" : "notes" }}</AppButton>
+          <span v-else class="text-xs t-text-muted" data-testid="row-note-count">{{ noteCount }} {{ noteCount === 1 ? "note" : "notes" }}</span>
+        </template>
+        <template v-if="mark">
+          <AppButton v-if="canNote" type="button" variant="link" size="sm" :class="markClass" :aria-expanded="notesOpen" data-testid="row-question-mark" @click.stop="emit('notes')">{{ mark }}</AppButton>
+          <span v-else class="text-xs t-text-muted" data-testid="row-question-mark">{{ mark }}</span>
+        </template>
+      </div>
+    </DefineState>
+    <DefineActions>
+      <AppButton v-if="canConfirm" type="button" size="sm" :class="phone ? 'min-h-11' : ''" :saving="saving" data-testid="row-confirm" @click="emit('confirm')">Confirm</AppButton>
+      <PastBooksNoteOrAsk
+        :can-note="canNote"
+        :can-ask="canAsk"
+        :notes-open="notesOpen"
+        :about="`${fdate(row.date)}, ${row.name}`"
+        :phone="phone"
+        @notes="emit('notes')"
+        @ask="emit('ask')"
+      />
+      <AppButton
+        v-if="opens"
+        type="button"
+        size="sm"
+        :variant="state === 'unlabelled' ? 'outline' : 'ghost'"
+        :class="phone ? 'min-h-11' : ''"
+        :aria-expanded="open"
+        data-testid="row-label"
+        @click="emit('open')"
+      >
+        {{ actionLabel }}
+      </AppButton>
+    </DefineActions>
+
+    <div class="flex items-start gap-3">
       <label v-if="selectable" class="-m-2 flex cursor-pointer self-stretch p-2 select-none" @click="shift = $event.shiftKey">
         <input
           type="checkbox"
@@ -94,7 +139,7 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
           @change="emit('toggle', shift)"
         >
       </label>
-      <div class="min-w-0 flex-1 space-y-0.5" :class="[opens && !phone ? 'cursor-pointer' : '', below ? 'basis-full' : '']" @click="opens && !phone && emit('open')">
+      <div class="min-w-0 flex-1 space-y-0.5" :class="opens && !phone ? 'cursor-pointer' : ''" @click="opens && !phone && emit('open')">
         <p class="flex flex-wrap items-baseline gap-x-3 text-sm t-text">
           <span class="tabular-nums t-text-muted">{{ fdate(row.date) }}</span>
           <span class="min-w-0 flex-1 truncate">{{ row.name }}</span>
@@ -106,51 +151,13 @@ const opens = computed(() => props.editable || props.suggestable || props.locked
         <p v-if="reason" class="text-xs t-text-muted" data-testid="row-reason">{{ reason }}</p>
         <p v-if="waiting" class="text-xs t-text-muted" data-testid="row-who-confirms">{{ HELPER_CONFIRM_TEXT }}</p>
         <p v-if="row.afterSharing" class="text-xs t-text-muted" data-testid="row-after-sharing">Labelled after sharing, {{ fdate(row.afterSharing.at.slice(0, 10)) }}, by {{ row.afterSharing.by }}</p>
-        <div class="flex flex-wrap items-center gap-x-3">
-          <AppStatusDot :tone="STATE_DOTS[state].tone" :label="STATE_DOTS[state].label" />
-          <span v-if="noteCount" class="text-xs t-text-muted" data-testid="row-note-count">{{ noteCount }} {{ noteCount === 1 ? "note" : "notes" }}</span>
-          <span v-if="mark" class="text-xs t-text-muted" data-testid="row-question-mark">{{ mark }}</span>
+        <div v-if="phone && acts" class="flex flex-wrap items-center justify-between gap-x-2">
+          <StateLine />
+          <div class="ml-auto flex flex-wrap justify-end gap-1"><RowActions /></div>
         </div>
+        <StateLine v-else />
       </div>
-      <div v-if="opens || canNote || canConfirm || canAsk" class="flex shrink-0 flex-wrap justify-end gap-2" :class="below ? 'w-full' : ''">
-        <AppButton v-if="canConfirm" type="button" size="sm" :saving="saving" data-testid="row-confirm" @click="emit('confirm')">Confirm</AppButton>
-        <AppButton
-          v-if="opens"
-          type="button"
-          size="sm"
-          :variant="state === 'unlabelled' ? 'outline' : 'ghost'"
-          :class="phone ? 'min-h-11' : ''"
-          :aria-expanded="open"
-          data-testid="row-label"
-          @click="emit('open')"
-        >
-          {{ actionLabel }}
-        </AppButton>
-        <AppButton
-          v-if="canAsk"
-          type="button"
-          size="sm"
-          variant="ghost"
-          :class="phone ? 'min-h-11' : ''"
-          :aria-label="`Ask about ${fdate(row.date)}, ${row.name}`"
-          data-testid="row-ask"
-          @click="emit('ask')"
-        >
-          Ask
-        </AppButton>
-        <AppButton
-          v-if="canNote"
-          type="button"
-          size="sm"
-          variant="ghost"
-          :class="phone ? 'min-h-11' : ''"
-          :aria-expanded="notesOpen"
-          data-testid="row-notes"
-          @click="emit('notes')"
-        >
-          Notes
-        </AppButton>
-      </div>
+      <div v-if="!phone && acts" class="flex shrink-0 flex-wrap justify-end gap-2"><RowActions /></div>
     </div>
   </li>
 </template>

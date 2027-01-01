@@ -177,34 +177,39 @@ export function stateOf(row: PastRow): RowState {
 
 const hasKind = (row: PastRow, kinds: readonly LineKind[]) => row.lines.some((l) => l.confirmed && kinds.includes(l.kind));
 
-export type ViewKey = "all" | "unlabelled" | "explain" | "owner" | "expenses" | "nohome" | "ignored" | "look" | "notes" | "question";
+/** The views over a year's rows (docs/plan-past-years-simpler.md, change 2). */
+export type ViewKey = "all" | "todo" | "in" | "out";
 
-export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow) => boolean }> = [
-  { key: "all", label: "All", keep: () => true },
-  // A suggestion counts as unlabelled until a person confirms it (§4.3).
-  { key: "unlabelled", label: "Unlabelled", keep: (r) => ["unlabelled", "suggested"].includes(stateOf(r)) },
-  { key: "explain", label: "Still to explain", keep: isStillToExplain },
-  { key: "owner", label: "Owner payments", keep: (r) => hasKind(r, ["owner_payment", "paid_ahead"]) },
-  { key: "expenses", label: "Expenses", keep: (r) => hasKind(r, ["expense", "bank_fee"]) },
-  { key: "nohome", label: "No home yet", keep: (r) => r.lines.some((l) => l.confirmed && lacksHome(l)) },
-  { key: "ignored", label: "Ignored", keep: (r) => hasKind(r, ["not_ours"]) },
-  { key: "look", label: "Needs a look", keep: (r) => ["partly", "suggested"].includes(stateOf(r)) || r.lines.some((l) => l.kind === "unexplained") },
-  { key: "notes", label: "Has a note", keep: (r) => !!r.notes?.length },
-  { key: "question", label: "Has an open question", keep: (r) => !!r.questions?.length },
-];
+// A suggestion counts as unlabelled until a person confirms it (§4.3).
+const isUnlabelled = (r: PastRow) => ["unlabelled", "suggested"].includes(stateOf(r));
+const needsALook = (r: PastRow) => ["partly", "suggested"].includes(stateOf(r)) || r.lines.some((l) => l.kind === "unexplained");
 
 /**
  * A row still waiting on someone: not labelled, needing a look, or still to
- * explain (docs/plan-past-years-simpler.md). A row that is all three counts once.
+ * explain. A row that is all three counts once. The To do view and the year bar.
  */
 export function isToDo(row: PastRow): boolean {
-  const keeps = (key: ViewKey) => VIEWS.find((v) => v.key === key)!.keep(row);
-  return keeps("unlabelled") || keeps("look") || keeps("explain");
+  return isUnlabelled(row) || needsALook(row) || isStillToExplain(row);
 }
 export const toDoCount = (rows: readonly PastRow[]): number => rows.filter(isToDo).length;
 
-/** Views whose tab shows only while they hold a row, or are open. */
-export const VIEWS_WHEN_ANY: ReadonlySet<ViewKey> = new Set(["nohome", "notes", "question"]);
+/** Money in and out go by the bank's sign, labelled or not, loan rows too (C6). */
+export const VIEWS: ReadonlyArray<{ key: ViewKey; label: string; keep: (row: PastRow) => boolean }> = [
+  { key: "all", label: "All", keep: () => true },
+  { key: "todo", label: "To do", keep: isToDo },
+  { key: "in", label: "Money in", keep: (r) => toCents(r.amount) > 0 },
+  { key: "out", label: "Money out", keep: (r) => toCents(r.amount) < 0 },
+];
+
+/** Filter's "Show only": works with the other filters and any view. */
+export type ShowKey = "nohome" | "ignored" | "notes" | "question";
+
+export const SHOWS: ReadonlyArray<{ key: ShowKey; label: string; /** Offered only while it keeps a row, or is chosen. */ whenAny?: boolean; keep: (row: PastRow) => boolean }> = [
+  { key: "nohome", label: "No home yet", whenAny: true, keep: (r) => r.lines.some((l) => l.confirmed && lacksHome(l)) },
+  { key: "ignored", label: "Ignored", keep: (r) => hasKind(r, ["not_ours"]) },
+  { key: "notes", label: "Has a note", whenAny: true, keep: (r) => !!r.notes?.length },
+  { key: "question", label: "Has an open question", whenAny: true, keep: (r) => !!r.questions?.length },
+];
 
 export interface RowFilters {
   account: string;
@@ -218,9 +223,12 @@ export interface RowFilters {
   search: string;
   /** Row ids, comma-separated: the rows an answer labelled, or a question is about. */
   only: string;
+  show: ShowKey | "";
+  /** "yes": the rows the bank gives no name for (Still to explain, E.4). */
+  explain: "yes" | "";
 }
 
-export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "", payee: "", search: "", only: "" });
+export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: "", month: "", payee: "", search: "", only: "", show: "", explain: "" });
 
 const plain = (text: string) => text.toLowerCase().replace(/[$,]/g, "");
 
@@ -256,6 +264,8 @@ export function matchesFilters(row: PastRow, f: RowFilters, names?: Names): bool
   if (f.payee && groupIdOf(row) !== f.payee) return false;
   if (f.search && !matchesSearch(row, f.search, names)) return false;
   if (f.only && !f.only.split(",").includes(row.id)) return false;
+  if (f.show && !SHOWS.find((s) => s.key === f.show)!.keep(row)) return false;
+  if (f.explain && !isStillToExplain(row)) return false;
   return !f.month || row.date.startsWith(f.month);
 }
 

@@ -1,5 +1,6 @@
 <!--
-  RowList — a past year's rows: the view tabs, the filters, search, ticking,
+  RowList — a past year's rows: the view tabs (All, To do, Money in, Money
+  out), the filters with "Show only", search, ticking,
   and the list itself with its desk keys (docs/spec-past-books.md §14). The
   Worksheet writes; this only says what was pressed. Notes and the row's own
   editor go under a row through the `under` slot, and `above` sits between the
@@ -15,7 +16,7 @@ import { accountLabel, money } from "~/components/Bank/bank";
 import { groupByPayee, groupIdOf, isStillToExplain } from "#core/shared/bank/past-payees";
 import { MAX_QUESTION_ROWS } from "#core/shared/bank/open-questions";
 import {
-  VIEWS, VIEWS_WHEN_ANY, emptyFilters, matchesFilters, monthLabel, repeatedAmounts, toCents,
+  SHOWS, VIEWS, emptyFilters, matchesFilters, monthLabel, repeatedAmounts, toCents, visibleRows,
   type Names, type PastRow, type RowFilters, type ViewKey, type YearAnswer,
 } from "./past-years";
 
@@ -64,9 +65,12 @@ const limit = defineModel<number>("limit", { required: true });
 // ── Views and filters ───────────────────────────────────────────────────────
 
 const rows = computed(() => props.data.rows);
-const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, props.filters, props.names)).length }))
-  // "No home yet" and "Has a note" only while there is one.
-  .filter((t) => !VIEWS_WHEN_ANY.has(t.value) || t.count || view.value === t.value));
+const tabs = computed(() => VIEWS.map((v) => ({ value: v.key, label: v.label, count: rows.value.filter((r) => v.keep(r) && matchesFilters(r, props.filters, props.names)).length })));
+/** Each "Show only" choice, with the rows it would show in this view and these filters. */
+const shows = computed(() => {
+  const here = visibleRows(rows.value, view.value, { ...props.filters, show: "" }, props.names);
+  return SHOWS.map((s) => ({ ...s, count: here.filter(s.keep).length })).filter((s) => !s.whenAny || s.count || props.filters.show === s.key);
+});
 const months = computed(() => [...new Set(rows.value.map((r) => r.date.slice(0, 7)))].sort());
 const payeeName = (id: string) => {
   const mine = rows.value.filter((r) => groupIdOf(r) === id);
@@ -82,6 +86,8 @@ const chips = computed(() => {
     { key: "month", label: f.month ? monthLabel(f.month) : "" },
     { key: "payee", label: f.payee ? payeeName(f.payee) : "" },
     { key: "only", label: f.only ? props.onlyText : "" },
+    { key: "show", label: SHOWS.find((s) => s.key === f.show)?.label ?? "" },
+    { key: "explain", label: f.explain ? "Still to explain" : "" },
   ].filter((c) => f[c.key as keyof RowFilters]);
 });
 // The Worksheet's own reactive object: other panels narrow the list through it.
@@ -124,7 +130,7 @@ const explainText = computed(() => {
   const [count, wait, each] = n === 1 ? ["1 row", "It can wait", "it has"] : [`${n.toLocaleString("en-US")} rows`, "They can wait", "each has"];
   return `${count}, ${total}, that the bank gives no name for. ${wait}: everything else can be labelled without ${n === 1 ? "it" : "them"}. The year can't be closed until ${each} an answer. A deposit slip or the month's management report says who paid.`;
 });
-const nothingToExplain = computed(() => view.value === "explain" && !rows.value.some(isStillToExplain));
+const nothingToExplain = computed(() => !!props.filters.explain && !rows.value.some(isStillToExplain));
 
 // ── The list and its keys ───────────────────────────────────────────────────
 
@@ -203,6 +209,13 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
           <option v-for="m in months" :key="m" :value="m">{{ monthLabel(m) }}</option>
         </select>
       </div>
+      <div class="space-y-1">
+        <Label for="py-show">Show only</Label>
+        <select id="py-show" v-model="filter.show" :class="selectClass">
+          <option value="">Every row</option>
+          <option v-for="s in shows" :key="s.key" :value="s.key">{{ s.label }} · {{ s.count.toLocaleString("en-US") }}</option>
+        </select>
+      </div>
     </AppFilterSheet>
 
     <!-- Search and the tick buttons stay in reach, however far down the list is. -->
@@ -236,7 +249,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 
     <slot name="above" />
 
-    <p v-if="view === 'explain' && visible.length" class="text-sm t-text-muted tabular-nums" data-testid="explain-text">{{ explainText }}</p>
+    <p v-if="filters.explain && visible.length" class="text-sm t-text-muted tabular-nums" data-testid="explain-text">{{ explainText }}</p>
 
     <div v-if="nothingToExplain" class="ios-card">
       <AppEmptyState icon="lucide:check" title="Nothing left to explain." size="sm" />
