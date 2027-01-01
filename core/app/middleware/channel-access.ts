@@ -23,7 +23,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (!user.value) return;
 
   // Populate memberships state (consumed by useCurrentDomainAccess).
-  await useSelectedOrg();
+  await useSelectedOrg(to);
 
   const slug = (to.params.slug as string) || activeHoa.value?.slug || null;
 

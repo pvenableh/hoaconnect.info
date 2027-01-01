@@ -32,7 +32,8 @@ describe("getOrgContext", () => {
     await expect(requireOrgId(ev({ slug: "nope" }))).rejects.toMatchObject({ statusCode: 400 });
   });
 
-  it("uses the session when the request names nothing", async () => {
-    expect(await getOrgContext(ev())).toMatchObject({ orgId: "org-stale", source: "session" });
+  it("refuses a request that names nothing, whatever the session has saved", async () => {
+    expect(await getOrgContext(ev())).toMatchObject({ orgId: null, source: "none" });
+    await expect(requireOrgId(ev())).rejects.toMatchObject({ statusCode: 400 });
   });
 });

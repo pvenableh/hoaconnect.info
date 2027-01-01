@@ -53,8 +53,8 @@ const search = ref("");
 const q = refDebounced(search, 250);
 
 const EMPTY_TYPES: SpaceTypes = { types: [], offered: [], icons: [], canEdit: false };
-const { data: typesData, refresh: refreshTypes } = await useAsyncData("spaces-run-types", () => spacesApi.types(), { server: false, default: () => EMPTY_TYPES });
-const { data: mapsData, refresh: refreshMaps } = await useAsyncData("spaces-run-maps", () => spacesApi.maps(), {
+const { data: typesData, refresh: refreshTypes } = await useAsyncData(useScreenKey("spaces-run-types"), () => spacesApi.types(), { server: false, default: () => EMPTY_TYPES });
+const { data: mapsData, refresh: refreshMaps } = await useAsyncData(useScreenKey("spaces-run-maps"), () => spacesApi.maps(), {
   server: false,
   default: () => ({ maps: [] as SpaceMap[], canRun: false }),
 });
@@ -64,7 +64,7 @@ const {
   error: listError,
   refresh: refreshList,
 } = await useAsyncData(
-  "spaces-run-list",
+  useScreenKey("spaces-run-list"),
   () =>
     spacesApi.list({
       type: typeFilter.value === ALL ? null : typeFilter.value,

@@ -74,7 +74,7 @@ export interface PickedFile {
 }
 
 export const useOrgStorage = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { getUrl } = useDirectusFiles();
 
   const orgId = () => selectedOrgId.value || undefined;

@@ -19,7 +19,7 @@ const { formatFileSize } = useStorageFormat();
 
 // Only people who manage governing documents may upload; the server refuses anyone else.
 const { data, status } = await useAsyncData(
-  "governing-upload-access",
+  useScreenKey("governing-upload-access"),
   async () => (selectedOrgId.value ? await listDocuments() : null),
   { watch: [selectedOrgId], server: false }
 );

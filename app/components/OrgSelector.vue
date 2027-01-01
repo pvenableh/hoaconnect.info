@@ -18,8 +18,10 @@ import { isCurrentBoardTerm, todayUtc } from "#core/shared/roles/role-context";
 import { residencyLabel } from "#core/shared/members/residency";
 import { SETUP_HUB, navEntry } from "#core/shared/nav/registry";
 
-const { currentOrg, memberships, setOrganization, hasMultipleOrgs, isAdmin } =
+const { currentOrg: onScreen, savedOrg, memberships, setOrganization, hasMultipleOrgs, isAdmin } =
   await useSelectedOrg();
+// On the public page of a community they do not belong to, the switcher names their own.
+const currentOrg = computed(() => onScreen.value ?? savedOrg?.value ?? null);
 
 // Each membership's hats, from the server (GET /api/user/hats): hats add, and
 // the manager hat carries its title. Until they load, the role labels below.

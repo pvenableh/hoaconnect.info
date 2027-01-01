@@ -13,7 +13,7 @@
  */
 import type { LoadedMinutes } from "#core/app/composables/useBoardroomMinutes";
 
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 const orgId = computed(() => selectedOrgId.value || "");
 const route = useRoute();
 const { buildOrgPath } = useOrgNavigation();

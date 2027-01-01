@@ -144,7 +144,7 @@ export interface SpacePin {
 }
 
 export const useSpaces = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const route = useRoute();
 
   /** The URL's community wins over the stored selection (as useIdeas does). */

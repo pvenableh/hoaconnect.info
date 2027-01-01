@@ -15,7 +15,7 @@ export interface LinkedChannel {
 }
 
 export const useInquiries = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { announce } = useNotifyEvent();
   const orgId = () => {
     if (!selectedOrgId.value) throw new Error("No organization selected");

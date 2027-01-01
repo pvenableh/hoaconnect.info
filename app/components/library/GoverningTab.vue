@@ -9,7 +9,7 @@ const { selectedOrgId } = await useSelectedOrg();
 const { listDocuments } = useGoverningDocs(selectedOrgId);
 
 const { data, pending, error } = await useAsyncData(
-  "governing-documents",
+  useScreenKey("governing-documents"),
   async () => (selectedOrgId.value ? await listDocuments() : null),
   { watch: [selectedOrgId], server: false }
 );

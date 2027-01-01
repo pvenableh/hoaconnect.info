@@ -42,7 +42,7 @@ export interface TrackDownloadOptions {
 }
 
 export function useActivityTracker() {
-  const orgId = useState<string | undefined>("selectedOrgId");
+  const orgId = useScreenOrgId();
   const { loggedIn } = useUserSession();
   const { isPreviewingMember } = useViewAs();
 

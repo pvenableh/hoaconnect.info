@@ -15,6 +15,7 @@ const lenox = { organization: { slug: "1033-lenox", name: "1033 Lenox" } };
 function state(memberships: any[], current: any = memberships[0] ?? null, loading = false) {
   return {
     currentOrg: ref(current),
+    savedOrg: ref(current),
     memberships: ref(memberships),
     isLoading: ref(loading),
   } as any;

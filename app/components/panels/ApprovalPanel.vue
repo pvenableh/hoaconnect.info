@@ -31,7 +31,7 @@ interface Approval {
   subject: any;
 }
 
-const orgId = useState<string | null>("selectedOrgId", () => null);
+const orgId = useScreenOrgId();
 const { prompt } = useConfirm();
 const { user } = useDirectusAuth();
 const approval = ref<Approval | null>(null);

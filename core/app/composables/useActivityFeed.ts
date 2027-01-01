@@ -37,7 +37,7 @@ const stripHtml = (html: string) => html.replace(/<[^>]*>/g, "").trim();
 
 export const useActivityFeed = () => {
   const { user } = useDirectusAuth();
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { list: listAnnouncements } = useDirectusItems("hoa_announcements");
   const { list: listDocuments } = useDirectusItems("hoa_documents");
   const { list: listRequests } = useDirectusItems("hoa_requests");

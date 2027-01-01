@@ -46,7 +46,7 @@ const {
   error: boardError,
   refresh: refreshBoard,
 } = await useAsyncData(
-  "ideas-board",
+  useScreenKey("ideas-board"),
   () =>
     ideasApi.list({
       category: category.value === ALL ? null : category.value,
@@ -55,11 +55,11 @@ const {
     }),
   { server: false, watch: [category, status, sort], default: () => EMPTY_LIST }
 );
-const { data: mineList, refresh: refreshMine } = await useAsyncData("ideas-mine", () => ideasApi.list({ mine: true, sort: "updated" }), {
+const { data: mineList, refresh: refreshMine } = await useAsyncData(useScreenKey("ideas-mine"), () => ideasApi.list({ mine: true, sort: "updated" }), {
   server: false,
   default: () => EMPTY_LIST,
 });
-const { data: cats, refresh: refreshCats } = await useAsyncData("ideas-categories", () => ideasApi.categories(), {
+const { data: cats, refresh: refreshCats } = await useAsyncData(useScreenKey("ideas-categories"), () => ideasApi.categories(), {
   server: false,
   default: () => EMPTY_CATS,
 });

@@ -36,7 +36,7 @@ const { modules: orgModules } = useModules();
 // Wired before the await below — a composable called after one has lost the
 // Nuxt context by the time it runs.
 const { buildOrgPath } = useOrgNavigation();
-const boardroomOrgId = useState<string | null>("selectedOrgId", () => null);
+const boardroomOrgId = useScreenOrgId();
 const boardroomMinutes = useBoardroomMinutes(boardroomOrgId);
 const boardroomRecordsHref = computed(() => buildOrgPath("/admin/meetings/minutes"));
 watch(boardroomOrgId, (id) => id && isAdminOfCurrentDomain.value && boardroomMinutes.refresh(40), { immediate: true });

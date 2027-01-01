@@ -1,8 +1,8 @@
 // plugins/org-slug-sync.client.ts
-// Keep the SELECTED org in lockstep with the org you're VIEWING (the URL slug).
-// On a slug route the user is a member of, that org becomes the selected org so
-// the dashboard hero/data and the dock (which gates on the slug org) never
-// disagree.
+// Keep the SAVED selection in step with the org you're VIEWING (the URL slug), so
+// pages off a community's address open on the one last used. Pages under
+// `/{slug}` do not depend on it: they take the address's (useScreenOrgId).
+// A community the user is not a member of is never saved.
 //
 // SSR + first load are handled inside useSelectedOrg (STEP 3.5). This plugin
 // covers client-side navigation between orgs — manual links, browser
@@ -13,7 +13,7 @@ export default defineNuxtPlugin(async () => {
   if (!loggedIn.value) return;
 
   const route = useRoute();
-  const { memberships, selectedOrgId, setOrganization } = await useSelectedOrg();
+  const { memberships, savedOrgId, setOrganization } = await useSelectedOrg();
 
   // After hydration, so a correction never changes what the server rendered.
   // `immediate`: a first load whose stored selection is another community's (or
@@ -25,9 +25,9 @@ export default defineNuxtPlugin(async () => {
         const list = (memberships.value as any[]) || [];
         if (!list.length) return;
         const match = slug ? list.find((m: any) => m?.organization?.slug === slug) : null;
-        const stale = !list.some((m: any) => m?.organization?.id === selectedOrgId.value);
+        const stale = !list.some((m: any) => m?.organization?.id === savedOrgId.value);
         const id = match?.organization?.id ?? (stale ? list[0]?.organization?.id : null);
-        if (id && selectedOrgId.value !== id) setOrganization(id);
+        if (id && savedOrgId.value !== id) setOrganization(id);
       },
       { immediate: true }
     );

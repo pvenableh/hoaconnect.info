@@ -21,7 +21,7 @@ describe("the header's marketing links", () => {
     expect(mark).toContain('v-if="user"');
     expect(mark).not.toContain("hidden");
     // The capsule itself shows whenever there is a community to switch.
-    expect(nav).toMatch(/<AppGlassCapsule\s+v-if="shownBack \|\| currentOrg"/);
+    expect(nav).toMatch(/<AppGlassCapsule\s+v-if="shownBack \|\| currentOrg \|\| savedOrg"/);
     expect(nav).toContain("user ? '/dashboard' : '/'");
   });
 });
