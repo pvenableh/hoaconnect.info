@@ -42,7 +42,7 @@ const emit = defineEmits<{
   (e: "closed"): void;
 }>();
 
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 const orgId = computed(() => selectedOrgId.value || "");
 
 const { buildOrgPath } = useOrgNavigation();

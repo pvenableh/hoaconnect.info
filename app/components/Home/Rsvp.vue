@@ -11,7 +11,7 @@ import { failureReason } from "#core/shared/failure-reason";
 const props = defineProps<{ meetingId: string }>();
 /** The answer was recorded (the home's stack takes the RSVP card away when its sheet closes). */
 const emit = defineEmits<{ answered: [response: RsvpResponse] }>();
-const orgId = useState<string | null>("selectedOrgId", () => null);
+const orgId = useScreenOrgId();
 
 interface RsvpState { mine: RsvpResponse | null; counts: Record<RsvpResponse, number>; open: boolean }
 const { data, status } = useAsyncData(

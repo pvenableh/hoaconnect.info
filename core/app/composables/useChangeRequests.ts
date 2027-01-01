@@ -42,7 +42,7 @@ export type ChangeAction = "create" | "update" | "delete";
 export const useChangeRequests = () => {
   // Read the shared org-selection state directly (kept in sync by useSelectedOrg,
   // which runs in the authed layout) so this composable stays synchronous.
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
 
   const orgId = () => {
     const id = selectedOrgId.value;

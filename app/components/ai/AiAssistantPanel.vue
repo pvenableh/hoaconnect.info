@@ -66,7 +66,7 @@ const {
 } = useAiAssistant();
 
 // Synchronous selected-org state (same source the dashboard/composer use).
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 const orgId = computed(() => selectedOrgId.value);
 
 const chat = useAiChat(orgId);

@@ -134,7 +134,7 @@ watch(
 );
 const asking = computed(() => props.action.status === "rejected" && whyPhase.value === "asking");
 const noted = computed(() => props.action.status === "rejected" && whyPhase.value === "noted");
-const whyOrg = useState<string | null>("selectedOrgId", () => null);
+const whyOrg = useScreenOrgId();
 async function sayWhy(reason: SkipReason) {
   const id = props.action.id;
   skipWhy.noted(id);

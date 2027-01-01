@@ -8,6 +8,7 @@
  * server; this only decides whether the page opens. Denials redirect as the
  * `admin` middleware does.
  */
+import { nonMemberAdminNavigation } from "#core/app/composables/nonMemberAdminNavigation";
 import { routeAllowed } from "#core/shared/nav/registry";
 
 export default defineNuxtRouteMiddleware(async (to) => {
@@ -26,14 +27,15 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // Memberships first (useCurrentDomainAccess reads them), then the server
   // context, which carries the capabilities.
-  await useSelectedOrg();
+  const selected = await useSelectedOrg(to);
   const nav = useNavContext();
-  await nav.ready();
+  await useRoleContext(to).load();
 
   const rel = to.path.replace(new RegExp(`^/${to.params.slug}`), "") || "/";
-  if (routeAllowed(rel, nav.ctx.value)) return;
+  const { isAdminOfCurrentDomain, isMemberOfCurrentDomain } = useCurrentDomainAccess();
+  // As the admin middleware: an App Administrator whose stand-in did not load is sent to their own.
+  if (routeAllowed(rel, nav.ctx.value)) return isAdminOfCurrentDomain.value ? nonMemberAdminNavigation(to, selected, "page") : undefined;
 
-  const { isMemberOfCurrentDomain } = useCurrentDomainAccess();
   if (isMemberOfCurrentDomain.value && slug) return navigateTo(roleDeniedRedirect(`/${slug}/documents`));
   if (slug) return navigateTo(`/${slug}`);
   return navigateTo("/");

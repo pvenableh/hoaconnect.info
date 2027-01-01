@@ -30,7 +30,7 @@ const { askOn, reviewOn, open, openReview } = useAiAssistant();
 const { query } = useWaitingScope();
 const route = useRoute();
 
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 /** Everything waiting in the community, kept fresh by the account menu and every decision. */
 const total = useAiPendingCount();
 

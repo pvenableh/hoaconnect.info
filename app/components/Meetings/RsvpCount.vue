@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** MeetingsRsvpCount — "3 going · 1 maybe · 2 can't go" for one upcoming meeting, for the board's list. */
 const props = defineProps<{ meetingId: string; organizationId?: string | null }>();
-const fallbackOrg = useState<string | null>("selectedOrgId", () => null);
+const fallbackOrg = useScreenOrgId();
 const orgId = computed(() => props.organizationId || fallbackOrg.value);
 
 const { data } = useAsyncData(

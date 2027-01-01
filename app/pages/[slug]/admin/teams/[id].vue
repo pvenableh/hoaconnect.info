@@ -15,7 +15,7 @@ definePageMeta({
 const route = useRoute();
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
 const teamIdParam = computed(() => String(route.params.id));
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 const failed = (e: any, fallback: string) => toast.error(failureReason(e, fallback));
 
 const {

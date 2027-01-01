@@ -28,7 +28,7 @@ const params = computed(() => ({
 }));
 
 const { data: documentData } = await useAsyncData(
-  "governing-documents",
+  useScreenKey("governing-documents"),
   async () => (selectedOrgId.value ? await listDocuments() : null),
   { watch: [selectedOrgId], server: false }
 );

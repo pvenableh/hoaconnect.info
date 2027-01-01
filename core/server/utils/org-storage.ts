@@ -425,7 +425,8 @@ async function storageContextRowsOneByOne(userId: string, orgId: string, orgFiel
  * Resolve the caller's storage context for an org: identity, membership, role,
  * access tier and the (ensured) folder layout. Throws 401/403 as appropriate.
  *
- * orgId precedence: explicit arg → request body.orgId → session.selectedOrgId.
+ * orgId: explicit arg → request body.orgId. A request that names none is refused: the session's saved
+ * selection may be another community than the one on screen.
  */
 export async function resolveStorageContext(
   event: H3Event,
@@ -466,7 +467,6 @@ export async function resolveStorageContextWithOrg(
       // not all requests have a body (e.g. multipart handled elsewhere)
     }
   }
-  if (!orgId) orgId = (session as any)?.selectedOrgId || null;
   if (!orgId) {
     throw createError({ statusCode: 400, statusMessage: "Organization context required" });
   }

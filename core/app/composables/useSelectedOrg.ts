@@ -1,6 +1,7 @@
 // composables/useSelectedOrg.ts
 import type { HoaBoardMember } from "#core/types/directus";
-import { orgOnScreen, platformMembership, viewsAsPlatformAdmin } from "#core/shared/roles/org-on-screen";
+import { platformMembership, viewsAsPlatformAdmin } from "#core/shared/roles/org-on-screen";
+import { slugOf, useScreenOrg, type AddressOf } from "./useScreenOrgId";
 import { RESIDENCY_LABEL_FIELDS, isRepresentative as representsOwner, residencyLabel, standingFor } from "#core/shared/members/residency";
 
 /**
@@ -30,7 +31,8 @@ const ORG_FIELDS = [
   ...entitlementFields(),
 ];
 
-export const useSelectedOrg = async () => {
+/** `at`: route middleware passes its `to` (see useScreenOrgId). */
+export const useSelectedOrg = async (at?: AddressOf) => {
   // Capture Nuxt context IMMEDIATELY at the top, before any awaits
   const nuxtApp = useNuxtApp();
   const route = useRoute();
@@ -42,12 +44,9 @@ export const useSelectedOrg = async () => {
   const { list: listMembers } = useDirectusItems("hoa_members");
   const { list: listOrgs } = useDirectusItems("hoa_organizations");
   const config = useRuntimeConfig();
-  const { user: sessionUser } = useUserSession();
-
-  // The community a platform admin opened without belonging to it
-  // (core/shared/roles/org-on-screen.ts): a stand-in membership, never saved
-  // as their selection.
-  const platformViewed = useState<any | null>("platformViewedOrg", () => null);
+  // The community on screen: the address's under `/{slug}`, else the saved one.
+  const screen = useScreenOrg(at);
+  const slugNow = slugOf(at ?? route);
 
   // Store selected org ID - initialize from session during SSR, localStorage on client
   const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
@@ -259,47 +258,26 @@ export const useSelectedOrg = async () => {
     }
   );
 
-  const globalRoleId = computed<string | null>(() => {
-    const role = (sessionUser.value as any)?.role;
-    return (typeof role === "object" && role !== null ? role.id : role) ?? null;
-  });
-  const screenInput = () => ({
-    slug: (route.params.slug as string | undefined) ?? null,
-    memberships: (memberships.value as any[]) ?? [],
-    globalRoleId: globalRoleId.value,
-    appAdminRoleId: (config.public.directusRoleAppAdmin as string | undefined) ?? null,
-  });
-  // Load the address's community for a platform admin who is not a member of it.
-  const slugNow = route.params.slug as string | undefined;
-  if (viewsAsPlatformAdmin(screenInput()) && platformViewed.value?.organization?.slug !== slugNow) {
+  // Load the address's community for a platform admin who is not a member of it:
+  // a stand-in membership (core/shared/roles/org-on-screen.ts), never saved as
+  // their selection. Should it fail there is no community on screen, not the last one.
+  const loadStandIn = async () => {
+    if (!slugNow || !viewsAsPlatformAdmin(screen.input())) return;
     try {
       const rows = (await listOrgs({ fields: ORG_FIELDS, filter: { slug: { _eq: slugNow } }, limit: 1 } as any)) as any[];
       const org = rows?.[0];
+      if (!org) return;
       nuxtApp.runWithContext(() => {
-        platformViewed.value = org ? platformMembership(org, config.public.directusRoleAppAdmin as string) : null;
+        screen.standIns.value = { ...screen.standIns.value, [slugNow]: platformMembership(org, config.public.directusRoleAppAdmin as string) };
       });
     } catch (error) {
       console.error("[useSelectedOrg] Could not load the community on screen:", error);
     }
-  }
-  const viewedOnScreen = computed(() => orgOnScreen({ ...screenInput(), viewed: platformViewed.value }));
+  };
+  if (slugNow && !screen.standIns.value[slugNow]) await loadStandIn();
 
   // Get current organization details
-  const currentOrg = computed(() => {
-    if (viewedOnScreen.value) return viewedOnScreen.value as any;
-    if (
-      !selectedOrgId.value ||
-      !memberships.value ||
-      !Array.isArray(memberships.value)
-    )
-      return null;
-
-    return (
-      (memberships.value as any[]).find(
-        (m: any) => m?.organization?.id === selectedOrgId.value
-      ) || null
-    );
-  });
+  const currentOrg = screen.membership;
 
   // Get current role in selected org (returns role ID since we can't query role name from core collection)
   const currentRole = computed(() => currentOrg.value?.role || "Guest");
@@ -461,13 +439,17 @@ export const useSelectedOrg = async () => {
   const forceRefreshMemberships = async () => {
     // Reset the cache check to force a fresh fetch
     lastFetchedUserId.value = null;
-    return await refreshMemberships();
+    await refreshMemberships();
+    await loadStandIn();
   };
 
   return {
-    // The community on screen: the address's for a platform admin who is not a member of it.
-    selectedOrgId: computed(() => viewedOnScreen.value?.organization?.id ?? selectedOrgId.value),
+    // The community on screen: the address's (or null) under `/{slug}`, else the saved selection.
+    selectedOrgId: screen.orgId,
     currentOrg,
+    // The saved selection, whatever the address. Only for moving it or naming the person's own community.
+    savedOrgId: screen.savedOrgId,
+    savedOrg: screen.savedOrg,
     currentRole,
     memberships: computed(() => memberships.value || []),
     setOrganization,

@@ -52,3 +52,14 @@ export function orgOnScreen<M extends { organization?: { slug?: string | null } 
   if (!viewsAsPlatformAdmin(input)) return null;
   return input.viewed && input.viewed.organization?.slug === input.slug ? input.viewed : null;
 }
+
+/**
+ * The membership to use under a community's address: the user's own there, else
+ * the platform stand-in, else null. Never another community's.
+ */
+export function membershipAtAddress<M extends { organization?: { slug?: string | null } | null }>(
+  input: Omit<OrgOnScreenInput, "memberships"> & { memberships: readonly (M | null)[] | null | undefined; viewed: M | null | undefined }
+): M | null {
+  if (!input.slug) return null;
+  return (input.memberships ?? []).find((m) => m?.organization?.slug === input.slug) ?? orgOnScreen(input);
+}

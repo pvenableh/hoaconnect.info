@@ -17,7 +17,7 @@ const emit = defineEmits<{ (e: "changed"): void }>();
 const { setVendors } = useProjects();
 const { buildOrgPath } = useOrgNavigation();
 const { list: listVendors } = useDirectusItems("hoa_vendors");
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 
 const adding = ref(false);
 const saving = useSaving();

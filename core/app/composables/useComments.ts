@@ -190,7 +190,7 @@ export const useComments = (
   targetId: MaybeRefOrGetter<string | null | undefined>
 ) => {
   const { user } = useDirectusAuth();
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { create, update } = useDirectusItems<Comment>("hoa_comments");
   const { announce } = useNotifyEvent();
 

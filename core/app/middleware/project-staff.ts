@@ -10,9 +10,9 @@ import { routeAllowed } from "#core/shared/nav/registry";
 export default defineNuxtRouteMiddleware(async (to) => {
   const { loggedIn } = useUserSession();
   if (!loggedIn.value || !to.params.slug || !to.params.id) return;
-  await useSelectedOrg();
+  await useSelectedOrg(to);
   const nav = useNavContext();
-  await nav.ready();
+  await useRoleContext(to).load();
   const staffPath = `/admin/projects/${to.params.id as string}`;
   if (routeAllowed(staffPath, nav.ctx.value))
     return navigateTo({ path: `/${to.params.slug as string}${staffPath}`, query: to.query, hash: to.hash }, { replace: true });

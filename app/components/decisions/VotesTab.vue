@@ -18,7 +18,7 @@ const base = useDecisionsBase();
 
 // The route decides who may run these — including a property manager on this
 // community's `feedback` grant, which no role check on this page could see.
-const { data, status, refresh } = await useAsyncData("org-polls", () => fetchOrgPolls(["open", "closed", "draft"]), {
+const { data, status, refresh } = await useAsyncData(useScreenKey("org-polls"), () => fetchOrgPolls(["open", "closed", "draft"]), {
   server: false,
   default: () => ({
     polls: [] as Poll[],

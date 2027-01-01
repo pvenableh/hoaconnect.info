@@ -38,7 +38,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // Get organization data
   try {
-    const { currentOrg, effectiveEntitlement } = await useSelectedOrg();
+    const { currentOrg, effectiveEntitlement } = await useSelectedOrg(to);
 
     // If no org selected, let them through (they may need to set up)
     if (!currentOrg.value?.organization) return;

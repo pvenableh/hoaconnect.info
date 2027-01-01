@@ -30,7 +30,7 @@ const emit = defineEmits<{ close: []; paid: []; asked: [] }>();
 
 const { user } = useDirectusAuth();
 // The community in view (useSelectedOrg keeps it in this state).
-const orgId = useState<string | null>("selectedOrgId");
+const orgId = useScreenOrgId();
 // Its name, under the title: which community this pays (from the memberships
 // useSelectedOrg already loaded, so the sheet asks nothing more).
 const { data: memberships } = useNuxtData<Array<{ organization?: { id?: string; name?: string } | null }>>("user-members");

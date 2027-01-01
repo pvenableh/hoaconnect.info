@@ -37,7 +37,7 @@ const ideasApi = useIdeas();
 const { confirm } = useConfirm();
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
 const decisionsBase = useDecisionsBase();
-const { data: categoryData, refresh: refreshCategories } = await useAsyncData("idea-page-categories", () => ideasApi.categories(), {
+const { data: categoryData, refresh: refreshCategories } = await useAsyncData(useScreenKey("idea-page-categories"), () => ideasApi.categories(), {
   server: false,
   default: () => ({ categories: [], offered: [], canEdit: false }),
 });

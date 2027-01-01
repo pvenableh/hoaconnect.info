@@ -58,7 +58,7 @@ const CARD: Record<ConnectionCategory, { icon: string; title: string; blurb: str
   accounting: { icon: "lucide:calculator", title: "Accounting", blurb: "", none: "No accounting system connected yet." },
 };
 
-const { data, status, error, refresh } = await useAsyncData("connections-setup", () => api.setup(), {
+const { data, status, error, refresh } = await useAsyncData(useScreenKey("connections-setup"), () => api.setup(), {
   server: false,
   default: () => ({ connections: [] as Connection[], addons: { access_control: false, cameras: false }, providers: [] }),
 });

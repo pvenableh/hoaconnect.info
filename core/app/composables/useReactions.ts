@@ -32,7 +32,7 @@ export const useReactions = (
   targetId: MaybeRefOrGetter<string | null | undefined>
 ) => {
   const { user } = useDirectusAuth();
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { create, remove } = useDirectusItems<Reaction>("hoa_reactions");
 
   const tid = computed(() => toValue(targetId));

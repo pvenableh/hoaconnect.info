@@ -27,7 +27,7 @@ const pendingRequests = new Map<string, Promise<any>>()
 const DEFAULT_TTL = 5 * 60 * 1000
 
 export function useOrgCache() {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null)
+  const selectedOrgId = useScreenOrgId()
 
   /**
    * Get current organization ID

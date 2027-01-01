@@ -8,7 +8,7 @@
  */
 export interface KnowRow { key: string; title: string; sub?: string | null; route?: string | null }
 const props = withDefaults(defineProps<{ organizationId?: string | null; know?: readonly KnowRow[] }>(), { organizationId: null, know: () => [] });
-const fallbackOrg = useState<string | null>("selectedOrgId", () => null);
+const fallbackOrg = useScreenOrgId();
 const orgId = computed(() => props.organizationId || fallbackOrg.value);
 const { buildOrgPath } = useOrgNavigation();
 const NuxtLink = resolveComponent("NuxtLink");

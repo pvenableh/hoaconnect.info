@@ -77,7 +77,7 @@ const placeholder = computed(() =>
 // The community's suggested prompts (core/shared/ai/prompts), ahead of the
 // Ledger examples.
 const { prompts, load: loadPrompts, run: runPrompt } = useAiPrompts();
-const orgId = useState<string | null>("selectedOrgId", () => null);
+const orgId = useScreenOrgId();
 watch(orgId, () => void loadPrompts("dashboard"), { immediate: import.meta.client });
 const pickPrompt = (p: AiPrompt) => void runPrompt(p, { model: "ask", ask: (text) => void ask(text) });
 

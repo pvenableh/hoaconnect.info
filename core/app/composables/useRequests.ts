@@ -65,7 +65,7 @@ const REQUEST_FIELDS = [
 
 export const useRequests = () => {
   const { user } = useDirectusAuth();
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { list, get, create, update } = useDirectusItems<RequestRow>("hoa_requests");
 
   const list_ = (filter: Record<string, any> = {}, sort: string[] = ["-date_updated"]) =>

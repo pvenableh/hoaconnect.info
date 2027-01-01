@@ -70,6 +70,7 @@ const accountUrl = computed(() => `${config.public.appUrl}/account`);
 // Get current organization, role, and member details for logged-in users
 const {
   currentOrg,
+  savedOrg,
   isAdmin,
   isMember,
   isBoardMember,
@@ -80,6 +81,7 @@ const {
   ? await useSelectedOrg()
   : {
       currentOrg: ref(null),
+      savedOrg: ref(null),
       isAdmin: ref(false),
       isMember: ref(false),
       isBoardMember: ref(false),
@@ -239,7 +241,7 @@ const showAssistant = computed(
 const showAsk = computed(() => showAssistant.value && canUseAi("assistant"));
 
 // Keep the AI-review badge fresh for staff who can act on them.
-const selectedOrgIdForAi = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgIdForAi = useScreenOrgId();
 async function refreshAiPending() {
   await loadAiAccess();
   if (!canUseAi("notices")) aiPendingCount.value = 0;
@@ -378,7 +380,7 @@ const userAvatarUrl = computed(() => {
           class="col-start-1 row-start-1 justify-self-start flex min-w-0 items-center gap-2"
         >
           <AppGlassCapsule
-            v-if="shownBack || currentOrg"
+            v-if="shownBack || currentOrg || savedOrg"
             class="app-nav__lead"
             :class="{ 'app-nav__lead--back': shownBack }"
             :style="leadStyle"

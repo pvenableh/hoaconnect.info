@@ -20,7 +20,7 @@ export function useEditingPresence(
   orgId?: Src<string | null | undefined>
 ) {
   const others = ref<EditingOther[]>([]);
-  const org: Src<string | null | undefined> = orgId ?? useState<string | null>("selectedOrgId", () => null);
+  const org: Src<string | null | undefined> = orgId ?? useScreenOrgId();
   let timer: ReturnType<typeof setInterval> | null = null;
   let current: { orgId: string; collection: string; id: string } | null = null;
 

@@ -7,6 +7,7 @@
  * Enforcement still lives server-side — this only decides what chrome to show.
  */
 import { effectScope } from "vue";
+import type { AddressOf } from "./useScreenOrgId";
 import type { AiSurface } from "#core/shared/ai/access";
 import type { Actor, Capability } from "#core/shared/permissions";
 import type { PinnedPage } from "#core/shared/nav/page-entries";
@@ -46,8 +47,9 @@ interface RoleContextState {
 const inflight = new Map<string, Promise<void>>();
 let watching = false;
 
-export const useRoleContext = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+/** `at`: route middleware passes its `to` (see useScreenOrgId). */
+export const useRoleContext = (at?: AddressOf) => {
+  const selectedOrgId = useScreenOrgId(at);
   // Forwards the session cookie during SSR, so route middleware can load the
   // context on the server too (a bare $fetch there is anonymous and 401s).
   const requestFetch = useRequestFetch();
@@ -133,11 +135,12 @@ export const useRoleContext = () => {
   };
 
   // Refetch when the active org changes. Detached: the watcher must outlive
-  // whichever component happened to ask first.
+  // whichever component happened to ask first. That is ai-refusal.client.ts,
+  // at boot: a plugin's useRoute() is the app's, so this follows the address.
   if (import.meta.client && !watching) {
     watching = true;
     effectScope(true).run(() => {
-      watch(selectedOrgId, () => void load(true));
+      watch(selectedOrgId, () => void load());
       // Another person signed in (or out) in this tab: drop the last one's context, then load theirs.
       watch(userIdOf, (now, before) => {
         if (now === before) return;

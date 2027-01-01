@@ -40,7 +40,7 @@ export function useOrgItems<T = any>(
   } = options
 
   const items = useDirectusItems<T>(collection)
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null)
+  const selectedOrgId = useScreenOrgId()
   const cache = useOrgCache()
 
   // Current organization ID
