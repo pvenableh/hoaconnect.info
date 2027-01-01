@@ -5731,6 +5731,44 @@ export interface SupportRequest {
 	date_updated?: string | null;
 }
 
+export interface TransactionFileRow {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The document. @required */
+	document: TransactionFile | string;
+	/** @description The past bank row; empty once its statement is removed. */
+	row?: BankTransaction | string | null;
+	/** @description The row's date, name and amount when attached. */
+	row_text?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface TransactionFile {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The document as uploaded. @required */
+	file: DirectusFile | string;
+	/** @description What it is. */
+	kind?: 'invoice' | 'receipt' | 'check' | 'other';
+	/** @description Owners may open it, once its month is shared with them. */
+	owners_see?: boolean;
+	/** @description Who last chose whether owners see it. */
+	owners_see_by?: DirectusUser | string | null;
+	/** @description When that was chosen. */
+	owners_see_at?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface WaitlistSignup {
 	/** @primaryKey */
 	id: string;
@@ -6420,6 +6458,8 @@ export interface Schema {
 	subscription_plans: SubscriptionPlan[];
 	support_messages: SupportMessage[];
 	support_requests: SupportRequest[];
+	transaction_file_rows: TransactionFileRow[];
+	transaction_files: TransactionFile[];
 	waitlist_signups: WaitlistSignup[];
 	directus_access: DirectusAccess[];
 	directus_activity: DirectusActivity[];
@@ -6655,6 +6695,8 @@ export enum CollectionNames {
 	subscription_plans = 'subscription_plans',
 	support_messages = 'support_messages',
 	support_requests = 'support_requests',
+	transaction_file_rows = 'transaction_file_rows',
+	transaction_files = 'transaction_files',
 	waitlist_signups = 'waitlist_signups',
 	directus_access = 'directus_access',
 	directus_activity = 'directus_activity',
