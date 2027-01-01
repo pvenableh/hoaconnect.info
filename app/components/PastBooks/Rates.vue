@@ -1,5 +1,5 @@
 <!--
-  Rates — Past Years › Rates (docs/spec-past-books.md §6.1, §6.3): what each
+  Rates — the past rates on Past Years › Setup (docs/spec-past-books.md §6.1, §6.3): what each
   home owed before the books start, from which month, and how it splits
   between funds. Dues and an assessment run side by side; a later dues rate
   replaces the earlier one for the homes it names. Split by Fund and the
@@ -220,7 +220,7 @@ const Sheet = resolveComponent("AppBottomSheet");
       </div>
 
       <section v-if="suggestions" class="ios-card p-4 space-y-2" data-testid="rate-suggestions">
-        <h2 class="type-card t-text">From the payments</h2>
+        <h3 class="type-card t-text">From the payments</h3>
         <p v-if="!suggestions.length" class="text-sm t-text-muted">No confirmed payments say a monthly amount yet.</p>
         <ul v-else class="divide-y">
           <li v-for="s in suggestions" :key="`${s.fromMonth}:${s.amount}`" class="flex items-center justify-between gap-3 py-2 text-sm min-h-11">
@@ -319,7 +319,7 @@ const Sheet = resolveComponent("AppBottomSheet");
             <AppInput id="pr-amount" v-model="editing.amount" inputmode="decimal" placeholder="380.00" />
           </div>
         </div>
-        <p v-if="assumesToday" class="type-meta t-text-muted">Uses each home's rate or share as it is today. A home whose share changed: type its months on the Homes tab.</p>
+        <p v-if="assumesToday" class="type-meta t-text-muted">Uses each home's rate or share as it is today. A home whose share changed: open its payments from Summary, under Homes, and type the months.</p>
 
         <fieldset class="space-y-2">
           <legend class="text-sm t-text">Where it goes</legend>

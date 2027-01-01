@@ -91,7 +91,7 @@ const freshRows = () => [
 ];
 
 let refuse: Array<{ status: number; reason: string; message: string; now?: any }> = [];
-const world = { granted: false, canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, canNote: false, rows: freshRows(), loans: [] as Array<{ id: string; name: string; fund: string | null; lender: string | null }>, moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }>, lockedMonths: [] as string[] };
+const world = { granted: false, canUpload: true, canLabel: true, canConfirmHelper: true, state: "working" as string, canAddVendors: false, canNote: false, rows: freshRows(), loans: [] as Array<{ id: string; name: string; fund: string | null; lender: string | null }>, moreAccounts: [] as Array<{ id: string; name: string; mask: string; fund: string }>, lockedMonths: [] as string[], ownerNotes: 0, source: "statements" };
 let calls: Array<{ url: string; method: string; body?: any; query?: any }> = [];
 /** Thrown by the next write. */
 let failWrite: Array<{ reason: string; message: string; rows?: unknown[] }> = [];
@@ -101,11 +101,11 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   calls.push({ url, method, body: o.body, query: o.query });
   if (url === "/api/org/past-books/years") {
     if (yearsFail) throw yearsFail;
-    return { startDate: "2027-01-01", canLabel: world.canLabel, canUpload: world.canUpload, canGrant: asked.helpers, helper: asked.helper ? { level: "read_note", expiresAt: null } : null, years: [{ year: 2026, state: world.state, rows: world.rows.length, labelled: 3, partly: 1, unlabelled: 3, notLabelled: 0 }] };
+    return { startDate: "2027-01-01", canLabel: world.canLabel, canUpload: world.canUpload, canGrant: asked.helpers, helper: asked.helper ? { level: "read_note", expiresAt: null } : null, years: [{ year: 2026, state: world.state, rows: world.rows.length, labelled: 3, partly: 1, unlabelled: 3, notLabelled: 0, ownerNotes: asked.helper ? 0 : world.ownerNotes, source: world.source }] };
   }
   if (url === "/api/org/past-books/years/2026") {
     return {
-      year: 2026, state: world.state, closedAt: world.state === "closed" ? "2027-02-02" : null, closedBy: world.state === "closed" ? "Pat Lee" : null,
+      year: 2026, state: world.state, source: world.source, closedAt: world.state === "closed" ? "2027-02-02" : null, closedBy: world.state === "closed" ? "Pat Lee" : null,
       startDate: "2027-01-01", fundsOn: true, lockedMonths: world.lockedMonths, canLabel: world.canLabel, canConfirmHelper: world.canConfirmHelper, canUpload: world.canUpload, canAddVendors: world.canAddVendors, canNote: world.canNote, rows: world.rows, ...(world.loans.length ? { loans: world.loans } : {}),
       units: [{ id: "u4b", label: "Unit 4B" }, { id: "u5a", label: "Unit 5A" }],
       funds: [{ id: "f-op", name: "Operating" }, { id: "f-sa", name: "Special assessment" }],
@@ -117,6 +117,7 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
     return { year: 2025, state: "working", closedAt: null, closedBy: null, startDate: "2027-01-01", fundsOn: true, lockedMonths: [], canLabel: true, canConfirmHelper: true, canUpload: true, canAddVendors: false, rows: [row("o1", "2025-06-01", -45, "OLD WIRE FEE")], units: [], funds: [], vendors: [], accounts: [{ id: "chk", name: "Operating checking", mask: "6789", fund: "f-op" }] };
   }
   if (url === "/api/org/past-books/years/2026/summary") return { year: 2026, rows: {}, grid: [], months: [], accounts: [] };
+  if (url === "/api/org/past-books/years/2026/books") return { year: 2026 };
   if (url === "/api/org/past-books/accounts") return { canUpload: true, startDate: "2027-01-01", accounts: [{ id: "chk", name: "Operating checking", mask: "6789", linked: true, statements: false, imports: [] }] };
 
   if (url === "/api/org/past-books/questions" && method === "GET") {
@@ -186,6 +187,8 @@ const { default: RowList } = await import("../../app/components/PastBooks/RowLis
 const { default: YearBar } = await import("../../app/components/PastBooks/YearBar.vue");
 const { default: YearTools } = await import("../../app/components/PastBooks/YearTools.vue");
 const { default: YearClose } = await import("../../app/components/PastBooks/YearClose.vue");
+const { default: SummaryPart } = await import("../../app/components/PastBooks/SummaryPart.vue");
+const { default: SetupPart } = await import("../../app/components/PastBooks/SetupPart.vue");
 const { default: Row } = await import("../../app/components/PastBooks/Row.vue");
 const { default: NoteOrAsk } = await import("../../app/components/PastBooks/NoteOrAsk.vue");
 const { default: LineEditor } = await import("../../app/components/PastBooks/LineEditor.vue");
@@ -250,8 +253,17 @@ const AppSwitch = defineComponent({
 });
 const AppStatusDot = defineComponent({ props: ["label"], setup: (p) => () => h("span", p.label) });
 const AppDropdownMenuContent = defineComponent({ emits: ["closeAutoFocus"], setup: (_, { slots, emit }) => () => h("div", { "data-menu": "", onClick: () => emit("closeAutoFocus", new Event("close")) }, slots.default?.()) });
-/** Owners' link to a month's rows. */
-const Owners = defineComponent({ emits: ["rows"], setup: (_, { emit }) => () => h("button", { type: "button", "data-testid": "owners-month", onClick: () => emit("rows", "2026-04") }) });
+/** Owners' link to a month's rows, and what it says is waiting. */
+const Owners = defineComponent({
+  emits: ["rows", "counted", "changed"],
+  setup: (_, { emit }) => () =>
+    h("div", { "data-stub": "owners" }, [
+      h("button", { type: "button", "data-testid": "owners-month", onClick: () => emit("rows", "2026-04") }),
+      h("button", { type: "button", "data-testid": "owners-answered", onClick: () => emit("counted", 2026, 0) }),
+    ]),
+});
+const Rates = defineComponent({ props: ["draft"], setup: (p) => () => h("div", { "data-stub": "rates", "data-draft": p.draft ? JSON.stringify(p.draft) : undefined }) });
+const IntoBooks = defineComponent({ props: ["part"], setup: (p) => () => h("div", { "data-testid": `into-books-${p.part}` }) });
 const stub = (name: string) => defineComponent({ setup: () => () => h("div", { "data-stub": name }) });
 /** How This Works: whether this viewer has a guide, and the presses that opened it. */
 const guides = { available: true, shown: 0 };
@@ -269,7 +281,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRowList: RowList, PastBooksReferenceSheet: defineComponent({ props: ["open"], setup: (p) => () => (p.open ? h("div", { "data-testid": "reference-open" }) : null) }), PastBooksYearBar: YearBar, PastBooksYearTools: YearTools, PastBooksYearClose: YearClose, PastBooksChartsLink: stub("charts"), GuidePanel, PastBooksRow: Row, PastBooksNoteOrAsk: NoteOrAsk, PastBooksOwners: Owners, AppDropdownMenuContent, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: stub("rates"),
+        PastBooksRowList: RowList, PastBooksReferenceSheet: defineComponent({ props: ["open"], setup: (p) => () => (p.open ? h("div", { "data-testid": "reference-open" }) : null) }), PastBooksYearBar: YearBar, PastBooksYearTools: YearTools, PastBooksYearClose: YearClose, PastBooksChartsLink: stub("charts"), GuidePanel, PastBooksRow: Row, PastBooksNoteOrAsk: NoteOrAsk, PastBooksOwners: Owners, AppDropdownMenuContent, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: Rates, PastBooksSummaryPart: SummaryPart, PastBooksSetupPart: SetupPart, PastBooksCompare: stub("compare"), PastBooksIntoBooks: IntoBooks,
         PastBooksQuestionCard: QuestionCard, PastBooksQuestionList: QuestionList, PastBooksQuestionsWaiting: QuestionsWaiting, PastBooksQuestionKept: QuestionKept, PastBooksAskForm: AskForm, PastBooksQuestionFileInput: QuestionFileInput, PastBooksHelpers: Helpers, PastBooksRowNotes: RowNotes, AppTextarea, AppSwitch,
         PageContainer: pass(), AppPageHeader, AppHeaderMore, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
@@ -296,6 +308,7 @@ const amounts = (w: VueWrapper) => w.findAll('[data-testid="line-editor"] input[
 beforeEach(() => {
   Object.assign(asked, { ready: false, canAsk: true, questions: [], waiting: [], helper: false, fail: null, helpers: false });
   Object.assign(guides, { available: true, shown: 0 });
+  Object.assign(world, { ownerNotes: 0, source: "statements" });
   refuse = [];
   world.granted = false;
   Object.assign(world, { canUpload: true, canLabel: true, canConfirmHelper: true, state: "working", canNote: false, rows: freshRows(), loans: [], moreAccounts: [], lockedMonths: [] });
@@ -428,14 +441,14 @@ describe("money through another fund's account", () => {
 describe("the year's tabs", () => {
   it("reads the summary on each visit, and comes back to the rows", async () => {
     const w = await open();
-    expect(w.findAll("nav")[0]!.text()).toContain("Compare");
+    expect(w.findAll("nav")[0]!.findAll("[data-tab]").map((t) => t.attributes("data-tab"))).toEqual(["rows", "summary", "setup"]);
     const summaries = () => calls.filter((c) => c.url === "/api/org/past-books/years/2026/summary").length;
     await w.get('[data-tab="summary"]').trigger("click");
     await flushPromises();
     expect(summaries()).toBe(1);
     expect(w.find('[data-testid="past-rows"]').exists()).toBe(false);
     await w.get('[data-tab="rows"]').trigger("click");
-    await w.get('[data-tab="homes"]').trigger("click");
+    await w.get('[data-tab="summary"]').trigger("click");
     await flushPromises();
     expect(summaries()).toBe(2);
     await w.get('[data-tab="rows"]').trigger("click");
@@ -2141,7 +2154,7 @@ describe("every row a view held is still reachable (docs/plan-past-years-simpler
   it("opens a month's rows from Owners, and the rows just labelled, in the same set", async () => {
     const w = await open();
     await w.get('[data-tab="out"]').trigger("click");
-    await w.get('[data-tab="owners"]').trigger("click");
+    await w.get('[data-tab="setup"]').trigger("click");
     await w.get('[data-testid="owners-month"]').trigger("click");
     await flushPromises();
     expect(ids(w)).toEqual(["r4", "r5", "r6"]);
@@ -2149,6 +2162,108 @@ describe("every row a view held is still reachable (docs/plan-past-years-simpler
     await flushPromises();
     expect(ids(w)).toEqual(["r2", "d1"]);
     expect(w.get('[data-chip="only"]').text()).toBe("Rows you just labelled");
+  });
+});
+
+describe("three sections (docs/plan-past-years-simpler.md, change 3)", () => {
+  const tabs = (w: VueWrapper) => w.findAll("nav")[0]!.findAll("[data-tab]").map((t) => t.attributes("data-tab"));
+  const go = async (w: VueWrapper, tab: string) => {
+    await w.get(`[data-tab="${tab}"]`).trigger("click");
+    await flushPromises();
+  };
+  const reads = () => calls.filter((c) => c.method === "GET").map((c) => c.url.replace("/api/org/past-books/", ""));
+  const order = (w: VueWrapper) =>
+    w.findAll('[data-testid="year-tools"], [data-testid="summary-figures"], [data-testid="summary-homes"], [data-testid="summary-compare"]').map((e) => e.attributes("data-testid"));
+
+  it("Summary holds the tools, the figures, the homes and the old records, each under a heading", async () => {
+    const w = await open();
+    await go(w, "summary");
+    expect(order(w)).toEqual(["year-tools", "summary-figures", "summary-homes", "summary-compare"]);
+    expect(w.findAll('[data-testid="summary-part"] h2').map((h) => h.text())).toEqual(["The year's figures", "Homes", "Compare with your old records"]);
+    expect(w.get('[data-testid="summary-figures"]').find('[data-stub="summary"]').exists()).toBe(true);
+    expect(w.get('[data-testid="summary-figures"]').find('[data-testid="into-books-funds"]').exists()).toBe(true);
+    expect(w.get('[data-testid="summary-homes"]').find('[data-stub="homes"]').exists()).toBe(true);
+    expect(w.get('[data-testid="summary-homes"]').find('[data-testid="into-books-homes"]').exists()).toBe(true);
+    expect(w.get('[data-testid="summary-compare"]').find('[data-stub="compare"]').exists()).toBe(true);
+  });
+
+  it("jumps to Homes and to the old records, with focus on the heading", async () => {
+    const w = await open();
+    await go(w, "summary");
+    for (const [press, part] of [["jump-homes", "summary-homes"], ["jump-compare", "summary-compare"]] as const) {
+      await w.get(`[data-testid="${press}"]`).trigger("click");
+      expect(document.activeElement).toBe(w.get(`[data-testid="${part}"] h2`).element);
+    }
+  });
+
+  it("reads the report once and Into the books once, and nothing else", async () => {
+    const w = await open();
+    calls = [];
+    await go(w, "summary");
+    expect(reads()).toEqual(["years/2026/summary", "years/2026/books"]);
+  });
+
+  it("gives a helper Rows and Summary, with no Into the books card and no read for it", async () => {
+    asked.helper = true;
+    Object.assign(world, { canUpload: false, canLabel: false });
+    const w = await open();
+    expect(tabs(w)).toEqual(["rows", "summary"]);
+    calls = [];
+    await go(w, "summary");
+    expect(order(w)).toEqual(["year-tools", "summary-figures", "summary-homes", "summary-compare"]);
+    expect(w.find('[data-testid^="into-books"]').exists()).toBe(false);
+    expect(reads()).toEqual(["years/2026/summary"]);
+  });
+
+  it.each([["a closed year", { state: "closed" }], ["a year from earlier records", { source: "reference_ledger" }]])("%s keeps all three sections and their parts", async (_name, patch) => {
+    Object.assign(world, patch);
+    const w = await open();
+    expect(tabs(w)).toEqual(["rows", "summary", "setup"]);
+    await go(w, "summary");
+    expect(order(w)).toEqual(["year-tools", "summary-figures", "summary-homes", "summary-compare"]);
+    await go(w, "setup");
+    expect(w.get('[data-testid="setup-part"]').findAll("h2").map((h) => h.text())).toEqual(["Rates", "What owners see"]);
+    world.state = "working";
+  });
+
+  it("counts owners' unanswered messages on Setup, and drops the count once they are answered", async () => {
+    world.ownerNotes = 2;
+    const w = await open();
+    expect(w.get('[data-tab="setup"]').text()).toBe("Setup 2");
+    await go(w, "setup");
+    expect(w.get('[data-testid="setup-waiting"]').text()).toBe("2 messages from owners need an answer");
+    await w.get('[data-testid="jump-owners"]').trigger("click");
+    expect(document.activeElement).toBe(w.get('[data-testid="setup-owners"] h2').element);
+    await w.get('[data-testid="owners-answered"]').trigger("click");
+    expect(w.get('[data-tab="setup"]').text()).toBe("Setup 0");
+    expect(w.find('[data-testid="setup-waiting"]').exists()).toBe(false);
+  });
+
+  it("opens Setup at Rates, filled in, from an assessment or dues answer", async () => {
+    const w = await open();
+    w.findComponent(Questions).vm.$emit("rate", { stream: "assessment", title: "Roof" });
+    await flushPromises();
+    const setup = w.get('[data-testid="setup-part"]');
+    expect(JSON.parse(setup.get('[data-stub="rates"]').attributes("data-draft")!)).toMatchObject({ stream: "assessment", title: "Roof" });
+    expect(document.activeElement).toBe(setup.get('[data-testid="setup-rates"] h2').element);
+  });
+
+  it("opens Rows for a month from Owners, on its first row", async () => {
+    const w = await open();
+    await go(w, "setup");
+    await w.get('[data-testid="owners-month"]').trigger("click");
+    await flushPromises();
+    expect(ids(w)).toEqual(["r4", "r5", "r6"]);
+    expect(document.activeElement).toBe(w.get('[data-row="r4"]').element);
+  });
+
+  it("opens a row behind a total on Rows", async () => {
+    const w = await open();
+    await go(w, "summary");
+    w.findComponent(SummaryPart).vm.$emit("row", "r4", 2026);
+    await flushPromises();
+    expect(w.find('[data-testid="past-rows"]').exists()).toBe(true);
+    expect(w.find('[data-testid="line-editor"]').exists()).toBe(true);
   });
 });
 

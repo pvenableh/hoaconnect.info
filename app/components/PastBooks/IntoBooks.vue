@@ -1,35 +1,27 @@
 <!--
   IntoBooks — what a past year carries into the books (docs/spec-past-books.md
-  §9, §14.1, package PB.7). Under Summary (`part="funds"`): per fund, what it
-  should hold against what it opens at, and Ask for an Adjustment. Under Homes
-  (`part="homes"`): Bring Forward Balances and Post Paid-Ahead Credits, each one
-  list to the board. Every ask opens a sheet; nothing moves until the board
-  approves, through the opening record's approvals (4.11).
+  §9, §14.1, package PB.7), on Summary twice over. Under the year's figures
+  (`part="funds"`): what each fund starts with, and Ask for an Adjustment. Under
+  Homes (`part="homes"`): what each home owes on the first day, with Bring
+  Forward Balances and Post Paid-Ahead Credits, each one list to the board. The
+  two cards share one read (`books`). Every ask opens a sheet; nothing moves
+  until the board approves, through the opening record's approvals (4.11).
 -->
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import { centsMoney, errorOf, fdate } from "~/components/Bank/bank";
 import type { AdjustmentProposal } from "#core/shared/bank/into-books";
 import { BROUGHT_FORWARD_WORDS, PAID_AHEAD_WORDS, askable, type IntoBooksAnswer } from "./past-years";
+import type { useIntoBooks } from "./use-into-books";
 
-const props = defineProps<{ orgId: string; year: number; part: "funds" | "homes" }>();
+const props = defineProps<{ orgId: string; year: number; part: "funds" | "homes"; /** Read once for both cards, by whoever draws them. */ books: ReturnType<typeof useIntoBooks> }>();
 const emit = defineEmits<{ asked: [] }>();
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
 
-const answer = ref<IntoBooksAnswer | null>(null);
-const failed = ref("");
-async function load() {
-  failed.value = "";
-  try {
-    answer.value = await $fetch<IntoBooksAnswer>(`/api/org/past-books/years/${props.year}/books`, { query: { orgId: props.orgId } });
-  } catch (e) {
-    failed.value = errorOf(e);
-  }
-}
-watch(() => [props.orgId, props.year], load, { immediate: true });
+const load = () => props.books.load();
 
-const a = computed(() => answer.value);
+const a = computed(() => props.books.answer);
 const waitingLists = computed(() => (a.value?.lists ?? []).filter((l) => l.status === "proposed"));
 const bringing = computed(() => askable(a.value?.broughtForward ?? []));
 const crediting = computed(() => askable(a.value?.paidAhead ?? []));
@@ -119,8 +111,11 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
 
 <template>
   <section class="ios-card p-4 space-y-3" :data-testid="`into-books-${part}`">
-    <h2 class="type-card t-text">Into the books</h2>
-    <p v-if="failed" class="text-sm text-destructive" role="alert">{{ failed }} <AppButton variant="link" size="sm" class="h-auto p-0" @click="load">Try Again</AppButton></p>
+    <div>
+      <h3 class="type-card t-text">Into the books</h3>
+      <p class="text-sm t-text-muted" data-testid="into-books-which">{{ part === "funds" ? "What each fund starts with." : "What each home owes on the first day." }}</p>
+    </div>
+    <p v-if="books.failed" class="text-sm text-destructive" role="alert">{{ books.failed }} <AppButton variant="link" size="sm" class="h-auto p-0" @click="load">Try Again</AppButton></p>
     <div v-else-if="!a" class="py-4 flex justify-center"><span class="spinner-ios" role="status" aria-label="Loading" /></div>
     <template v-else>
       <p v-if="!a.isLastYear && a.lastYear" class="text-sm t-text-muted" data-testid="not-last-year">Only {{ a.lastYear }}, the year before your books start, goes into the books.</p>
@@ -160,7 +155,7 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
         </ul>
 
         <div class="space-y-2" data-testid="brought-forward">
-          <h3 class="type-body font-medium t-text">Balances owed at the start</h3>
+          <h4 class="type-body font-medium t-text">Balances owed at the start</h4>
           <p v-if="!a.broughtForward.length" class="text-sm t-text-muted">No home owed anything at the end of {{ a.year }}<template v-if="!a.adjustments"> that the past rates show</template>.</p>
           <ul v-else class="divide-y">
             <li v-for="p in a.broughtForward" :key="p.unitId" class="flex items-center justify-between gap-3 py-1 min-h-11 text-sm" data-testid="brought-forward-home">
@@ -176,7 +171,7 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
         </div>
 
         <div class="space-y-2" data-testid="paid-ahead">
-          <h3 class="type-body font-medium t-text">Paid ahead for after the start</h3>
+          <h4 class="type-body font-medium t-text">Paid ahead for after the start</h4>
           <p v-if="!a.paidAhead.length" class="text-sm t-text-muted">No payment is labelled Paid ahead.</p>
           <ul v-else class="divide-y">
             <li v-for="p in a.paidAhead" :key="p.unitId" class="flex items-center justify-between gap-3 py-1 min-h-11 text-sm" data-testid="paid-ahead-home">

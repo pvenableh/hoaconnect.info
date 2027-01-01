@@ -38,6 +38,7 @@ const { default: Homes } = await import("../../app/components/PastBooks/Homes.vu
 const { default: Compare } = await import("../../app/components/PastBooks/Compare.vue");
 const { default: FigureSheet } = await import("../../app/components/PastBooks/FigureSheet.vue");
 const { default: Rates } = await import("../../app/components/PastBooks/Rates.vue");
+const { default: SummaryPart } = await import("../../app/components/PastBooks/SummaryPart.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, [slots.default?.(), slots.actions?.()]) });
 const AppButton = defineComponent({ inheritAttrs: false, props: ["asChild"], setup: (p, { slots, attrs }) => () => (p.asChild ? slots.default?.() : h("button", { type: "button", ...attrs }, slots.default?.())) });
@@ -90,6 +91,25 @@ describe("totals", () => {
     const small = mount(Homes, { props: { report: report(), phone: true }, global });
     expect(small.find("table").exists()).toBe(false);
     expect(small.text()).toContain("$480.00");
+  });
+});
+
+describe("Summary holds the loan money (docs/plan-past-years-simpler.md, Loans)", () => {
+  it("keeps the Loans card and the loan line per fund with the year's figures, above the homes", async () => {
+    const fig = (cents: number) => ({ cents, rows: cents ? [{ id: "r1", cents }] : [] });
+    const loans = [{ fundId: "op", key: "loan_draw", label: "Loan money received", fund: "Operating", ...fig(6_000_000) }];
+    const funds = [{ fundId: "op", name: "Operating", openingCents: 0, openingFrom: "none", collected: fig(0), otherIncome: fig(0), spent: fig(0), moved: fig(0), loan: fig(5_800_000), shouldHoldCents: 5_800_000, heldCents: null, elsewhereCents: 0, heldBy: [] }];
+    sent.mockImplementation(async (url: string) => (url.endsWith("/summary") ? report({ loans, fundFigures: { ...noFigures, funds } }) : {}));
+    const w = mount(SummaryPart, {
+      props: { data: { year: 2025, units } as never, orgId: "org-1", year: 2025, startDate: "2026-01-01", helper: true, phone: false, years: [2025], sharedSpan: null, reread },
+      global: { components: { ...global.components, PastBooksSummary: Summary, PastBooksHomes: Homes, PastBooksCompare: Compare, PastBooksFigureSheet: FigureSheet, PastBooksAmount: Amount, PastBooksYearTools: pass(), PastBooksIntoBooks: pass() } },
+    });
+    await flushPromises();
+    const figures = w.get('[data-testid="summary-figures"]');
+    expect(figures.get('[data-testid="summary-loans"]').text()).toContain("$60,000.00");
+    expect(figures.get('[data-testid="fund-figure"]').text()).toContain("Loan money, less principal repaid");
+    expect(w.html().indexOf('data-testid="summary-loans"')).toBeLessThan(w.html().indexOf('data-testid="homes-grid"'));
+    sent.mockImplementation(async () => ({}));
   });
 });
 

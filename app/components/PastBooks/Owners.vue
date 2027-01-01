@@ -1,5 +1,5 @@
 <!--
-  Owners — a past year's Owners part (package PB.7a, plan §2.7;
+  Owners — what owners see, on Past Years › Setup (package PB.7a, plan §2.7;
   docs/spec-finance-year-parts.md §3.5). A statements year is shared through a
   month (share, extend, shorten) and a reference ledger whole, with Unshare for
   both; the board picks a home to see it exactly as its owner will; the owners'
@@ -51,7 +51,7 @@ interface PreviewAnswer {
 }
 
 const props = defineProps<{ orgId: string; year: number; readOnly: boolean; /** The year is closed: months taken back stay read only. */ closed?: boolean }>();
-const emit = defineEmits<{ changed: []; rows: [month: string] }>();
+const emit = defineEmits<{ changed: []; rows: [month: string]; /** Messages from owners with no answer, each time they are read. */ counted: [year: number, open: number] }>();
 const { confirm, prompt } = useConfirm();
 
 const part = ref<OwnersAnswer | null>(null);
@@ -67,6 +67,7 @@ async function load() {
     const r = await $fetch<OwnersAnswer>(`/api/org/past-books/years/${props.year}/owners`, { query: { orgId: props.orgId } });
     picked.value = r.sharedThrough ?? r.months.filter((m) => m.canPick).at(-1)?.month ?? "";
     part.value = r;
+    emit("counted", r.year, r.notes.filter((n) => n.state === "open").length);
   } catch (e) {
     failed.value = errorOf(e);
   }
