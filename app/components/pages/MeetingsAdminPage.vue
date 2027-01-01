@@ -150,7 +150,7 @@ watch(missingCount, (n) => {
 const pastShown = computed(() => (pastView.value === "missing" ? past.value.filter((m: any) => missingTag(m)) : past.value));
 
 // A phone row: the date and place as one meta line, status as a dot.
-const rowMeta = (m: any) => [formatDateTime(m.meeting_date), m.location].filter(Boolean).join(" · ");
+const rowMeta = (m: any) => [missingTag(m), formatDateTime(m.meeting_date), m.location].filter(Boolean).join(" · ");
 const rowStatus = (m: any): { status: "ok" | "warn" | "bad" | "neutral"; label: string } =>
   m.status === "canceled"
     ? { status: "bad", label: "Canceled" }

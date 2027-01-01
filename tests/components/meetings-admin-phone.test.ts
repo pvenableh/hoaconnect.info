@@ -181,7 +181,8 @@ describe("past meetings with papers missing", () => {
     try {
       const w = await mountPage({ AppSegmentedControl: Segmented, MeetingsPaperMissing: PaperMissing });
       const row = w.findAll("[data-testid=meeting-row]")[2]!;
-      expect(row.html()).toContain("No agenda");
+      // In words on the row: the dot alone says nothing to a sighted reader.
+      expect(row.text()).toContain("No agenda");
       await row.trigger("click");
       expect(w.find("[data-testid=meeting-minutes-missing]").exists()).toBe(false);
       await w.get("[data-testid=meeting-agenda-missing] button").trigger("click");
