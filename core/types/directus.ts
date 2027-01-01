@@ -4759,6 +4759,10 @@ export interface PaymentExpense {
 	vendor_ref?: HoaVendor | string | null;
 	/** @description Recorded from a bank debit, already paid. */
 	paid_at_bank?: boolean;
+	/** @description The first day it covers, when it covers more than a month. */
+	covers_from?: string | null;
+	/** @description The last day it covers. Changes no total. */
+	covers_to?: string | null;
 }
 
 export interface PaymentMethod {
@@ -5881,6 +5885,24 @@ export interface VendorRecord {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	/** @description What happens when a contract ends. */
+	renewal?: 'unknown' | 'ends' | 'renews';
+	/** @description How many months each renewal lasts. */
+	renews_months?: number | null;
+	/** @description The last day to give notice, in days before the end. */
+	notice_by_days?: number | null;
+	/** @description The first day to give notice, in days before the end. */
+	notice_from_days?: number | null;
+	/** @description Someone else to tell about it. */
+	also_tell?: DirectusUser | string | null;
+	/** @description The last day of the term that was decided. */
+	handled_term?: string | null;
+	/** @description What was decided for that term. */
+	handled_as?: 'kept' | 'notice' | 'done' | null;
+	/** @description Who said so. */
+	handled_by?: DirectusUser | string | null;
+	/** @description When. */
+	handled_at?: string | null;
 }
 
 export interface WaitlistSignup {
