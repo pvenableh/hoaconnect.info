@@ -290,7 +290,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
 
         <div v-else class="ios-card p-4 sm:p-6 space-y-4">
           <div class="flex flex-wrap items-center gap-x-4 gap-y-2" data-testid="budget-state">
-            <AppStatusDot :tone="adopted ? 'good' : 'warn'" :label="adopted ? `Adopted ${formatDay(budget.adoptedOn)}` : 'Draft'" />
+            <AppStatusDot :tone="adopted ? 'good' : 'warn'" :label="adopted ? budget.adoptedOn ? `Adopted ${formatDay(budget.adoptedOn)}` : 'Adopted' : 'Draft'" />
             <a v-if="budget.document" :href="getAuthUrl(budget.document.fileId)" target="_blank" rel="noopener" class="text-sm underline t-text" data-testid="budget-pdf">
               Budget PDF
             </a>
