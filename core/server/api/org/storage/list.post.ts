@@ -21,7 +21,7 @@ import {
   isWithinOrgRoot,
 } from "#core/server/utils/org-storage";
 import { NOT_GOVERNING_FILE } from "#core/shared/governing/files";
-import { NOT_PAST_QUESTION_FILE } from "#core/shared/records/files";
+import { NOT_PAST_QUESTION_FILE, NOT_TRANSACTION_FILE } from "#core/shared/records/files";
 
 const FILE_FIELDS = [
   "id",
@@ -84,7 +84,7 @@ export default defineEventHandler(async (event) => {
     const files = (await admin.request(
       readFiles({
         filter: {
-          _and: [{ folder: { _in: folderIds } }, { uploaded_by: { _eq: ctx.userId } }, NOT_GOVERNING_FILE, NOT_PAST_QUESTION_FILE],
+          _and: [{ folder: { _in: folderIds } }, { uploaded_by: { _eq: ctx.userId } }, NOT_GOVERNING_FILE, NOT_PAST_QUESTION_FILE, NOT_TRANSACTION_FILE],
         },
         fields: FILE_FIELDS,
         sort: ["-uploaded_on"],
@@ -127,7 +127,7 @@ export default defineEventHandler(async (event) => {
       admin.request(
         readFiles({
           // Governing originals and page images live on the governing pages.
-          filter: { _and: [{ folder: { _eq: folderId } }, NOT_GOVERNING_FILE, NOT_PAST_QUESTION_FILE] },
+          filter: { _and: [{ folder: { _eq: folderId } }, NOT_GOVERNING_FILE, NOT_PAST_QUESTION_FILE, NOT_TRANSACTION_FILE] },
           fields: FILE_FIELDS,
           sort: ["-uploaded_on"],
           limit,

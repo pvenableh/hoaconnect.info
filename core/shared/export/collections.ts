@@ -473,6 +473,9 @@ export const EXPORT_MAP: readonly ExportEntry[] = [
   // Questions about past finances put to a named person, and the rows they are about.
   direct("past_questions", "Questions about past finances", FULL_ONLY),
   direct("past_question_rows", "Bank rows a question is about", FULL_ONLY),
+  // Invoices, receipts and check images on past bank rows. Who sees each is the board's choice.
+  direct("transaction_files", "Documents on past payments", FULL_ONLY),
+  direct("transaction_file_rows", "Payments each document is for", FULL_ONLY),
   // Bank loans: the record, its terms over time, what happened and its papers.
   // The board's own; owners see only the card the app draws for them.
   direct("hoa_loans", "Bank loans", FULL_ONLY),

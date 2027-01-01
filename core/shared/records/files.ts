@@ -46,6 +46,8 @@ export const RECORD_FILE_MARKS = {
   zelleQr: "record-zelle-qr",
   /** A file on a question about past finances, or on its answer (core/server/utils/past-question-files.ts). Only that route opens it. */
   pastQuestion: "record-past-question",
+  /** An invoice, receipt or check image on past bank rows (core/server/utils/transaction-files.ts). Only its own route opens it. */
+  transaction: "record-transaction-file",
   /** A loan's agreement, lender statements and schedules (docs/plan-loan-tracking.md §3.4). Never a document owners or the assistant read. */
   loan: "record-loan",
 } as const;
@@ -78,6 +80,7 @@ export const RECORD_FOLDER_KEYS: Record<
   // Beside the owners' notes on past years, which carry the same kind of file.
   pastQuestion: "records/opening",
   loan: "records/loans",
+  transaction: "records/receipts",
 };
 
 /**
@@ -87,6 +90,14 @@ export const RECORD_FOLDER_KEYS: Record<
 export const NOT_PAST_QUESTION_FILE = {
   _or: [{ description: { _null: true } }, { description: { _neq: RECORD_FILE_MARKS.pastQuestion } }],
 };
+
+/** Who may open a transaction's document turns on its row and the owners' switch: every file list leaves it out. */
+export const NOT_TRANSACTION_FILE = {
+  _or: [{ description: { _null: true } }, { description: { _neq: RECORD_FILE_MARKS.transaction } }],
+};
+
+/** Files only their own route opens: the asset proxy, the file routes and email attachments refuse them, whoever asks. */
+export const isOwnRouteFile = (description: unknown): boolean => description === RECORD_FILE_MARKS.pastQuestion || description === RECORD_FILE_MARKS.transaction;
 
 /** A loan's papers are the board's: the shareable export leaves them out. */
 export const NOT_LOAN_FILE = {

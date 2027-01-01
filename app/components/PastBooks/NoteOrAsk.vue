@@ -2,7 +2,8 @@
   NoteOrAsk — the one press on a past row for writing a note and asking someone
   about it (docs/plan-past-years-simpler.md, change 6). Both: "Note or Ask"
   opens the two choices. Only one: a plain button for it, "Note" or "Ask".
-  Neither: nothing. Focus comes back to the button.
+  Neither: nothing. Whoever may attach files has "Attach a File" in the menu,
+  which opens the same panel. Focus comes back to the button.
 -->
 <script setup lang="ts">
 import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,6 +11,8 @@ import { DropdownMenu, DropdownMenuItem, DropdownMenuTrigger } from "@/component
 const props = defineProps<{
   canNote?: boolean;
   canAsk?: boolean;
+  /** May attach an invoice, a receipt or a check image. */
+  canAttach?: boolean;
   notesOpen?: boolean;
   /** The row, for a screen reader. */
   about: string;
@@ -17,6 +20,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ notes: []; ask: [] }>();
 
+const menuLabel = computed(() => (props.canAsk ? "Note or Ask" : "Note or File"));
 const trigger = ref<{ $el?: HTMLElement } | null>(null);
 let picked: "notes" | "ask" | undefined;
 /** Focus is put back on the button first, so what opens returns it there. */
@@ -33,15 +37,18 @@ function onCloseAutoFocus(event: Event) {
 </script>
 
 <template>
-  <DropdownMenu v-if="canNote && canAsk">
+  <DropdownMenu v-if="canNote && (canAsk || canAttach)">
     <DropdownMenuTrigger as-child>
-      <AppButton ref="trigger" type="button" size="sm" variant="ghost" :class="phone ? 'min-h-11' : ''" :aria-label="`Note or Ask about ${about}`" data-testid="row-note-or-ask" data-row-note-or-ask>Note or Ask</AppButton>
+      <AppButton ref="trigger" type="button" size="sm" variant="ghost" :class="phone ? 'min-h-11' : ''" :aria-label="`${menuLabel} about ${about}`" data-testid="row-note-or-ask" data-row-note-or-ask>{{ menuLabel }}</AppButton>
     </DropdownMenuTrigger>
     <AppDropdownMenuContent align="end" class="min-w-48" @close-auto-focus="onCloseAutoFocus">
       <DropdownMenuItem class="min-h-[44px] cursor-pointer gap-2" data-testid="row-notes" @select="picked = 'notes'">
         <Icon name="lucide:pencil" class="size-4 text-muted-foreground" />Write a Note
       </DropdownMenuItem>
-      <DropdownMenuItem class="min-h-[44px] cursor-pointer gap-2" data-testid="row-ask" @select="picked = 'ask'">
+      <DropdownMenuItem v-if="canAttach" class="min-h-[44px] cursor-pointer gap-2" data-testid="row-attach" @select="picked = 'notes'">
+        <Icon name="lucide:paperclip" class="size-4 text-muted-foreground" />Attach a File
+      </DropdownMenuItem>
+      <DropdownMenuItem v-if="canAsk" class="min-h-[44px] cursor-pointer gap-2" data-testid="row-ask" @select="picked = 'ask'">
         <Icon name="lucide:message-circle-question" class="size-4 text-muted-foreground" />Ask Someone
       </DropdownMenuItem>
     </AppDropdownMenuContent>

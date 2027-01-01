@@ -137,6 +137,12 @@ export default defineEventHandler(async (event) => {
     throw createError({ statusCode: 403, statusMessage: "This file opens from Past Years." });
   }
 
+  // A document on a past payment: who may open it turns on its row, so only
+  // its own route does (transaction-files.ts).
+  if (file.description === RECORD_FILE_MARKS.transaction) {
+    throw createError({ statusCode: 403, statusMessage: "This file opens from its payment." });
+  }
+
   // A slide image: file → slide → deck → who may work or view it. Until a
   // slide names the file it is served to no one, and a draft's to no member.
   if (file.description === RECORD_FILE_MARKS.slide) {

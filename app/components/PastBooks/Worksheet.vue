@@ -50,6 +50,7 @@ import type { PastAccountsAnswer } from "./past-books";
 import { questionRowText } from "#core/shared/bank/open-questions";
 import { openByRow, questionOnlyText, type OpenQuestion } from "./open-questions";
 import { useOpenQuestions } from "./use-open-questions";
+import { useTransactionFiles } from "./use-transaction-files";
 import {
   emptyFilters, namesOf, stateOf, suggestedRowLines, throughMark, toCents, visibleRows,
   type PastRow, type RowNote, type ReviewAnswer, type ReviewSuggestionWire, type RowLine, type SayResult, type SplitAnswer, type ViewKey, type YearAnswer, type YearsAnswer, type wireLine,
@@ -115,6 +116,7 @@ const orgQuery = () => ({ orgId: selectedOrgId.value });
 // ── Questions about past finances (§14.5) ──
 
 const questions = useOpenQuestions(selectedOrgId);
+const rowFiles = useTransactionFiles(selectedOrgId);
 /** The Open questions section. */
 const questionsShown = ref(false);
 const questionCount = computed(() => questions.answer?.questions.filter((q) => q.state !== "closed").length ?? 0);
@@ -443,6 +445,8 @@ const rowProps = (r: PastRow) => ({
   canNote: canNote.value,
   canAsk: canAskRows.value,
   notesOpen: notesId.value === r.id,
+  fileCount: rowFiles.ofRow(r.id).length,
+  canAttach: rowFiles.canAttach,
   selectable: selectable.value && tickable(r),
   selected: selected.value.includes(r.id),
   open: openId.value === r.id,
@@ -1163,7 +1167,8 @@ const moreItems = computed<HeaderMoreItem[]>(() => {
                 />
               </template>
               <template #under="{ row: r }">
-                <li v-if="canNote && notesId === r.id" class="px-3 py-3 sm:px-4">
+                <li v-if="canNote && notesId === r.id" class="space-y-4 px-3 py-3 sm:px-4">
+                  <PastBooksRowFiles v-if="rowFiles.ready" :org-id="selectedOrgId!" :row="r" :store="rowFiles" :shared="rowShared(r)" />
                   <PastBooksRowNotes :org-id="selectedOrgId!" :row="r" :store="questions" :can-grant="years.canGrant" @added="(n) => noteAdded(r, n)" @close="closeNotes(r.id)" />
                 </li>
                 <li v-if="!phone && !side && openId === r.id" class="px-3 py-3 sm:px-4">
