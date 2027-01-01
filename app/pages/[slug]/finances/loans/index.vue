@@ -9,9 +9,11 @@ definePageMeta({ middleware: ["nav-gate", "subscription"], layout: "auth" });
 
 const { selectedOrgId } = await useSelectedOrg();
 const { buildOrgPath } = useOrgNavigation();
+// On a cold load the server asks with the reader's own sign-in.
+const requestFetch = useRequestFetch();
 const { data, error } = await useAsyncData(
   () => `loans-${selectedOrgId.value}`,
-  () => (selectedOrgId.value ? $fetch<LoanList>("/api/org/loans", { query: { orgId: selectedOrgId.value } }) : Promise.resolve(null)),
+  () => (selectedOrgId.value ? requestFetch<LoanList>("/api/org/loans", { query: { orgId: selectedOrgId.value } }) : Promise.resolve(null)),
   { watch: [selectedOrgId] },
 );
 const adding = ref(false);
