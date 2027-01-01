@@ -2460,6 +2460,20 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     expect(item(w, key(JANE)).find('[data-testid="question-changes"]').exists()).toBe(false);
     expect(item(w, key(JANE)).get('[data-testid="payee-change"]').attributes("aria-expanded")).toBe("true");
     expect(document.activeElement).toBe(head(w, key(JANE)));
+    // The one left names its own home: the home just answered is not kept for it.
+    expect(item(w, key(JANE)).get('[data-choice="all"]').attributes("aria-pressed")).toBe("true");
+    expect((item(w, key(JANE)).get('[data-testid="line-editor"] select[data-combobox]').element as HTMLSelectElement).value).toBe("u5a");
+  });
+
+  it("a phone fills in the home the rows left already name, not the one just answered (13)", async () => {
+    phone.value = true;
+    world.rows = [...jane(), paid("q3", 500, JANE, { suggestion: suggested({ amount: 500, kind: "owner_payment", unit: "u5a", category: "dues" }) })] as ReturnType<typeof freshRows>;
+    const w = await open();
+    await openItem(w, key(JANE));
+    await item(w, key(JANE)).get('[data-testid="question-home"]').setValue("u4b");
+    await press(w, key(JANE), '[data-testid="question-preview"]');
+    await press(w, key(JANE), '[data-testid="question-confirm"]');
+    expect((item(w, key(JANE)).get('[data-testid="question-home"]').element as HTMLSelectElement).value).toBe("u5a");
   });
 
   it.each([
@@ -2731,6 +2745,20 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     const done = card(w).get('[data-testid="question-done"]').text();
     expect(done).toContain("Labelled 1 row.");
     expect(done).not.toContain("Clear Label");
+  });
+
+  it("says a shared month on the transfers' line too, where Confirm is (22)", async () => {
+    const pair = (otherRow: string, amount: number) => suggested({ amount, kind: "transfer", otherRow, suggestedFrom: "pairing" });
+    world.lockedMonths = ["2026-03"];
+    world.rows = [
+      row("t1", "2026-03-03", -500, "Online Transfer to MMA ...2222 transaction#: 1 03/03", { suggestion: pair("t2", -500) }),
+      row("t2", "2026-03-03", 500, "Online Transfer from CHK ...6789 transaction#: 1", { account: "sav", suggestion: pair("t1", 500) }),
+    ] as ReturnType<typeof freshRows>;
+    const w = await open();
+    expect(item(w, "transfers").find('[data-testid="transfers-confirm"]').exists()).toBe(true);
+    expect(item(w, "transfers").findAll('[data-testid="label-once"]')).toHaveLength(1);
+    await openItem(w, "transfers");
+    expect(item(w, "transfers").findAll('[data-testid="label-once"]')).toHaveLength(1);
   });
 
   it("a refused write says why in the open item and moves nothing (23)", async () => {

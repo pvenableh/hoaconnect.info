@@ -91,7 +91,7 @@ export function suggestionText(s: NonNullable<PastRow["suggestion"]>, rows: read
 }
 
 /** With one loan it is chosen already, and so is the one whose lender was suggested or named. */
-export function chosenLoan<L extends { id: string; lender: string | null }>(loans: readonly L[], picked: string, vendor: string): L | null {
+export function chosenLoan<L extends { id: string; lender?: string | null }>(loans: readonly L[], picked: string, vendor: string): L | null {
   return loans.find((l) => l.id === picked) ?? loans.find((l) => !!l.lender && l.lender === vendor) ?? (loans.length === 1 ? loans[0]! : null);
 }
 
