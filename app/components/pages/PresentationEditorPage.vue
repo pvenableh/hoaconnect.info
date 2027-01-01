@@ -22,7 +22,7 @@ const { confirm } = useConfirm();
 const phone = usePhoneLayout();
 const { buildOrgPath, navigateToOrg } = useOrgNavigation();
 const base = usePresentationsBase();
-const orgIdState = useState<string | null>("selectedOrgId", () => null);
+const orgIdState = useScreenOrgId();
 const deckId = computed(() => props.presentationId);
 const editor = usePresentationEditor(orgIdState, deckId);
 const state = editor.state;

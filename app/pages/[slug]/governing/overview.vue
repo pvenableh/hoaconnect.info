@@ -22,7 +22,7 @@ const { getOverview } = useGoverningDocs(selectedOrgId);
 const { isPreviewingMember } = useViewAs();
 
 const { data, error, refresh } = await useAsyncData(
-  "governing-overview",
+  useScreenKey("governing-overview"),
   async () => (selectedOrgId.value ? await getOverview() : null),
   { watch: [selectedOrgId], server: false }
 );

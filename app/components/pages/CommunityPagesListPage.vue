@@ -23,7 +23,7 @@ await useSelectedOrg();
 const base = computed(() => (route.path.includes("/manage/") ? "/manage/pages" : "/admin/pages"));
 const editorPath = (pageSlug: string) => buildOrgPath(`${base.value}/${encodeURIComponent(pageSlug)}`);
 
-const { data, status, error, refresh } = await useAsyncData("community-pages-edit", () => pagesApi.list(), { server: false });
+const { data, status, error, refresh } = await useAsyncData(useScreenKey("community-pages-edit"), () => pagesApi.list(), { server: false });
 const pending = computed(() => status.value === "idle" || status.value === "pending");
 const edit = computed(() => data.value?.edit ?? null);
 const rows = ref<PageEditItem[]>([]);

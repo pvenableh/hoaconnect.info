@@ -28,10 +28,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   // Get user's role in current organization
   if (user.value) {
     // Ensure useSelectedOrg is called to populate memberships state
-    const selected = await useSelectedOrg();
+    const selected = await useSelectedOrg(to);
     const { isAdmin, currentOrg } = selected;
     // Then the server's RoleContext, which useCurrentDomainAccess prefers.
-    await useRoleContext().load();
+    await useRoleContext(to).load();
 
     // Determine if we're on an org-specific context (slug route)
     const isOnOrgContext = !!to.params.slug;

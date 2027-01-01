@@ -23,7 +23,7 @@ const {
   teamId,
   memberUserId,
 } = useTeams();
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 const { buildOrgPath } = useOrgNavigation();
 const { list: listOrgMembers } = useDirectusItems("hoa_members");
 

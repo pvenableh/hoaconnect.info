@@ -19,7 +19,7 @@ interface Mine {
 const inflight = new Map<string, Promise<void>>();
 
 export function usePostingPause() {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const byOrg = useState<Record<string, Mine | null>>("posting-pause", () => ({}));
 
   function load(orgId: string | null | undefined, force = false): Promise<void> {

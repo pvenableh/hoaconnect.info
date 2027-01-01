@@ -2,9 +2,7 @@
 /**
  * Server-side organization context utilities
  *
- * Extracts organization context from requests via:
- * 1. Query parameter (?orgId=..., then ?slug=...)
- * 2. Session (selectedOrgId)
+ * Extracts organization context from a request's query (?orgId=..., then ?slug=...)
  */
 
 import { readItems } from '@directus/sdk'
@@ -13,12 +11,13 @@ import type { H3Event } from 'h3'
 interface OrgContext {
   orgId: string | null
   orgSlug: string | null
-  source: 'session' | 'query' | 'none'
+  source: 'query' | 'none'
 }
 
 /**
- * Get organization context from request. An `orgId` or `slug` the request
- * names wins: the session's selection can lag behind the community on screen.
+ * Get organization context from request: the `orgId` or `slug` it names, and
+ * nothing else. The session's saved selection is never used: it can be another
+ * community than the one on screen.
  * This only picks the community — every caller still checks the seat in it.
  */
 export async function getOrgContext(event: H3Event): Promise<OrgContext> {
@@ -35,15 +34,6 @@ export async function getOrgContext(event: H3Event): Promise<OrgContext> {
     )) as Array<{ id: string }>
     // A named community that isn't there is not the session's community.
     return { orgId: org?.id ?? null, orgSlug: slug, source: org ? 'query' : 'none' }
-  }
-
-  try {
-    const session = await getUserSession(event)
-    if (session?.selectedOrgId) {
-      return { orgId: session.selectedOrgId, orgSlug: null, source: 'session' }
-    }
-  } catch {
-    // Session not available
   }
 
   return { orgId: null, orgSlug: null, source: 'none' }

@@ -14,7 +14,7 @@ import { failureReason } from "#core/shared/failure-reason";
 import type { MemoryItem } from "#core/app/composables/useAiMemory";
 
 const { can } = useAiAccess();
-const orgId = useState<string | null>("selectedOrgId", () => null);
+const orgId = useScreenOrgId();
 const memory = useAiMemory(orgId);
 const saving = useSaving({ rows: true });
 

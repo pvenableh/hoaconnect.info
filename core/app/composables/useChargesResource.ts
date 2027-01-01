@@ -183,8 +183,9 @@ export function useChargesResource(orgId: Ref<string | null | undefined>, opts: 
   const def: ResourceDefinition<ChargeRow> = {
     key: "charges",
     panel: "charge",
-    load: async (id) => {
+    load: async (id, current) => {
       const res = await money.listChargesWithViewer(id, { limit: 200 });
+      if (!current()) return res.charges;
       canAsk.value = res.canAsk;
       canCorrect.value = res.canCorrect === true;
       return res.charges;

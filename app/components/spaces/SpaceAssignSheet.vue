@@ -27,7 +27,7 @@ const isOpen = computed({ get: () => props.open, set: (v) => emit("update:open",
 
 const spacesApi = useSpaces();
 // The page awaited useSelectedOrg; the sheet only reads the selection (no async setup in a sheet).
-const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+const selectedOrgId = useScreenOrgId();
 const { list: listUnits } = useDirectusItems("hoa_units");
 
 const unitChoice = ref("");

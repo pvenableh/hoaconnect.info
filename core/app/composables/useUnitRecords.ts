@@ -109,7 +109,7 @@ export const isCurrentRecord = (r: { end_date?: string | null }): boolean => {
 };
 
 export const useUnitRecords = (unitId: MaybeRefOrGetter<string>) => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
 
   const fetchRecords = async (): Promise<UnitRecordsResponse> => {
     const id = toValue(unitId);

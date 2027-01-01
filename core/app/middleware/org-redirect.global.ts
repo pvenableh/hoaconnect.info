@@ -35,7 +35,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   // Get user's selected organization
   try {
-    const { currentOrg } = await useSelectedOrg();
+    const { currentOrg } = await useSelectedOrg(to);
 
     if (!currentOrg.value?.organization) {
       // User has no organization, let them stay on main pages

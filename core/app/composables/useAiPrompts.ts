@@ -29,7 +29,7 @@ export interface RunPromptOptions {
 }
 
 export function useAiPrompts() {
-  const orgId = useState<string | null>("selectedOrgId", () => null);
+  const orgId = useScreenOrgId();
   const { context, actors, capabilities, load: loadRole } = useRoleContext();
   const { activeHoa } = useActiveHoa();
   const { buildOrgPath } = useOrgNavigation();

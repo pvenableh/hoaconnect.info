@@ -14,7 +14,7 @@ const { buildOrgPath } = useOrgNavigation();
 const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
 await useSelectedOrg();
 
-const { data, status, error, refresh } = await useAsyncData<PageList>("community-pages-browse", () => pagesApi.list(), {
+const { data, status, error, refresh } = await useAsyncData<PageList>(useScreenKey("community-pages-browse"), () => pagesApi.list(), {
   server: false,
 });
 const pending = computed(() => status.value === "idle" || status.value === "pending");

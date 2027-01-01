@@ -19,7 +19,7 @@ const meetingsTabs = useMeetingsTabs({ member: true });
 const activeTab = meetingsTabs.active;
 // A seated board member starts and joins a meeting's live room here, and plans with the assistant (spec §7
 // point 2): `/admin/meetings` stays an admin's. Nobody else sees the controls or asks for the rooms.
-const roomOrgId = useState<string | null>("selectedOrgId", () => null);
+const roomOrgId = useScreenOrgId();
 const rooms = useMeetingRooms(roomOrgId);
 const decisionRecords = useBoardroomMinutes(roomOrgId);
 watch([roomOrgId, rooms.canRun], ([id, run]) => id && run && decisionRecords.refresh(40), { immediate: true });

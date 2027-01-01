@@ -62,7 +62,7 @@ export interface OpenAnswer {
 const NO_VIEWER: PollViewer = { canManage: false, canVote: false, viaGrant: false };
 
 export const usePolls = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const route = useRoute();
 
   /**

@@ -47,7 +47,7 @@ const REPORT_FIELDS = [
 
 export const useModeration = () => {
   const { user } = useDirectusAuth();
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { list, update } = useDirectusItems<CommentReport>("hoa_comment_reports");
   const { update: updateComment } = useDirectusItems("hoa_comments");
 

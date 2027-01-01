@@ -27,7 +27,7 @@ const pendingRequests = new Map<string, Promise<any>>()
 const DEFAULT_TTL = 5 * 60 * 1000
 
 export function useOrgCache() {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null)
+  const selectedOrgId = useScreenOrgId()
 
   /**
    * Get current organization ID
@@ -69,12 +69,12 @@ export function useOrgCache() {
   /**
    * Set cache data
    */
-  function set<T>(key: string, data: T): void {
-    const cacheKey = getCacheKey(key)
+  function set<T>(key: string, data: T, orgId: string | null = currentOrgId.value): void {
+    const cacheKey = getCacheKey(key, orgId ?? undefined)
     cacheStore.set(cacheKey, {
       data,
       timestamp: Date.now(),
-      orgId: currentOrgId.value || ''
+      orgId: orgId || ''
     })
   }
 
@@ -91,6 +91,8 @@ export function useOrgCache() {
     const cached = get<T>(key, ttl)
     if (cached !== null) return cached
 
+    // Kept under the community it was asked for, whichever is on screen when it answers.
+    const orgId = currentOrgId.value
     const cacheKey = getCacheKey(key)
 
     // Check for pending request
@@ -100,7 +102,7 @@ export function useOrgCache() {
     // Create new request
     const request = fetcher()
       .then(data => {
-        set(key, data)
+        set(key, data, orgId)
         return data
       })
       .finally(() => {

@@ -79,13 +79,21 @@ export function useAINotices(
   // single record's notices never overwrite the community's.
   const ns = opts?.stateKey ? `ai-notices:${opts.stateKey}` : "ai-notices";
   const all = useState<AINoticeView[]>(`${ns}:all`, () => []);
+  // The community the shared list is for, set as a read begins. A late answer for
+  // another is dropped, and nothing of one community shows under the next.
+  const heldFor = useState<string | null>(`${ns}:org`, () => null);
   const generatedAt = useState<string | null>(`${ns}:at`, () => null);
   const loading = useState<boolean>(`${ns}:loading`, () => false);
   const error = useState<string | null>(`${ns}:error`, () => null);
   const dismissed = useState<string[]>(`${ns}:dismissed`, () => []);
 
+  // A page that was left does not read into the shared list again.
+  let left = false;
+  if (getCurrentScope()) onScopeDispose(() => (left = true));
+
   /** Everything the server sent, minus what this browser has dismissed. */
   const notices = computed(() => {
+    if (heldFor.value !== orgId.value) return [];
     const hidden = new Set(dismissed.value);
     return all.value.filter((n) => !hidden.has(n.id));
   });
@@ -100,21 +108,29 @@ export function useAINotices(
   const actionableCount = computed(() => counts.value.urgent + counts.value.high);
 
   async function refresh(opts?: { entityType?: string; entityId?: string }): Promise<void> {
+    const org = orgId.value;
+    if (left) return;
+    if (heldFor.value !== org) {
+      heldFor.value = org;
+      all.value = [];
+    }
     await loadAccess();
-    if (!orgId.value || !sees()) {
+    if (heldFor.value !== org) return;
+    if (!org || !sees()) {
       all.value = [];
       return;
     }
     loading.value = true;
     error.value = null;
     try {
-      const query: Record<string, string> = { orgId: orgId.value };
+      const query: Record<string, string> = { orgId: org };
       if (opts?.entityType && opts?.entityId) {
         query.entityType = opts.entityType;
         query.entityId = opts.entityId;
       }
       const scoped = !!(opts?.entityType && opts?.entityId);
       const res = await $fetch<NoticesResponse>("/api/ai/notices", { query });
+      if (heldFor.value !== org) return;
       all.value = res.notices || [];
       generatedAt.value = res.generatedAt || null;
 
@@ -125,16 +141,17 @@ export function useAINotices(
       // about any other, and pruning against it would delete every dismissal in
       // the community the moment somebody opened a request — the notices you
       // hid this morning reappearing because you clicked into a ticket.
-      const stored = readDismissed(orgId.value);
+      const stored = readDismissed(org);
       if (scoped) {
         dismissed.value = stored;
       } else {
         const live = new Set(all.value.map((n) => n.id));
         const kept = stored.filter((id) => live.has(id));
         dismissed.value = kept;
-        if (kept.length !== stored.length) writeDismissed(orgId.value, kept);
+        if (kept.length !== stored.length) writeDismissed(org, kept);
       }
     } catch (e: any) {
+      if (heldFor.value !== org) return;
       // A member without board standing gets a 403 here, which is correct and
       // not worth surfacing as a failure — they simply have no feed.
       if (e?.statusCode === 403) {
@@ -143,7 +160,7 @@ export function useAINotices(
         error.value = failureReason(e, "Could not load notices");
       }
     } finally {
-      loading.value = false;
+      if (heldFor.value === org) loading.value = false;
     }
   }
 

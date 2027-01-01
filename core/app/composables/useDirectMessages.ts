@@ -16,7 +16,7 @@ const peers = ref<Record<string, DmPeer>>({});
 const loadedFor = ref<string | null>(null);
 
 export function useDirectMessages() {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   // Captured in setup: the DM opens from click handlers, outside it.
   const nuxtApp = useNuxtApp();
   const { buildOrgPath } = useOrgNavigation();

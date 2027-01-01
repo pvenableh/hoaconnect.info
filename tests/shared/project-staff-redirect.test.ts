@@ -10,7 +10,8 @@ vi.mock("#core/shared/nav/registry", () => ({ routeAllowed: (p: string) => h.sta
 vi.stubGlobal("defineNuxtRouteMiddleware", (f: any) => f);
 vi.stubGlobal("useUserSession", () => ({ loggedIn: { value: h.loggedIn } }));
 vi.stubGlobal("useSelectedOrg", async () => ({}));
-vi.stubGlobal("useNavContext", () => ({ ready: async () => {}, ctx: { value: {} } }));
+vi.stubGlobal("useRoleContext", () => ({ load: async () => {} }));
+vi.stubGlobal("useNavContext", () => ({ ctx: { value: {} } }));
 vi.stubGlobal("navigateTo", (to: any, o: any) => ({ to, o }));
 const run = (await import("../../core/app/middleware/project-staff")).default as any;
 const to = { params: { slug: "demo", id: "p1" }, query: { slide: "task:1" }, hash: "#comments" };

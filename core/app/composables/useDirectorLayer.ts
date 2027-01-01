@@ -165,7 +165,7 @@ export function useDirectorLayer(scope?: MaybeRefOrGetter<DirectorLayerScope | u
   const noticesOn = computed(() => attention.sees());
 
   // The same synchronous source the assistant panel and the nav badge read.
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const orgId = computed(() => selectedOrgId.value || "");
 
   // Explicit scope wins; otherwise follow the page's own AI context.

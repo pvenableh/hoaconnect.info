@@ -30,7 +30,7 @@ const spacesApi = useSpaces();
 await useSelectedOrg();
 
 const { data, status, error, refresh } = await useAsyncData(
-  "my-spaces",
+  useScreenKey("my-spaces"),
   async () => {
     const [list, maps] = await Promise.all([spacesApi.list(), spacesApi.maps()]);
     return { spaces: list.spaces, maps: maps.maps };

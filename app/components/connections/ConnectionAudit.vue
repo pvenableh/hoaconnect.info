@@ -40,7 +40,7 @@ const badRange = computed(() => !!filters.value.from && !!filters.value.to && fi
 watch(filterKey, () => (page.value = 1));
 
 const { data, status, error, refresh } = await useAsyncData(
-  "connections-audit",
+  useScreenKey("connections-audit"),
   () => (badRange.value ? Promise.resolve({ views: [], total: 0, page: 1, limit: LIMIT }) : api.audit(filters.value, page.value, LIMIT)),
   { server: false, watch: [filterKey, page], default: () => ({ views: [] as ConnectionAuditRow[], total: 0, page: 1, limit: LIMIT }) }
 );

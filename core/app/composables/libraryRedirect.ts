@@ -6,8 +6,8 @@ import { libraryTarget, type LibraryTab } from "#core/shared/nav/library-redirec
 
 const libraryRedirect = (tab: LibraryTab) =>
   defineNuxtRouteMiddleware(async (to) => {
-    await useSelectedOrg();
-    await useRoleContext().load();
+    await useSelectedOrg(to);
+    await useRoleContext(to).load();
     const { isAdminOfCurrentDomain } = useCurrentDomainAccess();
     return navigateTo(
       libraryTarget(to.params.slug as string | undefined, tab, tab === "files" || isAdminOfCurrentDomain.value, to.query),

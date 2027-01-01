@@ -6,7 +6,7 @@ const { user } = useDirectusAuth();
 
 // Always initialize useSelectedOrg - it handles the case when user is not logged in
 // This ensures the org data is ready when the user logs in
-const { currentOrg, isAdmin, isBoardMember, memberType, selectedOrgId } =
+const { currentOrg, isAdmin, isBoardMember, memberType, selectedOrgId, readFailures, isLoading: readingMemberships, refreshMemberships } =
   await useSelectedOrg();
 
 // ── The workspace theme ─────────────────────────────────────────────────────
@@ -219,6 +219,15 @@ onMounted(() => {
         Exit
       </button>
     </div>
+
+    <AppCommunityUnread
+      v-if="route.params.slug"
+      :signed-in="!!user"
+      :has-community="!!currentOrg"
+      :failures="readFailures"
+      :busy="readingMemberships"
+      @retry="refreshMemberships()"
+    />
 
     <!-- Breadcrumbs removed: the rail and page strip carry the "where am I"
          context, so a separate crumb row is redundant clutter. Detail pages keep

@@ -74,7 +74,7 @@ export const BOARD_COLUMNS: { key: ProjectStatus; label: string }[] = [
 ];
 
 export const useProjects = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
 
   const orgId = () => {
     const id = selectedOrgId.value;

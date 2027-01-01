@@ -10,7 +10,7 @@ import type { GuideContext, GuideOrgContext, GuideScreen } from "#core/shared/gu
 const inflight = new Set<string>();
 
 export function useGuides() {
-  const orgId = useState<string | null>("selectedOrgId", () => null);
+  const orgId = useScreenOrgId();
   const byOrg = useState<Record<string, GuideOrgContext>>("guideOrgContext", () => ({}));
   const off = useState<string[] | null>("guideHintsOff", () => null);
   const { context } = useRoleContext();

@@ -32,6 +32,11 @@ beforeEach(() => {
   stateStore.clear();
 });
 
+// The community on screen (useScreenOrgId): the tests' shared state stands for it.
+// tests/composables/community-on-address.test.ts runs the real one.
+vi.stubGlobal("useScreenOrgId", () => useState("selectedOrgId", () => null));
+vi.stubGlobal("useScreenKey", (name: string) => name);
+
 // The real ones: every form and sheet that saves runs through them
 // (docs/spec-saving-state.md). They need no session, only Vue and the DOM.
 vi.stubGlobal("useSaving", useSaving);

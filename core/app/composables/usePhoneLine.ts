@@ -27,7 +27,7 @@ export type PhoneLinePatch = Partial<{
 }>;
 
 export const usePhoneLine = () => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const orgId = () => selectedOrgId.value || undefined;
   const base = "/api/org/phone";
 

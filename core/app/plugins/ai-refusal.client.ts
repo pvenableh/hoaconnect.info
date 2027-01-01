@@ -8,7 +8,7 @@ import { toast } from "vue-sonner";
 import { SPENDING_SURFACES, watchAiRefusals } from "#core/shared/ai/refusal";
 
 export default defineNuxtPlugin(() => {
-  const selectedOrgId = useState<string | null>("selectedOrgId", () => null);
+  const selectedOrgId = useScreenOrgId();
   const { refuseAi } = useRoleContext();
   window.fetch = watchAiRefusals(window.fetch.bind(window), () => selectedOrgId.value, refuseAi, (orgId) => {
     for (const surface of SPENDING_SURFACES) refuseAi(orgId, surface);
