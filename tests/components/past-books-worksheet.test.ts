@@ -29,8 +29,16 @@ vi.mock("@/components/ui/dropdown-menu", async () => {
     DropdownMenuItem: make({ inheritAttrs: false, emits: ["select"], setup: (_, { slots, attrs, emit }) => () => draw("button", { type: "button", ...attrs, onClick: () => emit("select") }, slots.default?.()) }),
   };
 });
+// The loan form is its own screen: a press here says it saved.
+vi.mock("../../app/components/Finances/Loan/LoanSheet.vue", async () => {
+  const { defineComponent: make, h: draw } = await import("vue");
+  return { default: make({ props: ["open"], emits: ["saved", "update:open"], setup: (p, { emit }) => () => (p.open ? draw("button", { type: "button", "data-testid": "loan-sheet-save", onClick: () => { loanSaved(); emit("saved", "loan-1"); } }) : null) }) };
+});
 vi.stubGlobal("formatCalendarDay", (d: string | null) => d ?? "");
 
+/** What saving the loan form leaves behind, and whether the viewer may add one. */
+const loanWorld = vi.hoisted(() => ({ manage: true }));
+const loanSaved = () => (world.loans = [{ id: "loan-1", name: "Roof loan", fund: null, lender: null }]);
 const phone = ref(false);
 /** A wide screen: the form beside the rows. */
 const wide = vi.hoisted(() => ({ value: false }));
@@ -150,6 +158,14 @@ vi.stubGlobal("$fetch", async (url: string, o: { method?: string; body?: any; qu
   if (failure) {
     throw Object.assign(new Error(failure.message), { data: { message: failure.message, data: { reason: failure.reason, rows: failure.rows } } });
   }
+  if (url === "/api/org/loans") return { canManage: loanWorld.manage, options: {} };
+  if (url.endsWith("/split")) {
+    const asked = (o.body.rowIds as string[]).map((id) => world.rows.find((r) => r.id === id)!).filter((r) => !r.lines.length);
+    return {
+      rows: asked.map((r) => ({ rowId: r.id, date: r.date, name: r.name, amount: r.amount, draw: r.amount > 0, interest: 10, principal: 90, source: "From the rate", owedAfter: null, lines: [{ amount: r.amount, kind: r.amount > 0 ? "loan_draw" : "loan_principal", loan: "loan-1" }] })),
+      closedYears: [], sharedMonths: [],
+    };
+  }
   const made = (rowId: string, lines: any[]) => ({ id: rowId, state: "labelled", lines: lines.map((l) => line({ ...l, confirmed: true })) });
   if (url === "/api/org/past-books/review") {
     return {
@@ -193,9 +209,8 @@ const { default: Row } = await import("../../app/components/PastBooks/Row.vue");
 const { default: NoteOrAsk } = await import("../../app/components/PastBooks/NoteOrAsk.vue");
 const { default: LineEditor } = await import("../../app/components/PastBooks/LineEditor.vue");
 const { default: Review } = await import("../../app/components/PastBooks/Review.vue");
-const { default: Transfers } = await import("../../app/components/PastBooks/Transfers.vue");
-const { default: Payees } = await import("../../app/components/PastBooks/Payees.vue");
-const { default: Questions } = await import("../../app/components/PastBooks/Questions.vue");
+const { default: AnswerList } = await import("../../app/components/PastBooks/AnswerList.vue");
+const { default: AnswerItem } = await import("../../app/components/PastBooks/AnswerItem.vue");
 const { default: VendorsPicker } = await import("../../app/components/Vendors/Picker.vue");
 const { default: QuestionCard } = await import("../../app/components/PastBooks/QuestionCard.vue");
 const { default: QuestionList } = await import("../../app/components/PastBooks/QuestionList.vue");
@@ -281,7 +296,7 @@ async function open() {
     attachTo: document.body,
     global: {
       components: {
-        PastBooksRowList: RowList, PastBooksReferenceSheet: defineComponent({ props: ["open"], setup: (p) => () => (p.open ? h("div", { "data-testid": "reference-open" }) : null) }), PastBooksYearBar: YearBar, PastBooksYearTools: YearTools, PastBooksYearClose: YearClose, PastBooksChartsLink: stub("charts"), GuidePanel, PastBooksRow: Row, PastBooksNoteOrAsk: NoteOrAsk, PastBooksOwners: Owners, AppDropdownMenuContent, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksTransfers: Transfers, PastBooksPayees: Payees, PastBooksQuestions: Questions, VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: Rates, PastBooksSummaryPart: SummaryPart, PastBooksSetupPart: SetupPart, PastBooksCompare: stub("compare"), PastBooksIntoBooks: IntoBooks,
+        PastBooksRowList: RowList, PastBooksReferenceSheet: defineComponent({ props: ["open"], setup: (p) => () => (p.open ? h("div", { "data-testid": "reference-open" }) : null) }), PastBooksYearBar: YearBar, PastBooksYearTools: YearTools, PastBooksYearClose: YearClose, PastBooksChartsLink: stub("charts"), GuidePanel, PastBooksRow: Row, PastBooksNoteOrAsk: NoteOrAsk, PastBooksOwners: Owners, AppDropdownMenuContent, PastBooksLineEditor: LineEditor, PastBooksReview: Review, PastBooksAnswerList: AnswerList, PastBooksAnswerItem: AnswerItem, AiSpendMark: stub("ai-mark"), VendorsPicker, PastBooksSummary: stub("summary"), PastBooksHomes: stub("homes"), PastBooksFigureSheet: stub("figure"), PastBooksStatementAccounts: stub("statements"), PastBooksStatementWizard: stub("upload"), PastBooksRates: Rates, PastBooksSummaryPart: SummaryPart, PastBooksSetupPart: SetupPart, PastBooksCompare: stub("compare"), PastBooksIntoBooks: IntoBooks,
         PastBooksQuestionCard: QuestionCard, PastBooksQuestionList: QuestionList, PastBooksQuestionsWaiting: QuestionsWaiting, PastBooksQuestionKept: QuestionKept, PastBooksAskForm: AskForm, PastBooksQuestionFileInput: QuestionFileInput, PastBooksHelpers: Helpers, PastBooksRowNotes: RowNotes, AppTextarea, AppSwitch,
         PageContainer: pass(), AppPageHeader, AppHeaderMore, AppButton, AppInput, AppCombobox, AppTabLine, AppFilterSheet, AppBottomSheet, AppStatusDot,
         AppEmptyState: EmptyStandIn, Label: pass("label"), Icon: pass("i"), NuxtLink: pass("a"),
@@ -291,6 +306,17 @@ async function open() {
   await flushPromises();
   return wrapper;
 }
+/** Every item of the answer list, past the tenth too. */
+const showAll = async (w: VueWrapper) => {
+  const more = w.find('[data-testid="payees-show-all"]');
+  if (more.exists()) await more.trigger("click");
+};
+/** Answer, Change or See on one item of the list. */
+const openItem = async (w: VueWrapper, id: string) => {
+  await showAll(w);
+  await w.get(`[data-item="${id}"] [data-testid="payee-change"]`).trigger("click");
+  await flushPromises();
+};
 const ids = (w: VueWrapper) => w.findAll("[data-row]").map((r) => r.attributes("data-row"));
 const writes = () => calls.filter((c) => c.method !== "GET");
 const editor = (w: VueWrapper) => w.get('[data-testid="line-editor"]');
@@ -923,9 +949,11 @@ describe("transfers (docs/spec-bank-history-import.md §5)", () => {
       row("t3", "2026-03-09", 40, "Online Transfer from CHK ...4444 transaction#: 9"),
     ];
     const w = await open();
-    const panel = w.get('[data-testid="transfers"]');
-    expect(panel.text()).toContain("1 transfer, $500.00.");
-    expect(panel.text()).toContain("1 transfer came from an account ending 4444, which is not in HOA Connect.");
+    const panel = w.get('[data-item="transfers"]');
+    expect(panel.text()).toContain("1 transfer · $500.00");
+    expect(w.get('[data-unknown="4444"]').text()).toContain("1 transfer came from an account ending 4444, which is not in HOA Connect.");
+    await openItem(w, "transfers");
+    expect(panel.get('[data-testid="transfer-list"]').findAll("li")).toHaveLength(1);
     calls = [];
     await panel.get('[data-testid="transfers-confirm"]').trigger("click");
     await flushPromises();
@@ -933,6 +961,7 @@ describe("transfers (docs/spec-bank-history-import.md §5)", () => {
       expect.objectContaining({ url: "/api/org/past-books/lines/bulk", body: { orgId: "org-1", rows: [{ rowId: "t1", lines: [expect.objectContaining({ kind: "transfer", otherRow: "t2", amount: -500 })] }] } }),
     ]);
     calls = [];
+    await openItem(w, "unknown|4444");
     const leave = w.findAll("button").find((b) => b.text() === "Leave It Out")!;
     await leave.trigger("click");
     await flushPromises();
@@ -951,11 +980,13 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     world.rows = fixture() as ReturnType<typeof freshRows>;
     world.canAddVendors = true;
     const w = await open();
+    await showAll(w);
     const hauling = w.get('[data-payee="out|harborview hauling"]');
     expect(hauling.text()).toContain("HARBORVIEW HAULING · 44 rows");
     expect(hauling.find('[data-testid="payee-confirm"]').exists()).toBe(false);
-    expect(hauling.get('[data-testid="payee-change"]').text()).toBe("Label All 44");
+    expect(hauling.get('[data-testid="payee-change"]').text()).toBe("Answer");
     await hauling.get('[data-testid="payee-change"]').trigger("click");
+    await hauling.get('[data-choice="all"]').trigger("click");
     const box = w.get('[data-payee="out|harborview hauling"]');
     await box.get('[data-field="category"]').setValue("utilities");
     const search = box.get('[data-field="vendor"] input');
@@ -985,6 +1016,7 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     const w = await open();
     const box = () => w.get('[data-payee="out|painter"]');
     await box().get('[data-testid="payee-change"]').trigger("click");
+    await box().get('[data-choice="all"]').trigger("click");
     await box().get('[data-field="category"]').setValue("maintenance");
     expect((box().get('[data-field="fund"]').element as HTMLSelectElement).value).toBe("");
     expect(box().get('[data-testid="fund-note"]').text()).toBe("Each row keeps its own account's fund.");
@@ -1012,21 +1044,26 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     expect(w.get('[data-row="p2"]').text()).toContain("Unit 4B");
   });
 
-  it("lists payees with an answer to confirm first, however few their rows (F26)", async () => {
+  it("lists by money, and Confirm All reaches a ready payee past the tenth (F26)", async () => {
     world.rows = fixture() as ReturnType<typeof freshRows>;
     for (const r of world.rows as any[]) if (/SERVICE FEE/.test(r.name)) r.suggestion = { ...line({ amount: r.amount, kind: "bank_fee", category: "bank_fees", confirmed: false, suggestedFrom: "pack" }), id: "" };
     const w = await open();
-    expect(w.findAll("[data-payee]")[0]!.attributes("data-payee")).toBe("bank|fee");
+    expect(w.find('[data-payee="bank|fee"]').exists()).toBe(false);
+    expect(w.get('[data-testid="payees-review-open"]').text()).toBe("Confirm 1 Ready");
+    await w.get('[data-testid="payees-review-open"]').trigger("click");
+    expect(w.findAll("[data-review]").map((r) => r.attributes("data-review"))).toEqual(["bank|fee"]);
   });
 
   it("asks once for an unknown sender's home, says it is remembered, and names the homes when there are several (F7)", async () => {
     world.rows = fixture() as ReturnType<typeof freshRows>;
     for (const r of world.rows as any[]) if (/TESSA MOORHEN/i.test(r.name)) r.homeChoice = "Tessa Moorhen is on Unit 4B and Unit 5A. Choose the home.";
     const w = await open();
+    await showAll(w);
     expect(w.text()).toContain("Tessa Moorhen is on Unit 4B and Unit 5A. Choose the home.");
     const id = `in|${payeeKey({ name: "Zelle payment from BRAM KESSELRING" })}`;
-    await w.get(`[data-payee="${id}"] [data-testid="payee-change"]`).trigger("click");
+    await openItem(w, id);
     const box = w.get(`[data-payee="${id}"]`);
+    await box.get('[data-choice="all"]').trigger("click");
     expect((box.get('[data-field="kind"]').element as HTMLSelectElement).value).toBe("owner_payment");
     expect(box.get('[data-testid="remembered-note"]').text()).toBe("Remembered: later payments from this sender will be suggested for this home.");
   });
@@ -1049,10 +1086,12 @@ describe("who the money was with (docs/spec-bank-history-import.md F6, F13)", ()
     world.rows = fixture() as ReturnType<typeof freshRows>;
     for (const r of world.rows as any[]) if (/SERVICE FEE/.test(r.name)) r.suggestion = { ...line({ amount: r.amount, kind: "bank_fee", category: "bank_fees", confirmed: false, suggestedFrom: "pack" }), id: "" };
     const w = await open();
+    await showAll(w);
     const fees = w.get('[data-payee="bank|fee"]');
     expect(fees.text()).toContain("Bank fees · 12 rows · $180.00 out");
     const scrolled = vi.fn();
     Element.prototype.scrollIntoView = scrolled;
+    await openItem(w, "bank|fee");
     await fees.get('[data-testid="payee-see"]').trigger("click");
     await flushPromises();
     expect(ids(w)).toHaveLength(12);
@@ -1183,6 +1222,7 @@ describe("faster labelling (docs/plan-past-years-labelling-speed.md)", () => {
   it("wide: See the Rows brings a payee's rows ticked", async () => {
     wide.value = true;
     const w = await open();
+    await openItem(w, "out|sample waste");
     await w.get('[data-payee="out|sample waste"] [data-testid="payee-see"]').trigger("click");
     await flushPromises();
     expect(w.get('[data-testid="bulk-editor"]').text()).toContain("Label 4 rows · $1,100.00 out");
@@ -1246,12 +1286,14 @@ describe("questions for you", () => {
     row("q1", "2026-03-01", 500, "ZELLE FROM JANE DOE", { payeeKey: payeeKey({ name: "ZELLE FROM JANE DOE" }) }),
     row("q2", "2026-04-01", 500, "ZELLE FROM JANE DOE", { payeeKey: payeeKey({ name: "ZELLE FROM JANE DOE" }) }),
   ];
-  const card = (w: VueWrapper) => w.get('[data-testid="past-questions"]');
+  const card = (w: VueWrapper) => w.get('[data-testid="answer-list"]');
+  const jane = `in|${payeeKey({ name: "ZELLE FROM JANE DOE" })}`;
 
   it("previews what each row becomes, and writes only on confirm", async () => {
     world.rows = asked();
     const w = await open();
     expect(card(w).text()).toContain("Which home does");
+    await openItem(w, jane);
     await card(w).get('[data-testid="question-home"]').setValue("u4b");
     await card(w).get('[data-testid="question-preview"]').trigger("click");
     expect(card(w).get('[data-testid="question-changes"]').findAll("li")).toHaveLength(2);
@@ -1267,8 +1309,10 @@ describe("questions for you", () => {
   it("Ask Me Later puts the question away without writing", async () => {
     world.rows = asked();
     const w = await open();
+    await openItem(w, jane);
     await card(w).get('[data-testid="question-later"]').trigger("click");
-    expect(w.find('[data-testid="past-questions"]').exists()).toBe(false);
+    expect(w.find("[data-item]").exists()).toBe(false);
+    expect(card(w).get('[data-testid="answers-away"]').text()).toContain("1 put away for now.");
     expect(writes()).toEqual([]);
   });
 
@@ -1310,7 +1354,7 @@ describe("questions for you", () => {
     world.rows = asked();
     world.state = "closed";
     const w = await open();
-    expect(w.find('[data-testid="past-questions"]').exists()).toBe(false);
+    expect(w.find('[data-testid="answer-list"]').exists()).toBe(false);
     world.state = "working";
   });
 });
@@ -2158,7 +2202,7 @@ describe("every row a view held is still reachable (docs/plan-past-years-simpler
     await w.get('[data-testid="owners-month"]').trigger("click");
     await flushPromises();
     expect(ids(w)).toEqual(["r4", "r5", "r6"]);
-    w.findComponent(Questions).vm.$emit("see", ["r2", "d1"]);
+    w.findComponent(AnswerList).vm.$emit("see-answered", ["r2", "d1"]);
     await flushPromises();
     expect(ids(w)).toEqual(["r2", "d1"]);
     expect(w.get('[data-chip="only"]').text()).toBe("Rows you just labelled");
@@ -2241,7 +2285,7 @@ describe("three sections (docs/plan-past-years-simpler.md, change 3)", () => {
 
   it("opens Setup at Rates, filled in, from an assessment or dues answer", async () => {
     const w = await open();
-    w.findComponent(Questions).vm.$emit("rate", { stream: "assessment", title: "Roof" });
+    w.findComponent(AnswerList).vm.$emit("rate", { stream: "assessment", title: "Roof" });
     await flushPromises();
     const setup = w.get('[data-testid="setup-part"]');
     expect(JSON.parse(setup.get('[data-stub="rates"]').attributes("data-draft")!)).toMatchObject({ stream: "assessment", title: "Roof" });
@@ -2342,5 +2386,441 @@ describe("a row's one press (docs/plan-past-years-simpler.md, change 6)", () => 
     await press(w, '[data-testid="row-label"]');
     expect(w.get('[data-testid="editor-readonly"]')).toBeTruthy();
     expect(w.find('[data-testid="editor-save"]').exists()).toBe(false);
+  });
+});
+
+describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 24)", () => {
+  const paid = (id: string, amount: number, name: string, extra: Record<string, unknown> = {}) =>
+    row(id, "2026-03-03", amount, name, { payeeKey: payeeKey({ name }), uploaded: true, ...extra });
+  const key = (name: string, way: "in" | "out" = "in") => `${way}|${payeeKey({ name })}`;
+  const suggested = (patch: Record<string, unknown>) => ({ ...line({ confirmed: false, suggestedFrom: "pack", ...patch }), id: "" });
+  const fee = (id: string, name: string, extra: Record<string, unknown> = {}) => paid(id, -15, name, { suggestion: suggested({ amount: -15, kind: "bank_fee", category: "bank_fees" }), ...extra });
+  const JANE = "ZELLE FROM JANE DOE";
+  const ROOFER = "COASTAL ROOFING";
+  const LAUNDRY = "COINMACH LAUNDRY SERVICES";
+  const jane = () => [paid("q1", 500, JANE), paid("q2", 500, JANE)];
+  const roofer = () => [paid("p1", -2400, ROOFER)];
+  const laundry = () => ["01", "02", "03"].map((m) => row(`l${m}`, `2026-${m}-09`, 40, LAUNDRY, { payeeKey: payeeKey({ name: LAUNDRY }) }));
+  const roof = { id: "loan-1", name: "Roof loan", fund: null, lender: null };
+  const card = (w: VueWrapper) => w.get('[data-testid="answer-list"]');
+  const item = (w: VueWrapper, id: string) => w.get(`[data-item="${id}"]`);
+  const press = async (w: VueWrapper, id: string, selector: string) => {
+    await item(w, id).get(selector).trigger("click");
+    await flushPromises();
+  };
+  const head = (w: VueWrapper, id: string) => item(w, id).get("h3").element;
+  const posts = () => calls.filter((c) => c.method === "POST");
+  const bulk = () => posts().filter((c) => c.url === "/api/org/past-books/lines/bulk");
+  const rest = async () => {
+    await vi.advanceTimersByTimeAsync(800);
+  };
+
+  beforeEach(() => {
+    loanWorld.manage = true;
+    world.rows = jane() as ReturnType<typeof freshRows>;
+  });
+  afterEach(() => {
+    wide.value = false;
+    vi.useRealTimers();
+  });
+
+  it.each([
+    ["A Home", jane, key(JANE), "home", "question-home", "u4b", { kind: "owner_payment", unit: "u4b", amount: 500 }],
+    ["Other Income", jane, key(JANE), "income", "question-note", "Parking", { kind: "other_income", note: "Parking" }],
+    ["Our Own Account", jane, key(JANE), "own", "", "", { kind: "transfer", note: "Our own account" }],
+    ["A Company or Person", roofer, key(ROOFER, "out"), "vendor", "question-category", "maintenance", { kind: "expense", category: "maintenance", amount: -2400 }],
+    ["Laundry or Other Income", laundry, key(LAUNDRY), "income", "", "", { kind: "other_income", note: "Laundry" }],
+    ["An Owner", laundry, key(LAUNDRY), "home", "question-home", "u5a", { kind: "owner_payment", unit: "u5a" }],
+  ])("%s: a preview first, no request until Label (12)", async (words, rows, id, choice, field, value, wrote) => {
+    world.rows = rows() as ReturnType<typeof freshRows>;
+    const w = await open();
+    await openItem(w, id);
+    expect(item(w, id).get(`[data-choice="${choice}"]`).text()).toBe(words);
+    await press(w, id, `[data-choice="${choice}"]`);
+    if (field) await item(w, id).get(`[data-testid="${field}"]`).setValue(value);
+    calls = [];
+    await press(w, id, '[data-testid="question-preview"]');
+    expect(item(w, id).get('[data-testid="question-changes"]').findAll("li")).toHaveLength(world.rows.length);
+    expect(writes()).toEqual([]);
+    await press(w, id, '[data-testid="question-confirm"]');
+    expect(bulk()[0]!.body.rows.map((r: any) => r.rowId)).toEqual(world.rows.map((r) => r.id));
+    expect(bulk()[0]!.body.rows[0].lines[0]).toMatchObject(wrote);
+  });
+
+  it("a question over some of a payee's rows leaves the others, open, in their place (13)", async () => {
+    world.rows = [...jane(), paid("q3", 500, JANE, { suggestion: suggested({ amount: 500, kind: "owner_payment", unit: "u5a", category: "dues" }) }), fee("x", "ZED")] as ReturnType<typeof freshRows>;
+    const w = await open();
+    await openItem(w, key(JANE));
+    expect(item(w, key(JANE)).text()).toContain("This answers 2 of the 3 rows. The other 1 already names a home and stays here.");
+    await item(w, key(JANE)).get('[data-testid="question-home"]').setValue("u4b");
+    await press(w, key(JANE), '[data-testid="question-preview"]');
+    await press(w, key(JANE), '[data-testid="question-confirm"]');
+    expect(bulk()[0]!.body.rows.map((r: any) => r.rowId)).toEqual(["q1", "q2"]);
+    expect(w.findAll("[data-item]").map((i) => i.attributes("data-item"))).toEqual([key(JANE), "out|zed"]);
+    expect(item(w, key(JANE)).find('[data-testid="question-changes"]').exists()).toBe(false);
+    expect(item(w, key(JANE)).get('[data-testid="payee-change"]').attributes("aria-expanded")).toBe("true");
+    expect(document.activeElement).toBe(head(w, key(JANE)));
+  });
+
+  it.each([
+    ["A Loan", jane, key(JANE), ["q1", "q2"]],
+    ["A Loan Payment", roofer, key(ROOFER, "out"), ["p1"]],
+  ])("%s: the loan is chosen, and the split preview shows before any write (14)", async (words, rows, id, rowIds) => {
+    world.rows = rows() as ReturnType<typeof freshRows>;
+    world.loans = [roof];
+    const w = await open();
+    await openItem(w, id);
+    expect(item(w, id).get('[data-choice="loan"]').text()).toBe(words);
+    await press(w, id, '[data-choice="loan"]');
+    expect((item(w, id).get('[data-testid="question-loan"] select').element as HTMLSelectElement).value).toBe("loan-1");
+    calls = [];
+    await press(w, id, '[data-testid="question-preview"]');
+    expect(posts().map((c) => c.url)).toEqual(["/api/org/loans/loan-1/split"]);
+    expect(posts()[0]!.body.rowIds).toEqual(rowIds);
+    expect(item(w, id).find('[data-testid="loan-split-preview"]').exists()).toBe(true);
+    await press(w, id, '[data-testid="split-confirm"]');
+    expect(bulk()).toHaveLength(1);
+    expect(bulk()[0]!.body.rows.map((r: any) => r.rowId)).toEqual(rowIds);
+    expect(w.find(`[data-item="${id}"]`).exists()).toBe(false);
+  });
+
+  it("a payee that looks like a loan has Answer, not Confirm, and asks about all its rows (14)", async () => {
+    const interest = suggested({ amount: -2400, kind: "expense", category: "loan_interest" });
+    world.rows = [paid("p1", -2400, ROOFER, { suggestion: interest }), paid("p2", -2400, ROOFER)] as ReturnType<typeof freshRows>;
+    world.loans = [roof];
+    const w = await open();
+    const id = key(ROOFER, "out");
+    expect(item(w, id).text()).toContain("Looks like a loan payment.");
+    expect(item(w, id).find('[data-testid="payee-confirm"]').exists()).toBe(false);
+    await openItem(w, id);
+    expect(item(w, id).get('[data-choice="loan"]').attributes("aria-pressed")).toBe("true");
+    calls = [];
+    await press(w, id, '[data-testid="question-preview"]');
+    expect(posts()[0]!.body.rowIds).toEqual(["p1", "p2"]);
+    expect(bulk()).toEqual([]);
+  });
+
+  it.each([
+    ["a home question", jane, key(JANE)],
+    ["a repeat question", laundry, key(LAUNDRY)],
+    ["a payee question", roofer, key(ROOFER, "out")],
+    ["a payee with no question", () => [paid("p1", -100, ROOFER)], key(ROOFER, "out")],
+  ])("Add the Loan from %s, then the item stays open on the loan (15)", async (_name, rows, id) => {
+    world.rows = rows() as ReturnType<typeof freshRows>;
+    const w = await open();
+    await openItem(w, id);
+    await press(w, id, '[data-choice="loan"]');
+    expect(item(w, id).text()).toContain("No loan is recorded yet. To add one you need a name and the day it was signed. Choose the lender too if it is already one of your vendors.");
+    await press(w, id, '[data-testid="question-add-loan"]');
+    await press(w, id, '[data-testid="loan-sheet-save"]');
+    const select = item(w, id).get('[data-testid="question-loan"] select').element as HTMLSelectElement;
+    expect(select.value).toBe("loan-1");
+    expect(document.activeElement).toBe(select);
+    expect(writes()).toEqual([]);
+  });
+
+  it("someone who cannot add a loan is told who can (15)", async () => {
+    loanWorld.manage = false;
+    const w = await open();
+    await openItem(w, key(JANE));
+    await press(w, key(JANE), '[data-choice="loan"]');
+    await press(w, key(JANE), '[data-testid="question-add-loan"]');
+    expect(item(w, key(JANE)).text()).toContain("Ask an admin or the Treasurer to add the loan first, under Finances › Bank Loans.");
+  });
+
+  const deposits = () => ["01", "02", "03"].map((m, i) => paid(`a${i}`, 1200, `ZELLE FROM PAYER ${["ANN", "BOB", "CAL"][i]}`, { date: `2026-${m}-05` }));
+
+  it("an amount opens the rate form filled in (16)", async () => {
+    world.rows = deposits() as ReturnType<typeof freshRows>;
+    const w = await open();
+    await openItem(w, "amount|120000");
+    await press(w, "amount|120000", '[data-testid="question-dues"]');
+    expect(JSON.parse(w.get('[data-stub="rates"]').attributes("data-draft")!)).toMatchObject({ stream: "dues", amount: "1200.00", fromMonth: "2026-01" });
+    expect(writes()).toEqual([]);
+  });
+
+  it("someone who cannot upload has no rate buttons (16)", async () => {
+    world.rows = deposits() as ReturnType<typeof freshRows>;
+    world.canUpload = false;
+    const w = await open();
+    await openItem(w, "amount|120000");
+    const amount = item(w, "amount|120000");
+    expect(amount.text()).toContain("An admin, the Treasurer or the Secretary can say what this was, under Setup › Rates.");
+    expect(amount.find('[data-testid="question-assessment"]').exists()).toBe(false);
+    expect(amount.find('[data-testid="question-later"]').exists()).toBe(true);
+  });
+
+  it("Confirm All takes no loan, no homeless payment and no transfer (17)", async () => {
+    const pair = (otherRow: string, amount: number) => suggested({ amount, kind: "transfer", otherRow, suggestedFrom: "pairing" });
+    world.rows = [
+      fee("x", "ALPHA"), fee("y", "BRAVO"),
+      paid("z", -15, "FIRST HARBOR", { suggestion: suggested({ amount: -15, kind: "expense", category: "loan_interest" }) }),
+      paid("n", 500, "NO HOME", { suggestion: suggested({ amount: 500, kind: "owner_payment", category: "dues" }) }),
+      row("t1", "2026-03-03", -500, "Online Transfer to MMA ...2222 transaction#: 1 03/03", { suggestion: pair("t2", -500) }),
+      row("t2", "2026-03-03", 500, "Online Transfer from CHK ...6789 transaction#: 1", { account: "sav", suggestion: pair("t1", 500) }),
+    ] as ReturnType<typeof freshRows>;
+    const w = await open();
+    await w.get('[data-testid="payees-review-open"]').trigger("click");
+    expect(w.findAll("[data-review]").map((r) => r.attributes("data-review"))).toEqual(["out|alpha", "out|bravo"]);
+    calls = [];
+    await w.get('[data-testid="payees-confirm-all"]').trigger("click");
+    await flushPromises();
+    expect(bulk().flatMap((c) => c.body.rowIds)).toEqual(["x", "y"]);
+    expect(w.find('[data-testid="payees-review"]').exists()).toBe(false);
+    expect(document.activeElement).toBe(w.get("[data-item] button").element);
+  });
+
+  it("the next item opens after an answer made in an open one, else takes focus; the last sends it to the heading (18)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    world.rows = [...jane(), paid("p1", -100, ROOFER), paid("p2", -100, ROOFER), fee("x", "ALPHA")] as ReturnType<typeof freshRows>;
+    wide.value = true;
+    const w = await open();
+    // The first is open on a wide screen, as it needs an answer.
+    expect(item(w, key(JANE)).get('[data-testid="payee-change"]').text()).toBe("Close");
+    await press(w, key(JANE), '[data-choice="own"]');
+    await press(w, key(JANE), '[data-testid="question-preview"]');
+    await press(w, key(JANE), '[data-testid="question-confirm"]');
+    expect(document.activeElement).toBe(head(w, key(ROOFER, "out")));
+    expect(item(w, key(ROOFER, "out")).get('[data-testid="payee-change"]').text()).toBe("Close");
+    await rest();
+    await press(w, key(ROOFER, "out"), '[data-testid="question-later"]');
+    // The next has Confirm: it is not opened, and its button takes the focus.
+    expect(document.activeElement).toBe(item(w, "out|alpha").get("button").element);
+    await press(w, "out|alpha", '[data-testid="payee-confirm"]');
+    expect(document.activeElement).toBe(card(w).get("h2").element);
+  });
+
+  it("Ask Me Later, then Bring Them Back; I Don't Know writes nothing (19)", async () => {
+    world.rows = [...jane(), ...roofer()] as ReturnType<typeof freshRows>;
+    const w = await open();
+    const order = () => w.findAll("[data-item]").map((i) => i.attributes("data-item"));
+    const was = order();
+    calls = [];
+    await openItem(w, key(JANE));
+    await press(w, key(JANE), '[data-testid="question-later"]');
+    // The answer was made in an open item, so the next one opens by itself.
+    expect(document.activeElement).toBe(head(w, key(ROOFER, "out")));
+    await press(w, key(ROOFER, "out"), '[data-testid="question-unknown"]');
+    expect(order()).toEqual([]);
+    expect(card(w).text()).toContain("Nothing is left to answer here.");
+    const away = card(w).get('[data-testid="answers-away"]');
+    expect(away.text()).toContain("2 put away for now.");
+    await away.get("button").trigger("click");
+    await flushPromises();
+    expect(order()).toEqual(was);
+    expect(writes()).toEqual([]);
+  });
+
+  describe("a sentence (20)", () => {
+    const say = async (w: VueWrapper, words: string) => {
+      await card(w).get('[data-testid="question-sentence"]').setValue(words);
+      await card(w).get('[data-testid="question-say"]').trigger("submit");
+    };
+    const answering = async (respond: (sent: any) => Promise<unknown>, run: (w: VueWrapper) => Promise<void>) => {
+      const fetched = globalThis.$fetch;
+      vi.stubGlobal("$fetch", async (url: string, o?: any) => (url === "/api/org/past-books/say" ? respond(o.body) : (fetched as any)(url, o)));
+      try {
+        await run(await open());
+      } finally {
+        vi.stubGlobal("$fetch", fetched);
+      }
+    };
+    const eleven = () => [...Array.from({ length: 10 }, (_, i) => paid(`b${i}`, -2000 - i, `${["ACME", "BOLT", "CRANE", "DELTA", "EMBER", "FABLE", "GROVE", "HARBOR", "IVORY", "JUNIPER"][i]} SUPPLY`)), paid("last", 100, "ZELLE FROM LITTLE SAM"), paid("last2", 100, "ZELLE FROM LITTLE SAM")];
+
+    it("opens another item past the tenth, previews, and writes only on Label", async () => {
+      world.rows = eleven() as ReturnType<typeof freshRows>;
+      const sam = key("ZELLE FROM LITTLE SAM");
+      await answering(
+        async (sent) => ({ said: { index: sent.questions.findIndex((q: any) => q.rowIds.includes("last")), answer: { type: "home", unit: "u4b" } }, credits: 1 }),
+        async (w) => {
+          expect(w.find(`[data-item="${sam}"]`).exists()).toBe(false);
+          calls = [];
+          await say(w, "Sam pays for 4B");
+          await flushPromises();
+          expect(item(w, sam).get('[data-testid="question-changes"]').findAll("li")).toHaveLength(2);
+          expect(document.activeElement).toBe(head(w, sam));
+          expect(writes()).toEqual([]);
+          await press(w, sam, '[data-testid="question-confirm"]');
+          expect(bulk()).toHaveLength(1);
+          expect((card(w).get('[data-testid="question-sentence"]').element as HTMLInputElement).value).toBe("");
+        },
+      );
+    });
+
+    it("drops the answer if another item was opened while it was read", async () => {
+      world.rows = [...jane(), ...roofer()] as ReturnType<typeof freshRows>;
+      let answer!: (v: unknown) => void;
+      await answering(
+        () => new Promise((resolve) => (answer = resolve)),
+        async (w) => {
+          await say(w, "Jane pays for 4B");
+          await openItem(w, key(ROOFER, "out"));
+          answer({ said: { index: 0, answer: { type: "own" } }, credits: 1 });
+          await flushPromises();
+          expect(w.find('[data-testid="question-changes"]').exists()).toBe(false);
+          expect(item(w, key(ROOFER, "out")).get('[data-testid="payee-change"]').text()).toBe("Close");
+          expect((card(w).get('[data-testid="question-sentence"]').element as HTMLInputElement).value).toBe("Jane pays for 4B");
+        },
+      );
+    });
+
+    it("a rate answer opens the amount, with the rate form a press away", async () => {
+      world.rows = deposits() as ReturnType<typeof freshRows>;
+      await answering(
+        async () => ({ said: { index: 0, answer: { type: "rate", stream: "assessment" } }, credits: 1 }),
+        async (w) => {
+          await say(w, "That was the roof");
+          await flushPromises();
+          expect(item(w, "amount|120000").get('[data-testid="question-said-rate"]').text()).toContain("Read as: an assessment of $1,200.00. Check it in the rate form, then save it there.");
+          await press(w, "amount|120000", '[data-testid="question-said-rate-open"]');
+          expect(w.get('[data-stub="rates"]').attributes("data-draft")).toContain("assessment");
+        },
+      );
+    });
+  });
+
+  describe("who sees it (21)", () => {
+    const has = async () => (await open()).find('[data-testid="answer-list"]').exists();
+
+    it("a bookkeeper has the card, with no sentence box", async () => {
+      world.canUpload = false;
+      const w = await open();
+      expect(card(w).find('[data-testid="question-say"]').exists()).toBe(false);
+    });
+
+    it.each(["read_note", "suggest"])("a helper (%s) has no card", async (level) => {
+      asked.helper = true;
+      Object.assign(world, { canLabel: false, canUpload: false });
+      const fetched = globalThis.$fetch;
+      vi.stubGlobal("$fetch", async (url: string, o?: any) => {
+        const got: any = await (fetched as any)(url, o);
+        return url.includes("/years/2026") && level === "suggest" ? { ...got, canSuggest: true } : got;
+      });
+      try {
+        expect(await has()).toBe(false);
+      } finally {
+        vi.stubGlobal("$fetch", fetched);
+      }
+    });
+
+    it.each([["a closed year", { state: "closed" }], ["a year from earlier records", { source: "reference_ledger" }]])("%s has no card", async (_name, patch) => {
+      Object.assign(world, patch);
+      expect(await has()).toBe(false);
+      world.state = "working";
+    });
+
+    it("with the assistant off there is no sentence box", async () => {
+      aiOn.value = false;
+      expect((await open()).find('[data-testid="question-say"]').exists()).toBe(false);
+    });
+  });
+
+  it("says a shared month on the line, in the item and in the ticked list, and promises no undo (22)", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    world.lockedMonths = ["2026-03"];
+    world.rows = [fee("x", "ALPHA"), fee("y", "BRAVO")] as ReturnType<typeof freshRows>;
+    const w = await open();
+    const said = "Owners already see March 2026.";
+    expect(item(w, "out|alpha").get('[data-testid="label-once"]').text()).toContain(said);
+    await openItem(w, "out|alpha");
+    expect(item(w, "out|alpha").findAll('[data-testid="label-once"]')).toHaveLength(1);
+    await w.get('[data-testid="payees-review-open"]').trigger("click");
+    expect(w.get('[data-testid="payees-review"] [data-testid="label-once"]').text()).toContain(said);
+    await w.get('[data-testid="payees-review"]').findAll("button").at(-1)!.trigger("click");
+    await press(w, "out|alpha", '[data-testid="payee-confirm"]');
+    const done = card(w).get('[data-testid="question-done"]').text();
+    expect(done).toContain("Labelled 1 row.");
+    expect(done).not.toContain("Clear Label");
+  });
+
+  it("a refused write says why in the open item and moves nothing (23)", async () => {
+    const w = await open();
+    await openItem(w, key(JANE));
+    await item(w, key(JANE)).get('[data-testid="question-home"]').setValue("u4b");
+    await press(w, key(JANE), '[data-testid="question-preview"]');
+    failWrite = [{ reason: "year_closed", message: "This year is closed." }];
+    await press(w, key(JANE), '[data-testid="question-confirm"]');
+    expect(item(w, key(JANE)).get('[role="alert"]').text()).toBe("This year is closed.");
+    expect((item(w, key(JANE)).get('[data-testid="question-home"]').element as HTMLSelectElement).value).toBe("u4b");
+    expect(item(w, key(JANE)).find('[data-testid="question-changes"]').exists()).toBe(true);
+    expect(card(w).find('[data-testid="question-done"]').exists()).toBe(false);
+  });
+
+  it("a half-done write keeps the rest, with the error, and counts what went in (23)", async () => {
+    const owed = (id: string, account: string, category: string) => paid(id, 400, "ZELLE FROM TESSA MOORHEN", { account, suggestion: suggested({ kind: "owner_payment", unit: "u4b", category, suggestedFrom: "same_payee" }) });
+    world.rows = [owed("d1", "chk", "dues"), owed("d2", "sav", "assessment")] as ReturnType<typeof freshRows>;
+    world.moreAccounts = [{ id: "sav", name: "Special assessment", mask: "2222", fund: "f-sa" }];
+    const w = await open();
+    const fetched = globalThis.$fetch;
+    let n = 0;
+    vi.stubGlobal("$fetch", async (url: string, o?: any) => {
+      if (url === "/api/org/past-books/lines/bulk" && ++n === 2) throw Object.assign(new Error("No."), { data: { message: "No." } });
+      return (fetched as any)(url, o);
+    });
+    try {
+      await press(w, key("ZELLE FROM TESSA MOORHEN"), '[data-testid="payee-confirm"]');
+      expect(card(w).get('[data-testid="question-done"]').text()).toContain("Labelled 1 row.");
+      expect(item(w, key("ZELLE FROM TESSA MOORHEN")).text()).toContain("1 row · $400.00 in");
+      expect(item(w, key("ZELLE FROM TESSA MOORHEN")).get('[role="alert"]').text()).toBe("No.");
+    } finally {
+      vi.stubGlobal("$fetch", fetched);
+    }
+  });
+
+  it("with nothing left, says so and keeps the foot (23)", async () => {
+    world.rows = [row("n1", "2026-03-03", 40, "DEPOSIT", { uploaded: true })] as ReturnType<typeof freshRows>;
+    const w = await open();
+    expect(card(w).find('[data-testid="question-count"]').exists()).toBe(false);
+    expect(card(w).text()).toContain("Nothing is left to answer here.");
+    expect(card(w).get('[data-testid="payees-nameless"]').text()).toContain("1 row has no name from the bank.");
+  });
+
+  it("from 1200 px nothing is above the rows, and a tick hides the card with its state kept (24)", async () => {
+    wide.value = true;
+    world.rows = [...jane(), ...roofer()] as ReturnType<typeof freshRows>;
+    const w = await open();
+    const panel = () => w.get('[data-testid="past-answers"]');
+    expect(panel().classes()).toContain("col-start-2");
+    expect(w.findComponent(RowList).classes()).toContain("row-start-1");
+    await openItem(w, key(JANE));
+    await item(w, key(JANE)).get('[data-testid="question-home"]').setValue("u4b");
+    await w.get('[data-row="q1"] input[type="checkbox"]').trigger("change");
+    await flushPromises();
+    expect((panel().element as HTMLElement).style.display).toBe("none");
+    await w.get('[data-row="q1"] input[type="checkbox"]').trigger("change");
+    await flushPromises();
+    expect((panel().element as HTMLElement).style.display).toBe("");
+    expect((item(w, key(JANE)).get('[data-testid="question-home"]').element as HTMLSelectElement).value).toBe("u4b");
+  });
+
+  it("a phone has the short choices, and no All Choices or See the Rows (24)", async () => {
+    phone.value = true;
+    world.rows = [...jane(), paid("i", 2, "INTEREST PAYMENT")] as ReturnType<typeof freshRows>;
+    const w = await open();
+    await openItem(w, key(JANE));
+    expect(item(w, key(JANE)).findAll("[data-choice]").map((c) => c.attributes("data-choice"))).toEqual(["home", "income", "loan", "own"]);
+    expect(item(w, key(JANE)).find('[data-testid="payee-see"]').exists()).toBe(false);
+    // A bank item with no Confirm still has a way on: its rows, one by one.
+    const bank = item(w, "bank|interest");
+    expect(bank.findAll("button").map((b) => b.text())).toEqual(["See the Rows"]);
+    await bank.get('[data-testid="payee-see"]').trigger("click");
+    await flushPromises();
+    expect(ids(w)).toEqual(["i"]);
+  });
+
+  it("collapsed draws the heading and the count only, and gives the count (24)", () => {
+    const w = mount(AnswerList, {
+      props: {
+        year: { year: 2026, rows: jane(), units: [], funds: [], vendors: [], accounts: [] } as any,
+        orgId: "org-1", putAway: new Set<string>(), collapsed: true, once: () => null,
+        label: async () => ({ ids: [], all: true }), confirmPairs: async () => ({ ids: [], all: true }), leaveOut: async () => ({ ids: [], all: true }),
+      },
+      global: { components: { PastBooksAnswerItem: AnswerItem, AppButton, AppInput, Label: pass("label"), AiSpendMark: stub("ai-mark") } },
+    });
+    expect(w.text()).toContain("Help label these rows");
+    expect(w.get('[data-testid="question-count"]').text()).toBe("1 to answer · most money first");
+    expect(w.find("ul").exists()).toBe(false);
+    expect((w.vm as unknown as { count: number }).count).toBe(1);
+    w.unmount();
   });
 });
