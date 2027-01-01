@@ -3782,7 +3782,7 @@ export interface HoaVendor {
 	category: 'management' | 'attorney' | 'accountant' | 'insurance' | 'elevator' | 'landscaping' | 'plumbing' | 'electrical' | 'cleaning' | 'security' | 'pest_control' | 'hvac' | 'general_contractor' | 'other';
 	/** @description Custom label when category is 'Other' */
 	category_other?: string | null;
-	status?: 'active' | 'inactive' | 'archived' | null;
+	status?: 'active' | 'inactive' | 'archived' | 'reference' | null;
 	/** @description Visible in the member-facing vendor directory */
 	show_to_members?: boolean | null;
 	/** @description Company / firm name (primary label) */
@@ -3819,6 +3819,10 @@ export interface HoaVendor {
 	contract_end?: string | null;
 	/** @description Usual expense category */
 	default_category?: 'insurance' | 'landscaping' | 'utilities' | 'maintenance' | 'management' | 'professional' | 'admin' | 'taxes_licenses' | 'bank_fees' | 'reserve_projects' | 'amenities' | 'other' | 'loan_interest' | null;
+	/** @description What they do, in the board's words: Cameras, Gates. */
+	services?: string | null;
+	/** @description Who suggested them. */
+	referred_by?: string | null;
 }
 
 export interface JurisdictionRule {
@@ -5800,6 +5804,85 @@ export interface TransactionFile {
 	date_updated?: string | null;
 }
 
+export interface VendorContact {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The vendor. @required */
+	vendor: HoaVendor | string;
+	/** @description Their name. */
+	name?: string;
+	/** @description What they do there. */
+	role?: string | null;
+	/** @description Email. */
+	email?: string | null;
+	/** @description Phone. */
+	phone?: string | null;
+	/** @description Anything to remember. */
+	note?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface VendorRecordPayment {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The contract, proposal or invoice. @required */
+	record: VendorRecord | string;
+	/** @description The past bank row; empty once its statement is removed. */
+	row?: BankTransaction | string | null;
+	/** @description The expense. */
+	expense?: PaymentExpense | string | null;
+	/** @description The payment's date, name and amount when connected. */
+	row_text?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
+export interface VendorRecord {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The vendor. @required */
+	vendor: HoaVendor | string;
+	/** @description What it is. */
+	kind?: 'proposal' | 'contract' | 'amendment' | 'invoice' | 'license' | 'insurance' | 'other';
+	/** @description What it is for. */
+	title?: string;
+	/** @description What the board decided. */
+	outcome?: 'unknown' | 'open' | 'accepted' | 'declined';
+	/** @description The price, in dollars. */
+	amount?: number | null;
+	/** @description How often that price is paid. */
+	amount_per?: 'once' | 'month' | 'quarter' | 'year';
+	/** @description The date on it. */
+	dated_on?: string | null;
+	/** @description When it starts. */
+	starts_on?: string | null;
+	/** @description When it ends. */
+	ends_on?: string | null;
+	/** @description The terms worth remembering. */
+	summary?: string | null;
+	/** @description The document. */
+	file?: DirectusFile | string | null;
+	/** @description The project it was for. */
+	project?: HoaProject | string | null;
+	/** @description Set by an import, so running it again adds nothing twice. */
+	import_key?: string | null;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface WaitlistSignup {
 	/** @primaryKey */
 	id: string;
@@ -6492,6 +6575,9 @@ export interface Schema {
 	support_requests: SupportRequest[];
 	transaction_file_rows: TransactionFileRow[];
 	transaction_files: TransactionFile[];
+	vendor_contacts: VendorContact[];
+	vendor_record_payments: VendorRecordPayment[];
+	vendor_records: VendorRecord[];
 	waitlist_signups: WaitlistSignup[];
 	directus_access: DirectusAccess[];
 	directus_activity: DirectusActivity[];
@@ -6730,6 +6816,9 @@ export enum CollectionNames {
 	support_requests = 'support_requests',
 	transaction_file_rows = 'transaction_file_rows',
 	transaction_files = 'transaction_files',
+	vendor_contacts = 'vendor_contacts',
+	vendor_record_payments = 'vendor_record_payments',
+	vendor_records = 'vendor_records',
 	waitlist_signups = 'waitlist_signups',
 	directus_access = 'directus_access',
 	directus_activity = 'directus_activity',

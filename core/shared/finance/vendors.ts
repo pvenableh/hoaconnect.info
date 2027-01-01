@@ -151,6 +151,9 @@ export const VENDOR_RELATIONS: ReadonlyArray<{ collection: string; field: string
   { collection: "payment_names", field: "vendor", scoped: true },
   // A loan's lender (docs/plan-loan-tracking.md §3.1).
   { collection: "hoa_loans", field: "lender", scoped: true },
+  // Their people, and their proposals and contracts (docs/spec-vendor-history.md).
+  { collection: "vendor_contacts", field: "vendor", scoped: true },
+  { collection: "vendor_records", field: "vendor", scoped: true },
   { collection: "hoa_channels", field: "vendor", scoped: true },
   { collection: "hoa_responsibility_assignees", field: "vendor", scoped: true },
   // The project's vendor list is a junction: no organization of its own.
