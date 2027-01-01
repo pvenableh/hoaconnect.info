@@ -67,6 +67,55 @@ data or a loan route, but three of them pass through a loan screen. Added 2027-0
 email, no real lender), walks the loan answer, the split preview, the row form's loan picker and
 Summary's Loans card, then removes the loan and says so. The mockup shows loan rows.
 
+## What the walk found
+
+SP.0 walked `payments-test` on 2027-01-01 at 1280 and 375. Facts only; C1 to C6 are not answered
+here. The drawing is `docs/mockup-past-years-simpler.html`.
+
+**Seen.** At 1280: all six sections for 2023 and the closed 2025, and for 2026 all but Rates. At
+375: all six sections for 2023, and Rows for 2025. At both: the loan answer, the split preview, the
+row form's loan picker, loan rows and Summary's Loans card.
+
+**Not seen.** A helper's view (the one helper's access had been taken back). A year from earlier
+records (`payments-test` has none). Say it in a sentence and Review with the Assistant at work (no
+AI credits). The transfers panel (no pairs in these years). The sections of 2024. At 375, the
+sections of 2025 and 2026 other than Rows.
+
+**Corrections to the table above**
+
+| Part | The table says | Seen |
+|---|---|---|
+| Phone | First row 788 px down | 1,691 px in a year with work left (2023); 732 px in a closed year (2025) |
+| Computer | Nothing | First row 907 px down at 1280 by 900 (2023), so no row is on the first screen there either |
+| Year bar | 4 things | Also: the start of your books, "Closed … by …" with Reopen Year, "Owners see …", and the earlier records line. Change 5 gives none of these a place |
+| Sections | Rates and Owners are set once a year | Owners is used through the year: months are shared one at a time, it links to unlabelled rows by month, and it holds owners' messages that need an answer |
+| Sections | Nothing | "Into the books" sits under both Summary and Homes. Change 3 puts both on one page |
+| Header | The phone already does half of change 4 | The phone has no Load Earlier Records |
+| Phone | Nothing | Payees can be confirmed there, not changed, and rows cannot be ticked |
+
+**Things a build must handle**
+
+- **Overlap (change 1).** 2023 had 8 questions and 9 payees. 6 were asked in both, so one list
+  holds 11. The two amount questions group rows by amount across payers, so their rows are also
+  under payees. 3 payees that were ready to confirm were only in the payee panel.
+- **Links between parts (changes 1 to 3).** "It Was an Assessment" and "It Was the Dues" open
+  Rates, filled in. "See Them" opens Still to explain. Owners opens Rows for one month.
+- **Two files named Download CSV (change 5).** The year bar's holds one account's rows for
+  QuickBooks. Summary's holds the labels and the "another fund's account" note.
+- **Counts (changes 2 and 5).** "To do" as defined includes rows labelled "Not explained yet", so
+  it can be higher than the number of unlabelled rows.
+- **Rows in no view but All (change 2).** Other income, bank interest and transfers.
+- **A closed year (change 6).** It has no answer list. Its rows show View, Ask and Notes.
+- **A loan payment is two things (C6).** Summary counts its interest in money out and keeps its
+  principal apart. Today's Expenses view includes the row.
+- **Add the Loan (change 1).** It says a name and the lender are enough. The lender must already be
+  a vendor, and the signed day is required.
+- **Row height (change 6).** A loan payment's row was 179 px on a phone; the buttons take about 50
+  to 60 px of it.
+
+The test loan and the two labels made for the walk were removed. All four years matched a copy taken
+before, row by row, and no loan, loan terms or payee memory was left.
+
 ## What is not known
 
 - **Which tools people use.** Nothing counts presses. Before anything is retired for good, ask the
