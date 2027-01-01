@@ -280,7 +280,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 <template>
   <li ref="root" class="space-y-2 p-3" :data-item="item.id" :data-payee="item.kind === 'payee' ? item.id : undefined" :data-unknown="item.unknown?.last4" :data-question="item.asked ? question?.id : undefined">
     <div class="flex flex-wrap items-start justify-between gap-2">
-      <div class="min-w-0 space-y-0.5">
+      <div class="min-w-0 flex-1 basis-40 space-y-0.5">
         <h3 tabindex="-1" class="text-sm t-text break-words tabular-nums"><span class="font-medium">{{ item.label }}</span> {{ first }}</h3>
         <template v-if="item.kind === 'payee'">
           <p v-if="item.loan" class="text-xs t-text-muted">{{ item.direction === "out" ? "Looks like a loan payment." : "Looks like loan money received." }}</p>
@@ -296,7 +296,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
         <p v-else-if="item.kind === 'transfers'" class="text-xs t-text-muted">Each one left one account and reached another.</p>
         <p v-if="confirms && onceSentence && !open" class="text-xs text-warning" data-testid="label-once">{{ onceSentence }}</p>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
         <AppButton v-if="confirms" size="sm" variant="outline" :saving="saving && pressed" :disabled="saving" :aria-disabled="resting || undefined" :class="resting && 'opacity-50'" :aria-label="`Confirm ${item.label}`" :data-testid="item.kind === 'transfers' ? 'transfers-confirm' : 'payee-confirm'" @click="emit('confirm')">Confirm</AppButton>
         <AppButton v-if="onlySee" size="sm" variant="ghost" :aria-label="`See the Rows ${item.label}`" data-testid="payee-see" @click="emit('see')">See the Rows</AppButton>
         <AppButton v-else-if="hasButton" size="sm" variant="ghost" :aria-expanded="open" :aria-label="`${open ? 'Close' : verb} ${item.label}`" data-testid="payee-change" @click="emit('toggle')">{{ open ? "Close" : verb }}</AppButton>
@@ -310,8 +310,8 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
 
       <div class="flex flex-wrap gap-x-4 gap-y-1">
         <AppButton size="sm" variant="link" class="h-auto p-0" :aria-expanded="rowsShown" data-testid="question-rows" @click="rowsShown = !rowsShown">
-          <template v-if="item.kind === 'transfers'">{{ rowsShown ? "Hide the transfers" : `Show the ${transfersWord(item.pairs!.length)}` }}</template>
-          <template v-else>{{ rowsShown ? "Hide the rows" : `Show the ${rowsWord(item.rowIds.length)}` }}</template>
+          <template v-if="item.kind === 'transfers'">{{ rowsShown ? "Hide the transfers" : item.pairs!.length === 1 ? "Show the transfer" : `Show the ${transfersWord(item.pairs!.length)}` }}</template>
+          <template v-else>{{ rowsShown ? "Hide the rows" : item.rowIds.length === 1 ? "Show the row" : `Show the ${rowsWord(item.rowIds.length)}` }}</template>
         </AppButton>
         <AppButton v-if="item.kind === 'payee' && !phone" size="sm" variant="link" class="h-auto p-0" data-testid="payee-see" @click="emit('see')">See the Rows</AppButton>
       </div>

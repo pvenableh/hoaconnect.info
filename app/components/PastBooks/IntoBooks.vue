@@ -98,9 +98,15 @@ async function withdraw(approvalId: string, words: string) {
 const FUND_STATE: Record<AdjustmentProposal["state"], string> = {
   ask: "",
   matches: "Opens at what the statements say it should hold.",
+  capped: "",
   waiting: "An adjustment to this fund is waiting for the board.",
   closed_fund: "This fund is closed.",
 };
+/** Why a fund that does not match has nothing to ask for. */
+const stateWords = (f: AdjustmentProposal) =>
+  f.state !== "capped" ? FUND_STATE[f.state]
+  : f.cappedBy === "fund" ? "These do not match. A fund cannot open below $0.00, so there is nothing to move out of it."
+  : "These do not match. Nothing is left under review to move into it; the difference needs a statement correction.";
 const askWords = (f: AdjustmentProposal) =>
   f.proposedCents >= 0 ? `Move ${centsMoney(f.proposedCents)} from the opening under review into ${f.name}` : `Move ${centsMoney(-f.proposedCents)} from ${f.name} back to the opening under review`;
 /** "Operating $1,200.00 · Special assessment $800.00". */
@@ -137,7 +143,7 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
               {{ askWords(f) }}.<template v-if="f.cappedBy === 'line'"> Only that much is under review; the rest needs a statement correction.</template
               ><template v-else-if="f.cappedBy === 'fund'"> It cannot open below $0.00.</template>
             </p>
-            <p v-else class="text-sm t-text-muted" data-testid="fund-state">{{ FUND_STATE[f.state] }}</p>
+            <p v-else class="text-sm t-text-muted" data-testid="fund-state">{{ stateWords(f) }}</p>
             <p v-for="p in f.posted" :key="p.id" class="type-meta t-text-muted">Posted {{ p.postedAt ? fdate(p.postedAt) : "" }}: {{ centsMoney(p.cents) }}</p>
             <AppButton v-if="a.canAsk && f.state === 'ask'" size="sm" variant="outline" data-testid="ask-adjustment" @click="openSheet({ kind: 'fund', fund: f })">Ask for an Adjustment</AppButton>
           </li>

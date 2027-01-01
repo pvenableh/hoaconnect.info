@@ -238,7 +238,8 @@ Out", which sends today's two notes (`Transfers.vue:85-88`).
   home or vendor just given is not kept.
   A loan stays on its split preview, which reads itself again.
 - Confirm and every Label button take no press while saving and for 800 ms after, and keep focus (F33:
-  `aria-disabled`, `Payees.vue:107`). Leave It Out is neither, and waits only for a save.
+  `aria-disabled`, `Payees.vue:107`). Leave It Out is neither, and waits only for a save. Ask Me Later and I Don't
+  Know start the same 800 ms, and a held Enter presses a button once.
 - Below 1200, if the card's top moved, the page scrolls by the same amount (`Payees.vue:121-137`).
 - After the last item, focus goes to the card's heading.
 

@@ -8,13 +8,18 @@
 import { toast } from "vue-sonner";
 import { centsMoney, errorOf } from "~/components/Bank/bank";
 import { monthName, type Figure } from "#core/shared/bank/past-summary";
-import type { OpenFigure, ReportAnswer } from "./past-years";
+import { inAndOut, type OpenFigure, type ReportAnswer } from "./past-years";
 
 const props = defineProps<{ report: ReportAnswer; orgId: string; /** The report read again; the editor waits for it. */ reread: () => Promise<unknown> }>();
 const emit = defineEmits<{ open: [OpenFigure] }>();
 
 const open = (v: OpenFigure) => emit("open", v);
 const balance = (c: number | null) => (c == null ? "—" : centsMoney(c));
+/** What is in and what is out, where a figure holds both. */
+function bothWays(f: Figure): string {
+  const sum = (way: number) => f.rows.reduce((s, r) => s + Math.max(0, r.cents * way), 0) / 100;
+  return sum(1) && sum(-1) ? inAndOut(sum(1), sum(-1)) : "";
+}
 const PROOF = {
   adds_up: { tone: "good", label: "Adds up" },
   not_proved: { tone: "neutral", label: "Not proved" },
@@ -188,7 +193,7 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
       <h3 class="type-card t-text">Not yet labelled</h3>
       <ul class="divide-y">
         <li v-for="n in report.notLabelled" :key="n.accountId ?? ''" class="flex items-center justify-between gap-3 py-1 text-sm">
-          <span class="t-text">{{ n.label }}</span>
+          <span class="t-text">{{ n.label }}<span v-if="bothWays(n)" class="block type-meta t-text-muted tabular-nums" data-testid="not-labelled-ways">{{ bothWays(n) }}; the figure is the difference</span></span>
           <PastBooksAmount :figure="n" :title="`Not yet labelled, ${n.label}`" @open="open" />
         </li>
       </ul>

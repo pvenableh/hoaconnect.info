@@ -47,7 +47,7 @@ const props = defineProps<{
   /** A question is kept while someone is given access. */
   parked?: boolean;
 }>();
-const emit = defineEmits<{ granted: [memberId: string]; changed: []; back: [] }>();
+const emit = defineEmits<{ granted: [memberId: string]; changed: []; back: []; close: [] }>();
 const { confirm } = useConfirm();
 
 const data = ref<HelpersAnswer | null>(null);
@@ -184,10 +184,13 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
     <p v-if="parked" class="text-sm t-text" data-testid="helpers-parked">Your question is kept. <AppButton variant="link" size="sm" class="h-auto p-0" @click="emit('back')">Go Back to Your Question</AppButton></p>
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div class="min-w-0 space-y-1">
-        <h2 id="past-helpers" class="type-card t-text">Helpers</h2>
+        <h2 id="past-helpers" tabindex="-1" class="type-card t-text">Helpers</h2>
         <p class="text-sm t-text-muted">Someone who knows the old books, such as a former treasurer, can read past years and leave notes for a while. They never see live money.</p>
       </div>
-      <AppButton v-if="data?.ready" size="sm" :disabled="!choosable.length" data-testid="helper-grant-open" @click="startGrant">Add a Helper</AppButton>
+      <div class="flex flex-wrap gap-2">
+        <AppButton v-if="data?.ready" size="sm" :disabled="!choosable.length" data-testid="helper-grant-open" @click="startGrant">Add a Helper</AppButton>
+        <AppButton size="sm" variant="ghost" class="min-h-11 sm:min-h-0" aria-label="Close Helpers" data-testid="helpers-close" @click="emit('close')">Close</AppButton>
+      </div>
     </div>
 
     <p v-if="failed" class="text-sm text-destructive" role="alert">{{ failed }}</p>

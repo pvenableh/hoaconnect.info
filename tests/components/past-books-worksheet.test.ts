@@ -222,7 +222,7 @@ const { default: Helpers } = await import("../../app/components/PastBooks/Helper
 const { default: RowNotes } = await import("../../app/components/PastBooks/RowNotes.vue");
 
 const pass = (tag = "div") => defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h(tag, attrs, slots.default?.()) });
-const AppHeaderMore = defineComponent({ props: ["items"], setup: (p) => () => h("div", { "data-testid": "header-more" }, (p.items as { label: string; testid: string; onSelect: () => void }[]).map((i) => h("button", { "data-testid": i.testid, onClick: i.onSelect }, i.label))) });
+const AppHeaderMore = defineComponent({ props: ["items"], setup: (p) => () => h("div", { "data-testid": "header-more" }, (p.items as { label: string; testid: string; onSelect?: () => void; focusAfter?: () => void }[]).map((i) => h("button", { "data-testid": i.testid, onClick: async () => { i.onSelect?.(); await nextTick(); i.focusAfter?.(); } }, i.label))) });
 const AppPageHeader = defineComponent({ props: ["title"], setup: (p, { slots }) => () => h("header", [p.title, slots["after-title"]?.(), slots.actions?.()]) });
 const AppButton = defineComponent({ inheritAttrs: false, setup: (_, { slots, attrs }) => () => h("button", { type: "button", ...attrs }, slots.default?.()) });
 const AppInput = defineComponent({
@@ -604,6 +604,18 @@ describe("the editor", () => {
     expect(w.get('[data-testid="editor-readonly"]').text()).toContain("Utilities");
     expect(w.find('[data-testid="editor-save"]').exists()).toBe(false);
     expect(editor(w).find("select").exists()).toBe(false);
+    expect(w.get('[data-testid="editor-why"]').text()).toBe("2026 is closed, so its rows are read only.");
+  });
+
+  it("a closed year owners see says only what they see, and a whole year as Setup does", async () => {
+    world.state = "closed";
+    world.lockedMonths = ["2026-03", "2026-04"];
+    let w = await open();
+    expect(w.get('[data-testid="year-shared"]').text()).toBe("Owners see March to April 2026.");
+    w.unmount();
+    world.lockedMonths = Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, "0")}`);
+    w = await open();
+    expect(w.get('[data-testid="year-shared"]').text()).toBe("Owners see all of 2026.");
   });
 });
 
@@ -843,6 +855,7 @@ describe("who sees the upload (§11)", () => {
     expect(w.find('[data-stub="upload"]').exists()).toBe(true);
     await w.get('[data-testid="statements-toggle"]').trigger("click");
     expect(w.find('[data-stub="statements"]').exists()).toBe(true);
+    expect(w.get('[data-testid="statements-toggle"]').text()).toBe("Hide Statements and Accounts");
   });
 
   it("a bookkeeper labels and sees no upload", async () => {
@@ -2600,6 +2613,11 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     await press(w, key(ROOFER, "out"), '[data-testid="question-later"]');
     // The next has Confirm: it is not opened, and its button takes the focus.
     expect(document.activeElement).toBe(item(w, "out|alpha").get("button").element);
+    // It rests, so a second Enter labels nothing.
+    calls = [];
+    await press(w, "out|alpha", '[data-testid="payee-confirm"]');
+    expect(writes()).toEqual([]);
+    await rest();
     await press(w, "out|alpha", '[data-testid="payee-confirm"]');
     expect(document.activeElement).toBe(card(w).get("h2").element);
   });
@@ -2622,6 +2640,7 @@ describe("the one answer list (docs/spec-past-years-answer-list.md §14, 12 to 2
     await away.get("button").trigger("click");
     await flushPromises();
     expect(order()).toEqual(was);
+    expect(document.activeElement).toBe(card(w).get("h2").element);
     expect(writes()).toEqual([]);
   });
 

@@ -6,7 +6,6 @@
 -->
 <script setup lang="ts">
 import { fdate } from "~/components/Bank/bank";
-import { monthSpans } from "#core/shared/bank/past-sharing";
 import { toDoCount, type YearAnswer, type YearsAnswer } from "./past-years";
 
 const props = defineProps<{
@@ -15,8 +14,7 @@ const props = defineProps<{
   data: YearAnswer;
   orgId: string;
   helper: boolean;
-  /** The months owners see that have rows. */
-  sharedSeen: string[];
+  /** What owners see of it: "January to March 2027", "all of 2027". */
   sharedSpan: string | null;
   reread: () => Promise<unknown>;
 }>();
@@ -56,6 +54,6 @@ const choose = (event: Event) => emit("choose", Number((event.target as HTMLSele
       />
     </div>
 
-    <p v-if="sharedSeen.length" class="text-sm t-text-muted" data-testid="year-shared">Owners see {{ monthSpans(sharedSeen) }}. Rows already labelled there are read only; a row with no label yet can be labelled once. Shorten the sharing to change the rest.</p>
+    <p v-if="sharedSpan" class="text-sm t-text-muted" data-testid="year-shared">Owners see {{ sharedSpan }}.<template v-if="!closed"> Rows already labelled there are read only; a row with no label yet can be labelled once. Shorten the sharing to change the rest.</template></p>
   </div>
 </template>

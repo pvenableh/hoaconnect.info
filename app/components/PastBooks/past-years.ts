@@ -4,6 +4,7 @@
  * editor's drafts as the routes take them. Pure; money is dollars on the wire,
  * cents inside, and the refusals are the routes' own (`lineRefusal`).
  */
+import { money } from "~/components/Bank/bank";
 import type { AdjustmentProposal, BroughtForwardFallback, BroughtForwardProposal, BroughtForwardState, CloseProblem, PaidAheadProposal, PaidAheadState } from "#core/shared/bank/into-books";
 import { EXPENSE_CATEGORIES, PAST_INCOME, OWNER_PAYMENT_KEYS } from "#core/shared/finance/categories";
 import {
@@ -234,18 +235,41 @@ export const emptyFilters = (): RowFilters => ({ account: "", unit: "", fund: ""
 
 const plain = (text: string) => text.toLowerCase().replace(/[$,]/g, "");
 
+const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+const MONTH_DAY = new RegExp(`(?:^|\\s)((?:${MONTHS.map((m) => `${m.slice(0, 3)}(?:${m.slice(3)})?`).join("|")}|sept)\\.?\\s+(\\d{1,2})(?:\\s+(\\d{4}))?)(?=\\s|$)`);
+const SLASHED = /(?:^|\s)((\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?)(?=\s|$)/;
+
+/** A whole day in a search ("jan 5 2023", "1/5/23", "1/5"), and the words left without it. */
+function dayIn(search: string): { said: string; month: number; day: number; year: number | null; rest: string } | null {
+  const named = MONTH_DAY.exec(search);
+  const found = named ?? SLASHED.exec(search);
+  if (!found) return null;
+  const month = named ? MONTHS.findIndex((m) => m.startsWith(named[1]!.slice(0, 3))) + 1 : Number(found[2]);
+  const day = Number(named ? found[2] : found[3]);
+  const y = named ? found[3] : found[4];
+  return { said: found[1]!, month, day, year: y ? Number(y.length === 2 ? `20${y}` : y) : null, rest: search.replace(found[1]!, " ") };
+}
+
 /** What a search reads: the bank's words, the date, the amount, and what the row is labelled or suggested as. */
 function rowText(row: PastRow, names?: Names): string {
   const [y, m, d] = row.date.split("-").map(Number);
   const said = names ? [row.vendor ? names.vendor(row.vendor) : "", ...(row.lines.length ? row.lines : row.suggestion ? suggestionLines(row.suggestion) : []).map((l) => `${lineSummary(l, names)} ${l.note ?? ""}`)] : [];
-  return plain([row.name, row.bankNote ?? "", row.date, `${m}/${d}/${y}`, Math.abs(row.amount).toFixed(2), ...said].join(" "));
+  return plain([row.name, row.bankNote ?? "", row.date, `${m}/${d}/${y}`, `${MONTHS[m! - 1]} ${d} ${y}`, Math.abs(row.amount).toFixed(2), ...said].join(" "));
 }
 
 export function matchesSearch(row: PastRow, search: string, names?: Names): boolean {
-  const words = plain(search).split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
+  const asked = plain(search).trim();
+  if (!asked) return true;
   const text = rowText(row, names);
-  return words.every((w) => text.includes(w));
+  const has = (words: string) => words.split(/\s+/).filter(Boolean).every((w) => text.includes(w));
+  const on = dayIn(asked);
+  if (!on) return has(asked);
+  // A day is the row's own, not any "5" in it, or that day in the bank's words.
+  const [y, m, d] = row.date.split("-").map(Number);
+  const own = m === on.month && d === on.day && (on.year === null || y === on.year);
+  const at = plain(`${row.name} ${row.bankNote ?? ""}`).split(on.said);
+  const inWords = at.some((before, i) => i < at.length - 1 && !/[\d/]$/.test(before) && !/^[\d/]/.test(at[i + 1]!));
+  return (own || inWords) && has(on.rest);
 }
 
 /** The amounts that repeat among rows of more than one amount, commonest first: what "Tick by amount" offers. */
@@ -294,6 +318,10 @@ export function openCents(row: PastRow): number {
   const done = row.lines.filter((l) => l.confirmed && l.kind !== "unexplained").reduce((s, l) => s + toCents(l.amount), 0);
   return Math.abs(toCents(row.amount) - done);
 }
+
+/** "$50,400.00 in and $2,489.00 out": money each way, never one sum that hides the other. */
+export const inAndOut = (moneyIn: number, moneyOut: number): string =>
+  [moneyIn ? `${money(moneyIn)} in` : "", moneyOut ? `${money(moneyOut)} out` : ""].filter(Boolean).join(" and ");
 
 // ── Words ───────────────────────────────────────────────────────────────────
 

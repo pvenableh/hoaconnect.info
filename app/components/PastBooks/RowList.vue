@@ -118,12 +118,28 @@ let anchor = "";
 const shownOpen = computed(() => props.shown.filter(props.tickable));
 function toggle(id: string, shift = false) {
   if (!rows.value.some((r) => r.id === id && props.tickable(r))) return;
+  const was = listTop();
   const on = !selected.value.includes(id);
   const at = shownOpen.value.findIndex((r) => r.id === id);
   const from = shift ? shownOpen.value.findIndex((r) => r.id === anchor) : -1;
   const run = from < 0 ? [id] : shownOpen.value.slice(Math.min(from, at), Math.max(from, at) + 1).map((r) => r.id);
   selected.value = on ? [...new Set([...selected.value, ...run])] : selected.value.filter((x) => !run.includes(x));
   anchor = id;
+  void keepPlace(was);
+}
+/** The tick tools come and go above the list; the rows stay where they are. */
+const listTop = () => list.value?.getBoundingClientRect().top ?? 0;
+async function keepPlace(was: number) {
+  await nextTick();
+  const moved = list.value ? listTop() - was : 0;
+  if (moved) window.scrollBy({ top: moved, behavior: "instant" });
+}
+async function clearTicks() {
+  const was = listTop();
+  selected.value = [];
+  await keepPlace(was);
+  // The button went with the ticks.
+  top.value?.parentElement?.querySelector<HTMLElement>('[data-testid="row-search"]')?.focus({ preventScroll: true });
 }
 const selectedRows = computed(() => rows.value.filter((r) => selected.value.includes(r.id)));
 const allSelected = computed(() => !!shownOpen.value.length && shownOpen.value.every((r) => selected.value.includes(r.id)));
@@ -267,7 +283,7 @@ const selectClass = "w-full px-3 py-2 border rounded-md bg-background";
             <AppButton v-if="canAsk" size="sm" variant="outline" :disabled="selected.length > MAX_QUESTION_ROWS" data-testid="ask-rows-open" @click="emit('ask', selectedRows)">Ask About {{ selected.length }} {{ selected.length === 1 ? "Row" : "Rows" }}</AppButton>
             <span v-if="canAsk && selected.length > MAX_QUESTION_ROWS" class="t-text-muted" data-testid="ask-too-many">Ask about {{ MAX_QUESTION_ROWS }} rows or fewer.</span>
             <AppButton v-if="editable" size="sm" variant="outline" :disabled="splitting" data-testid="split-by-fund" @click="emit('split')">Split by Fund</AppButton>
-            <AppButton size="sm" variant="ghost" @click="selected = []">Clear Selection</AppButton>
+            <AppButton size="sm" variant="ghost" @click="clearTicks">Clear Selection</AppButton>
           </template>
         </div>
         <div v-if="amountPicks.length" class="flex flex-wrap items-center gap-2 text-sm" data-testid="amount-picks">
