@@ -354,3 +354,27 @@ the odd cents on the last month.
 
 The two dates were added on 2027-01-01 (`pnpm add:covered-months`). Where a schema lacks them they are neither
 read nor offered on an expense, and a write that names them is refused (409).
+
+## 10. Compare Years (2027-01-01)
+
+`/finances/compare`, opened from Finances and Budget: one column per year for what was spent, a line at the
+budget, red above it; then the same by category, and what each vendor was paid. The figures are
+`core/shared/reporting/compare-years.ts` over Finances' own money (`sourcedMoney`), so yearly costs, projects and
+money not labelled add up to money out on Finances.
+
+- **A budget that changed.** Spending is compared with the latest budget; the first stays as a dashed line with
+  the day and the reason. Editing an adopted budget asks when it changed and why, and `budgets.earlier_versions`
+  keeps the figures before it (`pnpm add:budget-versions`, added 2027-01-01). "Fixing a mistake" keeps none. Two
+  edits for the same day are one change. The Community Ledger records every edit, as before.
+- **Past budgets.** Budget offers every year with spending. A year that is over is typed in, and its adopted day
+  is asked, not guessed.
+- **Over, under, or can't say.** Over: labelled spending alone is past the budget. Under: nothing is missing, and
+  the money nobody has labelled or recorded would still fit. Otherwise "Can't say yet".
+- **Missing statements** are checked for each account (`core/shared/bank/statement-gaps.ts`): between two
+  statements whose balances do not meet, after a last one that did not close at zero, before a first one that
+  opened with money in it. Finances still counts a month as having records when any account does.
+- **Projects** are apart: a payment connected to a project, and the Reserve projects category, in the spending and
+  in the budget. An owner is told nothing of a project they can't see; its money stays in its usual category.
+- **The current year** is added "so far": every year is then cut to its finished months.
+- **Who sees what** is Finances' rule: owners get shared months, adopted budgets, funds they see, and vendors only
+  with `owners_see_vendors`; an owner who was paid is never named.

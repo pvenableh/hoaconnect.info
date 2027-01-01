@@ -1437,6 +1437,8 @@ export function buildBudgetChangedEntry(input: {
   /** Owners may read this budget. */
   readonly ownerVisible: boolean;
   readonly reason: string;
+  /** The day the budget changed, when that is not the day it was typed. */
+  readonly changedOn?: string | null;
   readonly changes: readonly BudgetLedgerChange[];
   readonly actor: LedgerActor;
   readonly occurredAt: string;
@@ -1457,13 +1459,14 @@ export function buildBudgetChangedEntry(input: {
     actor_name: input.actor.name,
     actor_email: input.actor.email,
     visibility: input.ownerVisible ? "owners" : defaultVisibilityFor("budget_changed"),
-    summary: `${input.actor.name} changed the adopted ${input.yearLabel} ${input.fundName} budget: ${reason}${/[.!?]$/.test(reason) ? "" : "."} ${said.join("; ")}.`,
+    summary: `${input.actor.name} changed the adopted ${input.yearLabel} ${input.fundName} budget${input.changedOn ? `, as of ${formatDay(input.changedOn)}` : ""}: ${reason}${/[.!?]$/.test(reason) ? "" : "."} ${said.join("; ")}.`,
     payload: {
       organization_name: input.organizationName,
       budget_id: input.budgetId,
       year: input.yearLabel,
       fund_name: input.fundName,
       reason,
+      ...(input.changedOn ? { changed_on: input.changedOn } : {}),
       changes: input.changes.map((c) => ({ kind: c.kind, category: c.category, from: c.from, to: c.to, from_months: [...c.fromMonths], to_months: [...c.toMonths] })),
     },
   };

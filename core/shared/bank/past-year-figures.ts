@@ -216,9 +216,10 @@ const ENTRY_CATEGORY: Record<string, string> = { bank_fee: "bank_fees", owner_re
  * `datedBy: "bank"` is what Finances reads (docs/spec-finance-year-parts.md
  * §2.2): every line on its bank row's day, whatever months it was for, so a
  * row is in one month only. Paid ahead then counts when it arrives, and "Not
- * yet labelled" is one entry per direction and month.
+ * yet labelled" is one entry per direction and month. With `detail` each entry
+ * names its bank row and who was paid, and money not labelled is one per row.
  */
-export function pastYearFigures(input: { year: number; startMonth: number; rows: readonly PastBankRow[]; operatingFundId?: string | null; datedBy?: "month_for" | "bank" }): LedgerEntry[] {
+export function pastYearFigures(input: { year: number; startMonth: number; rows: readonly PastBankRow[]; operatingFundId?: string | null; datedBy?: "month_for" | "bank"; detail?: boolean }): LedgerEntry[] {
   if (input.datedBy === "bank") return figuresByBankDate(input);
   const out: LedgerEntry[] = [];
   const open = { in: 0, out: 0 };
@@ -257,7 +258,7 @@ export function pastYearFigures(input: { year: number; startMonth: number; rows:
 }
 
 /** The year's entries, each on the day its bank row has. */
-function figuresByBankDate(input: { year: number; startMonth: number; rows: readonly PastBankRow[]; operatingFundId?: string | null }): LedgerEntry[] {
+function figuresByBankDate(input: { year: number; startMonth: number; rows: readonly PastBankRow[]; operatingFundId?: string | null; detail?: boolean }): LedgerEntry[] {
   const out: LedgerEntry[] = [];
   const open = new Map<string, { date: string; cents: number }>();
   for (const r of input.rows) {
@@ -272,10 +273,15 @@ function figuresByBankDate(input: { year: number; startMonth: number; rows: read
       out.push({ date: r.date, direction: l.cents > 0 ? "in" : "out", amount: Math.abs(l.cents) / 100, category, fund: l.fundId ?? input.operatingFundId ?? null,
         // The months are said beside it, never counted (covered-months.ts).
         ...(l.kind === "expense" && l.cents < 0 && l.forMonths?.length ? { covers: { months: l.forMonths.map((m) => ({ month: m.month, cents: Math.abs(m.cents) })), vendor: l.vendor ?? null } } : {}),
+        ...(input.detail ? { past: { row: r.id, vendor: l.vendor ?? null } } : {}),
       });
     }
     const left = unlabelledCents(r);
     if (!left) continue;
+    if (input.detail) {
+      out.push({ date: r.date, direction: left > 0 ? "in" : "out", amount: Math.abs(left) / 100, category: "not_labelled", label: "Not yet labelled", fund: null, past: { row: r.id, vendor: null } });
+      continue;
+    }
     const key = `${left > 0 ? "in" : "out"}:${r.date.slice(0, 7)}`;
     const had = open.get(key);
     open.set(key, { date: had && had.date > r.date ? had.date : r.date, cents: (had?.cents ?? 0) + Math.abs(left) });

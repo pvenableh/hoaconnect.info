@@ -153,6 +153,7 @@ function download() {
 }
 
 const more = computed(() => [
+  { label: "Compare Years", icon: "lucide:chart-no-axes-combined", testid: "finances-compare-years", onSelect: () => navigateTo(buildOrgPath("/finances/compare")) },
   ...(statementsOn.value ? [{ label: "Statements", icon: "lucide:file-spreadsheet", testid: "finances-statements", onSelect: () => navigateTo(buildOrgPath("/finances/statements")) }] : []),
   ...(statementsOn.value ? [{ label: "Year End", icon: "lucide:calendar-check", testid: "finances-year-end", onSelect: () => navigateTo(buildOrgPath("/finances/year-end")) }] : []),
   ...(oversightOn.value ? [{ label: "Who Can See the Books", icon: "lucide:key-round", testid: "finances-books-access", onSelect: () => navigateTo(buildOrgPath("/finances/books-access")) }] : []),
@@ -322,6 +323,10 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           <PaymentFiles v-if="selectedOrgId" :org-id="selectedOrgId" :year="data.year" :month="shownMonth" :fund="data.fund ?? null" :board="board" />
 
           <YearCompare :data="data" />
+          <NuxtLink :to="buildOrgPath('/finances/compare')" class="ios-card p-4 flex items-center gap-3 finances-no-print" data-testid="finances-compare-link">
+            <span class="flex-1"><span class="type-card block">Compare Years</span><span class="type-meta">Each year's budget beside what was spent, by category and vendor.</span></span>
+            <Icon name="lucide:chevron-right" class="w-4 h-4 t-text-muted" aria-hidden="true" />
+          </NuxtLink>
 
           <section v-if="cameFrom.length" class="ios-card p-4 space-y-1" aria-labelledby="fin-came">
             <h2 id="fin-came" class="type-card">Where it came from</h2>

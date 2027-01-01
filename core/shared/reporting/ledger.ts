@@ -10,6 +10,13 @@ import { isBankMove } from "../funds/bank-move";
 
 export type FlowDirection = "in" | "out";
 
+export interface PastVendor {
+  id: string;
+  company?: string | null;
+  name?: string | null;
+  hoa_member?: string | { id?: unknown } | null;
+}
+
 /** A normalized money movement. Income and expense both reduce to this shape. */
 export interface LedgerEntry {
   /** ISO date/datetime string. */
@@ -23,7 +30,9 @@ export interface LedgerEntry {
   /** The fund the money belongs to; null/absent reads as Operating. */
   fund?: string | null;
   /** A past year's payment that covers many months (core/shared/finance/covered-months.ts). It changes no figure here. */
-  covers?: { months: ReadonlyArray<{ month: string; cents: number }>; vendor: { id: string; company?: string | null; name?: string | null; hoa_member?: string | { id?: unknown } | null } | null };
+  /** A past year's line, when the reader asked for its detail (Compare Years): its bank row and who was paid. */
+  past?: { row: string; vendor: PastVendor | null };
+  covers?: { months: ReadonlyArray<{ month: string; cents: number }>; vendor: PastVendor | null };
 }
 
 export interface MonthlyBucket {

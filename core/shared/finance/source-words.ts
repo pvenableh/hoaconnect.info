@@ -15,7 +15,7 @@ export const fullYear = (ym: string): string => `${full(ym)} ${ym.slice(0, 4)}`;
 const periodMonths = (a: FinancesAnswer): FinancesMonth[] => a.months.filter((m) => m.month >= a.period.start.slice(0, 7) && m.month <= a.period.end.slice(0, 7));
 
 /** "January to March 2027", "November 2026 to February 2027", "April 2027". */
-const span = (first: string, last: string): string =>
+export const span = (first: string, last: string): string =>
   first === last ? fullYear(first) : first.slice(0, 4) === last.slice(0, 4) ? `${full(first)} to ${fullYear(last)}` : `${fullYear(first)} to ${fullYear(last)}`;
 
 function wordsFor(m: FinancesMonth, many: boolean): string {

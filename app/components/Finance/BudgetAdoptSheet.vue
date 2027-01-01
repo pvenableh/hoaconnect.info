@@ -8,7 +8,7 @@
 import { toast } from "vue-sonner";
 import { failureReason } from "#core/shared/failure-reason";
 
-const props = defineProps<{ orgId: string; budgetId: string; dateUpdated?: string | null; today: string; reportsOn: boolean }>();
+const props = defineProps<{ orgId: string; budgetId: string; dateUpdated?: string | null; today: string; reportsOn: boolean; /** Its year is over: the day is asked, not guessed. */ past?: boolean }>();
 const open = defineModel<boolean>("open", { default: false });
 const emit = defineEmits<{ adopted: [] }>();
 const { others: editors } = useEditingPresence("budgets", () => props.budgetId, open, () => props.orgId);
@@ -23,7 +23,7 @@ const guard = useSaveGuard({
 watch(() => props.dateUpdated, (d) => (guard.stamp.value = d ?? null), { immediate: true });
 
 const MAX_BYTES = 4 * 1024 * 1024;
-const adoptedOn = ref(props.today);
+const adoptedOn = ref(props.past ? "" : props.today);
 const file = ref<File | null>(null);
 const picker = ref<HTMLInputElement | null>(null);
 const saving = useSaving();
@@ -31,7 +31,7 @@ const error = ref("");
 
 watch(open, (isOpen) => {
   if (!isOpen) return;
-  adoptedOn.value = props.today;
+  adoptedOn.value = props.past ? "" : props.today;
   file.value = null;
   error.value = "";
 });

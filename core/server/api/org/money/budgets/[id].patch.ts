@@ -1,9 +1,13 @@
 /**
- * PATCH /api/org/money/budgets/[id] — { orgId, lines, reason? } replaces a
+ * PATCH /api/org/money/budgets/[id] — { orgId, lines, reason?, changed_on?, typo? } replaces a
  * budget's lines (docs/plan-finance-dashboard.md §5a). An admin or the
  * Treasurer. A draft changes freely. An adopted budget needs a `reason`, and
  * the change writes `budget_changed` to the Community Ledger with the reason
  * and the old figures. Sending the figures it already has changes nothing.
+ *
+ * The budget also keeps the old figures under the day it changed (`changed_on`, today
+ * by default; docs/spec-finance-dashboard.md §10), unless `typo` says this only fixes a
+ * typing mistake.
  *
  * Save check: lines have no `date_updated`, so the budget row stands for them.
  * `expect: { date_updated }` answers 409 when the budget moved, and a write that
@@ -12,6 +16,7 @@
 import { createItems, deleteItems, updateItem, updateItemsBatch } from "@directus/sdk";
 import { z } from "zod";
 import { budgetChanges, normalizeBudgetLines } from "#core/shared/finance/budget";
+import { changeDateProblem, withVersion } from "#core/shared/finance/budget-versions";
 import { EXPENSE_CATEGORY_KEYS, expenseCategoryLabel, INCOME_GROUPS } from "#core/shared/finance/categories";
 import { buildBudgetChangedEntry } from "#core/shared/ledger/entries";
 import { budgetById, budgetFundId, budgetOut, fundNameOf, ownersSeeFund, readBudgetContext, requireBudgetWriter, yearLabelOf } from "#core/server/utils/budgets";
@@ -36,6 +41,10 @@ const body = z
     orgId: z.string().min(1, "orgId is required"),
     lines: z.array(line).max(CATEGORIES.expense.length + CATEGORIES.income.length),
     reason: z.string().trim().max(300).optional(),
+    /** The day an adopted budget changed; today by default (docs/spec-finance-dashboard.md §10). */
+    changed_on: z.string().date("Use a date like 2026-11-18.").optional(),
+    /** Only a typing mistake: the earlier figures are not kept as a budget of their own. */
+    typo: z.boolean().optional(),
     /** The save-time check (docs/spec-presence.md §3): the budget's `date_updated` the editor loaded. */
     expect: z.object({ date_updated: z.string().nullable() }).strict().optional(),
   })
@@ -49,7 +58,7 @@ export default defineEventHandler(async (event) => {
   const id = String(getRouterParam(event, "id") || "");
   const parsed = body.safeParse(await readBody(event).catch(() => null));
   if (!parsed.success) throw createError({ statusCode: 400, message: parsed.error.issues[0]?.message ?? "Check the form." });
-  const { orgId, reason, expect } = parsed.data;
+  const { orgId, reason, expect, typo } = parsed.data;
 
   const ctx = await readBudgetContext(event, orgId);
   requireBudgetWriter(ctx);
@@ -63,6 +72,18 @@ export default defineEventHandler(async (event) => {
   const adopted = current.state === "adopted";
   if (adopted && !reason) {
     throw createError({ statusCode: 400, message: "Say why the adopted budget is changing.", data: { reason: "reason_required" } });
+  }
+
+  const changedOn = adopted && !typo ? (parsed.data.changed_on ?? ctx.today) : null;
+  let versions = current.versions;
+  if (changedOn) {
+    const problem = changeDateProblem(versions, changedOn, ctx.today);
+    if (problem) throw createError({ statusCode: 400, message: problem });
+    versions = withVersion(versions, { changed_on: changedOn, reason: reason!, lines: current.lines });
+    // Before the lines: a failure here leaves the budget as it was.
+    if (versions.length !== current.versions.length) {
+      await getTypedDirectus().request(updateItem("budgets" as never, id as never, { earlier_versions: versions } as never));
+    }
   }
 
   // Only the lines that differ are written: changed in place, new ones made, emptied ones removed.
@@ -105,6 +126,7 @@ export default defineEventHandler(async (event) => {
           fundName: fundNameOf(ctx, fundId),
           ownerVisible: ownersSeeFund(ctx, fundId),
           reason: reason!,
+          changedOn: changedOn && changedOn !== ctx.today ? changedOn : null,
           changes: changes.map((c) => ({ ...c, label: labelOf(c.kind, c.category) })),
           actor: await ledgerActorFor(orgId, (session.user ?? {}) as Record<string, any>),
           occurredAt: new Date().toISOString(),
@@ -116,5 +138,5 @@ export default defineEventHandler(async (event) => {
       recorded = false;
     }
   }
-  return { budget: { ...current, lines: next, dateUpdated }, changed: changes.length, recorded, date_updated: dateUpdated };
+  return { budget: { ...current, lines: next, versions, dateUpdated }, changed: changes.length, recorded, date_updated: dateUpdated };
 });

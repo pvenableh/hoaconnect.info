@@ -24,6 +24,7 @@ import { gateOn } from "#core/server/utils/addons";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { fiscalYearLabel, startMonthFrom } from "#core/shared/reporting/finances";
 import { normalizeBudgetLines, type BudgetLine } from "#core/shared/finance/budget";
+import { budgetVersions, type BudgetVersion } from "#core/shared/finance/budget-versions";
 import { FUND_FIELDS } from "./funds";
 import { ORG_GATE_KEY, rememberOrgGate } from "./addons";
 import { orgHatsFrom } from "./money-access";
@@ -63,7 +64,7 @@ export async function readBudgetContext(event: H3Event, orgId: string, extra: Re
     budgets: {
       collection: "budgets",
       filter: org,
-      fields: ["id", "fiscal_year", "fund", "state", "adopted_on", "started_from", "date_updated", "document.id", "document.title", "document.file", "document.status", "document.audience"],
+      fields: ["id", "fiscal_year", "fund", "state", "adopted_on", "started_from", "earlier_versions", "date_updated", "document.id", "document.title", "document.file", "document.status", "document.audience"],
       limit: -1,
     },
     budgetLines: { collection: "budget_lines", filter: org, fields: ["id", "budget", "kind", "category", "amount", "months"], limit: -1 },
@@ -142,6 +143,8 @@ export interface BudgetOut {
   startedFrom: string | null;
   document: { title: string; fileId: string } | null;
   lines: BudgetLine[];
+  /** What it said before each change since it was adopted, oldest first. */
+  versions: BudgetVersion[];
   /** The budget row's stamp, for the save-time check. A line edit restamps it (PATCH /budgets/[id]). */
   dateUpdated: string | null;
 }
@@ -160,6 +163,7 @@ export function budgetOut(ctx: BudgetContext, b: any): BudgetOut {
     startedFrom: b.started_from ?? null,
     document: readable ? { title: String(doc.title ?? "Budget"), fileId: fileId! } : null,
     lines: linesOf(ctx, String(b.id)),
+    versions: budgetVersions(b.earlier_versions),
     dateUpdated: b.date_updated ?? null,
   };
 }

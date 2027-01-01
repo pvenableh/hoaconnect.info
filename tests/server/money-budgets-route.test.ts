@@ -224,7 +224,10 @@ describe("editing", () => {
     await expect(patch("b-adopted", 4500)).rejects.toMatchObject({ statusCode: 400, data: { reason: "reason_required" } });
     expect(writes).toEqual([]);
     await expect(patch("b-adopted", 4500, "The premium rose")).resolves.toMatchObject({ changed: 1, recorded: true });
+    const before = { changed_on: "2026-12-12", reason: "The premium rose", lines: [{ kind: "expense", category: "insurance", amount: 4000, months: null }] };
     expect(writes).toEqual([
+      // What it said before is kept first (docs/spec-finance-dashboard.md §10).
+      { op: "touch", collection: "budgets", id: "b-adopted", data: { earlier_versions: [before] } },
       { op: "update", collection: "budget_lines", rows: [{ id: "l-2", amount: 4500, months: null }] },
       // Lines have no stamp of their own: the budget row is restamped for the save check.
       { op: "touch", collection: "budgets", id: "b-adopted", data: { state: "adopted" } },
@@ -232,6 +235,30 @@ describe("editing", () => {
     expect(ledger[0]).toMatchObject({ event_type: "budget_changed", visibility: "owners" });
     expect(ledger[0].summary).toContain("The premium rose. Insurance $4,000.00 → $4,500.00.");
     expect(ledger[0].payload.changes[0]).toMatchObject({ from: 4000, to: 4500 });
+  });
+
+  it("a change is dated by the board; a typing mistake keeps no earlier figures", async () => {
+    treasurer();
+    const edit = async (extra: object) => {
+      body = { orgId: LENOX, lines: [{ kind: "expense", category: "insurance", amount: 4500 }], reason: "Came in lower", ...extra };
+      return ((await import("#core/server/api/org/money/budgets/[id].patch")).default as any)({ __id: "b-adopted" });
+    };
+    await expect(edit({ changed_on: "2026-12-13" })).rejects.toMatchObject({ statusCode: 400 });
+    expect(writes).toEqual([]);
+    expect((await edit({ changed_on: "2026-02-03" })).budget.versions).toMatchObject([{ changed_on: "2026-02-03", lines: [{ amount: 4000 }] }]);
+    expect(ledger[0].summary).toContain("budget, as of ");
+    writes = [];
+    expect((await edit({ typo: true })).budget.versions).toEqual([]);
+    expect(writes.some((w) => w.data?.earlier_versions)).toBe(false);
+    budgets[1].earlier_versions = [{ changed_on: "2026-06-01", reason: "x", lines: [] }];
+    await expect(edit({ changed_on: "2026-02-03" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("offers every year since the first with spending, to the board only", async () => {
+    past.years = [{ year: 2022, shared_at: null }];
+    expect((await list("2026")).years).not.toContain(2022);
+    treasurer();
+    expect((await list("2026")).years).toEqual([2027, 2026, 2025, 2024, 2023, 2022]);
   });
 
   it("the same figures change nothing", async () => {

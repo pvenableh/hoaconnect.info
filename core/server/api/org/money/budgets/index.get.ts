@@ -4,6 +4,7 @@
  * `year`, the current one. An owner gets adopted budgets of owner-visible
  * funds only; a draft is the board's. Who and the module: utils/budgets.ts.
  */
+import { fiscalYearOf } from "#core/shared/finance/reports";
 import { operatingFundOf, type FundRow } from "#core/shared/funds/balances";
 import { budgetOut, fundsOnIn, readBudgetContext, visibleBudgets, yearLabelOf } from "#core/server/utils/budgets";
 import { requireAnyModule } from "#core/server/utils/addons";
@@ -15,7 +16,12 @@ export default defineEventHandler(async (event) => {
   const q = getQuery(event);
   const orgId = String(q.orgId ?? "");
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
-  const ctx = await readBudgetContext(event, orgId, prepaidSpecs(orgId));
+  const ctx = await readBudgetContext(event, orgId, {
+    ...prepaidSpecs(orgId),
+    // The oldest spending, so a budget from before can be added (docs/spec-finance-dashboard.md §10).
+    firstExpense: { collection: "payment_expenses", filter: { organization: { _eq: orgId }, status: { _eq: "paid" }, paid_date: { _nnull: true } }, fields: ["paid_date"], sort: ["paid_date"], limit: 1 },
+    firstTyped: { collection: "month_totals", filter: { organization: { _eq: orgId }, set_aside_at: { _null: true } }, fields: ["month"], sort: ["month"], limit: 1 },
+  });
   await requireAnyModule(event, orgId, ["expenses", "financial_reports"]);
   const year = /^\d{4}$/.test(String(q.year ?? "")) ? Number(q.year) : ctx.currentYear;
 
@@ -35,11 +41,16 @@ export default defineEventHandler(async (event) => {
     operatingId: operating,
   }).filter((n) => n.fundId == null || shown.has(n.fundId));
 
+  // The board can add a budget for any year with spending; an owner picks from the budgets there are.
+  const firstDays = [ctx.read.firstExpense?.[0]?.paid_date, ctx.read.firstTyped?.[0]?.month].filter(Boolean).map((d) => `${String(d).slice(0, 7)}-01`);
+  const firstYear = Math.max(2000, Math.min(ctx.currentYear, ...firstDays.map((d) => fiscalYearOf(d, ctx.startMonth)), ...(ctx.read.pastYears ?? []).map((y) => Number(y.year)).filter(Number.isInteger)));
+  const spentYears = ctx.viewer === "owner" ? [] : Array.from({ length: ctx.currentYear - firstYear + 1 }, (_, i) => firstYear + i);
+
   return {
     year,
     yearLabel: yearLabelOf(ctx, year),
     currentYear: ctx.currentYear,
-    years: [...new Set([ctx.currentYear - 1, ctx.currentYear, ctx.currentYear + 1, year, ...rows.map((b) => b.year)])].sort((a, b) => b - a),
+    years: [...new Set([...spentYears, ctx.currentYear - 1, ctx.currentYear, ctx.currentYear + 1, year, ...rows.map((b) => b.year)])].sort((a, b) => b - a),
     startMonth: ctx.startMonth,
     today: ctx.today,
     canWrite: ctx.viewer === "writer",

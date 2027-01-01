@@ -781,6 +781,8 @@ export interface Budget {
 	date_created?: string | null;
 	user_updated?: DirectusUser | string | null;
 	date_updated?: string | null;
+	/** @description For each change after it was adopted, oldest first: the day, the reason and the figures before it. */
+	earlier_versions?: Record<string, any> | null;
 }
 
 export interface Coupon {

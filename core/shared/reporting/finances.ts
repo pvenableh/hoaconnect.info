@@ -87,6 +87,8 @@ export interface FinExpense {
   /** The first and last day it covers, when it covers more than a month. */
   covers_from?: string | null;
   covers_to?: string | null;
+  /** The project it is for, when the reader asked for it. */
+  project?: Ref;
 }
 
 export interface FinBudget {
@@ -458,6 +460,41 @@ export function coveredPayments(entries: readonly Entry[], see: { named: boolean
 
 const monthOf = (e: LedgerEntry): string => dayOf(e.date).slice(0, 7);
 
+/**
+ * The money the viewer may see, each month from its one source, and where each
+ * month's money comes from: what Finances and Compare Years are both built on.
+ * Money inside a fund's opening balance is not counted. What is counted decides
+ * the sources, whatever fund or viewer: owners and the board read the same
+ * source for a month.
+ */
+export function sourcedMoney(
+  input: RecordedRows & Pick<FinancesInput, "viewer" | "typedMonths" | "pastYears" | "booksStart" | "totalsOnly">,
+  opts: { today: string; fund: string | null }
+) {
+  const { today, fund } = opts;
+  const operating = operatingFundOf(input.funds as never);
+  const visible = inViewersFunds(input.funds, input.viewer === "owner");
+  const counted = countedEntries(input);
+  const typed = [...(input.typedMonths ?? [])].sort((a, b) => a.month.localeCompare(b.month));
+  const typedSet = new Set(typed.map((m) => m.month));
+  const recordedMonths = recordedMoneyMonths(input);
+  const statementMonths = new Map<string, boolean>();
+  for (const y of input.pastYears ?? []) for (const m of y.months ?? new Set(y.entries.map(monthOf))) statementMonths.set(m, y.shared !== false);
+  const start = input.booksStart ? dayOf(input.booksStart) : null;
+  const sourceOf = monthSourceOf({ today, start, recordsExpenses: !input.totalsOnly, typed: typedSet, recorded: recordedMonths, statements: statementMonths });
+
+  // One source per month: the other sources' entries go before anything reads them.
+  const from = (source: MonthSource) => (e: LedgerEntry) => sourceOf(monthOf(e)) === source;
+  const liveAll = entriesForFund(counted.filter(from("recorded")), fund, operating).filter(visible) as Entry[];
+  const pastAll = entriesForFund(
+    [...(input.pastYears ?? []).flatMap((y) => y.entries.filter(from("statements"))), ...typed.flatMap((m) => monthEntries(m.month, m.lines))].map((e) => ({ ...e, category: e.direction === "in" ? (PAST_GROUP_TYPE[e.category] ?? e.category) : e.category })),
+    fund,
+    operating
+  ).filter(visible) as Entry[];
+  const all = [...liveAll, ...pastAll];
+  return { counted, typed, typedSet, recordedMonths, statementMonths, start, sourceOf, all };
+}
+
 export function buildFinances(input: FinancesInput): FinancesAnswer {
   const owner = input.viewer === "owner";
   const startMonth = startMonthFrom(input.startMonth);
@@ -477,25 +514,7 @@ export function buildFinances(input: FinancesInput): FinancesAnswer {
   const memberNames = input.memberNames ?? new Set<string>();
   const people = owner ? peoplePattern(memberNames) : null;
 
-  // Money inside a fund's opening balance is not counted. What is decides the sources, whatever fund or viewer: owners and the board read the same source for a month.
-  const counted = countedEntries(input);
-  const typed = [...(input.typedMonths ?? [])].sort((a, b) => a.month.localeCompare(b.month));
-  const typedSet = new Set(typed.map((m) => m.month));
-  const recordedMonths = recordedMoneyMonths(input);
-  const statementMonths = new Map<string, boolean>();
-  for (const y of input.pastYears ?? []) for (const m of y.months ?? new Set(y.entries.map(monthOf))) statementMonths.set(m, y.shared !== false);
-  const start = input.booksStart ? dayOf(input.booksStart) : null;
-  const sourceOf = monthSourceOf({ today, start, recordsExpenses: !input.totalsOnly, typed: typedSet, recorded: recordedMonths, statements: statementMonths });
-
-  // One source per month: the other sources' entries go before anything reads them.
-  const from = (source: MonthSource) => (e: LedgerEntry) => sourceOf(monthOf(e)) === source;
-  const liveAll = entriesForFund(counted.filter(from("recorded")), fund, operating).filter(visible) as Entry[];
-  const pastAll = entriesForFund(
-    [...(input.pastYears ?? []).flatMap((y) => y.entries.filter(from("statements"))), ...typed.flatMap((m) => monthEntries(m.month, m.lines))].map((e) => ({ ...e, category: e.direction === "in" ? (PAST_GROUP_TYPE[e.category] ?? e.category) : e.category })),
-    fund,
-    operating
-  ).filter(visible) as Entry[];
-  const all = [...liveAll, ...pastAll];
+  const { counted, typed, typedSet, recordedMonths, statementMonths, start, sourceOf, all } = sourcedMoney(input, { today, fund });
 
   // The period: one month, or the year up to today and to the last month that has a source. A year with none keeps its calendar.
   const range = fiscalYearRange(year, startMonth);

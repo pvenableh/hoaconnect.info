@@ -5,6 +5,7 @@
  */
 import { pastYearFigures } from "#core/shared/bank/past-year-figures";
 import { pastRowsFilter } from "#core/shared/bank/past-rows";
+import type { StatementSpan } from "#core/shared/bank/statement-gaps";
 import type { PastStatement } from "#core/shared/bank/past-summary";
 import { lockedMonthsOf, monthsCovered } from "#core/shared/finance/month-sources";
 import { monthYear } from "#core/shared/finance/month-totals";
@@ -42,7 +43,7 @@ export const statementYearsOf = (rows: readonly any[] | null | undefined, viewer
  * from every row since a statement began, and `monthGaps` answers one only
  * where both months are the viewer's to read.
  */
-export async function readStatementYears(orgId: string, years: readonly StatementYear[], viewer: FinancesViewer, startMonth: number, operatingFundId: string | null, bookStart: string | null) {
+export async function readStatementYears(orgId: string, years: readonly StatementYear[], viewer: FinancesViewer, startMonth: number, operatingFundId: string | null, bookStart: string | null, opts: { detail?: boolean } = {}) {
   const org = { organization: { _eq: orgId } };
   const data = (await readItemsBatch({
     rows: {
@@ -73,6 +74,10 @@ export async function readStatementYears(orgId: string, years: readonly Statemen
       vendor: l.vendor && typeof l.vendor === "object" ? l.vendor : null,
     })),
   }));
+  /** Every statement's span, with the balances it gave, for whether one is missing. */
+  const spans: StatementSpan[] = (data.imports ?? [])
+    .filter((i) => idOf(i.account) && i.period_start && i.period_end)
+    .map((i) => ({ accountId: idOf(i.account)!, start: String(i.period_start).slice(0, 10), end: String(i.period_end).slice(0, 10), openingCents: i.opening_balance == null ? null : cents(i.opening_balance), closingCents: i.closing_balance == null ? null : cents(i.closing_balance) }));
   const statements: PastStatement[] = (data.imports ?? [])
     .filter((i) => idOf(i.account) && i.period_start && i.period_end && i.opening_balance != null && i.closing_balance != null)
     .map((i) => ({ accountId: idOf(i.account)!, start: String(i.period_start).slice(0, 10), end: String(i.period_end).slice(0, 10), openingCents: cents(i.opening_balance), closingCents: cents(i.closing_balance) }));
@@ -81,9 +86,10 @@ export async function readStatementYears(orgId: string, years: readonly Statemen
   return {
     rows,
     statements,
+    spans,
     years: years.flatMap(({ year, shared }) => {
       const months = withRecords.filter((m) => monthYear(m, startMonth) === year);
-      const entries = pastYearFigures({ year, startMonth, rows, operatingFundId, datedBy: "bank" });
+      const entries = pastYearFigures({ year, startMonth, rows, operatingFundId, datedBy: "bank", detail: opts.detail });
       const part = (seen: boolean) => ({
         year,
         shared: seen,

@@ -3,7 +3,8 @@
  * Money › Budget (docs/plan-finance-dashboard.md §5a): one budget per fiscal
  * year and fund, an amount per category. Start from last year's spending, last
  * year's budget or blank; edit; adopt with the PDF. After adopting, an edit
- * asks for a reason (the Community Ledger keeps it with the old figures).
+ * asks when it changed and why: the budget keeps the old figures, and so does
+ * the Community Ledger (docs/spec-finance-dashboard.md §10).
  */
 import { toast } from "vue-sonner";
 import type { BudgetLine, BudgetSource } from "#core/shared/finance/budget";
@@ -15,6 +16,8 @@ import BudgetMonths from "~/components/Finance/BudgetMonths.vue";
 import BudgetTable from "~/components/Finance/BudgetTable.vue";
 import { fiscalYearRange } from "#core/shared/finance/reports";
 import { cents as usd } from "~/components/Finances/Loan/words";
+import BudgetChangeSheet, { type BudgetChange } from "~/components/Finance/BudgetChangeSheet.vue";
+import type { BudgetVersion } from "#core/shared/finance/budget-versions";
 import BudgetAdoptSheet from "~/components/Finance/BudgetAdoptSheet.vue";
 
 interface Budget {
@@ -24,6 +27,7 @@ interface Budget {
   adoptedOn: string | null;
   document: { title: string; fileId: string } | null;
   lines: BudgetLine[];
+  versions: BudgetVersion[];
   /** The budget row's stamp; a line edit restamps it. */
   dateUpdated: string | null;
   startedFrom?: string | null;
@@ -45,12 +49,12 @@ interface Answer {
 }
 
 const { buildOrgPath } = useOrgNavigation();
-const { prompt } = useConfirm();
 const { getAuthUrl } = useDirectusFiles();
 const { selectedOrgId } = await useSelectedOrg();
 
-/** Null until picked: the server answers the current fiscal year. */
-const pickedYear = ref<number | null>(null);
+/** Null until picked: the server answers the current fiscal year. Compare Years links here with `?year=`. */
+const askedYear = Number(useRoute().query.year);
+const pickedYear = ref<number | null>(Number.isInteger(askedYear) && askedYear >= 2000 && askedYear <= 2100 ? askedYear : null);
 const pickedFund = ref<string | null>(null);
 
 const { data, status, error, refresh } = await useAsyncData(
@@ -81,6 +85,8 @@ const fund = computed(() => data.value?.funds.find((f) => f.id === pickedFund.va
 const budget = computed(() => data.value?.budgets.find((b) => b.fundId === (fund.value?.id ?? null)) ?? null);
 const canWrite = computed(() => !!data.value?.canWrite);
 const adopted = computed(() => budget.value?.state === "adopted");
+/** A year that is over: its budget is typed in from the paper, not planned. */
+const isPast = computed(() => !!data.value && data.value.year < data.value.currentYear);
 const lastYear = computed(() => (data.value ? data.value.year - 1 : 0));
 const hasPrevious = computed(() => !!data.value?.previous.includes(fund.value?.id ?? null));
 
@@ -161,12 +167,12 @@ const start = (from: BudgetSource) =>
   });
 
 /** The write and the reread; a refusal is thrown, so the caller shows it over what was typed. */
-async function write(id: string, lines: BudgetLine[], reason?: string) {
+async function write(id: string, lines: BudgetLine[], change?: BudgetChange) {
   typed = lines;
   const res = await guard.save((expect) =>
     $fetch<{ changed: number; recorded: boolean | null; date_updated: string | null }>(`/api/org/money/budgets/${id}`, {
       method: "PATCH",
-      body: { orgId: selectedOrgId.value, lines, ...(reason ? { reason } : {}), ...(expect ? { expect } : {}) },
+      body: { orgId: selectedOrgId.value, lines, ...(change ? { reason: change.reason, ...(change.changedOn ? { changed_on: change.changedOn } : { typo: true }) } : {}), ...(expect ? { expect } : {}) },
     })
   );
   // "Review theirs" reread it; nothing was saved.
@@ -177,19 +183,25 @@ async function write(id: string, lines: BudgetLine[], reason?: string) {
   else toast.success(res.changed ? "Budget saved" : "Nothing changed");
 }
 
+/** The figures waiting for "when did it change, and why?". */
+const changing = shallowRef<{ id: string; lines: BudgetLine[] } | null>(null);
+const changeOpen = ref(false);
+const saveChange = (change: BudgetChange) => (changing.value ? write(changing.value.id, changing.value.lines, change) : Promise.resolve());
+
+/** Each change since it was adopted: the day, why, and money out before and after, in cents. */
+const changes = computed(() => {
+  const b = budget.value;
+  if (!b) return [];
+  const out = (lines: BudgetLine[]) => lines.filter((l) => l.kind === "expense").reduce((s, l) => s + Math.round(l.amount * 100), 0);
+  return b.versions.map((v, i) => ({ on: v.changed_on, reason: v.reason, from: out(v.lines), to: out(b.versions[i + 1]?.lines ?? b.lines) }));
+});
+
 async function save(lines: BudgetLine[]) {
   const b = budget.value;
   if (!b) return;
   if (adopted.value) {
-    await prompt({
-      title: "Why is the adopted budget changing?",
-      body: "The reason and the old figures go in the Community Ledger.",
-      label: "Reason",
-      required: true,
-      maxLength: 300,
-      confirmLabel: "Save change",
-      save: (reason) => write(b.id, lines, reason),
-    });
+    changing.value = { id: b.id, lines };
+    changeOpen.value = true;
     return;
   }
   await saving.run(async () => {
@@ -220,6 +232,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
         back-label="Money"
         title="Budget"
         description="An amount per category for each fiscal year. Owners see a budget once it is adopted."
+        :more="[{ label: 'Compare Years', icon: 'lucide:chart-column', testid: 'budget-compare', onSelect: () => navigateTo(buildOrgPath('/finances/compare')) }]"
         :primary="primary"
       />
 
@@ -255,18 +268,21 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
             :description="
               !canWrite || fund?.closed
                 ? 'The admin or the Treasurer starts one.'
-                : lastYear >= data.currentYear
+                : isPast
+                  ? `Type in the budget the board had for ${data.yearLabel}: one amount per category.`
+                  : lastYear >= data.currentYear
                   ? `Start from what was spent in ${lastYear} so far (through ${formatDay(data.today)}), from the ${lastYear} budget, or blank.`
                   : `Start from what was spent in ${lastYear}, from the ${lastYear} budget, or blank.`
             "
             size="sm"
           >
             <template v-if="canWrite && !fund?.closed" #actions>
-              <AppButton :saving="saving.is('actuals')" saving-label="Starting…" data-testid="start-actuals" @click="start('actuals')">
+              <AppButton v-if="isPast" :saving="saving.is('blank')" saving-label="Starting…" data-testid="start-blank" @click="start('blank')">Type It In</AppButton>
+              <AppButton v-if="!isPast" :saving="saving.is('actuals')" saving-label="Starting…" data-testid="start-actuals" @click="start('actuals')">
                 Start from {{ lastYear }} actuals
               </AppButton>
               <AppButton v-if="hasPrevious" variant="outline" :saving="saving.is('budget')" saving-label="Copying…" data-testid="start-budget" @click="start('budget')">Copy {{ lastYear }} budget</AppButton>
-              <AppButton variant="outline" :saving="saving.is('blank')" saving-label="Starting…" data-testid="start-blank" @click="start('blank')">Start blank</AppButton>
+              <AppButton v-if="!isPast" variant="outline" :saving="saving.is('blank')" saving-label="Starting…" data-testid="start-blank" @click="start('blank')">Start blank</AppButton>
             </template>
           </AppEmptyState>
         </div>
@@ -283,12 +299,16 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <Icon name="lucide:pencil" class="w-4 h-4 mr-1.5" /> Edit
             </AppButton>
           </div>
+          <ul v-if="changes.length" class="space-y-1" data-testid="budget-changes">
+            <li v-for="c in changes" :key="c.on" class="text-sm t-text-muted">Changed {{ formatDay(c.on) }}<template v-if="c.from !== c.to">: money out went from {{ usd(c.from) }} to {{ usd(c.to) }}</template>. {{ c.reason }}</li>
+          </ul>
           <AppSegmentedControl v-if="budget.lines.length && !editing" v-model="view" :items="VIEWS" size="sm" label="Show the budget" data-testid="budget-view" />
           <p v-if="loanNote?.principal" class="text-sm t-text-muted" data-testid="budget-loan-principal">Loan principal of {{ usd(loanNote.principal) }} this year is not in this budget.</p>
           <BudgetMonths v-if="view === 'month' && !editing && budget.lines.length" :lines="budget.lines" :start-month="data.startMonth" :prepaid="prepaid" />
           <BudgetTable v-else :lines="budget.lines" :start-month="data.startMonth" :editing="editing" :saving="saving.is()" :fee-note="feeNote" :prepaid="prepaid" @save="save" @use="useEstimate" @cancel="editing = false" />
         </div>
 
+        <BudgetChangeSheet v-if="budget && adopted" v-model:open="changeOpen" :today="data.today" :current="data.year === data.currentYear" :after="budget.versions.at(-1)?.changed_on" :save="saveChange" />
         <BudgetAdoptSheet
           v-if="budget && !adopted"
           v-model:open="adoptOpen"
@@ -296,6 +316,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
           :budget-id="budget.id"
           :date-updated="budget.dateUpdated"
           :today="data.today"
+          :past="isPast"
           :reports-on="data.reportsOn"
           @adopted="refresh()"
         />
