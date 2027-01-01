@@ -700,3 +700,11 @@ recorded for a loan (the sync was not changed).
 **Waiting:** S9 (LN.11) starts when Peter sends a message to the conductor's session. It is an Opus
 session: a one-word first turn, set it to Opus, then its brief.
 
+
+**S9, part way (2026-12-31).** `5827f2ac`, `0569998f`: review fixes (lender names were blank everywhere;
+rows taken back by the bank or a statement still counted; a payment with unknown interest was saved as all
+principal; changing the terms reset the way of counting interest; a hand-typed entry's bank account was
+ignored by the warnings). Typecheck and eslint pass. Full suite: 17,904 pass, 3 fail in `my-account-route`
+and `payment-notify`, which pass with the clock set to Dec 15. `check:books` ran on `payments-test` only:
+rule 23 fails on 198 items. **The walk has not run:** Directus at `admin.hoaconnect.info` was answering 502,
+and still was at 19:17 EST. LN.11 is not done.
