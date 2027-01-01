@@ -122,3 +122,14 @@ it("takes a payment off its own project only, and leaves the bank row", async ()
   expect(state.db.project_payments).toEqual([]);
   expect(state.db.bank_transactions!.some((r) => r.id === "second")).toBe(true);
 });
+
+describe("whether a payment has an invoice or receipt", () => {
+  it("asks for invoices and receipts only, and knows unread from none", async () => {
+    const { paperedRows, paperedRowsSpec, projectPaymentOut } = await import("#core/server/utils/project-payments");
+    expect(paperedRowsSpec(ORG).filter).toMatchObject({ organization: { _eq: ORG }, document: { kind: { _in: ["invoice", "receipt"] } } });
+    const p = { id: "x", paid_on: "2023-06-21", amount: "400", label: "Lien fee", row: "second" };
+    expect(projectPaymentOut(p, paperedRows([{ row: "first" }])).hasPaper).toBe(false);
+    expect(projectPaymentOut(p, paperedRows([{ row: { id: "second" } }])).hasPaper).toBe(true);
+    expect(projectPaymentOut(p, paperedRows(undefined)).hasPaper).toBeNull();
+  });
+});

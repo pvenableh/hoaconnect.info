@@ -33,6 +33,8 @@ const PAYMENTS = 5;
 const allPayments = ref(false);
 const payments = computed(() => props.project.payments ?? []);
 const shownPayments = computed(() => (allPayments.value ? payments.value : payments.value.slice(0, PAYMENTS)));
+/** Payments with no invoice or receipt on their bank row: said once above the list, and on each. */
+const bare = computed(() => payments.value.filter((p) => p.hasPaper === false).length);
 const connecting = ref(false);
 const offersConnect = computed(() => !!props.canConnect && !!props.project.payments_ready);
 
@@ -90,11 +92,13 @@ const files = computed(() => (props.project.files ?? []).map(projectFileOut).fil
           <ActionButton v-if="offersConnect" link variant="primary" class="text-xs" icon="lucide:plus" data-testid="payment-connect" @click="connecting = true">Connect</ActionButton>
         </div>
         <p v-if="!payments.length" class="mt-1 text-sm t-text-muted">Connect the bank payments that paid for this, and the cost adds up by itself.</p>
-        <ul v-else class="mt-2 divide-y divide-[var(--theme-border-light)]">
+        <p v-if="bare" class="mt-1 text-sm t-text-muted" data-testid="payments-bare">{{ bare }} of {{ payments.length }} {{ bare === 1 ? "has" : "have" }} no invoice or receipt.</p>
+        <ul v-if="payments.length" class="mt-2 divide-y divide-[var(--theme-border-light)]">
           <li v-for="p in shownPayments" :key="p.id" class="flex items-center gap-2 py-2 text-sm" data-testid="project-payment">
             <span class="min-w-0 flex-1">
               <span class="block t-text">{{ p.label }}</span>
               <span class="block text-xs t-text-muted">{{ formatCalendarDay(p.date) }}</span>
+              <span v-if="p.hasPaper === false" class="flex items-center gap-1 text-xs text-warning" data-testid="payment-bare"><Icon name="lucide:file-x" class="size-3.5 shrink-0" aria-hidden="true" />No invoice or receipt</span>
             </span>
             <span class="shrink-0 tabular-nums t-text">{{ dollars(p.amount) }}</span>
             <ActionButton v-if="offersConnect" size="xs" icon="lucide:x" :saving="saving.is(p.id)" :title="`Take ${p.label}, ${dollars(p.amount)}, off this project`" @click="disconnect(p)" />

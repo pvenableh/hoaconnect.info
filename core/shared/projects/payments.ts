@@ -15,6 +15,8 @@ export interface ProjectPayment {
   /** What it was for: "Roof contract". */
   label: string;
   stepId: string | null;
+  /** Its bank payment has an invoice or a receipt on it; null when that was not read. */
+  hasPaper: boolean | null;
 }
 
 /** A past bank payment that could be connected, as the sheet lists it. */

@@ -53,6 +53,15 @@ describe("ProjectOverview", () => {
     }
   });
 
+  it("marks the payments with no invoice or receipt, and says nothing when that was not read", () => {
+    const w = open({ payments: [{ ...pay("a", 60, "Roof contract"), hasPaper: true }, { ...pay("b", 5, "Lien fee"), hasPaper: false }] });
+    expect(w.get('[data-testid="payments-bare"]').text()).toBe("1 of 2 has no invoice or receipt.");
+    expect(w.findAll('[data-testid="project-payment"]').map((p) => p.find('[data-testid="payment-bare"]').exists())).toEqual([false, true]);
+    const unread = open({ payments: [{ ...pay("a", 60, "Roof contract"), hasPaper: null }] });
+    expect(unread.find('[data-testid="payments-bare"]').exists()).toBe(false);
+    expect(unread.find('[data-testid="payment-bare"]').exists()).toBe(false);
+  });
+
   it("takes a payment off only after a yes", async () => {
     const w = open({ payments: [pay("a", 60, "Roof contract")] });
     confirm.mockResolvedValueOnce(false);
