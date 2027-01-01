@@ -506,7 +506,8 @@ export function projectNoticesOf(project: any, projectId: string, now: Date): AI
   }
 
   const overdueBy = project.due_date ? -(daysUntil(project.due_date, now) ?? 0) : 0;
-  if (project.due_date && overdueBy > 0) {
+  // Only an active project can be late (isProjectOverdue, core/shared/home/team-queue.ts).
+  if (project.status === "active" && project.due_date && overdueBy > 0) {
     notices.push(
       notice(
         {
@@ -514,7 +515,7 @@ export function projectNoticesOf(project: any, projectId: string, now: Date): AI
           type: "warning",
           icon: "lucide:calendar-x",
           title: `${overdueBy} ${plural(overdueBy, "day")} past due: ${label}`,
-          description: `The completion date was ${formatCalendarDay(String(project.due_date).slice(0, 10))} and the project is still ${String(project.status).replace(/_/g, " ")}.`,
+          description: `The completion date was ${formatCalendarDay(String(project.due_date).slice(0, 10))} and the project is still active.`,
           actionLabel: "Open project",
           actionRoute: `/projects/${projectId}`,
           entityType: "project",

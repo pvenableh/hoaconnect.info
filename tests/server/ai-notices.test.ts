@@ -336,6 +336,13 @@ describe("projects", () => {
     expect(ids(await generateProjectNotices(directus, "p1", ORG, NOW))).toContain("project-stale-p1");
   });
 
+  it("says past due only for an active project", async () => {
+    for (const status of ["active", "on_hold", "planning"]) {
+      rows.hoa_projects = [{ id: "p1", organization: ORG, title: "Gates", status, due_date: "2020-01-31", date_updated: NOW.toISOString() }];
+      expect(ids(await generateProjectNotices(directus, "p1", ORG, NOW)).includes("project-overdue-p1")).toBe(status === "active");
+    }
+  });
+
   it("leaves completed and archived projects alone", async () => {
     for (const status of ["completed", "archived"]) {
       rows.hoa_projects = [

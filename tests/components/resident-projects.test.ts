@@ -31,6 +31,8 @@ describe("resident-view helpers", () => {
   it("meta is the target date, with Overdue when past", () => {
     expect(projectMeta({ status: "active", due_date: "2026-12-01" }, today)).toBe("Target Dec 1, 2026 · Overdue");
     expect(projectMeta({ status: "planning", due_date: "2027-03-01" }, today)).toBe("Target Mar 1, 2027");
+    expect(projectMeta({ status: "on_hold", due_date: "2026-12-01" }, today)).toBe("Target Dec 1, 2026");
+    expect(projectTone({ status: "on_hold", due_date: "2026-12-01" }, today)).toBe("warn");
     expect(projectMeta({ status: "planning" }, today)).toBe("");
   });
 

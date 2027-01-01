@@ -13,9 +13,9 @@ export const TEAM_QUEUE_AREAS: Partial<Record<AreaKey, { noun: string; path: str
   responsibilities: { noun: "unassigned job", path: "/admin/responsibilities" },
 };
 
-/** A project still open (not completed or archived) whose due date has passed. `today` is YYYY-MM-DD. */
+/** An active project whose due date has passed. On hold or still planned, nothing is late. `today` is YYYY-MM-DD. */
 export function isProjectOverdue(p: { status?: string | null; due_date?: string | null }, today: string): boolean {
-  return !["completed", "archived"].includes(p.status ?? "") && !!p.due_date && p.due_date.slice(0, 10) < today;
+  return p.status === "active" && !!p.due_date && p.due_date.slice(0, 10) < today;
 }
 
 /** How many projects are overdue (isProjectOverdue): the team's Home row counts these. */

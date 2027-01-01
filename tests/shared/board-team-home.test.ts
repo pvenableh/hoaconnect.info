@@ -77,15 +77,16 @@ describe("team queue", () => {
 });
 
 describe("team queue states", () => {
-  it("an open project past its due date is overdue; done, undated and future ones are not", () => {
+  it("an active project past its due date is overdue; on hold, planned, done, undated and future ones are not", () => {
     const rows = [
       { status: "active", due_date: "2026-11-20" },
       { status: "on_hold", due_date: "2026-11-25T00:00:00" },
       { status: "completed", due_date: "2026-11-01" },
       { status: "active", due_date: "2026-12-01" },
-      { status: "planning", due_date: null },
+      { status: "planning", due_date: "2026-11-20" },
+      { status: "active", due_date: null },
     ];
-    expect(overdueProjectCount(rows, "2026-11-26")).toBe(2);
+    expect(overdueProjectCount(rows, "2026-11-26")).toBe(1);
   });
   it("a job nobody holds is unassigned unless retired", () => {
     expect(unassignedJobCount([{ status: "active", holders: [] }, { status: "retired", holders: [] }, { status: "active", holders: [{}] }, { status: "disputed" }])).toBe(2);
