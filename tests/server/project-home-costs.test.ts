@@ -75,6 +75,10 @@ describe("an owner", () => {
     state.db.hoa_member_units = [link(ID.memberBob, U.bob, { start_date: null })];
     expect((await ask()).homes).toEqual([]);
   });
+  it("is not charged for dues that were paid into the fund's account", async () => {
+    state.db.bank_row_lines = state.db.bank_row_lines!.map((l) => (l.id === "l4" ? { ...l, fund: "sa" } : l));
+    expect((await ask()).homes[0].cents).toBe(40000);
+  });
   it("gets nothing as a tenant", async () => {
     state.db.hoa_member_units = [link(ID.memberBob, U.bob, { member_type: "tenant" })];
     expect((await ask()).homes).toEqual([]);

@@ -6,6 +6,7 @@
  * - Only money a person labelled to the fund counts as the owners'. What has
  *   no label, and assessments labelled to another fund, are said beside it and
  *   never guessed in.
+ * - Dues wired to the fund's account are not for the project, so they are left out.
  * - The loan is the same money twice: owners pay it back. So what it covers is
  *   what is still owed, and all that was borrowed is that plus all repaid.
  * - Interest and fees are the cost of borrowing, never the project's cost.
@@ -76,7 +77,7 @@ export function projectFunding(input: {
   const inFund = (l: FundingLine) => !!l.fund && funds.has(l.fund);
   const sum = (list: readonly FundingLine[]) => list.reduce((n, l) => n + l.cents, 0);
 
-  const owners = sum(lines.filter((l) => inFund(l) && OWNER_KINDS.has(l.kind ?? "")));
+  const owners = sum(lines.filter((l) => inFund(l) && OWNER_KINDS.has(l.kind ?? "") && l.category !== "dues"));
 
   // A row may be labelled in part: what is left of it is unlabelled.
   const labelled = new Map<string, number>();

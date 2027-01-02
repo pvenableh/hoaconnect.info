@@ -80,7 +80,7 @@ export async function readHomeCosts(event: H3Event, orgId: string, projectId: st
       years: { collection: "past_years", fields: [...SHARE_YEAR_FIELDS], filter: { ...org, source: { _neq: "reference_ledger" } }, limit: -1 },
       lines: {
         collection: "bank_row_lines",
-        fields: ["id", "unit", "amount", "row.id", "row.date", "row.source"],
+        fields: ["id", "unit", "amount", "category", "row.id", "row.date", "row.source"],
         filter: { ...org, fund: { _in: ids }, kind: { _in: [...OWNER_LINE_KINDS] }, confirmed_by: { _nnull: true }, row: { removed_at: { _null: true }, pending: { _eq: false } } },
         limit: -1,
       },
@@ -96,8 +96,9 @@ export async function readHomeCosts(event: H3Event, orgId: string, projectId: st
   const start = booksStartFrom(read);
   const isPast = (r: any) => isPastRow({ date: day(r.date), source: r.source }, start);
   const unitOf = new Map<string, string | null>((read.allocationUnits ?? []).map((a: any) => [String(a.id), bankRefId(a.payment_request?.unit)]));
+  // Dues wired to the fund's account are not a cost of the project.
   const payments: HomePayment[] = [
-    ...(read.lines ?? []).filter((l: any) => l.row && isPast(l.row)).map((l: any) => ({ unitId: bankRefId(l.unit), date: day(l.row.date), cents: centsOf(l.amount), past: true })),
+    ...(read.lines ?? []).filter((l: any) => l.row && isPast(l.row) && l.category !== "dues").map((l: any) => ({ unitId: bankRefId(l.unit), date: day(l.row.date), cents: centsOf(l.amount), past: true })),
     ...(read.allocations ?? [])
       .filter((a: any) => ids.includes(bankRefId(a.fund) ?? "") && a.payment_request)
       .map((a: any) => ({ unitId: unitOf.get(String(a.id)) ?? null, date: day(a.date), cents: centsOf(a.amount), past: false })),
