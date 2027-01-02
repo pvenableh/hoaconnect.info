@@ -44,7 +44,7 @@ export const ID = {
 };
 
 const RELATIONS: Record<string, Record<string, string>> = {
-  bank_statement_imports: { file: "directus_files", report: "hoa_financial_reports" },
+  bank_statement_imports: { account: "bank_accounts", file: "directus_files", report: "hoa_financial_reports" },
   hoa_financial_reports: { file: "directus_files" },
   hoa_board_members: { hoa_member: "hoa_members" },
   hoa_members: { user: "directus_users", organization: "hoa_organizations" },
@@ -102,9 +102,11 @@ const RELATIONS: Record<string, Record<string, string>> = {
   // tests/server/member-restrictions-routes.test.ts, can-post.test.ts (docs/spec-member-restrictions.md)
   hoa_member_restrictions: { member: "hoa_members", imposed_by: "directus_users", lifted_by: "directus_users", organization: "hoa_organizations" },
   // tests/server/past-books-imports.test.ts (docs/spec-past-books.md §2.6)
+  hoa_loan_entries: { loan: "hoa_loans" },
   bank_row_lines: { row: "bank_transactions", vendor: "hoa_vendors" },
   // Record as Expense reads the row's confirmed vendor (docs/plan-finance-dashboard.md §4a).
-  bank_transactions: { vendor: "hoa_vendors" },
+  // project-funding.test.ts reads rows and statements by their account's fund.
+  bank_transactions: { vendor: "hoa_vendors", account: "bank_accounts" },
   past_year_notes: { member: "hoa_members", answered_by: "directus_users" },
   past_years: { shared_by: "directus_users", closed_by: "directus_users" },
   // tests/server/past-books-open-questions.test.ts: a question's rows are read with their facts.

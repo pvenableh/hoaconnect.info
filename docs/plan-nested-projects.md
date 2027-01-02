@@ -2,7 +2,7 @@
 
 A large project made of smaller ones, with its own special assessment and loan. The worked example is
 1033 Lenox's 40-year recertification (2022 to now). Builds on `docs/spec-project-story.md`.
-Status: A and C done 2027-01-01. B and D are not built.
+Status: A, B and C done 2027-01-01. D is not built.
 
 ## 1. What the real project needed
 
@@ -61,6 +61,10 @@ Faults found first, fixed with step A:
 2. **Phases**: one row each with status, dates, paid against budget. Opens the phase.
 3. Cost and Paid Over Time for the whole project; the cost groups are the phases.
 4. **How It Was Paid For**: from owners, from the loan, spent, left. Only for those who may read the books.
+   Built 2027-01-01 (`core/shared/projects/funding.ts`, `GET /api/org/projects/:id/funding`). An admin links a
+   special assessment (or other) fund, never Operating or a reserve. From owners counts only what a person labelled
+   to the fund; unlabelled deposits, and assessments labelled to another fund, are said beside it. From the loan is
+   what is still owed, since owners pay the loan back; the total borrowed is what is owed plus what was repaid.
 5. What Happened: every phase's steps in one story, each marked with its phase, filtered by phase.
 
 A phase's page is today's page with a link back to its project. The projects list shows the project
@@ -71,7 +75,7 @@ once, with "9 phases, 4 done".
 | | What | Database change |
 |---|---|---|
 | A | The three faults; add a phase, move a project in or out; totals; the Phases section; one story | none |
-| B | How It Was Paid For: link a fund to a project; read its assessments and loan | none |
+| B (built) | How It Was Paid For: link a fund to a project; read its assessments and loan | none |
 | C | Enter the recertification in 1033, hidden from owners until the board says otherwise | none (live data) |
 | D | Budget at the start against budget now; start a project from a template | one field, needs Peter's yes |
 

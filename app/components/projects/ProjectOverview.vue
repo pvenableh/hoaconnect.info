@@ -15,7 +15,7 @@ import { wholeCost, wholeEvents, wholePayments, type WholePayment } from "#core/
 import type { ProjectRecord } from "#core/shared/vendors/history";
 import { dollars } from "./dollars";
 
-const props = defineProps<{ project: ProjectRow; orgId: string; canConnect?: boolean; linkVendors?: boolean }>();
+const props = defineProps<{ project: ProjectRow; orgId: string; canConnect?: boolean; /** May read the community's books. */ readsBooks?: boolean; linkVendors?: boolean }>();
 const emit = defineEmits<{ changed: []; "open-step": [stepId: string | null, projectId?: string]; files: []; "add-phase": []; "move-in": [] }>();
 
 const { buildOrgPath } = useOrgNavigation();
@@ -29,8 +29,9 @@ const hasPhases = computed(() => !!props.project.children?.length);
 const layout = useCookie<"list" | "across">("project-story-layout", { maxAge: 31536000, sameSite: "lax", default: () => "list" });
 const events = computed(() => wholeEvents(props.project));
 const across = computed(() => layout.value === "across" && !!events.value.length);
-/** The Phases card takes a row of its own, so what follows starts one lower. */
-const rowAt = computed(() => (hasPhases.value ? { cost: "lg:row-start-3", next: "lg:row-start-4", last: "lg:row-start-5" } : { cost: "lg:row-start-2", next: "lg:row-start-3", last: "lg:row-start-4" }));
+const fundingShown = ref(false);
+/** Phases and how it was paid for share a row of their own, so what follows starts one lower. */
+const rowAt = computed(() => (hasPhases.value || fundingShown.value ? { cost: "lg:row-start-3", next: "lg:row-start-4", last: "lg:row-start-5" } : { cost: "lg:row-start-2", next: "lg:row-start-3", last: "lg:row-start-4" }));
 const under = computed(() => (spend.value.length > 1 ? rowAt.value.next : rowAt.value.cost));
 /** The bar: the budget, and what went past it, as shares of whichever is more. */
 const bar = computed(() => {
@@ -91,7 +92,10 @@ const files = computed(() => {
   <div :ref="saving.root" class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-4" data-testid="project-overview">
     <ProjectsProjectFigures :project="project" class="lg:col-span-2" />
 
-    <ProjectsProjectPhases v-if="hasPhases" :project="project" class="min-w-0 lg:col-span-2" @add="emit('add-phase')" @move-in="emit('move-in')" />
+    <div v-show="hasPhases || fundingShown" class="min-w-0 space-y-3 lg:col-span-2 lg:space-y-4">
+      <ProjectsProjectPhases v-if="hasPhases" :project="project" @add="emit('add-phase')" @move-in="emit('move-in')" />
+      <ProjectsProjectFunding v-if="readsBooks" v-model:shown="fundingShown" :project-id="String(project.id)" :org-id="orgId" :spent="project.payments === null || project.phases === null ? null : cost.paid" />
+    </div>
 
     <!-- The cost first on a phone, beside what was paid over time at the desk. -->
     <section class="ios-card p-4 lg:col-start-2 lg:p-5" :class="[rowAt.cost, spend.length > 1 ? 'lg:self-stretch' : '']" aria-labelledby="project-cost" data-testid="project-cost">

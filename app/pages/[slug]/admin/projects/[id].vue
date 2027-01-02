@@ -322,6 +322,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           :org-id="selectedOrgId"
           :link-vendors="access.isAdminOfCurrentDomain.value"
           :can-connect="access.isAdminOfCurrentDomain.value || access.isBoardMemberOfCurrentDomain.value"
+          :reads-books="access.isAdminOfCurrentDomain.value || access.isBoardMemberOfCurrentDomain.value"
           @changed="refresh"
           @open-step="openStep"
           @files="pickTab('files')"
