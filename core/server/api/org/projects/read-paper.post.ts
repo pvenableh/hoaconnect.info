@@ -3,7 +3,7 @@
  * assistant read a contract or proposal (docs/plan-contract-to-project.md §6.2).
  * Answers `facts` (PaperFacts) and `credits`. The file is not stored.
  *
- * Who: project writers, then the assistant (`requireAiAccess`: the feature
+ * Who: whoever may use the paper wizard (requirePaperWizard), then the assistant (`requireAiAccess`: the feature
  * switch, the community's audience, the person's own setting and their monthly
  * cap), then the community's AI credits. The file's type and size limits are the
  * vendor record upload's.
@@ -20,7 +20,7 @@ export default defineEventHandler(async (event) => {
   const orgId = parts.find((p) => p.name === "orgId" && !p.filename)?.data.toString("utf8").trim();
   if (!orgId) throw createError({ statusCode: 400, statusMessage: "orgId is required" });
 
-  const { userId } = await requireProjectsWrite(event, orgId);
+  const { userId } = await requirePaperWizard(event, orgId);
 
   const file = parts.find((p) => p.name === "file" && p.filename);
   if (!file?.data?.length) throw createError({ statusCode: 400, message: "Choose the file." });

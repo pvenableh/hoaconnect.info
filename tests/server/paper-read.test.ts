@@ -58,7 +58,7 @@ beforeAll(async () => {
   vi.stubGlobal("createError", (o: any) => Object.assign(new Error(o.message ?? o.statusMessage), o));
   vi.stubGlobal("requireUserSession", async () => ({}));
   vi.stubGlobal("readMultipartFormData", async (e: any) => e.parts);
-  vi.stubGlobal("requireProjectsWrite", async () => {
+  vi.stubGlobal("requirePaperWizard", async () => {
     if (!gate.writes) throw Object.assign(new Error("no"), { statusCode: 403 });
     return { userId: "user-1" };
   });
@@ -141,7 +141,7 @@ describe("refusals come before the model is called", () => {
     none();
   });
 
-  it("no project write access, or no AI access", async () => {
+  it("someone who may not use the wizard, or no AI access", async () => {
     gate.writes = false;
     expect((await refused(send())).status).toBe(403);
     gate.writes = true;
