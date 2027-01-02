@@ -58,6 +58,11 @@ beforeAll(async () => {
   });
   vi.stubGlobal("requireModule", async () => undefined);
   vi.stubGlobal("addOrgStorageUsage", async () => undefined);
+  // The paper wizard's gate, asked for those who may not read the books (project-access.ts).
+  vi.stubGlobal("requireAuthenticatedUser", async () => ({ userId: state.who.userId }));
+  vi.stubGlobal("requireMembership", async () => {
+    if (!state.who.memberId) throw Object.assign(new Error("no"), { statusCode: 403 });
+  });
   api = await import("#core/server/utils/vendor-history");
 });
 beforeEach(() => {
@@ -121,6 +126,29 @@ describe("a project's proposals and contracts", () => {
     const { records } = await api.projectRecords(e(), ORG, P);
     expect(records.map((r) => r.id)).toEqual(["c", "b", "a"]);
     expect(records[0]).toMatchObject({ vendor: { id: V.lift, label: "Lift Co" }, fileSize: 123 });
+  });
+  it("opens, with its files, to whoever may use the paper wizard on that project, and no further", async () => {
+    const GROUNDS = uuid(31);
+    const lead = { userId: uuid(8), memberId: uuid(18) } as Who;
+    const helper = { userId: uuid(9), memberId: uuid(19), helps: ["projects"] } as Who;
+    state.db.hoa_projects = [{ id: P, organization: ORG, team: GROUNDS }, { id: uuid(8202), organization: ORG, team: null }];
+    state.db.hoa_team_members = [{ id: "tm", organization: ORG, team: GROUNDS, user: lead.userId, role: "lead" }];
+    for (const who of [helper, lead]) {
+      state.who = who;
+      expect((await api.projectRecords(e(), ORG, P)).records.map((r) => r.id)).toEqual(["c", "b", "a"]);
+    }
+    state.db.vendor_records![2] = { ...state.db.vendor_records![2], vendor: V.lift };
+    expect(await api.streamRecordFile(e(), ORG, V.lift, "c")).toBe("streamed");
+    // Not another project for the lead, not an invoice, not a paper on no project, and never the vendor page or a write.
+    await expect(api.projectRecords(e(), ORG, uuid(8202))).rejects.toMatchObject({ statusCode: 403 });
+    state.db.vendor_records!.push(
+      { id: "x", organization: ORG, vendor: V.lift, kind: "invoice", project: P, file: { id: "f2", filename_download: "i.pdf" } },
+      { id: "y", organization: ORG, vendor: V.lift, kind: "contract", project: null, file: { id: "f3", filename_download: "y.pdf" } },
+    );
+    for (const id of ["x", "y", "nothing"]) await expect(api.streamRecordFile(e(), ORG, V.lift, id)).rejects.toMatchObject({ statusCode: 403 });
+    state.who = helper;
+    await expect(api.vendorProfile(e(), ORG, V.lift)).rejects.toMatchObject({ statusCode: 403 });
+    await expect(api.saveRecord(e(), ORG, V.lift, { kind: "contract", title: "X" }, undefined)).rejects.toMatchObject({ statusCode: 403 });
   });
   it("is the board's, and empty before the schema is there", async () => {
     state.who = PERSONAS.owner;

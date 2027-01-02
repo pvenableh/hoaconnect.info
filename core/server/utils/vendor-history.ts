@@ -3,6 +3,10 @@
  *
  *   - Read by admins and board seats (money:read), written by admins. Never by
  *     members: the page says what was quoted, and by whom it was turned down.
+ *   - Two exceptions (docs/plan-contract-to-project.md §3, choice 1): whoever
+ *     may use the paper wizard on a project reads that project's proposals and
+ *     contracts and their files, and the wizard saves the paper for them
+ *     (`writeRecord`, called only behind requirePaperWizard).
  *   - Connecting a payment to a contract changes no figure and no label.
  *   - An invoice already on a past payment stays there (transaction_files) and
  *     shows here through its payment; it is not stored a second time.
@@ -17,6 +21,7 @@ import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphq
 import { storeRecordUpload, type UploadPart } from "#core/server/utils/private-uploads";
 import { CONTRACT_FIELDS, contractAlertsReady, contractMembers, orgToday } from "#core/server/utils/contract-alerts";
 import { filesReady } from "#core/server/utils/transaction-files";
+import { requirePaperWizard } from "#core/server/utils/project-access";
 import { fileKindLabel } from "#core/shared/bank/transaction-files";
 import { vendorLabel } from "#core/shared/finance/vendors";
 import { RECORD_FILE_MARKS } from "#core/shared/records/files";
@@ -239,13 +244,25 @@ export type VendorProfile = Awaited<ReturnType<typeof vendorProfile>>;
 
 const AGREEMENTS = RECORD_KINDS.filter(hasOutcome);
 
+/** Whoever may use the paper wizard on this project; one answer, 403, for another community's or none. */
+async function requireProjectPapers(event: H3Event, orgId: string, projectId: string): Promise<void> {
+  const { project } = (await readItemsBatch({
+    project: { collection: "hoa_projects", fields: ["id", "team"], filter: { id: { _eq: projectId }, organization: { _eq: orgId } }, limit: 1 },
+  })) as Record<string, any[]>;
+  if (!project?.length) throw createError({ statusCode: 403, message: "Board or admin access required" });
+  await requirePaperWizard(event, orgId, { team: bankRefId(project[0].team) });
+}
+
 /**
  * The proposals and contracts kept for one project, what went ahead first, then
- * the newest. The same readers as the vendor page: the project page is open to
- * people who may not see what was quoted.
+ * the newest. For the vendor page's readers, and for whoever may use the paper
+ * wizard on this project, so they can see the paper they added. Nobody else:
+ * the project page is open to people who may not see what was quoted.
  */
 export async function projectRecords(event: H3Event, orgId: string, projectId: string): Promise<{ records: ProjectRecord[] }> {
-  await readGate(event, orgId);
+  await requireUserSession(event);
+  if (!(await canReadMoney(event, orgId))) await requireProjectPapers(event, orgId, projectId);
+  await requireModule(event, orgId, "vendors");
   if (!vendorHistoryReady() || !projectId) return { records: [] };
   const { records } = (await readItemsBatch({
     records: {
@@ -322,6 +339,24 @@ async function dropFile(orgId: string, id: string | null): Promise<void> {
 export async function saveRecord(event: H3Event, orgId: string, vendorId: string, input: Record<string, unknown>, part: UploadPart | undefined): Promise<{ id: string }> {
   const userId = await writeGate(event, orgId);
   const vendor = await requireVendor(orgId, vendorId);
+  return writeRecord(userId, orgId, vendor, input, part);
+}
+
+/**
+ * saveRecord after its gate. It decides nothing about who may: the caller has
+ * (saveRecord, or the paper wizard's requirePaperWizard), and has confirmed
+ * `vendor` is this community's. `made` hears a new record's id as soon as it
+ * exists, so a caller can take it back if a later write fails.
+ */
+export async function writeRecord(
+  userId: string,
+  orgId: string,
+  vendor: { id: string; status?: string | null },
+  input: Record<string, unknown>,
+  part: UploadPart | undefined,
+  made?: (id: string) => void,
+): Promise<{ id: string }> {
+  const vendorId = String(vendor.id);
   const before = input.recordId ? await ownRow("vendor_records", orgId, vendorId, String(input.recordId), ["id", "file", ...(contractAlertsReady() ? CONTRACT_FIELDS : []), "ends_on"]) : null;
   if (!isRecordKind(input.kind)) refuse(400, "bad_kind", "Say what the document is.");
   const kind = input.kind as RecordKind;
@@ -367,6 +402,7 @@ export async function saveRecord(event: H3Event, orgId: string, vendorId: string
       await request(updateItem("vendor_records" as never, id as never, { ...data, user_updated: userId } as never));
     } else {
       id = String((await createAs<any>("vendor_records", { organization: orgId, vendor: vendorId, ...data }, userId, { query: { fields: ["id"] } })).id);
+      made?.(id);
     }
   } catch (e) {
     await dropFile(orgId, fileId);
@@ -430,6 +466,11 @@ export async function setContractHandled(event: H3Event, orgId: string, vendorId
 
 export async function removeRecord(event: H3Event, orgId: string, vendorId: string, id: string): Promise<void> {
   await writeGate(event, orgId);
+  await dropRecord(orgId, vendorId, id);
+}
+
+/** removeRecord after its gate: the record, then its file. */
+export async function dropRecord(orgId: string, vendorId: string, id: string): Promise<void> {
   const row = await ownRow("vendor_records", orgId, vendorId, id, ["id", "file"]);
   await request(deleteItem("vendor_records" as never, id as never));
   await dropFile(orgId, bankRefId(row.file));
@@ -471,7 +512,15 @@ export async function setRecordPayments(event: H3Event, orgId: string, vendorId:
 export const paymentText = (p: Pick<VendorPayment, "date" | "name" | "amount">): string => `${p.date} · ${p.name.slice(0, 200)} · ${(-p.amount).toFixed(2)}`;
 
 export async function streamRecordFile(event: H3Event, orgId: string, vendorId: string, recordId: string) {
-  await readGate(event, orgId);
+  await requireUserSession(event);
+  if (!(await canReadMoney(event, orgId))) {
+    // Only a paper on the card of a project this person may use the wizard on.
+    const row = vendorHistoryReady() ? await ownRow("vendor_records", orgId, vendorId, recordId, ["id", "kind", "project"]).catch(() => null) : null;
+    const project = bankRefId(row?.project);
+    if (!project || !AGREEMENTS.includes(row.kind)) throw createError({ statusCode: 403, message: "Board or admin access required" });
+    await requireProjectPapers(event, orgId, project);
+  }
+  await requireModule(event, orgId, "vendors");
   if (!vendorHistoryReady()) refuse(404, "no_file", "That document is no longer here.");
   const row = await ownRow("vendor_records", orgId, vendorId, recordId, ["id", "file.id", "file.filename_download"]);
   if (!row.file?.id) refuse(404, "no_file", "There is no file on this document.");
