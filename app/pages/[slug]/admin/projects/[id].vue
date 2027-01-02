@@ -279,6 +279,8 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           </template>
         </AppPageHeader>
 
+        <ProjectsUpdateLine :project="project" />
+
         <TrackLine :facts="project.track" here="project" />
 
         <div v-if="project.description || project.idea || project.decision?.id" class="space-y-2">

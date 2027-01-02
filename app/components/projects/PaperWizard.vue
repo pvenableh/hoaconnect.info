@@ -188,7 +188,15 @@ async function openProject() {
         <ProjectsPaperCheck v-else-if="wizard.screen === 'check'" :org-id="orgId" :wizard="wizard" :picks="picks" :fixed="vendor" />
         <ProjectsPaperProject v-else-if="wizard.screen === 'project'" :wizard="wizard" :projects="projects" :projects-failed="projectsFailed" :people="people" :teams="teams" @reload="loadProjects" />
         <ProjectsPaperDates v-else-if="wizard.screen === 'dates'" :wizard="wizard" :people="people" :reminders-on="reminders" :is-admin="isAdmin" :turning-on="saving.is('reminders')" @turn-on="turnOnReminders" />
-        <ProjectsPaperDone v-else :wizard="wizard" />
+        <ProjectsPaperDone v-else :wizard="wizard">
+          <template #tell>
+            <ProjectsPaperTell
+              :project-id="wizard.result?.projectId"
+              :visible="!!(wizard.mode === 'paper' ? wizard.target?.memberVisible : wizard.project.memberVisible)"
+              @close="open = false"
+            />
+          </template>
+        </ProjectsPaperDone>
       </div>
     </AppDropTarget>
 

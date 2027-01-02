@@ -96,6 +96,8 @@ function stepMeta(s: Step<ProjectEventRow>): string {
       <div v-if="pending" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
 
       <template v-else-if="project">
+        <ProjectsUpdateLine :project="project" />
+
         <TrackLine :facts="project.track" here="project" />
 
         <p v-if="project.description" class="type-body whitespace-pre-line px-1" data-testid="project-description">{{ project.description }}</p>
