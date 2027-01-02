@@ -53,11 +53,25 @@ to tell residents.
 These are defaults. Say otherwise before the conductor starts; it will not stop
 to ask them again.
 
-1. **Who may use the wizard.** Whoever may create a project today (admins, a
-   manager with the projects grant). A board member who is not an admin may not
-   write a vendor's papers today (spec-contract-alerts, choice 3), so for them
-   the wizard is not offered. *If board seats should get it, say so: it means
-   the one write in package 3 saves the paper on their behalf.*
+1. **Who may use the wizard** (Peter, 2027-01-01): admins, every board seat,
+   and anyone invited to work on projects: a manager with the projects grant, a
+   helper or committee holding `projects` (docs/spec-delegation.md), and a team
+   lead for their own team's projects. What follows from that:
+   - The one write in package 3 saves the vendor and its paper on their behalf.
+     `saveRecord` itself stays admin-only everywhere else, and the vendor page
+     keeps its rule: admins change it, board seats read it, nobody else opens it.
+   - A project's Proposals and Contracts card is shown to everyone who may use
+     the wizard on that project, so a person can see the paper they added. It
+     links to the vendor page only for those who may open it.
+   - A helper holds projects "without money" today. In the wizard they type or
+     confirm the paper's price, since it is on the paper in their hand. Every
+     other money rule for helpers stays: no expenses, no bank payments.
+   - A board seat with no other access gets the wizard, and project write for
+     what the wizard makes, nothing wider. Package 3 adds one gate for this,
+     `requirePaperWizard`, and does not widen `getProjectAccess`.
+   - Turning the reminder rule on stays with admins. Reading a paper with AI
+     follows the community's AI access rules (docs/plan-ai-access.md); whoever
+     may not spend credits types it in.
 2. **A proposal makes a Planning project; a signed contract makes an Active one.**
    A proposal's record is left "Undecided"; a contract's is "Went ahead", which
    is what switches on the existing contract alerts.
@@ -133,7 +147,10 @@ and report, changing nothing:
 - How the notice composer is opened with a draft already filled (route, props or query).
 - The upload route and folder a project file uses, and how a vendor record's
   file is marked (`record-vendor`).
-- Every place a "New Project" button is drawn.
+- Every place a "New Project" button is drawn, and which projects page a board
+  seat, a helper holding `projects` and a team lead each land on.
+- How a route tells a board seat (see `vendor-history.ts`, `money:read`) and
+  how AI credit spending is allowed per person.
 
 ### 1. Schema (Sonnet)
 
@@ -176,8 +193,9 @@ Done: fields exist, layout snapshot and types committed, the script is safe to r
   `past-books-pdf.ts`: same provider, same model constant pattern, charged with
   `chargeForCompletion` (feature `ocr`), a refusal before the call when the
   wallet is empty. The model is told to leave a field empty over guessing.
-- `POST /api/org/projects/read-paper` (multipart: `orgId`, `file`): project
-  write access, file type and size limits as the vendor record upload has,
+- `POST /api/org/projects/read-paper` (multipart: `orgId`, `file`): whoever
+  may use the wizard (section 3, choice 1; until package 3 lands its gate, project
+  write access), and may spend AI credits, file type and size limits as the vendor record upload has,
   returns facts plus the credits spent. The file is not stored by this route.
 - Tests: `planFromPaper` on a fixed-price proposal, a contract with a deposit
   and three progress payments, a renewing service contract, and a paper with no
@@ -202,12 +220,25 @@ community before it is written, as `events.post.ts` does.
 - An `import_key` made from the wizard's own id makes a second press change nothing.
 - If a later step fails, what was made is removed in reverse, and the answer
   says what happened in plain words.
-- Access: section 3, choice 1.
+- Access: `requirePaperWizard` in `core/server/utils/project-access.ts`, read
+  in the same batch as the caller's access snapshot: admin, a board seat, a
+  manager with the projects grant, a helper or committee holding `projects`,
+  or a lead of the team the project belongs to (a lead's new project is forced
+  to a team they lead, as `projects/index.post.ts` does). `read-paper` moves to
+  the same gate. The vendor and paper are written with the app's token and
+  authored as the caller.
+- `projectRecords` (the Proposals and Contracts card) opens to the same people
+  for that project, and the paper's file route serves it to them; the vendor
+  page and every other vendor route keep their rules.
 - Returns the project id and a count of what was made.
 
 Tests: new project; added to an existing project as a phase; paper only; a
 second press; a failure halfway leaves nothing behind; another community's
-vendor or project id is refused.
+vendor or project id is refused. Who: allowed for an admin, a board seat, a
+manager with the grant, a helper holding `projects`, a lead in their own team;
+403 for a plain member, a helper of another area, a manager without the grant,
+a lead outside their team. A helper who used the wizard still gets 403 on the
+vendor page and on `saveRecord`.
 
 ### 4. The wizard (Opus: this is the design work)
 
@@ -217,7 +248,12 @@ pattern so closing and opening returns to the same place.
 
 - Entry points: the admin Projects page beside New Project, a project's
   Proposals and Contracts card ("Add One"), and the vendor page's add menu. The
-  last two arrive with the project or vendor already chosen.
+  last two arrive with the project or vendor already chosen. Each is drawn
+  only for those who may use the wizard there; the Projects page entry must
+  also reach a board seat or helper who has no admin pages (package 0 reports
+  where they see projects).
+- The offer to turn the reminder rule on is shown to admins only. Anyone else
+  sees "Reminders are off for this community. An administrator can turn them on."
 - Screen 2 shows each fact as a sentence with its value, and "Found on page 3"
   where there is one. Empty lines are marked "Not in the paper". Vendor is
   `Vendors/Picker.vue`, with "New: <name>" when there is no match.
@@ -282,7 +318,7 @@ Tests: each moment, asked once, nothing for a hidden project, no price in a draf
 
 ## 7. Done
 
-An admin at a community with no AI credits can go from a paper in hand to a
+An admin, a board member or an invited projects helper at a community with no AI credits can go from a paper in hand to a
 project with dated steps, reminders switched on and a draft for residents, in
 one sitting, without opening the vendor page or the step sheet. With credits,
 screen 2 arrives filled in.
