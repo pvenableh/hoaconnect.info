@@ -69,10 +69,11 @@ const ALLOWED = [
   /^core\/server\/api\/org\/past-books\/reference\//,
   /^app\/components\/PastBooks\/(Owners|ReferenceSheet)$/,
   /^app\/components\/Payment\/(EarlierHistory|EarlierYear)$/,
-  /^core\/server\/api\/org\/projects\/\[id\]\/home-costs\.get$/,
-  /^core\/server\/utils\/project-home-costs$/,
+  /^core\/server\/api\/org\/projects\/\[id\]\/(home-costs\.get|home-owed\.put)$/,
+  /^core\/server\/utils\/project-home-(costs|owed)$/,
   /^core\/shared\/projects\/home-costs$/,
-  /^app\/components\/projects\/HomeCosts$/,
+  /^app\/components\/projects\/(HomeCosts|HomeOwedSheet)$/,
+  /^core\/shared\/projects\/home-owed$/,
 ];
 
 describe("Earlier history is read by its own screens only", () => {

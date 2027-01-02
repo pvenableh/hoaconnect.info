@@ -76,6 +76,15 @@ nothing until every month of those payments is shared in Past Years. Whoever rea
 with what keeps owners from seeing theirs. An owner is not sent the project's total, though amount and percentage
 together give it away.
 
+### 4.6 Whether the homes carry it evenly
+
+Built 2027-01-01 (`core/shared/projects/home-owed.ts`). For whoever reads the books, **Cost by Home** adds what each
+home still owes to what it paid, shows the two together as a share of the project's cost, and marks a home more than
+10% away from its share. A home's share is its voting percentage (`hoa_units.voting_weight`), or one each until every
+home has one. Opening a home shows its invoices and payments. What a home owes is typed in **Edit
+What Homes Owe** (`PUT /api/org/projects/:id/home-owed`, `project_home_owed`, `pnpm add:project-home-owed`) for one
+day; payments after that day come off by themselves. It changes no balance and is never sent to an owner.
+
 A phase's page is today's page with a link back to its project. The projects list shows the project
 once, with "9 phases, 4 done".
 

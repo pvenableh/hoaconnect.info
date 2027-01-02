@@ -9,6 +9,7 @@
  * not shared: part of an amount would read as all of it.
  */
 import type { Ownership } from "../money/earlier-history";
+import type { HomeStanding } from "./home-owed";
 
 export interface HomePayment {
   /** Null when the payment names no home. */
@@ -18,6 +19,16 @@ export interface HomePayment {
   cents: number;
   /** From before the books start, so owners see it only once its month is shared. */
   past: boolean;
+  /** What someone noted on it; for whoever reads the books only. */
+  note?: string | null;
+}
+
+/** An invoice to a home for one of the project's funds. */
+export interface HomeCharge {
+  unitId: string;
+  title: string;
+  due: string | null;
+  cents: number;
 }
 
 export interface HomeCost {
@@ -38,6 +49,8 @@ export interface HomeCostsAnswer {
   mayBeLow: boolean;
   /** Why owners do not see theirs yet; only for `all`. */
   blockers: string[];
+  /** Every home with what it owes, and the day that was typed for; only for `all`. */
+  standing?: { homes: HomeStanding[]; on: string | null; canEdit: boolean };
 }
 
 const pctOf = (cents: number, cost: number): number | null => (cost > 0 ? Math.round((cents / cost) * 1000) / 10 : null);

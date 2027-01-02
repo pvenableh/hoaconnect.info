@@ -35,6 +35,7 @@ function db(): Db {
     bank_transactions: [row("r1", "2024-01-05", 300), row("r2", "2025-02-05", 100), row("r3", "2024-03-01", 600), row("r4", "2024-03-02", 50)],
     bank_row_lines: [line("l1", "r1", 300, U.bob), line("l2", "r2", 100, U.bob), line("l3", "r3", 600, U.ann), line("l4", "r4", 50, U.bob, { fund: "op", category: "dues" })],
     project_payments: [{ id: "p1", organization: ORG, project: P.big, amount: 500 }, { id: "p2", organization: ORG, project: P.phase, amount: 1500 }, { id: "px", organization: ORG, project: P.lobby, amount: 9999 }],
+    project_home_owed: [],
     payment_expenses: [], payment_allocations: [], payment_requests: [], fund_transfers: [], books_openings: [], hoa_loans: [], hoa_loan_entries: [],
     past_years: [year(2024), year(2025)], past_helpers: [], quickbooks_links: [],
   };
@@ -43,6 +44,7 @@ function db(): Db {
 const state: { who: Who; db: Db } = { who: PERSONAS.owner, db: db() };
 let elevated = false;
 let route: (e: any) => Promise<any>;
+let put: (e: any) => Promise<any>;
 const ask = (project = P.big) => route(ev({ params: { id: project }, query: { orgId: ORG } }));
 
 beforeAll(async () => {
@@ -52,6 +54,7 @@ beforeAll(async () => {
   vi.stubGlobal("getProjectAccess", async () => ({ elevated }));
   vi.stubGlobal("requireMembership", async () => ({ memberId: state.who.memberId }));
   route = (await import("#core/server/api/org/projects/[id]/home-costs.get")).default as any;
+  put = (await import("#core/server/api/org/projects/[id]/home-owed.put")).default as any;
 });
 beforeEach(() => {
   state.db = db();
@@ -116,5 +119,29 @@ describe("whoever reads the books", () => {
     state.db.payment_transactions = [{ id: "t", organization: ORG, method: "check", status: "succeeded", livemode: null }];
     state.db.payment_allocations = [paid("a1", 200, "payment"), paid("a2", -50, "refund")];
     expect((await ask()).homes[0].cents).toBe(55000);
+  });
+  const save = (homes: any[], on = "2024-12-31", project = P.big) => put(ev({ params: { id: project }, body: { orgId: ORG, on, homes } }));
+  const standing = async () => (await ask()).standing.homes.map((h: any) => [h.label, h.paid, h.owed, h.total]);
+  it("adds what a home owes, less what it paid after that day", async () => {
+    await save([{ unitId: U.bob, owed: "250" }]);
+    // $100 of Bob's $400 was paid in 2025, so $150 of the $250 is left.
+    expect(await standing()).toEqual([["Unit 2", 40000, 15000, 55000], ["Unit 10", 60000, 0, 60000]]);
+    await save([{ unitId: U.bob, owed: "90.50" }], "2025-12-31");
+    expect(state.db.project_home_owed).toHaveLength(1);
+    expect((await standing())[0]).toEqual(["Unit 2", 40000, 9050, 49050]);
+    await save([{ unitId: U.bob, owed: null }]);
+    expect(state.db.project_home_owed).toEqual([]);
+  });
+  it("sends an owner none of it", async () => {
+    await save([{ unitId: U.bob, owed: "250" }]);
+    state.who = PERSONAS.owner;
+    elevated = false;
+    expect(Object.keys(await ask())).not.toContain("standing");
+    await expect(save([{ unitId: U.bob, owed: "1" }])).rejects.toMatchObject({ statusCode: 403 });
+  });
+  it("refuses a bad amount, no day, another community's home or project, and writes nothing", async () => {
+    for (const bad of [save([{ unitId: U.bob, owed: "-5" }]), save([{ unitId: U.bob, owed: "x" }]), save([{ unitId: U.bob, owed: "5" }], ""), save([{ unitId: U.ann, owed: "5" }, { unitId: "u-else", owed: "5" }]), save([{ unitId: U.bob, owed: "5" }], "2024-12-31", P.theirs)])
+      await expect(bad).rejects.toMatchObject({ statusCode: expect.any(Number) });
+    expect(state.db.project_home_owed).toEqual([]);
   });
 });

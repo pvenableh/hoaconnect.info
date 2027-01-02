@@ -17,6 +17,7 @@ import { startMonthOf } from "#core/server/utils/financial-reports";
 import { readFundRows } from "#core/server/utils/funds";
 import { unitWords } from "#core/server/utils/my-account";
 import { pastBooksGate } from "#core/server/utils/past-books";
+import { homeOwedOut, homeOwedReady, homeOwedSpec } from "#core/server/utils/project-home-owed";
 import { projectPaymentsReady } from "#core/server/utils/project-payments";
 import { isPastRow } from "#core/shared/bank/row-lines";
 import { sharedMonthsOf } from "#core/shared/finance/month-sources";
@@ -24,19 +25,19 @@ import { fiscalYearOf } from "#core/shared/finance/reports";
 import { toCents } from "#core/shared/loans/view";
 import { homesWithoutStart, ownershipOf } from "#core/shared/money/earlier-history";
 import { costByHome, costOfMyHomes, ownerBlockers, type HomeCostsAnswer, type HomePayment } from "#core/shared/projects/home-costs";
+import { sharesOf, standingOf } from "#core/shared/projects/home-owed";
 import { wholeCost } from "#core/shared/projects/phases";
 import { isUuid } from "#core/shared/uuid";
 
 const centsOf = (v: unknown): number => toCents(v) ?? 0;
 const day = (v: unknown): string => String(v ?? "").slice(0, 10);
 
-/** Whether the caller reads the community's books. Any other failure is thrown. */
-async function readsBooks(event: H3Event, orgId: string): Promise<boolean> {
+/** What the caller may do with the community's books; null when they may not read them. Any other failure is thrown. */
+async function booksAccess(event: H3Event, orgId: string) {
   try {
-    await pastBooksGate(event, orgId, "canRead", "What a project cost each home", { write: false });
-    return true;
+    return (await pastBooksGate(event, orgId, "canRead", "What a project cost each home", { write: false })).viewer.access;
   } catch (e) {
-    if ((e as { statusCode?: number })?.statusCode === 403) return false;
+    if ((e as { statusCode?: number })?.statusCode === 403) return null;
     throw e;
   }
 }
@@ -59,7 +60,8 @@ export async function readHomeCosts(event: H3Event, orgId: string, projectId: st
   const phases = first.phases ?? [];
   const here = [projectId, ...phases.map((p) => String(p.id))];
   const funds = (first.funds ?? []).filter((f) => here.includes(bankRefId(f.project) ?? ""));
-  const all = access.elevated && (await readsBooks(event, orgId));
+  const books = access.elevated ? await booksAccess(event, orgId) : null;
+  const all = !!books;
   const empty: HomeCostsAnswer = { view: all ? "all" : "own", homes: [], funds: [], mayBeLow: false, blockers: [] };
   if (!funds.length || (!all && !memberId)) return empty;
 
@@ -75,12 +77,12 @@ export async function readHomeCosts(event: H3Event, orgId: string, projectId: st
     extra: {
       ...booksStartSpecs(orgId),
       links: links(all ? {} : { member_id: { id: { _eq: String(memberId) } } }),
-      units: { collection: "hoa_units", fields: ["id", "unit_number"], filter: org, limit: -1 },
+      units: { collection: "hoa_units", fields: ["id", "unit_number", "status", "voting_weight"], filter: org, limit: -1 },
       shareOrg: { collection: "hoa_organizations", fields: ["id", "fiscal_year_start_month"], filter: { id: { _eq: orgId } }, limit: 1 },
       years: { collection: "past_years", fields: [...SHARE_YEAR_FIELDS], filter: { ...org, source: { _neq: "reference_ledger" } }, limit: -1 },
       lines: {
         collection: "bank_row_lines",
-        fields: ["id", "unit", "amount", "category", "row.id", "row.date", "row.source"],
+        fields: ["id", "unit", "amount", "category", ...(all ? ["note"] : []), "row.id", "row.date", "row.source"],
         filter: { ...org, fund: { _in: ids }, kind: { _in: [...OWNER_LINE_KINDS] }, confirmed_by: { _nnull: true }, row: { removed_at: { _null: true }, pending: { _eq: false } } },
         limit: -1,
       },
@@ -89,6 +91,8 @@ export async function readHomeCosts(event: H3Event, orgId: string, projectId: st
       labelled: { collection: "bank_row_lines", fields: ["row"], filter: { ...org, confirmed_by: { _nnull: true }, row: { account: { fund: { _in: ids } } } }, limit: -1 },
       allocationUnits: { collection: "payment_allocations", fields: ["id", "payment_request.unit"], filter: { ...org, fund: { _in: ids } }, limit: -1 },
       ...(projectPaymentsReady() ? { paid: { collection: "project_payments", fields: ["id", "project", "amount"], filter: { ...org, project: { _in: here } }, limit: -1 } } : {}),
+      ...(all ? { charges: { collection: "payment_requests", fields: ["id", "unit", "title", "due_date", "amount", "status"], filter: { ...org, fund: { _in: ids }, unit: { _nnull: true }, status: { _nin: ["draft", "canceled"] } }, limit: -1 } } : {}),
+      ...(all && homeOwedReady() ? { homeOwed: homeOwedSpec(orgId, projectId) } : {}),
       spending: { collection: "payment_expenses", fields: ["id", "project", "amount"], filter: { ...org, project: { _in: here } }, limit: -1 },
     },
   })) as Record<string, any>;
@@ -98,7 +102,7 @@ export async function readHomeCosts(event: H3Event, orgId: string, projectId: st
   const unitOf = new Map<string, string | null>((read.allocationUnits ?? []).map((a: any) => [String(a.id), bankRefId(a.payment_request?.unit)]));
   // Dues wired to the fund's account are not a cost of the project.
   const payments: HomePayment[] = [
-    ...(read.lines ?? []).filter((l: any) => l.row && isPast(l.row) && l.category !== "dues").map((l: any) => ({ unitId: bankRefId(l.unit), date: day(l.row.date), cents: centsOf(l.amount), past: true })),
+    ...(read.lines ?? []).filter((l: any) => l.row && isPast(l.row) && l.category !== "dues").map((l: any) => ({ unitId: bankRefId(l.unit), date: day(l.row.date), cents: centsOf(l.amount), past: true, note: l.note ?? null })),
     ...(read.allocations ?? [])
       .filter((a: any) => ids.includes(bankRefId(a.fund) ?? "") && a.payment_request)
       .map((a: any) => ({ unitId: unitOf.get(String(a.id)) ?? null, date: day(a.date), cents: centsOf(a.amount), past: false })),
@@ -132,9 +136,16 @@ export async function readHomeCosts(event: H3Event, orgId: string, projectId: st
 
   const unshared = payments.filter((p) => p.past && p.unitId && !shared.has(p.date.slice(0, 7))).map((p) => fiscalYearOf(p.date, startMonth));
   const from = payments.map((p) => p.date).sort()[0];
+  const homes = costByHome(payments, labels, cost);
+  const owed = ((read.homeOwed ?? []) as any[]).map(homeOwedOut);
+  // A home no longer in use carries no share, unless money was paid for it.
+  const paid = new Set(homes.map((h) => h.unitId));
+  const shares = sharesOf((read.units ?? []).filter((u: any) => !["inactive", "archived"].includes(u.status) || paid.has(String(u.id))).map((u: any) => ({ unitId: String(u.id), weight: u.voting_weight == null ? null : Number(u.voting_weight) })));
+  const charges = (read.charges ?? []).map((c: any) => ({ unitId: String(bankRefId(c.unit)), title: String(c.title ?? "Invoice"), due: c.due_date ? day(c.due_date) : null, cents: centsOf(c.amount) }));
   return {
     ...answer,
-    homes: costByHome(payments, labels, cost),
+    homes,
+    standing: { homes: standingOf(homes, owed, payments, labels, shares, cost, charges), on: owed.map((o) => o.on).sort().at(-1) ?? null, canEdit: books.canLabel && homeOwedReady() },
     blockers: ownerBlockers({ visible: project.member_visible === true, unsharedYears: unshared, homesWithoutStart: from ? homesWithoutStart(ownerLinks, from).length : 0 }),
   };
 }
