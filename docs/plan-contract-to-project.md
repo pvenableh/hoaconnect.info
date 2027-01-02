@@ -316,6 +316,19 @@ Tests: each moment, asked once, nothing for a hidden project, no price in a draf
    the other specs) and `RUNLOG-contract-to-project.md`.
 5. End the report with a sentence Peter can paste to start the next session.
 
+### Settled during the run (conductor, 2027-01-01)
+
+- **Board seats start the wizard on `/projects`**, the page they already have;
+  `/admin/projects` stays closed to them. They land on `/projects/:id`.
+- **Whoever made a project with the wizard can open it**, hidden from residents
+  or not. A board seat with no project access does not see others' hidden projects.
+- **Helpers and team leads type the vendor's name**; `Vendors/Picker.vue` refuses
+  them, and the server matches the name to a vendor on file.
+- **Insurance end is shown on screen 2 and makes no step.**
+- **A lead's new project with no team goes on the first team they lead.**
+- **The composer cannot be opened with a draft in its address.** Package 6 saves
+  a draft first, then opens `/admin/communications/compose?id=`.
+
 ## 7. Done
 
 An admin, a board member or an invited projects helper at a community with no AI credits can go from a paper in hand to a
