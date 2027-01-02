@@ -87,6 +87,13 @@ describe("the vendor page", () => {
     await w.get('[data-testid="contract-undo"]').trigger("click");
     expect(post.mock.calls[0]![1].body.as).toBeNull();
   });
+  it("links a project to the page each person may open", async () => {
+    const linked = { projects: [{ id: "p1", title: "Lift", role: null }] };
+    const over = { project: { id: "p1", title: "Lift" } };
+    const links = async (who: object) => (await page(over, { ...linked, ...who })).html().match(/\/oak[^"]*\/p1/g);
+    expect(await links({})).toEqual(["/oak/admin/projects/p1", "/oak/admin/projects/p1"]);
+    expect(await links({ canEdit: false, isAdmin: false })).toEqual(["/oak/projects/p1", "/oak/projects/p1"]);
+  });
   it("opens for a board member to read: no buttons, no editing, and back to the list they have", async () => {
     const w = await page({}, { canEdit: false, isAdmin: false });
     expect(w.find('[data-testid="contract-standing"]').exists()).toBe(true);

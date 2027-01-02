@@ -121,6 +121,8 @@ const SECTIONS = [
   { key: "agreements", title: "Proposals and Contracts", empty: "No proposals or contracts yet." },
   { key: "papers", title: "Other Documents", empty: "" },
 ] as const;
+/** The admin project page turns away a board member who isn't an admin; theirs is the community's. */
+const projectPath = (id: string) => buildOrgPath(`${data.value?.isAdmin ? "/admin" : ""}/projects/${id}`);
 const recordsIn = (key: string) => (data.value?.records ?? []).filter((r) => hasOutcome(r.kind) === (key === "agreements"));
 const term = (r: VendorRecord) =>
   r.startsOn && r.endsOn ? `${formatDay(r.startsOn)} to ${formatDay(r.endsOn)}` : r.endsOn ? `Ends ${formatDay(r.endsOn)}` : r.startsOn ? `From ${formatDay(r.startsOn)}` : null;
@@ -221,7 +223,7 @@ const years = computed(() => {
                   </div>
                 </div>
                 <p v-if="r.summary" class="text-sm whitespace-pre-line">{{ r.summary }}</p>
-                <p v-if="r.project" class="text-sm">For <NuxtLink :to="buildOrgPath(`/admin/projects/${r.project.id}`)" class="underline">{{ r.project.title }}</NuxtLink></p>
+                <p v-if="r.project" class="text-sm">For <NuxtLink :to="projectPath(r.project.id)" class="underline">{{ r.project.title }}</NuxtLink></p>
                 <p v-if="r.payments.length" class="type-meta tabular-nums" data-testid="record-paid">{{ paidUnder(r) }}</p>
                 <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                   <a v-if="r.file" :href="recordFile(r)" target="_blank" rel="noopener" class="inline-flex min-h-11 items-center underline sm:min-h-0" data-testid="record-open">Open document</a>
@@ -237,7 +239,7 @@ const years = computed(() => {
         <section v-if="data.projects.length" class="space-y-2" aria-label="Projects">
           <h2 class="type-card px-4">Projects</h2>
           <AppGroupedList>
-            <AppGroupedRow v-for="p in data.projects" :key="p.id" :title="p.title" :meta="p.role ?? undefined" :to="buildOrgPath(`/admin/projects/${p.id}`)" />
+            <AppGroupedRow v-for="p in data.projects" :key="p.id" :title="p.title" :meta="p.role ?? undefined" :to="projectPath(p.id)" />
           </AppGroupedList>
         </section>
 
