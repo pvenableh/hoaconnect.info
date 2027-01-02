@@ -122,6 +122,7 @@ const NEEDED = [
   "settings.colors",
   "settings.logo.id",
   "settings.icon.id",
+  "settings.header_image.id",
 ];
 
 const orgReads = () => h.ops.filter((o) => o.collection === "hoa_organizations");

@@ -54,13 +54,13 @@
       <form id="branding-form" :ref="savers().saving.root" class="space-y-4" @submit.prevent="saveChanges">
         <p v-if="preparingImage" class="text-sm t-text-muted" role="status" data-testid="branding-preparing">{{ PREPARING_PHOTO }}</p>
         <template v-if="sheet === 'marks'">
-          <p class="type-meta">A logo of any shape, and a square icon for small places.</p>
+          <p class="type-meta">A logo of any shape, a square icon for small places, and a picture for the top of the app.</p>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
             <!-- Logo Upload -->
             <div class="space-y-4">
               <div>
                 <Label>Logo</Label>
-                <p class="mt-1 text-xs text-muted-foreground">Emails, the app header, sign-in and your public pages.</p>
+                <p class="mt-1 text-xs text-muted-foreground">Emails, sign-in and your public pages.</p>
               </div>
               <div
                 class="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
@@ -109,7 +109,7 @@
             <div class="space-y-4">
               <div>
                 <Label>Square icon</Label>
-                <p class="mt-1 text-xs text-muted-foreground">The community switcher, the browser tab and the Home Screen.</p>
+                <p class="mt-1 text-xs text-muted-foreground">The community switcher, the browser tab and the Home Screen. Also the top of the app, until you add a header image.</p>
               </div>
               <div
                 class="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
@@ -152,10 +152,57 @@
                 Remove Icon
               </AppButton>
             </div>
+
+            <!-- Header image -->
+            <div class="space-y-4 md:col-span-2">
+              <div>
+                <Label>Header image</Label>
+                <p class="mt-1 text-xs text-muted-foreground">The top of every page in the app. An all-white or all-black picture with a clear background changes color by itself, so it shows in light and dark mode.</p>
+              </div>
+              <div
+                class="border-2 border-dashed rounded-lg p-6 text-center hover:border-primary/50 transition-colors cursor-pointer"
+                data-testid="branding-header-image"
+                @click="headerInput?.click()"
+                @drop.prevent="(e: DragEvent) => pickHeader(e.dataTransfer?.files?.[0])"
+                @dragover.prevent
+              >
+                <input
+                  ref="headerInput"
+                  type="file"
+                  accept="image/*"
+                  class="hidden"
+                  @change="(e: Event) => pickHeader((e.target as HTMLInputElement).files?.[0])"
+                />
+                <!-- A mid grey ground: a white picture and a black one both show on it. -->
+                <div v-if="headerPreview || currentHeaderUrl" class="mx-auto mb-4 w-fit rounded-lg bg-muted-foreground px-6 py-4">
+                  <img :src="(headerPreview || currentHeaderUrl)!" alt="Header image preview" class="max-h-16 object-contain" />
+                </div>
+                <div v-else>
+                  <Icon name="lucide:panel-top" class="h-12 w-12 mx-auto text-muted-foreground" />
+                </div>
+                <p class="text-sm text-muted-foreground mt-2">
+                  {{ headerPreview ? "Click to change" : "Click or drag to upload" }}
+                </p>
+                <p class="text-xs text-muted-foreground">
+                  Recommended: a wide PNG with a clear background, at least 150px tall
+                </p>
+              </div>
+              <AppButton
+                type="button"
+                v-if="headerPreview || currentHeaderUrl"
+                variant="outline"
+                size="sm"
+                @click="removeHeader"
+              >
+                <Icon name="lucide:trash-2" class="h-4 w-4 mr-1" />
+                Remove Header Image
+              </AppButton>
+            </div>
           </div>
           <SettingsBrandMarkPreview
             :logo-url="logoPreview || currentLogoUrl"
             :icon-url="iconPreview || currentIconUrl"
+            :header-url="headerPreview || currentHeaderUrl"
             :name="organization.name || 'Your community'"
           />
         </template>
@@ -602,6 +649,10 @@ const footerPreview = ref<string | null>(null);
 const removedLogo = ref(false);
 const removedIcon = ref(false);
 const removedFooter = ref(false);
+const headerInput = ref<HTMLInputElement | null>(null);
+const headerFile = ref<File | null>(null);
+const headerPreview = ref<string | null>(null);
+const removedHeader = ref(false);
 
 // Helper to get file ID
 const getFileId = (file: DirectusFile | string | null | undefined): string | null => {
@@ -623,6 +674,11 @@ const currentIconUrl = computed(() => {
   const iconId = getFileId(props.settings?.icon);
   if (!iconId) return null;
   return `${config.public.directus.url}/assets/${iconId}`;
+});
+
+const currentHeaderUrl = computed(() => {
+  const id = removedHeader.value ? null : getFileId(props.settings?.header_image);
+  return id ? `${config.public.directus.url}/assets/${id}` : null;
 });
 
 const currentFooterImageUrl = computed(() => {
@@ -802,6 +858,7 @@ function open(group: BrandingGroup) {
   logoPreview.value = iconPreview.value = footerPreview.value = null;
   removedLogo.value = removedIcon.value = removedFooter.value = false;
   clearCalloutPhoto();
+  clearHeader();
   sheet.value = group;
 }
 
@@ -810,10 +867,8 @@ const saved = computed(() => formOf(props.settings));
 const marksSummary = computed(() => {
   const logo = !!getFileId(props.settings?.logo);
   const icon = !!getFileId(props.settings?.icon);
-  if (logo && icon) return "Logo and square icon";
-  if (logo) return "Logo · no square icon";
-  if (icon) return "Square icon · no logo";
-  return "No logo or icon";
+  const marks = logo && icon ? "Logo and square icon" : logo ? "Logo · no square icon" : icon ? "Square icon · no logo" : "No logo or icon";
+  return getFileId(props.settings?.header_image) ? `${marks} · Header image` : marks;
 });
 const savedSwatches = computed(() => {
   const c = props.settings?.colors?.[0];
@@ -913,6 +968,24 @@ const removeIcon = () => {
   removedIcon.value = true;
   if (iconInput.value) iconInput.value.value = "";
 };
+
+function clearHeader() {
+  headerFile.value = null;
+  headerPreview.value = null;
+  removedHeader.value = false;
+}
+async function pickHeader(picked: File | undefined) {
+  const file = await brandImage(picked);
+  if (!file) return;
+  headerFile.value = file;
+  headerPreview.value = URL.createObjectURL(file);
+  removedHeader.value = false;
+}
+function removeHeader() {
+  clearHeader();
+  removedHeader.value = true;
+  if (headerInput.value) headerInput.value.value = "";
+}
 
 const triggerFooterUpload = () => {
   footerInput.value?.click();
@@ -1033,6 +1106,15 @@ const saveChanges = async () => {
         calloutImageId = (uploadedCallout as any)?.id || null;
       }
 
+      let headerImageId = removedHeader.value ? null : getFileId(props.settings?.header_image);
+      if (headerFile.value) {
+        const uploadedHeader = await uploadFile(headerFile.value, {
+          title: `${props.organization.name} Header Image`,
+          folder: folderId || undefined,
+        });
+        headerImageId = (uploadedHeader as any)?.id || null;
+      }
+
       // Prepare settings data
       const settingsData: Partial<BlockSetting> = {
         title: form.value.title,
@@ -1042,6 +1124,7 @@ const saveChanges = async () => {
         body_font: form.value.bodyFont as "serif" | "sans-serif",
         logo: logoId,
         icon: iconId,
+        header_image: headerImageId,
         header_text: form.value.headerText || null,
         homepage_url: form.value.homepageUrl || null,
         email_footer_text: form.value.emailFooterText.trim() || null,
@@ -1090,6 +1173,7 @@ const saveChanges = async () => {
       removedIcon.value = false;
       removedFooter.value = false;
       clearCalloutPhoto();
+      clearHeader();
       paletteDirty.value = false;
       paletteCleared.value = false;
 

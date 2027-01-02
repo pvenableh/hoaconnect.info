@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { assetImageUrl, orgMarkFileId } from "#core/shared/asset-url";
+import { headerImageUrl } from "#core/shared/branding/header-image";
 import { toast } from "vue-sonner";
 import { Tooltip, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { appLabelForPath } from "#core/shared/nav/registry";
@@ -307,6 +308,16 @@ const orgLogoUrl = computed(() => {
   return fileId ? assetImageUrl(config.public.directus.url, fileId, "logo-wide") : null;
 });
 
+// The Header image set on Branding, drawn for light and for dark; the mark above
+// when there is none, or it does not load. The community on screen's only.
+const headerImage = computed(() => {
+  const org = (activeHoa.value ?? currentOrg.value?.organization) as { slug?: string | null; settings?: unknown } | null | undefined;
+  const file = (org?.settings as { header_image?: string | { id?: string | null } | null } | null | undefined)?.header_image;
+  const id = typeof file === "string" ? file : file?.id;
+  return org?.slug && id ? { id, light: headerImageUrl(org.slug, "light", id), dark: headerImageUrl(org.slug, "dark", id) } : null;
+});
+const headerImageFailed = ref<string | null>(null);
+
 // Get organization name - prefer activeHoa for public pages
 const orgName = computed(() => {
   if (activeHoa.value?.name) return activeHoa.value.name;
@@ -442,8 +453,20 @@ const userAvatarUrl = computed(() => {
           class="app-nav__brand flex min-w-0 max-w-full items-center justify-center hover:opacity-80 transition"
           data-app-nav-brand
         >
+          <template v-if="showOrgBranding && headerImage && headerImageFailed !== headerImage.id">
+            <img
+              v-for="ground in (['light', 'dark'] as const)"
+              :key="ground"
+              :src="headerImage[ground]"
+              :alt="orgName || 'Organization logo'"
+              :class="ground === 'light' ? 'dark:hidden' : 'hidden dark:block'"
+              class="h-9 w-auto max-w-[9rem] object-contain sm:h-12 sm:max-w-[280px]"
+              data-testid="nav-header-image"
+              @error="headerImageFailed = headerImage.id"
+            />
+          </template>
           <!-- Show org logo when on org page or logged in with org logo -->
-          <template v-if="showOrgBranding && orgLogoUrl">
+          <template v-else-if="showOrgBranding && orgLogoUrl">
             <!-- object-contain + a height bound: square logos render at the
                  height, wide ones up to the width cap, without distortion. One
                  size always: the page line takes the logo's cell, not room

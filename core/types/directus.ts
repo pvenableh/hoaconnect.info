@@ -709,6 +709,8 @@ export interface BlockSetting {
 	email_callout?: Record<string, any> | null;
 	/** @description The photo behind the email callout. Empty uses the public page's photo. */
 	email_callout_image?: DirectusFile | string | null;
+	/** @description The picture at the top of the app. Empty uses the square icon, then the logo. Edited on the app's Branding page. */
+	header_image?: DirectusFile | string | null;
 }
 
 export interface BooksOpening {

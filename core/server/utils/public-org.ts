@@ -76,7 +76,7 @@ export const PUBLIC_ORG_FIELDS = [
       "colors",
       "seo",
       "landing",
-      { logo: ["id", "type"], icon: ["id"] },
+      { logo: ["id", "type"], icon: ["id"], header_image: ["id"] },
     ],
   },
 ] as QueryFields<Schema, HoaOrganization>;

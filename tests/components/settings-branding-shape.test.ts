@@ -77,6 +77,7 @@ const payload = (over: Record<string, unknown> = {}) => ({
   body_font: "sans-serif",
   logo: "f-logo",
   icon: null,
+  header_image: null,
   header_text: "Official",
   homepage_url: null,
   email_footer_text: null,
@@ -134,6 +135,18 @@ describe("Branding in the settings shape", () => {
     const w = mountBranding();
     await w.find(`[data-testid=branding-row-${row}]`).trigger("click");
     expect(w.find(`[data-sheet='${title}']`).exists()).toBe(true);
+  });
+
+  it("keeps the header image on any save, and takes it off when asked", async () => {
+    const w = mount(BrandingSettingsForm, { props: { organization: { id: "o1", name: "Elm HOA" } as any, settings: { ...SETTINGS, header_image: { id: "f-head" } } as any }, global: { stubs } });
+    expect(w.find("[data-testid=branding-row-marks]").text()).toContain("Header image");
+    await w.find("[data-testid=branding-row-marks]").trigger("click");
+    await submit(w);
+    expect(updateSettings).toHaveBeenLastCalledWith("s1", payload({ header_image: "f-head" }));
+    await w.find("[data-testid=branding-row-marks]").trigger("click");
+    await w.findAll("button").find((b) => b.text().includes("Remove Header Image"))!.trigger("click");
+    await submit(w);
+    expect(updateSettings).toHaveBeenLastCalledWith("s1", payload({ header_image: null }));
   });
 
   it("Closing callout: shows the default, saves own words, and turns off", async () => {

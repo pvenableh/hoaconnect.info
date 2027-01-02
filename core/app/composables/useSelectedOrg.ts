@@ -24,6 +24,7 @@ const ORG_FIELDS = [
   "domain_verified",
   "settings.logo",
   "settings.icon",
+  "settings.header_image",
   // The org's forced workspace theme (classic | modern | luxury) — drives
   // the in-app nav surface + palette (see auth.vue / App/Sidebar.vue).
   "settings.theme",
