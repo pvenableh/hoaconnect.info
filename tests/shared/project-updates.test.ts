@@ -72,6 +72,22 @@ describe("the moments", () => {
 });
 
 describe("what a draft says", () => {
+  it("does not put the wizard's own date names inside a sentence", () => {
+    const starts = (d: string) => step("s", { title: "Work starts", kind_hint: "start", event_date: d });
+    const ends = (over: object = {}) => step("e", { title: "Work ends", kind_hint: "finish", event_date: "2027-05-01", ...over });
+    const moved = check(facts({}, [starts("2027-03-25")]), told(facts({}, [starts("2027-03-03")]))).moment!;
+    expect(moved).toMatchObject({ key: "moved:s:2027-03-25", question: "Tell residents the start of Roof moved to March 25, 2027?" });
+    expect(moved.html).toContain("The start has a new date in our project: Roof.");
+    const done = check(facts({}, [ends({ status: "completed" })]), told(facts({}, [ends()]))).moment!;
+    expect(done.question).toBe("Tell residents the work is done?");
+    expect(done.html).toContain("The work is now done");
+    const next = check(facts({}, [step("a", { status: "completed" }), starts("2027-03-03")]), told(facts({}, [step("a"), starts("2027-03-03")]))).moment!;
+    expect(next.html).toContain("Next on the schedule is the start of the work, on March 3, 2027.");
+    // A name someone typed is kept.
+    const own = (d: string) => step("s", { title: "Scaffolding up", kind_hint: "start", event_date: d });
+    expect(check(facts({}, [own("2027-03-25")]), told(facts({}, [own("2027-03-03")]))).moment!.question).toBe("Tell residents Scaffolding up moved to March 25, 2027?");
+  });
+
   it("never carries a price, an email or a phone number", () => {
     const f = facts({ title: "Roof $48,000" }, [
       step("a", { title: "Call Acme 305-555-0100", status: "completed" }),

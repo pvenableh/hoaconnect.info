@@ -171,6 +171,10 @@ export function wholeSteps<E extends StepEventLike>(p: ProjectWithPhases, today:
  */
 export const staffStep = (s: { kind_hint?: string | null } | null | undefined): boolean => s?.kind_hint === "payment" || s?.kind_hint === "notice";
 
+/** What the paper wizard calls the first and the last day of the work, until someone renames them. */
+export const START_TITLE = "Work starts";
+export const FINISH_TITLE = "Work ends";
+
 const plainStep = (v: any) => {
   if (!v || typeof v !== "object") return v;
   const { kind_hint: _kind, ...rest } = v;

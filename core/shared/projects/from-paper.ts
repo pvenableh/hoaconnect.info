@@ -10,6 +10,7 @@
  */
 import { parseDate } from "@internationalized/date";
 import { contractState, type Renewal } from "../vendors/contract-alerts";
+import { FINISH_TITLE, START_TITLE } from "./phases";
 import type { AmountPer, RecordKind, RecordOutcome } from "../vendors/history";
 
 /** Where a fact was found. Both are null for one a person typed. */
@@ -174,7 +175,7 @@ export function planFromPaper(facts: PaperFacts, today: string): PaperPlan {
       source: source && (source.page !== null || source.words !== null) ? { page: source.page, words: source.words } : null,
     });
 
-  if (facts.startsOn) add({ key: "start", kind: "start", title: "Work starts", ...start }, facts.startsOn);
+  if (facts.startsOn) add({ key: "start", kind: "start", title: START_TITLE, ...start }, facts.startsOn);
 
   facts.payments.forEach((p, i) => {
     const share = p.amount === null && p.percent !== null && amount !== null && amountPer === "once" ? Math.round(amount * p.percent) / 100 : null;
@@ -188,7 +189,7 @@ export function planFromPaper(facts: PaperFacts, today: string): PaperPlan {
   facts.milestones.forEach((m, i) => add({ key: `milestone-${i + 1}`, kind: "milestone", title: m.label, ...resolve(m.when, known) }, m));
 
   // A contract that renews does not end on its last day: the day that matters is the notice deadline.
-  if (facts.endsOn && renewal !== "renews") add({ key: "finish", kind: "finish", title: "Work ends", ...finish }, facts.endsOn);
+  if (facts.endsOn && renewal !== "renews") add({ key: "finish", kind: "finish", title: FINISH_TITLE, ...finish }, facts.endsOn);
 
   if (facts.warrantyEndsOn) {
     add({ key: "warranty", kind: "warranty", title: "Warranty ends", ...resolve(facts.warrantyEndsOn.value, known) }, facts.warrantyEndsOn);

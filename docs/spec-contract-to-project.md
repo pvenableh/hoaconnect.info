@@ -6,7 +6,8 @@ dated steps and its reminders, in one press. Before this they did each of those 
 hand, in five places, and remembered the dates themselves.
 
 Built January 1, 2027 from [plan-contract-to-project.md](plan-contract-to-project.md).
-**It waits for its fields**: see "Switching it on".
+Its fields are live, and it was walked in the test community on January 2, 2027:
+[RUNLOG-contract-to-project.md](../RUNLOG-contract-to-project.md).
 
 ## Peter's choices
 
@@ -133,12 +134,13 @@ wizard's finish screen offers the same draft; for a project more than 14 days ol
 reads as an update, not as a new project.
 
 A draft never names a payment or the last day to give notice, and never says a price or a way to reach a vendor: a name that carries one is
-replaced by plain words. Days are the community's own. A project made before this does
+replaced by plain words. The wizard's own "Work starts" and "Work ends" are said as "the start" and
+"the work is done"; a name someone typed is kept. Days are the community's own. A project made before this does
 not ask about its past: the first look counts anything over 14 days old as told.
 
 ## Switching it on
 
-`pnpm add:contract-to-project` (dry run), then `--apply`, `pnpm snapshot:layout`,
+Done on the live Directus. For another one: `pnpm add:contract-to-project` (dry run), then `--apply`, `pnpm snapshot:layout`,
 `pnpm generate:types`. It adds `record`, `remind`, `remind_to` and `kind_hint` to
 `hoa_project_events`, and `update_asked` to `hoa_projects`.
 

@@ -14,7 +14,7 @@
  * before counts as already told, so old projects do not all ask at once.
  */
 import { formatCalendarDay } from "../calendar-day";
-import { staffStep } from "./phases";
+import { FINISH_TITLE, START_TITLE, staffStep } from "./phases";
 import { computeEndDate, parseDateOnly } from "./schedule";
 
 const MS_DAY = 86_400_000;
@@ -78,6 +78,9 @@ const safe = (title: string | null | undefined, otherwise: string): string => {
   const t = String(title ?? "").trim();
   return t && !saysPrivate(t) ? t : otherwise;
 };
+/** The wizard's own names for the first and last day of the work are labels: they do not read inside a sentence. */
+const ownDay = (s: UpdateStepFacts | undefined): "start" | "due" | null =>
+  s?.kind_hint === "start" && s.title?.trim() === START_TITLE ? "start" : s?.kind_hint === "finish" && s.title?.trim() === FINISH_TITLE ? "due" : null;
 const projectName = (p: UpdateProjectFacts) => safe(p.title, "a community project");
 
 /** A step residents would want to hear is finished: never a payment, warranty or notice date. */
@@ -189,20 +192,21 @@ function completedMoment(f: UpdateFacts): UpdateMoment {
 
 function doneMoment(f: UpdateFacts, step: UpdateStepFacts, today: string): UpdateMoment {
   const name = projectName(f.project);
-  const title = safe(step.title, "A step");
+  const title = ownDay(step) === "due" ? "The work" : safe(step.title, "A step");
   const next = liveSteps(f)
     .filter((s) => s.status !== "completed" && movable(s) && (day(s.event_date) ?? "") >= today)
     .sort((a, b) => day(a.event_date)!.localeCompare(day(b.event_date)!))[0];
   const due = day(f.project.due_date);
+  const nextDay = ownDay(next);
   const ahead = next
-    ? `Next on the schedule is ${safe(next.title, "the next step")}, on ${say(day(next.event_date)!)}.`
+    ? `Next on the schedule is ${nextDay === "start" ? "the start of the work" : nextDay === "due" ? "the end of the work" : safe(next.title, "the next step")}, on ${say(day(next.event_date)!)}.`
     : due && due >= today
       ? `We expect the project to be finished by ${say(due)}.`
       : "We will share the next date once it is set.";
   return {
     key: `done:${step.id}`,
     kind: "done",
-    question: `Tell residents ${title} is done?`,
+    question: `Tell residents ${title === "The work" ? "the work" : title} is done?`,
     subject: `${name}: ${title} is done`,
     html: paragraphs([`${title} is now done, part of our project: ${name}.`, ahead, FOLLOW]),
   };
@@ -211,12 +215,13 @@ function doneMoment(f: UpdateFacts, step: UpdateStepFacts, today: string): Updat
 function movedMoment(f: UpdateFacts, ref: string, from: string, to: string): UpdateMoment {
   const name = projectName(f.project);
   const step = liveSteps(f).find((s) => s.id === ref);
-  const what = ref === "start" ? "The start" : ref === "due" ? "The finish" : safe(step?.title, "A step");
+  const which = ref === "start" || ref === "due" ? ref : ownDay(step);
+  const what = which === "start" ? "The start" : which === "due" ? "The finish" : safe(step?.title, "A step");
   const later = to > from ? "later" : "sooner";
   return {
     key: `moved:${ref}:${to}`,
     kind: "moved",
-    question: `Tell residents ${what === "The start" || what === "The finish" ? `${what.toLowerCase()} of ${name}` : what} moved to ${say(to)}?`,
+    question: `Tell residents ${which ? `${what.toLowerCase()} of ${name}` : what} moved to ${say(to)}?`,
     subject: `New date: ${name}`,
     html: paragraphs([
       `${what} has a new date in our project: ${name}.`,
