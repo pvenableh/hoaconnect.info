@@ -23,7 +23,7 @@
  * the routes call, so it is the real check being exercised.
  */
 
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 
 vi.mock("@directus/sdk", () => ({
   readItems: (collection: string, query: any) => ({ op: "read", collection, query }),
@@ -336,6 +336,40 @@ describe("a step's reminder", () => {
     await create({ ...dated, remind: true, remind_to: "user-a" });
     await change({ ...dated, remind: true, remind_to: "user-b" });
     for (const w of writes()) expect(Object.keys(w.payload)).not.toEqual(expect.arrayContaining(["remind"]));
+  });
+});
+
+describe("moving the day work starts", () => {
+  const row = DB.hoa_project_events![0]!;
+  const was = { ...row };
+  const set = (kind: string | null, date: string | null, start: string | null) =>
+    Object.assign(row, { kind_hint: kind, event_date: date, project: { ...was.project, start_date: start } });
+  beforeEach(() => void (live.on = true));
+  afterEach(() => void Object.assign(row, was, { kind_hint: undefined }));
+  const ways: [string, (to: string | null) => Promise<any>][] = [
+    ["a drag or the sheet", (to) => reschedule({ body: { orgId: ORG, projectId: "proj-a", changes: [{ id: "ev-a", event_date: to, duration_days: 1 }] } })],
+    ["the step's own write", (to) => patchEvent({ params: { id: "ev-a" }, body: { orgId: ORG, event_date: to } })],
+  ];
+  const projectWrites = () => writes().filter((w) => w.collection === "hoa_projects").map((w) => [w.id, w.payload]);
+
+  it.each(ways)("moves the project's start with it, by %s", async (_n, move) => {
+    set("start", "2027-03-03", "2027-03-03");
+    await move("2027-03-20");
+    expect(projectWrites()).toEqual([["proj-a", { start_date: "2027-03-20" }]]);
+  });
+  it.each(ways)("leaves the project's start alone when it is not this step's, by %s", async (_n, move) => {
+    for (const [kind, date, start, to] of [
+      ["start", "2027-03-03", "2027-02-01", "2027-03-20"], // set apart, or a second contract's start
+      ["start", "2027-03-03", null, "2027-03-20"],
+      ["start", "2027-03-03", "2027-03-03", "2027-03-03"], // not moved
+      ["start", "2027-03-03", "2027-03-03", null], // date taken away
+      ["milestone", "2027-03-03", "2027-03-03", "2027-03-20"],
+      [null, "2027-03-03", "2027-03-03", "2027-03-20"],
+    ] as const) {
+      set(kind, date, start);
+      await move(to);
+    }
+    expect(projectWrites()).toEqual([]);
   });
 });
 

@@ -112,6 +112,10 @@ for whoever may edit steps, once the fields are live. The person told must be a 
 of the community. A step with no date cannot remind, and taking the date away turns it
 off. A finished step stops reminding, and a moved date reminds again.
 
+**Moving the day work starts** moves the project's start with it, when the two were the
+same day. A second contract's start, or a start someone set apart, stays where it is.
+Changing the project's start does not move the step.
+
 **Home.** Admins and board seats see dates in the next 14 days and late ones in "Needs
 you", whether or not the rule is on. A notice date the contract card shows, or that is
 decided, is left out.

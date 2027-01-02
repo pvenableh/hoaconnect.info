@@ -1,8 +1,11 @@
 import { readItems, updateItem } from "@directus/sdk";
 import { computeEndDate } from "#core/shared/projects/schedule";
-import { stepLinksFrom, stepReminderFrom } from "#core/server/utils/step-links";
+import { startAfterMove, stepLinksFrom, stepReminderFrom, stepStartFields } from "#core/server/utils/step-links";
 
-/** Update an event. Write access checked via its parent project's team. */
+/**
+ * Update an event. Write access checked via its parent project's team. The
+ * project's start moves with the day work starts (startAfterMove).
+ */
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, "id");
   if (!id) throw createError({ statusCode: 400, message: "id is required" });
@@ -14,7 +17,7 @@ export default defineEventHandler(async (event) => {
   const rows = await directus.request(
     readItems("hoa_project_events", {
       filter: { id: { _eq: id } },
-      fields: ["id", "organization", "event_date", "duration_days", { project: ["id", "team"] }],
+      fields: ["id", "organization", "duration_days", ...stepStartFields(), { project: ["id", "team", "start_date"] }] as any,
       limit: 1,
     })
   );
@@ -49,5 +52,7 @@ export default defineEventHandler(async (event) => {
   }
 
   const updated = await directus.request(updateItem("hoa_project_events", id, patch as any));
+  const start = "event_date" in body ? startAfterMove(ev.project?.start_date, ev, body.event_date) : null;
+  if (start && projectId) await directus.request(updateItem("hoa_projects", String(projectId), { start_date: start } as any));
   return updated;
 });

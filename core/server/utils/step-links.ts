@@ -73,3 +73,19 @@ export async function stepReminderFrom(orgId: string, body: Record<string, any>,
   }
   return out;
 }
+
+/** What a moved step is read with, to know whether the project's start goes with it. */
+export const stepStartFields = (): string[] => ["event_date", ...liveFieldsOf("hoa_project_events", ["kind_hint"])];
+
+/**
+ * The project's new start when the day work starts moves (the wizard's `start`
+ * step), or null. Only when the project started on the step's old day: a second
+ * contract's start, or a start someone set apart, moves on its own. Taking the
+ * step's date away leaves the project's.
+ */
+export function startAfterMove(start: unknown, step: { kind_hint?: unknown; event_date?: unknown } | null | undefined, to: unknown): string | null {
+  const day = (v: unknown) => (v ? String(v).slice(0, 10) : null);
+  const from = day(step?.event_date);
+  const next = day(to);
+  return step?.kind_hint === "start" && from && next && next !== from && day(start) === from ? next : null;
+}

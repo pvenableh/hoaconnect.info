@@ -48,12 +48,15 @@ January 2, 2027, in `payments-test`, signed in one account at a time, in a scrip
 - **Dragging dates into another order**, and a photo in place of a PDF.
 - The project completing and its line. Covered by tests.
 
+## Decided
+
+- Peter, January 2, 2027: **moving "Work starts" also moves the project's start date**, when the two were the same day. Built after the walk with tests; not seen in a browser.
+
 ## For Peter to decide
 
-1. **Moving "Work starts" does not move the project's start date.** The step and the project each keep their own, so a later "new project" draft would say the old day. Should moving the step move the project?
-2. **"Tell" lists everyone with a login, residents included.** Someone chosen there is told the step's name, which may say a payment's price, even where the project page would not show it to them. Should the list be only people who can open the step?
-3. **The home page shows every board seat a payment date that the project page then leaves out**, unless they made the project. Is that the line you want?
-4. **Work starts is labelled "Other"** in a timeline, since steps have no start kind.
+1. **"Tell" lists everyone with a login, residents included.** Someone chosen there is told the step's name, which may say a payment's price, even where the project page would not show it to them. Should the list be only people who can open the step?
+2. **The home page shows every board seat a payment date that the project page then leaves out**, unless they made the project. Is that the line you want?
+3. **Work starts is labelled "Other"** in a timeline, since steps have no start kind.
 
 ## Worth knowing
 
@@ -62,4 +65,4 @@ January 2, 2027, in `payments-test`, signed in one account at a time, in a scrip
 
 ## Next session
 
-> Read `RUNLOG-contract-to-project.md` and settle its four questions with me, then walk what it lists as not checked in `payments-test`: a proposal, a paper on a project without a phase, and the assistant reading a real paper if I have added AI credits there.
+> Read `RUNLOG-contract-to-project.md` and settle its three questions with me, then walk what it lists as not checked in `payments-test`: a proposal, a paper on a project without a phase, and the assistant reading a real paper if I have added AI credits there.

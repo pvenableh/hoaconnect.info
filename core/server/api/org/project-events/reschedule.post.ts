@@ -1,6 +1,6 @@
 import { readItems, updateItem } from "@directus/sdk";
 import { computeEndDate } from "#core/shared/projects/schedule";
-import { stepReminderFrom } from "#core/server/utils/step-links";
+import { startAfterMove, stepReminderFrom, stepStartFields } from "#core/server/utils/step-links";
 
 /**
  * Apply a confirmed dependency-cascade reschedule in one batch. The client
@@ -9,6 +9,7 @@ import { stepReminderFrom } from "#core/server/utils/step-links";
  * duration_days }. The server re-derives each end_date so the timeline stays
  * deterministic, and writes them all. Write access is checked ONCE against the
  * owning project's team — every event must belong to the same project.
+ * The project's start moves with the day work starts (startAfterMove).
  */
 export default defineEventHandler(async (event) => {
   const body = await readBody(event);
@@ -30,16 +31,17 @@ export default defineEventHandler(async (event) => {
   const owned = await directus.request(
     readItems("hoa_project_events", {
       filter: { project: { _eq: projectId } },
-      fields: ["id"],
+      fields: ["id", ...stepStartFields(), { project: ["start_date"] }] as any,
       limit: 500,
     })
   );
-  const ownedIds = new Set((owned || []).map((r: any) => r.id));
+  const ownedById = new Map<string, any>((owned || []).map((r: any) => [r.id, r]));
 
   let updated = 0;
+  let start: string | null = null;
   for (const c of changes) {
     const id = String(c?.id || "");
-    if (!id || !ownedIds.has(id)) continue;
+    if (!id || !ownedById.has(id)) continue;
     const eventDate = c.event_date || null;
     const dur = c.duration_days ?? null;
     const end_date = eventDate && dur ? computeEndDate(eventDate, Number(dur)) : eventDate ? computeEndDate(eventDate, 1) : null;
@@ -47,7 +49,10 @@ export default defineEventHandler(async (event) => {
       updateItem("hoa_project_events", id, { event_date: eventDate, duration_days: dur, end_date, ...(await stepReminderFrom(orgId, { event_date: eventDate }, eventDate)) } as any)
     );
     updated++;
+    const step = ownedById.get(id);
+    start = startAfterMove(step.project?.start_date, step, eventDate) ?? start;
   }
+  if (start) await directus.request(updateItem("hoa_projects", projectId, { start_date: start } as any));
 
   return { ok: true, updated };
 });
