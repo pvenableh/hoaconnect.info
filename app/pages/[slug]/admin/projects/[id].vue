@@ -262,7 +262,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
               <span class="sm:hidden" data-testid="project-status-word">{{ PROJECT_STATUS_META[shownStatus]?.label }}</span>
               <span v-if="parent" class="inline-flex min-w-0 items-center gap-1" data-testid="project-phase-of">
                 <Icon name="lucide:layers" class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                Phase of&nbsp;<NuxtLink :to="buildOrgPath(`/admin/projects/${parent.id}`)" class="truncate t-accent-app hover:underline">{{ parent.title || "Project" }}</NuxtLink>
+                Phase of&nbsp;<NuxtLink :to="buildOrgPath(`/admin/projects/${parent.id}`)" class="truncate font-medium t-text underline underline-offset-2">{{ parent.title || "Project" }}</NuxtLink>
               </span>
               <span v-if="when" class="inline-flex items-center gap-1" data-testid="project-when">
                 <Icon name="lucide:calendar" class="w-3.5 h-3.5" aria-hidden="true" />
