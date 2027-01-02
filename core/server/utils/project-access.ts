@@ -111,6 +111,37 @@ export async function requireProjectsWrite(
   throw createError({ statusCode: 403, message: "Not authorized to manage projects" });
 }
 
+export interface PaperWizardAccess {
+  userId: string;
+  /** May use the wizard on any project, and on a new one with or without a team. */
+  anyProject: boolean;
+  /** Teams the caller leads: all a lead without `anyProject` may use it for. */
+  leadTeamIds: string[];
+}
+
+/**
+ * Who may use the paper wizard (docs/plan-contract-to-project.md §3, choice 1):
+ * whoever may write any project (admin, a manager with `projects`, a helper or
+ * committee holding `projects`), every board seat, and a team lead for their
+ * own team's projects. A board seat's write goes no further than what the
+ * wizard makes: getProjectAccess and requireProjectsWrite do not read this.
+ *
+ * `project` is the existing project being added to. Leave it out for a paper
+ * with no project yet (reading it, or a new one): a lead of any team passes,
+ * and the caller must then keep their new project on a team in `leadTeamIds`.
+ */
+export async function requirePaperWizard(
+  event: H3Event,
+  organizationId: string,
+  project?: { team: string | null }
+): Promise<PaperWizardAccess> {
+  const access = await getProjectAccess(event, organizationId);
+  const anyProject = access.canWriteAll || !!(await getBoardSeatActor(event, organizationId));
+  const leads = project ? !!project.team && access.leadTeamIds.includes(project.team) : access.leadTeamIds.length > 0;
+  if (!anyProject && !leads) throw createError({ statusCode: 403, message: "Not authorized to add a contract or proposal" });
+  return { userId: access.userId, anyProject, leadTeamIds: access.leadTeamIds };
+}
+
 /**
  * Authorize a milestone APPROVE/REJECT. Broader than a plain project write:
  * project owners (admin / PM-with-projects-grant / the project's team lead) may
