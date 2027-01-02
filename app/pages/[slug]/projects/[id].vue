@@ -18,6 +18,7 @@ import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProj
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { projectMeta, projectStatusLabel, projectStatusText, projectTone, timelineWindow } from "#core/shared/projects/resident-view";
 import { livePhases } from "#core/shared/projects/phases";
+import { usePaperWizardAccess } from "~/components/projects/paper-wizard-access";
 import { projectSteps, viewerDay, type Step } from "#core/shared/projects/steps";
 
 // project-staff sends whoever works projects to the staff page, before this one loads.
@@ -32,16 +33,17 @@ const { list: listEvents } = useProjectEvents();
 
 const projectId = computed(() => route.params.id as string);
 
-const { data: project, status } = await useAsyncData(
+const { data: project, status, refresh } = await useAsyncData(
   `member-project-${projectId.value}`,
   () => getOne(projectId.value),
   { watch: [projectId], server: false }
 );
 // server: false, so the server renders "idle": count it as loading, or the
 // server's empty state and the client's first-render spinner disagree at hydration.
-const pending = computed(() => status.value === "idle" || status.value === "pending");
+// A refresh keeps the page as it is: the paper wizard may be open on it.
+const pending = computed(() => String(project.value?.id) !== projectId.value && (status.value === "idle" || status.value === "pending"));
 
-const { data: events } = await useAsyncData(
+const { data: events, refresh: refreshEvents } = await useAsyncData(
   `member-project-events-${projectId.value}`,
   () => listEvents(projectId.value).catch(() => [] as ProjectEventRow[]),
   { watch: [projectId], server: false, default: () => [] as ProjectEventRow[] }
@@ -55,6 +57,10 @@ const today = viewerDay();
 /** The project this is a phase of, and its own phases: the server leaves out any that residents may not see. */
 const parent = computed(() => (project.value?.parent_project && typeof project.value.parent_project === "object" ? project.value.parent_project : null));
 const phases = computed(() => livePhases(project.value?.children));
+
+const papers = usePaperWizardAccess();
+const teamId = computed(() => (typeof project.value?.team === "string" ? project.value.team : (project.value?.team?.id ?? null)));
+const refreshAll = () => Promise.all([refresh(), refreshEvents()]);
 
 const showAll = ref(false);
 // The steps as the staff timeline reads them, so "late" and "in progress" mean the same to everyone.
@@ -117,6 +123,9 @@ function stepMeta(s: Step<ProjectEventRow>): string {
         </AppGroupedList>
 
         <ProjectsHomeCosts v-if="selectedOrgId" :project-id="String(project.id)" :org-id="selectedOrgId" />
+
+        <!-- Board seats and team leads work the papers here: the staff page is closed to them. -->
+        <ProjectsProjectPapers v-if="selectedOrgId && papers.mayOn(teamId)" :project="project" :org-id="selectedOrgId" @changed="refreshAll" />
 
         <section v-if="phases.length" class="space-y-2" aria-labelledby="project-phases" data-testid="project-phases">
           <h2 id="project-phases" class="type-meta px-4">Phases</h2>

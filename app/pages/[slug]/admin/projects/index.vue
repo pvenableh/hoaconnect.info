@@ -7,6 +7,7 @@ import { projectTone } from "#core/shared/projects/resident-view";
 import { viewerDay } from "#core/shared/projects/steps";
 import { longFinished } from "#core/shared/projects/lanes";
 import { phaseWords } from "#core/shared/projects/phases";
+import { usePaperWizardAccess } from "~/components/projects/paper-wizard-access";
 import { listOpensOnTimeline } from "#core/shared/projects/timeline";
 
 // nav-gate: admins, and a manager with the Projects area (the server's
@@ -30,6 +31,11 @@ const VIEWS = [
   { value: "timeline", label: "Timeline", icon: "lucide:gantt-chart" },
 ];
 const showNew = ref(false);
+/** A contract or proposal becomes a project (docs/plan-contract-to-project.md). */
+const paperAccess = usePaperWizardAccess();
+const paperOpen = ref(false);
+const addPaper = { label: "Add a Contract or Proposal", icon: "lucide:file-plus", onSelect: () => (paperOpen.value = true), testid: "paper-add" };
+const mayAddPaper = computed(() => paperAccess.may.value);
 // Phones (docs/plan-ux-rollout.md W11.2): projects as grouped rows; the board
 // (drag between columns) and the timeline stay at the desk.
 const phone = usePhoneLayout();
@@ -102,12 +108,18 @@ useHead({ bodyAttrs: { class: "" } });
       <AppPageHeader
         title="Projects"
         :primary="{ label: 'New project', icon: 'lucide:plus', onSelect: () => (showNew = true) }"
-      />
+      >
+        <template v-if="mayAddPaper" #actions>
+          <AppButton type="button" variant="outline" :data-testid="addPaper.testid" @click="addPaper.onSelect()"><Icon :name="addPaper.icon" class="size-4" />{{ addPaper.label }}</AppButton>
+        </template>
+      </AppPageHeader>
 
       <!-- New project: a sheet at every width (2.2) -->
       <AppBottomSheet v-model:open="showNew" title="New project" size="lg">
         <ProjectsProjectForm @saved="onSaved" @cancel="showNew = false" />
       </AppBottomSheet>
+
+      <ProjectsPaperWizard v-if="mayAddPaper && selectedOrgId" v-model:open="paperOpen" :org-id="selectedOrgId" :access="paperAccess" @made="refresh()" />
 
       <!-- View switch + filters -->
       <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -155,6 +167,7 @@ useHead({ bodyAttrs: { class: "" } });
                 <Icon name="lucide:plus" />
                 New Project
               </AppButton>
+              <AppButton v-if="mayAddPaper" variant="outline" @click="addPaper.onSelect()">{{ addPaper.label }}</AppButton>
             </template>
           </AppEmptyState>
         </div>

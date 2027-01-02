@@ -35,9 +35,13 @@ const props = defineProps<{
   seed?: string;
   /** A name to offer under the empty box: its matches, or adding it, without typing. */
   offer?: string;
+  /** Where the offered name came from. */
+  offerFrom?: string;
+  /** A name with no match is handed back with `new`, for a parent that adds the vendor itself. */
+  deferNew?: boolean;
   inputId?: string;
 }>();
-const emit = defineEmits<{ "update:modelValue": [value: string | null]; picked: [vendor: PickedVendor | null] }>();
+const emit = defineEmits<{ "update:modelValue": [value: string | null]; picked: [vendor: PickedVendor | null]; new: [name: string] }>();
 
 const q = ref(props.seed ?? "");
 const hits = ref<Hit[]>([]);
@@ -99,6 +103,7 @@ const canAdd = computed(() => !!typed.value && searched.value && !hits.value.som
 async function add() {
   const name = typed.value;
   if (!name) return;
+  if (props.deferNew) return emit("new", name);
   await saving.run(async () => {
     try {
       const r = await $fetch<{ vendor: PickedVendor }>("/api/org/vendors", {
@@ -129,7 +134,7 @@ async function add() {
         @focus="start"
       />
       <div v-if="open && searched" class="space-y-1" data-testid="vendor-results">
-        <p v-if="offer && !q && (hits.length || near.length || canAdd)" class="type-meta t-text-muted px-3 pt-1" data-testid="vendor-offer">From the bank's name:</p>
+        <p v-if="offer && !q && (hits.length || near.length || canAdd)" class="type-meta t-text-muted px-3 pt-1" data-testid="vendor-offer">{{ offerFrom ?? "From the bank's name:" }}</p>
         <AppButton
           v-for="h in hits"
           :key="h.id"
@@ -167,7 +172,8 @@ async function add() {
           @click="add"
         >
           <Icon name="lucide:plus" class="size-4" />
-          Add "{{ typed }}" as a Vendor
+          <template v-if="deferNew">New: {{ typed }}</template>
+          <template v-else>Add "{{ typed }}" as a Vendor</template>
         </AppButton>
       </div>
       <AppButton v-if="modelValue" type="button" variant="ghost" size="sm" @click="open = false">Keep {{ label }}</AppButton>

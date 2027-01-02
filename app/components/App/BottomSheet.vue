@@ -55,6 +55,7 @@ const openSheets: symbol[] = [];
  * so once it ends the inline transform (the drag) governs.
  */
 import { FocusScope } from "reka-ui";
+import type { ConfirmOptions } from "#core/app/composables/useConfirm";
 import { pinRoot, recedeRoot, recedeState, releaseRoot, releaseRootAfter } from "#core/app/utils/page-recede";
 import {
   SHEET_LARGE_VH,
@@ -91,6 +92,8 @@ const props = withDefaults(
     dirty?: boolean | null;
     /** Ask before a gesture, Escape, the backdrop or the ✕ throws edits away. */
     confirmDiscard?: boolean;
+    /** What that question says, for a sheet that keeps its edits when closed. */
+    discardAsk?: ConfirmOptions;
     /** Draw the ✕ on the bottom sheet too (the dialog always has it): for a
      *  sheet with no Cancel of its own, so there is a control to leave by. */
     closeButton?: boolean;
@@ -113,6 +116,7 @@ const props = withDefaults(
     size: "md",
     dirty: null,
     confirmDiscard: true,
+    discardAsk: undefined,
     closeButton: false,
     detents: () => ["medium", "large"],
     recede: true,
@@ -180,13 +184,15 @@ async function requestDismiss() {
   if (props.confirmDiscard && isDirty.value) {
     asking = true;
     haptic.detentSnap();
-    const ok = await confirm({
-      title: "Discard changes?",
-      body: "What you've entered here will be lost.",
-      confirmLabel: "Discard",
-      cancelLabel: "Keep editing",
-      destructive: true,
-    });
+    const ok = await confirm(
+      props.discardAsk ?? {
+        title: "Discard changes?",
+        body: "What you've entered here will be lost.",
+        confirmLabel: "Discard",
+        cancelLabel: "Keep editing",
+        destructive: true,
+      },
+    );
     asking = false;
     if (!ok || !props.open) return;
   }

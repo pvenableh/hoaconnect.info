@@ -3,9 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { computed, defineComponent, h, onMounted, ref, watch } from "vue";
 import ProjectProposals from "../../app/components/projects/ProjectProposals.vue";
+import ProjectPapers from "../../app/components/projects/ProjectPapers.vue";
 import ProjectOverview from "../../app/components/projects/ProjectOverview.vue";
 
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
+const paper = vi.hoisted(() => ({ may: false }));
+vi.mock("../../app/components/projects/paper-wizard-access", () => ({ usePaperWizardAccess: () => ({ may: { value: paper.may }, mayOn: () => paper.may }) }));
 const fetched = vi.fn();
 for (const [k, v] of Object.entries({
   computed, ref, watch, onMounted, $fetch: fetched,
@@ -53,6 +56,36 @@ describe("ProjectProposals", () => {
     for (const w of [none, refused]) expect(w.find("section").exists()).toBe(false);
   });
 
+  it("is there with nothing in it for someone who may add one, and asks for the wizard", async () => {
+    fetched.mockResolvedValue({ records: [] });
+    const w = open({ adds: true });
+    await flushPromises();
+    expect(w.text()).toContain("its dates join this project");
+    await w.get('[data-testid="paper-add"]').trigger("click");
+    expect(w.emitted("add")).toHaveLength(1);
+  });
+
+  it("offers the wizard on a project only to whoever may use it there, and reads the papers again after", async () => {
+    fetched.mockResolvedValue({ records: [] });
+    const Wizard = defineComponent({ name: "PaperWizardStub", props: ["open", "project"], emits: ["made", "update:open"], setup: (p) => () => h("div", { "data-testid": "wizard" }, String(p.open)) });
+    const papers = () => mount(ProjectPapers, { props: { orgId: "o1", project: { id: "p1", title: "Roof", team: { id: "t1" }, parent_project: "p0", member_visible: true } as any }, global: { stubs: { ...stubs, ProjectsProjectProposals: ProjectProposals, ProjectsPaperWizard: Wizard } } });
+    const no = papers();
+    await flushPromises();
+    expect(no.find('[data-testid="wizard"]').exists()).toBe(false);
+    paper.may = true;
+    const w = papers();
+    await flushPromises();
+    await w.get('[data-testid="paper-add"]').trigger("click");
+    const wizard = w.getComponent(Wizard);
+    expect(wizard.props()).toMatchObject({ open: true, project: { id: "p1", title: "Roof", team: "t1", parent: "p0", memberVisible: true } });
+    const reads = fetched.mock.calls.length;
+    wizard.vm.$emit("made", "p1");
+    await flushPromises();
+    expect(fetched.mock.calls.length).toBe(reads + 1);
+    expect(w.emitted("changed")).toHaveLength(1);
+    paper.may = false;
+  });
+
   it("says when it didn't load, and tries again", async () => {
     fetched.mockRejectedValueOnce({ statusCode: 503 }).mockResolvedValueOnce({ records: [rec({})] });
     const w = open();
@@ -68,7 +101,7 @@ describe("ProjectProposals", () => {
     const file = (id: string, name: string, size: number) => ({ directus_files_id: { id, filename_download: name, type: "application/pdf", filesize: size } });
     const w = mount(ProjectOverview, {
       props: { orgId: "o1", project: { id: "p1", title: "Cameras", payments: [], files: [file("f1", "same.pdf", 500), file("f2", "warranty.pdf", 90)] } as any },
-      global: { stubs: { ...stubs, ProjectsProjectProposals: ProjectProposals } },
+      global: { stubs: { ...stubs, ProjectsProjectPapers: ProjectPapers, ProjectsProjectProposals: ProjectProposals } },
     });
     await flushPromises();
     expect(w.text()).toContain("warranty.pdf");

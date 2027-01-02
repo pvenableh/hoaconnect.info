@@ -154,7 +154,7 @@ const files = computed(() => {
         <ProjectsVendorChips :project-id="String(project.id)" :vendors="project.vendors" :phases="project.phases" :paid="vendorPaid" :can-write="true" @changed="emit('changed')" />
       </section>
 
-      <ProjectsProjectProposals :project-id="String(project.id)" :org-id="orgId" :link-vendors="linkVendors" @loaded="proposals = $event" />
+      <ProjectsProjectPapers :project="project" :org-id="orgId" :link-vendors="linkVendors" @loaded="proposals = $event" @changed="emit('changed')" />
 
       <section v-if="payments.length || offersConnect" class="ios-card p-4 lg:p-5" aria-labelledby="project-payments" data-testid="project-payments">
         <div class="flex items-center justify-between gap-3">

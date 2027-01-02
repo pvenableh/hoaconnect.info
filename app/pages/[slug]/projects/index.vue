@@ -6,6 +6,7 @@
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects } from "#core/app/composables/useProjects";
 import type { Fact } from "~/components/App/header-types";
+import { usePaperWizardAccess } from "~/components/projects/paper-wizard-access";
 import { phaseWords } from "#core/shared/projects/phases";
 import { projectGroups, projectMeta, projectStatusLabel, projectTone } from "#core/shared/projects/resident-view";
 
@@ -16,7 +17,7 @@ const { selectedOrgId } = await useSelectedOrg();
 const { list } = useProjects();
 
 // Server scopes members to member_visible projects automatically.
-const { data: projects, status } = await useAsyncData(
+const { data: projects, status, refresh } = await useAsyncData(
   `member-projects-${selectedOrgId.value}`,
   () => list({ parent: "none" }),
   { watch: [selectedOrgId], server: false, default: () => [] as ProjectRow[] }
@@ -27,6 +28,12 @@ const pending = computed(() => status.value === "idle" || status.value === "pend
 
 // Overdue by the same rule as the team's Home row ("1 overdue project").
 const today = new Date().toISOString().slice(0, 10);
+/** Board seats and team leads start a project from a contract or proposal here: the staff page is closed to them. */
+const paperAccess = usePaperWizardAccess();
+const paperOpen = ref(false);
+const addPaper = computed(() =>
+  paperAccess.may.value ? { label: "Add a Contract or Proposal", icon: "lucide:file-plus", onSelect: () => (paperOpen.value = true), testid: "paper-add" } : undefined
+);
 const groups = computed(() => projectGroups(projects.value ?? []));
 
 const facts = computed<Fact[]>(() => {
@@ -48,7 +55,10 @@ const facts = computed<Fact[]>(() => {
         title="Projects"
         description="Capital improvements and initiatives underway in our community."
         :facts="facts"
+        :primary="addPaper"
       />
+
+      <ProjectsPaperWizard v-if="addPaper && selectedOrgId" v-model:open="paperOpen" :org-id="selectedOrgId" :access="paperAccess" @made="refresh()" />
 
       <div v-if="pending" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
 

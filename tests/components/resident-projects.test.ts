@@ -74,6 +74,8 @@ const events = ["completed", "completed", "planned", "planned", "planned"].map((
   approval: i === 2 ? "needs_approval" : null,
 }));
 
+const paper = vi.hoisted(() => ({ may: false }));
+vi.mock("~/components/projects/paper-wizard-access", () => ({ usePaperWizardAccess: () => ({ may: { value: paper.may }, mayOn: () => paper.may }) }));
 vi.stubGlobal("definePageMeta", () => {});
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useSelectedOrg", async () => ({ selectedOrgId: ref("org1") }));

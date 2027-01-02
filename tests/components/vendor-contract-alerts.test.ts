@@ -6,6 +6,8 @@ import { defineComponent, h, ref, Suspense } from "vue";
 import RecordSheet from "../../app/components/Vendors/RecordSheet.vue";
 import VendorPage from "../../app/pages/[slug]/admin/vendors/[id].vue";
 
+const paper = vi.hoisted(() => ({ may: false }));
+vi.mock("~/components/projects/paper-wizard-access", () => ({ usePaperWizardAccess: () => ({ may: { value: paper.may }, mayOn: () => paper.may }) }));
 for (const k of ["computed", "ref", "watch", "shallowRef"] as const) vi.stubGlobal(k, vue[k]);
 const post = vi.fn(async (_url: string, _o: any) => ({}));
 const state: { data: any } = { data: null };
@@ -26,7 +28,7 @@ const input = defineComponent({ props: ["modelValue"], emits: ["update:modelValu
 const stubs = {
   AppBottomSheet: slot(), AppButton: slot("button"), Label: slot("label"), AppInput: input, AppTextarea: input, DateInput: input,
   PageContainer: slot(), AppPageHeader: header, AppGroupedList: slot(), AppGroupedRow: true, AppStatusDot: true, AppEmptyState: true, Icon: true, NuxtLink: true,
-  VendorsContactSheet: true, VendorsRecordSheet: true, VendorsRecordPaymentsSheet: true,
+  ProjectsPaperWizard: true, VendorsContactSheet: true, VendorsRecordSheet: true, VendorsRecordPaymentsSheet: true,
 };
 
 const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);

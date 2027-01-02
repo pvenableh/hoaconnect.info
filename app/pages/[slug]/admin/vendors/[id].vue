@@ -9,6 +9,7 @@ import { toast } from "vue-sonner";
 import { money } from "~/components/Finances/money";
 import { failureReason } from "#core/shared/failure-reason";
 import { formatDay } from "#core/shared/ledger/entries";
+import { usePaperWizardAccess } from "~/components/projects/paper-wizard-access";
 import { webLink } from "#core/shared/projects/figures";
 import type { VendorProfile } from "#core/server/utils/vendor-history";
 import { OUTCOME_TONES, RECORD_KIND_LABELS, RECORD_OUTCOME_LABELS, REFERENCE, STANDING_LABELS, hasOutcome, priceOf, totalsOf, type VendorContact, type VendorPayment, type VendorRecord } from "#core/shared/vendors/history";
@@ -81,6 +82,14 @@ function openContact(c: VendorContact | null) {
   contact.value = c;
   contactOpen.value = true;
 }
+/** A contract or proposal from this vendor becomes a project (docs/plan-contract-to-project.md). Board seats have it too. */
+const paperAccess = usePaperWizardAccess();
+const paperOpen = ref(false);
+const paperVendor = computed(() => (data.value ? { id: data.value.vendor.id, label: data.value.vendor.label } : null));
+const adds = computed(() => [
+  ...(data.value?.canEdit ? [{ label: "Add Document", icon: "lucide:plus", onSelect: () => openRecord(null), testid: "record-add" }] : []),
+  ...(data.value && paperAccess.may.value ? [{ label: "Start a Project", icon: "lucide:file-plus", description: "From a contract or proposal", onSelect: () => (paperOpen.value = true), testid: "paper-add" }] : []),
+]);
 const recordOpen = ref(false);
 const record = ref<VendorRecord | null>(null);
 function openRecord(r: VendorRecord | null) {
@@ -152,7 +161,7 @@ const years = computed(() => {
         :back-to="buildOrgPath(data?.isAdmin === false ? '/vendors' : '/admin/vendors')"
         :back-label="data?.isAdmin === false ? 'Vendors' : 'Vendors & management'"
         :facts="facts"
-        :primary="data?.canEdit ? { label: 'Add Document', icon: 'lucide:plus', onSelect: () => openRecord(null), testid: 'record-add' } : undefined"
+        :primary="adds.length ? adds : undefined"
         :more="more"
       />
 
@@ -266,6 +275,7 @@ const years = computed(() => {
 
     <template v-if="data?.canEdit && selectedOrgId">
       <VendorsContactSheet v-model:open="contactOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :contact="contact" @done="refresh()" />
+      <ProjectsPaperWizard v-if="paperAccess.may.value" v-model:open="paperOpen" :org-id="selectedOrgId" :access="paperAccess" :vendor="paperVendor" @made="refresh()" />
       <VendorsRecordSheet v-model:open="recordOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :record="record" :projects="data.projectChoices" :people="data.tellChoices" :alerts="data.contractAlerts" @done="refresh()" />
       <VendorsRecordPaymentsSheet v-model:open="paymentsOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :record="record" :payments="data.payments" :records="data.records" @done="refresh()" />
     </template>
