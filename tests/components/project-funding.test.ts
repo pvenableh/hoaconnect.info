@@ -36,8 +36,10 @@ describe("ProjectFunding", () => {
     expect(text(w, "borrowing")).toContain("$12.34");
     expect(w.find('[data-testid="funding-gaps"]').exists()).toBe(false);
   });
-  it("says when From Owners may be too low, and by what", async () => {
+  it("never gives the labelled part as the total while money waits for a label, and says what is missing", async () => {
     const w = await open({ ...linked, funding: { ...funding, loan: null, unlabelled: { count: 2, cents: 70000 }, elsewhere: 5000 } });
+    expect(text(w, "owners")).toContain("Up to $1,750");
+    expect(text(w, "owners")).toContain("Not final. Only $1,000 is labelled to this fund so far.");
     expect(text(w, "gaps")).toContain("$700 came into this fund's accounts with no label yet (2 deposits). $50 of assessment payments");
     expect(w.find('[data-testid="funding-loan"]').exists()).toBe(false);
   });

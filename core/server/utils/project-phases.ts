@@ -31,7 +31,8 @@ export async function requirePhaseParent(orgId: string, parentId: string, selfId
 
 const PHASE_FIELDS = [
   "id", "status", "title", "start_date", "due_date", "completion_date", "member_visible", "budget_amount", "actual_spend", "sort",
-  "vendors.hoa_vendors_id", "files.id",
+  "files.id",
+  "vendors.id", "vendors.role", ...["id", "name", "company", "category", "category_other", "phone", "email", "website"].map((f) => `vendors.hoa_vendors_id.${f}`),
   "events.id", "events.status", "events.title", "events.description", "events.type", "events.event_date", "events.end_date", "events.duration_days",
   "events.cost_amount", "events.is_milestone", "events.approval", "events.sort", "events.depends_on.id", "events.depends_on.title",
   "events.files.id", "events.files.directus_files_id.id", "events.files.directus_files_id.filename_download", "events.files.directus_files_id.type", "events.files.directus_files_id.filesize",

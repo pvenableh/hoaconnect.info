@@ -19,7 +19,7 @@ describe("the whole project's money", () => {
   it("adds its own part and each phase's once, grouped by phase, largest first", () => {
     const c = wholeCost(project);
     expect([c.paid, c.budget, c.over, c.unbudgeted]).toEqual([1200.1, 1100.1, 100, 1]);
-    expect(c.groups.map((g) => [g.label, g.amount])).toEqual([["Windows", 1100.1], ["Gates", 60], ["Whole project", 40]]);
+    expect(c.groups.map((g) => [g.label, g.amount])).toEqual([["Windows", 1100.1], ["Gates", 60], ["Shared costs", 40]]);
   });
   it("without phases is the project's own cost, by what each payment was for", () => {
     expect(wholeCost({ ...project, phases: [] })).toMatchObject({ paid: 40, budget: 100, unbudgeted: 0, groups: [{ label: "Permits" }] });

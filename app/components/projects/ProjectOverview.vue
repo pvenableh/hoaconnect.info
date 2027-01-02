@@ -150,7 +150,7 @@ const files = computed(() => {
       </section>
 
       <section class="ios-card p-4 lg:p-5">
-        <ProjectsVendorChips :project-id="String(project.id)" :vendors="project.vendors" :paid="vendorPaid" :can-write="true" @changed="emit('changed')" />
+        <ProjectsVendorChips :project-id="String(project.id)" :vendors="project.vendors" :phases="project.phases" :paid="vendorPaid" :can-write="true" @changed="emit('changed')" />
       </section>
 
       <ProjectsProjectProposals :project-id="String(project.id)" :org-id="orgId" :link-vendors="linkVendors" @loaded="proposals = $event" />

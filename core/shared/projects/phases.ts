@@ -8,7 +8,8 @@
 import { inCents, projectCost, type ProjectCost, type ProjectPayment } from "./payments";
 import { projectSteps, type Step, type StepEventLike } from "./steps";
 
-export const WHOLE_PROJECT = "Whole project";
+/** The money on the project itself and on none of its phases: a part, never the total. */
+export const SHARED_COSTS = "Shared costs";
 
 interface Money {
   payments?: readonly ProjectPayment[] | null;
@@ -68,7 +69,7 @@ export function wholeCost(p: ProjectWithPhases): WholeCost {
   const phases = p.phases ?? [];
   if (!phases.length) return { ...own, unbudgeted: 0 };
   const parts = phases.map((x) => ({ label: titleOf(x), cost: projectCost(x), dropped: x.status === "archived" }));
-  const all = [...parts, { label: WHOLE_PROJECT, cost: own, dropped: false }];
+  const all = [...parts, { label: SHARED_COSTS, cost: own, dropped: false }];
   const paid = all.reduce((n, x) => n + inCents(x.cost.paid), 0);
   // A dropped phase's money was spent; its budget is no longer planned.
   const budget = all.reduce((n, x) => n + (x.dropped ? 0 : inCents(x.cost.budget)), 0);
@@ -107,6 +108,27 @@ export function wholeCounts(p: ProjectWithPhases): { vendors: number; files: num
   const parts = [p, ...(p.phases ?? [])];
   const vendors = new Set(parts.flatMap((x) => x.vendors ?? []).map((v) => idOf((v as { hoa_vendors_id?: unknown })?.hoa_vendors_id)).filter(Boolean));
   return { vendors: vendors.size, files: parts.reduce((n, x) => n + (x.files?.length ?? 0), 0) };
+}
+
+export interface PhaseVendor<V> {
+  /** Its row on the first phase that names it. */
+  row: V;
+  phases: string[];
+}
+
+/** The vendors on its phases that are not on the project itself, each once, with the phases it worked on. */
+export function phaseVendors<V extends { hoa_vendors_id?: unknown }>(own: readonly V[] | null | undefined, phases: readonly { title?: string | null; vendors?: readonly V[] | null }[] | null | undefined): PhaseVendor<V>[] {
+  const ours = new Set((own ?? []).map((v) => idOf(v.hoa_vendors_id)));
+  const found = new Map<string, PhaseVendor<V>>();
+  for (const f of phases ?? [])
+    for (const row of f.vendors ?? []) {
+      const id = idOf(row.hoa_vendors_id);
+      if (!id || ours.has(id)) continue;
+      const at = found.get(id) ?? { row, phases: [] };
+      at.phases.push(titleOf(f));
+      found.set(id, at);
+    }
+  return [...found.values()];
 }
 
 /** Its first day and, once finished, its last: its own dates, else its phases' earliest and latest. */

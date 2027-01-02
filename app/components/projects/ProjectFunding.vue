@@ -55,7 +55,9 @@ const names = computed(() => (answer.value?.funds ?? []).map((x) => x.name).join
 const figures = computed(() => {
   const v = f.value;
   if (!v) return [];
-  const out = [{ key: "owners", label: "From Owners", value: money(v.owners), note: v.unlabelled.cents || v.elsewhere ? "So far. See below." : "" }];
+  // What is labelled is not the total while money waits for a label, so it is never the headline then.
+  const waiting = v.unlabelled.cents + Math.max(0, v.elsewhere);
+  const out = [{ key: "owners", label: "From Owners", value: waiting ? `Up to ${money(v.owners + waiting)}` : money(v.owners), note: waiting ? `Not final. Only ${money(v.owners)} is labelled to this fund so far.` : "" }];
   if (v.loan) {
     const { borrowed, repaid, owed } = v.loan;
     out.push({
@@ -138,7 +140,7 @@ async function unlink(fund: { id: string; name: string }) {
       <p v-if="f.borrowingCost > 0" class="mt-4 text-sm t-text-muted" data-testid="funding-borrowing">Borrowing cost {{ money(f.borrowingCost) }} in interest and bank fees, which is not part of the project's cost.</p>
       <p v-if="gaps.length" class="mt-4 flex items-start gap-2 text-sm t-text" data-testid="funding-gaps">
         <Icon name="lucide:tag" class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />
-        <span>From Owners may be too low. {{ gaps.join(" ") }} <NuxtLink :to="buildOrgPath('/admin/past-years')" class="font-medium underline underline-offset-2">Label them in Past Years</NuxtLink></span>
+        <span>From Owners is final once this money is labelled. {{ gaps.join(" ") }} <NuxtLink :to="buildOrgPath('/admin/past-years')" class="font-medium underline underline-offset-2">Label them in Past Years</NuxtLink></span>
       </p>
     </template>
   </section>

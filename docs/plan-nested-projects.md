@@ -43,7 +43,7 @@ Faults found first, fixed with step A:
 
 - **Phase** is the word on screen. A phase is a project, with its own steps, vendors, files and budget.
 - **Two levels.** A phase cannot have phases; its steps are the next level down.
-- **A payment belongs to one place**: a phase, or the project itself ("Whole project"). A bank payment
+- **A payment belongs to one place**: a phase, or the project itself ("Shared costs"). A bank payment
   that covers two phases is split. Totals add each part once.
 - **Cost** = the project's own + every phase's. **Budget** = the phases' budgets plus the project's own
   line for shared costs. The project's typed budget is that shared line once it has phases, and the form says so.

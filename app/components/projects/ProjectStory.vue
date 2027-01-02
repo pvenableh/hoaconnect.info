@@ -14,7 +14,7 @@ import type { ProjectRow } from "#core/app/composables/useProjects";
 import { EVENT_TYPE_META, type ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
 import { paidByStep } from "#core/shared/projects/payments";
-import { WHOLE_PROJECT, livePhases, wholePayments, wholeSteps } from "#core/shared/projects/phases";
+import { livePhases, wholePayments, wholeSteps } from "#core/shared/projects/phases";
 import { timelineWindow } from "#core/shared/projects/resident-view";
 import { newestFirst, viewerDay } from "#core/shared/projects/steps";
 import { dollars } from "./dollars";
@@ -34,7 +34,7 @@ const choices = computed(() => {
   if (!phases.length) return [];
   return [
     { value: "all", label: "Every phase" },
-    ...(props.project.events?.length ? [{ value: "own", label: WHOLE_PROJECT }] : []),
+    ...(props.project.events?.length ? [{ value: "own", label: "Not in a phase" }] : []),
     ...phases.map((p) => ({ value: p.id, label: p.title || "Untitled phase" })),
   ];
 });
