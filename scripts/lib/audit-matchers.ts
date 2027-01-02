@@ -1155,6 +1155,7 @@ export const AI_MODEL_CALLS = [
   "reviewPastRows",
   "readSentence",
   "classifyPayees",
+  "readUploadedPaper",
 ] as const;
 
 /**

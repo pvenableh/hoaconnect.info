@@ -47,6 +47,8 @@ beforeAll(async () => {
     if (!w.memberId || w.status !== "active") throw Object.assign(new Error("Forbidden"), { statusCode: 403 });
     return { userId: w.userId, elevated: projectWrite(w), canWriteAll: projectWrite(w), leadTeamIds: [], teamIds: [] };
   });
+  // Nobody here made a hidden project (tests/server/project-maker-read.test.ts has the maker).
+  vi.stubGlobal("readsOwnProject", async () => false);
   vi.stubGlobal("batchWithAccessSnapshot", async (_e: any, _org: string, specs: Record<string, any>) => (globalThis as any).readItemsBatch(specs));
   vi.stubGlobal("notifyReminderEvent", async () => null);
   vi.stubGlobal("requireInOrg", async () => {});

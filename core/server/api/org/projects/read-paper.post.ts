@@ -8,7 +8,7 @@
  * cap), then the community's AI credits. The file's type and size limits are the
  * vendor record upload's.
  */
-import { readPaper } from "#core/server/utils/paper-read";
+import { readUploadedPaper } from "#core/server/utils/paper-read";
 import { uploadKindOf } from "#core/server/utils/private-uploads";
 
 /** As `saveRecord` allows (vendor-history.ts). */
@@ -30,6 +30,6 @@ export default defineEventHandler(async (event) => {
 
   await requireAiAccess(event, "assistant", orgId, { spends: true });
 
-  // allow-ai-activity: readPaper records its own activity row (one per read).
-  return readPaper(event, { orgId, userId, bytes: file.data, kind });
+  // allow-ai-activity: readUploadedPaper records its own activity row (one per read).
+  return readUploadedPaper(event, { orgId, userId, bytes: file.data, kind });
 });

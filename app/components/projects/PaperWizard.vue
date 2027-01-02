@@ -154,6 +154,7 @@ onBeforeUnmount(() => ["dragover", "drop"].forEach((n) => window.removeEventList
 const KEPT = { title: "Close this for now?", body: "What you entered stays here while this page is open. Leaving the page loses it.", confirmLabel: "Close", cancelLabel: "Keep Going" };
 const at = computed(() => PAPER_STEPS.indexOf(wizard.screen as never));
 const step = computed(() => (wizard.screen === "done" ? undefined : `${at.value + 1} of ${PAPER_STEPS.length} · ${SCREEN_TITLES[wizard.screen]}`));
+// allow-ai-mark: Read the Paper shows only on the file step, whose cost line (PaperFile.vue, paper-cost) wears the mark under the same conditions.
 const offersRead = computed(() => canRead.value && !!wizard.file && wizard.readFrom !== wizard.file);
 const shownProblem = computed(() => wizard.createProblem || (wizard.tried && wizard.screen !== "paper" ? wizard.problem : null));
 

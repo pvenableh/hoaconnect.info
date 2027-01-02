@@ -192,7 +192,7 @@ async function contentOf(bytes: Buffer, kind: UploadKind) {
   return { type: "image", source: { type: "base64", media_type: image.type, data: image.bytes.toString("base64") } };
 }
 
-export async function readPaper(event: H3Event, input: { orgId: string; userId: string; bytes: Buffer; kind: UploadKind }): Promise<PaperReading> {
+export async function readUploadedPaper(event: H3Event, input: { orgId: string; userId: string; bytes: Buffer; kind: UploadKind }): Promise<PaperReading> {
   const { orgId, userId, bytes, kind } = input;
   if ((await getWalletSummary(orgId)).balanceCredits <= 0) {
     throw createError({
