@@ -217,7 +217,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
         <section v-if="data.position" class="ios-card p-4 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Where things stand today" data-testid="finances-position">
           <div>
             <p class="type-micro">{{ data.position.cashSource === "bank" ? "Cash at the bank" : "Cash on the books" }}</p>
-            <p class="text-xl font-semibold tabular-nums" data-testid="finances-position-cash">{{ signed(data.position.cash) }}</p>
+            <p class="text-xl font-semibold tabular-nums" data-testid="finances-position-cash"><BankBalanceAmount :amount="data.position.cash" /></p>
           </div>
           <div>
             <p class="type-micro">Dues owed</p>
@@ -312,7 +312,7 @@ const selectClass = "px-3 py-2 border rounded-md bg-background text-sm";
               <li v-for="m in data.typedMonths" :key="m.month" class="flex items-baseline gap-3 py-2 type-body">
                 <span class="flex-1">{{ m.label }}</span>
                 <a v-if="m.statement" :href="getAuthUrl(m.statement)" target="_blank" rel="noopener" class="type-meta underline" :aria-label="`Open the ${m.label} statement`">Statement</a>
-                <span class="tabular-nums">{{ m.closingBalance < 0 ? "−" : "" }}{{ money(Math.abs(m.closingBalance)) }}</span>
+                <BankBalanceAmount :amount="m.closingBalance" />
               </li>
             </ul>
           </section>

@@ -43,7 +43,7 @@ describe("BankFeed", () => {
   const block = deskOnlyBlock(files.feed);
   it("phone: balances and the unmatched count, read-only", () => {
     expect(block).toContain('label="Match transactions on a computer"');
-    expect(block).toContain("money(a.balance_current)");
+    expect(block).toContain('<BankBalanceAmount v-else :amount="a.balance_current" />');
     expect(block).toContain("unmatchedLoaded");
     expect(block).not.toMatch(/@click|@select|<BankMatches|<select/);
   });

@@ -144,7 +144,7 @@ const fundMeta = (f: FundRow) =>
         <AppGroupedList v-if="!funds.length" empty empty-icon="lucide:piggy-bank" empty-title="No funds yet" />
         <AppGroupedList v-else as="ul" aria-label="Funds" data-testid="funds-list-phone">
           <li v-for="f in funds" :key="f.id" :data-fund="f.id">
-            <AppGroupedRow :title="f.name" :meta="fundMeta(f)" :trailing="money(f.balance)" />
+            <AppGroupedRow :title="f.name" :meta="fundMeta(f)"><template #trailing><BankBalanceAmount class="type-meta grouped-row__trailing" :amount="f.balance" /></template></AppGroupedRow>
           </li>
         </AppGroupedList>
       </AppDeskOnly>
@@ -165,11 +165,11 @@ const fundMeta = (f: FundRow) =>
                   <p v-if="f.purpose" class="text-sm t-text-muted">{{ f.purpose }}</p>
                   <p class="hidden md:block text-xs t-text-muted" :data-class="f.id">Class in your books: {{ f.accounting_class || f.name }}</p>
                   <p v-if="f.opening_balance || f.opening_balance_date" class="text-xs t-text-muted">
-                    Opening {{ money(f.opening_balance) }}<template v-if="f.opening_balance_date"> as of {{ fdate(f.opening_balance_date) }}</template>
+                    Opening <BankBalanceAmount :amount="f.opening_balance" /><template v-if="f.opening_balance_date"> as of {{ fdate(f.opening_balance_date) }}</template>
                   </p>
                 </div>
                 <div class="text-right shrink-0">
-                  <p class="text-lg font-semibold tabular-nums t-text" :data-balance="f.id">{{ money(f.balance) }}</p>
+                  <p class="text-lg font-semibold tabular-nums t-text" :data-balance="f.id"><BankBalanceAmount :amount="f.balance" /></p>
                   <p v-if="f.target" class="text-xs t-text-muted tabular-nums">of {{ money(f.target) }}<template v-if="f.progress != null"> · {{ Math.round(f.progress * 100) }}%</template></p>
                 </div>
                 <DropdownMenu v-if="f.status !== 'closed'">

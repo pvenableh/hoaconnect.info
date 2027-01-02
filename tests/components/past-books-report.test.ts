@@ -33,6 +33,7 @@ const report = (patch: Record<string, unknown> = {}) => ({
 });
 
 const { default: Amount } = await import("../../app/components/PastBooks/Amount.vue");
+const { default: BalanceAmount } = await import("../../app/components/Bank/BalanceAmount.vue");
 const { default: Summary } = await import("../../app/components/PastBooks/Summary.vue");
 const { default: Homes } = await import("../../app/components/PastBooks/Homes.vue");
 const { default: Compare } = await import("../../app/components/PastBooks/Compare.vue");
@@ -55,7 +56,7 @@ const AppInput = defineComponent({
   setup: (p, { attrs, emit }) => () => h("input", { ...attrs, value: p.modelValue ?? "", onInput: (e: Event) => emit("update:modelValue", (e.target as HTMLInputElement).value) }),
 });
 const AppStatusDot = defineComponent({ props: ["label"], setup: (p) => () => h("span", p.label) });
-const global = { components: { PastBooksAmount: Amount, AppButton, AppTextarea, AppBottomSheet, AppStatusDot, AppInput, AppEmptyState: EmptyStandIn, Label: pass("label"), DateInput: AppInput } };
+const global = { components: { PastBooksAmount: Amount, BankBalanceAmount: BalanceAmount, AppButton, AppTextarea, AppBottomSheet, AppStatusDot, AppInput, AppEmptyState: EmptyStandIn, Label: pass("label"), DateInput: AppInput } };
 
 /** The worksheet's reread, which the editors wait for before they close. */
 const reread = vi.fn(async () => {});
@@ -102,7 +103,7 @@ describe("Summary holds the loan money (docs/plan-past-years-simpler.md, Loans)"
     sent.mockImplementation(async (url: string) => (url.endsWith("/summary") ? report({ loans, fundFigures: { ...noFigures, funds } }) : {}));
     const w = mount(SummaryPart, {
       props: { data: { year: 2025, units } as never, orgId: "org-1", year: 2025, startDate: "2026-01-01", helper: true, phone: false, years: [2025], sharedSpan: null, reread },
-      global: { components: { ...global.components, PastBooksSummary: Summary, PastBooksHomes: Homes, PastBooksCompare: Compare, PastBooksFigureSheet: FigureSheet, PastBooksAmount: Amount, PastBooksYearTools: pass(), PastBooksIntoBooks: pass() } },
+      global: { components: { ...global.components, PastBooksSummary: Summary, PastBooksHomes: Homes, PastBooksCompare: Compare, PastBooksFigureSheet: FigureSheet, PastBooksAmount: Amount, BankBalanceAmount: BalanceAmount, PastBooksYearTools: pass(), PastBooksIntoBooks: pass() } },
     });
     await flushPromises();
     const figures = w.get('[data-testid="summary-figures"]');

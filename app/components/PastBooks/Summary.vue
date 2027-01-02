@@ -14,7 +14,6 @@ const props = defineProps<{ report: ReportAnswer; orgId: string; /** The report 
 const emit = defineEmits<{ open: [OpenFigure] }>();
 
 const open = (v: OpenFigure) => emit("open", v);
-const balance = (c: number | null) => (c == null ? "—" : centsMoney(c));
 /** What is in and what is out, where a figure holds both. */
 function bothWays(f: Figure): string {
   const sum = (way: number) => f.rows.reduce((s, r) => s + Math.max(0, r.cents * way), 0) / 100;
@@ -73,8 +72,8 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
 <template>
   <div class="space-y-4">
     <p class="text-sm t-text" data-testid="summary-facts">
-      Opened at <strong class="tabular-nums">{{ balance(report.openingCents) }}</strong>, took in <PastBooksAmount :figure="report.totalIn" title="Money in" @open="open" />, paid out
-      <PastBooksAmount :figure="report.totalOut" title="Money out" unsigned @open="open" />, closed at <strong class="tabular-nums" data-testid="year-closing">{{ balance(report.closingCents) }}</strong>.
+      Opened at <strong class="tabular-nums"><template v-if="report.openingCents == null">—</template><BankBalanceAmount v-else :amount="report.openingCents / 100" /></strong>, took in <PastBooksAmount :figure="report.totalIn" title="Money in" @open="open" />, paid out
+      <PastBooksAmount :figure="report.totalOut" title="Money out" unsigned @open="open" />, closed at <strong class="tabular-nums" data-testid="year-closing"><template v-if="report.closingCents == null">—</template><BankBalanceAmount v-else :amount="report.closingCents / 100" /></strong>.
       <template v-if="report.loans">Loan money received and principal repaid are listed apart, not in money in or out. The Money in and Money out lists of rows do include loan rows.</template>
     </p>
 
@@ -103,18 +102,18 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
           <tbody class="divide-y">
             <tr v-for="m in a.months" :key="m.month" class="text-right" data-testid="month-row">
               <td class="py-1 text-left whitespace-nowrap">{{ monthName(m.month) }}</td>
-              <td class="py-1 pl-3">{{ balance(m.openingCents) }}</td>
+              <td class="py-1 pl-3"><template v-if="m.openingCents == null">—</template><BankBalanceAmount v-else :amount="m.openingCents / 100" /></td>
               <td class="py-1 pl-3"><PastBooksAmount :figure="m.in" :title="`${a.label}, ${monthName(m.month)}, in`" @open="open" /></td>
               <td class="py-1 pl-3"><PastBooksAmount :figure="m.out" :title="`${a.label}, ${monthName(m.month)}, out`" @open="open" /></td>
-              <td class="py-1 pl-3">{{ balance(m.closingCents) }}</td>
+              <td class="py-1 pl-3"><template v-if="m.closingCents == null">—</template><BankBalanceAmount v-else :amount="m.closingCents / 100" /></td>
               <td class="py-1 pl-3 text-left"><AppStatusDot :tone="PROOF[m.proof].tone" :label="PROOF[m.proof].label" /></td>
             </tr>
             <tr class="text-right font-medium" data-testid="year-row">
               <td class="py-1 text-left">{{ report.year }}</td>
-              <td class="py-1 pl-3">{{ balance(a.openingCents) }}</td>
+              <td class="py-1 pl-3"><template v-if="a.openingCents == null">—</template><BankBalanceAmount v-else :amount="a.openingCents / 100" /></td>
               <td class="py-1 pl-3"><PastBooksAmount :figure="a.in" :title="`${a.label}, ${report.year}, in`" @open="open" /></td>
               <td class="py-1 pl-3"><PastBooksAmount :figure="a.out" :title="`${a.label}, ${report.year}, out`" @open="open" /></td>
-              <td class="py-1 pl-3" data-testid="account-closing">{{ balance(a.closingCents) }}</td>
+              <td class="py-1 pl-3" data-testid="account-closing"><template v-if="a.closingCents == null">—</template><BankBalanceAmount v-else :amount="a.closingCents / 100" /></td>
               <td />
             </tr>
           </tbody>
@@ -162,12 +161,12 @@ const groups = (r: ReportAnswer): Array<{ title: string; lines: ReportAnswer["in
       </form>
       <div v-for="f in figures.funds" :key="f.fundId" class="space-y-1" data-testid="fund-figure">
         <p class="text-sm t-text">
-          <strong>{{ f.name }}</strong> should hold <strong class="tabular-nums" data-testid="fund-should-hold">{{ centsMoney(f.shouldHoldCents) }}</strong> at the end of {{ report.year }}.
+          <strong>{{ f.name }}</strong> should hold <strong class="tabular-nums" data-testid="fund-should-hold"><BankBalanceAmount :amount="f.shouldHoldCents / 100" /></strong> at the end of {{ report.year }}.
           <span class="t-text-muted">{{ where(f) }}</span>
         </p>
         <dl class="grid grid-cols-[1fr_auto] gap-x-4 text-sm tabular-nums max-w-md">
           <dt class="t-text-muted">On the first day <span class="type-meta">({{ OPENING_FROM[f.openingFrom] }})</span></dt>
-          <dd class="text-right">{{ centsMoney(f.openingCents) }}</dd>
+          <dd class="text-right"><BankBalanceAmount :amount="f.openingCents / 100" /></dd>
           <dt class="t-text-muted">Collected for it</dt>
           <dd class="text-right"><PastBooksAmount :figure="f.collected" :title="`${f.name}, collected`" @open="open" /></dd>
           <template v-if="f.otherIncome.rows.length">

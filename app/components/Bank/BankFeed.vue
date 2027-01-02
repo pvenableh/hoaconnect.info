@@ -365,7 +365,8 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
         <AppGroupedList :as="accounts.length ? 'dl' : 'div'" :empty="!accounts.length" empty-icon="lucide:landmark" empty-title="No bank connected" empty-description="An admin connects a bank under Setup, then Bank accounts.">
           <AppGroupedField v-for="a in accounts" :key="a.id" :label="accountLabel(a)" strong :data-account="a.id">
             <!-- allow-bare-empty: one account's balance value, the same copy as its desk card, not a page empty state -->
-            {{ a.balance_current == null ? "No balance yet" : money(a.balance_current) }}
+            <template v-if="a.balance_current == null">No balance yet</template>
+            <BankBalanceAmount v-else :amount="a.balance_current" />
           </AppGroupedField>
         </AppGroupedList>
         <AppGroupedList as="dl">
@@ -384,7 +385,7 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
           <ul v-else class="grid gap-3 sm:grid-cols-2" data-testid="bank-account-cards">
             <li v-for="a in accounts" :key="a.id" class="rounded-xl border p-3 space-y-1" :data-account="a.id">
               <p class="text-sm font-medium t-text">{{ accountLabel(a) }}<span v-if="a.status === 'hidden'" class="ml-2 text-xs t-text-muted">Hidden</span></p>
-              <p class="text-lg font-semibold tabular-nums t-text">{{ a.balance_current == null ? "No balance yet" : money(a.balance_current) }}</p>
+              <p class="text-lg font-semibold tabular-nums t-text"><template v-if="a.balance_current == null">No balance yet</template><BankBalanceAmount v-else :amount="a.balance_current" /></p>
               <p class="text-xs t-text-muted">{{ a.fundName ?? "Operating" }}<template v-if="a.balance_at"> · as of {{ fdate(a.balance_at) }}</template></p>
               <svg v-if="sparkline(a)" viewBox="0 0 100 24" class="h-6 w-full t-text-muted" preserveAspectRatio="none" role="img" :aria-label="`30-day balance trend for ${accountLabel(a)}`">
                 <polyline :points="sparkline(a)" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
@@ -393,8 +394,8 @@ const amountText = (r: BankRow) => `${(r.amount ?? 0) < 0 ? "−" : "+"}${money(
           </ul>
           <ul v-if="fundLines.length" class="space-y-1 text-sm t-text" data-testid="bank-fund-vs-bank">
             <li v-for="l in fundLines" :key="l.id" class="tabular-nums">
-              {{ l.fund.fundName ?? "Fund" }} fund {{ money(l.fund.fund) }}
-              <template v-for="a in l.held" :key="a.id"> · {{ a.name ?? "Account" }} {{ money(a.balance_current ?? 0) }}</template>
+              {{ l.fund.fundName ?? "Fund" }} fund <BankBalanceAmount :amount="l.fund.fund" />
+              <template v-for="a in l.held" :key="a.id"> · {{ a.name ?? "Account" }} <BankBalanceAmount :amount="a.balance_current" /></template>
               <template v-if="l.still"> · {{ money(l.still.amount) }} is still in {{ l.still.fromName ?? "Operating" }}</template>
             </li>
           </ul>

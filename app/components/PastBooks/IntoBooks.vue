@@ -137,7 +137,7 @@ const listWords = (l: IntoBooksAnswer["lists"][number]) =>
           <li v-for="f in a.adjustments.funds" :key="f.fundId" class="py-2 space-y-1" data-testid="fund-proposal">
             <p class="text-sm t-text">
               <strong>{{ f.name }}</strong> opens at <span class="tabular-nums">{{ centsMoney(f.openingNowCents) }}</span>; the statements say it should hold
-              <span class="tabular-nums">{{ centsMoney(f.shouldHoldCents) }}</span>.
+              <BankBalanceAmount :amount="f.shouldHoldCents / 100" />.
             </p>
             <p v-if="f.state === 'ask'" class="text-sm t-text-muted">
               {{ askWords(f) }}.<template v-if="f.cappedBy === 'line'"> Only that much is under review; the rest needs a statement correction.</template

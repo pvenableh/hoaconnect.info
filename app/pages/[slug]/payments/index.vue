@@ -529,7 +529,7 @@ const keptInLine = (k: KeptIn) => {
           <div v-for="f in communityFunds" :key="f.id" class="ios-card p-5 space-y-2" :data-fund="f.id">
             <div class="flex items-start justify-between gap-3">
               <h3 class="font-semibold t-text min-w-0">{{ f.name }}</h3>
-              <p class="text-lg font-semibold tabular-nums t-text shrink-0">{{ currency(f.balance) }}</p>
+              <p class="text-lg font-semibold tabular-nums t-text shrink-0"><BankBalanceAmount :amount="f.balance" /></p>
             </div>
             <p v-if="f.purpose" class="text-sm t-text-muted">{{ f.purpose }}</p>
             <div v-if="f.target" class="space-y-1">

@@ -19,7 +19,7 @@
 <script setup lang="ts">
 import { toast } from "vue-sonner";
 import {
-  LINK_STORE_KEY, OFF_TEXT, accountLabel, bankOff, errorOf, fdate, loadPlaidLink, money, newClientKey, openStripeBankWindow, reasonOf,
+  LINK_STORE_KEY, OFF_TEXT, accountLabel, bankOff, errorOf, fdate, loadPlaidLink, newClientKey, openStripeBankWindow, reasonOf,
   updatedAgo,
   type AccountsAnswer, type BankAccount, type BankConnection, type PlaidLinkConfig, type StoredLink,
 } from "./bank";
@@ -445,7 +445,7 @@ const saveCap = () => {
                   </p>
                   <p v-if="a.subtype" class="text-xs t-text-muted capitalize">{{ a.subtype }}</p>
                   <p v-if="a.balance_current != null && a.status !== 'disconnected'" class="text-sm t-text" data-testid="bank-balance">
-                    {{ money(a.balance_current) }}<span v-if="a.balance_at" class="t-text-muted"> as of {{ fdate(a.balance_at) }}</span>
+                    <BankBalanceAmount :amount="a.balance_current" /><span v-if="a.balance_at" class="t-text-muted"> as of {{ fdate(a.balance_at) }}</span>
                   </p>
                 </div>
                 <AppButton v-if="a.status === 'active' && uploadedTwin(a)" size="sm" variant="outline" :saving="saving.is(a.id, 'statements')" :disabled="saving.is(a.id)" data-testid="past-same-as" @click="linkUploaded(a, uploadedTwin(a)!)">

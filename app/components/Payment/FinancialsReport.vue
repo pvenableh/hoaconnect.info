@@ -316,7 +316,7 @@ const AGING_COLS = [
               <td class="py-2.5 px-4 text-right tabular-nums text-red-600">{{ currency(f.moneyOut) }}</td>
               <td class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ currency(f.transfersIn - f.transfersOut) }}</td>
               <td v-if="hasLoanMoney" class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ currency(f.loanMoney) }}</td>
-              <td class="py-2.5 px-4 text-right tabular-nums font-semibold" :class="f.balance >= 0 ? 't-text' : 'text-red-600'">{{ currency(f.balance) }}</td>
+              <td class="py-2.5 px-4 text-right tabular-nums font-semibold t-text"><BankBalanceAmount :amount="f.balance" /></td>
               <td class="py-2.5 px-4 text-right tabular-nums t-text-muted">{{ f.committed ? currency(f.committed) : "—" }}</td>
             </tr>
           </tbody>

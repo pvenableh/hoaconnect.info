@@ -6,7 +6,7 @@
   the feed off, below Track, no account shared, or any failure.
 -->
 <script setup lang="ts">
-import { accountLabel, fdate, money, type AccountsAnswer, type OwnerBankAccount } from "./bank";
+import { accountLabel, fdate, type AccountsAnswer, type OwnerBankAccount } from "./bank";
 
 const props = defineProps<{ orgId: string }>();
 
@@ -39,7 +39,7 @@ function points(a: OwnerBankAccount): string {
       <li v-for="a in data" :key="a.id" class="ios-card p-4 space-y-1" :data-bank-account="a.id">
         <div class="flex items-start justify-between gap-3">
           <p class="text-sm font-medium t-text min-w-0 truncate">{{ accountLabel(a) }}</p>
-          <p class="text-lg font-semibold tabular-nums t-text shrink-0">{{ money(a.balance_current) }}</p>
+          <p class="text-lg font-semibold tabular-nums t-text shrink-0"><BankBalanceAmount :amount="a.balance_current" /></p>
         </div>
         <p v-if="a.balance_at" class="text-xs t-text-muted">As of {{ fdate(a.balance_at) }}</p>
         <svg v-if="points(a)" viewBox="0 0 100 24" class="h-6 w-full t-text-muted" preserveAspectRatio="none" role="img" :aria-label="`30-day balance trend for ${accountLabel(a)}`">
