@@ -3213,6 +3213,14 @@ export interface HoaProjectEvent {
 	approval_note?: string | null;
 	/** @description The meeting this step was decided at. */
 	meeting?: HoaMeeting | string | null;
+	/** @description The paper this step came from. */
+	record?: VendorRecord | string | null;
+	/** @description Send reminders about this date. */
+	remind?: boolean | null;
+	/** @description Who to remind. Empty: whoever the step is assigned to, else the project's people. */
+	remind_to?: DirectusUser | string | null;
+	/** @description What this date is. */
+	kind_hint?: 'start' | 'payment' | 'milestone' | 'finish' | 'warranty' | 'notice' | null;
 	tasks?: HoaTask[] | string[];
 	spawned_projects?: HoaProject[] | string[];
 	files?: HoaProjectEventsFile[] | string[];
@@ -3260,6 +3268,8 @@ export interface HoaProject {
 	decision?: HoaPoll | string | null;
 	/** @description The board approval that started it. */
 	board_approval?: HoaBoardApproval | string | null;
+	/** @description Moments already offered or dismissed for telling residents. */
+	update_asked?: Record<string, any> | null;
 	children?: HoaProject[] | string[];
 	events?: HoaProjectEvent[] | string[];
 	tasks?: HoaTask[] | string[];
