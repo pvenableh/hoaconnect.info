@@ -108,6 +108,12 @@ describe("the board's home", () => {
     expect(await ids()).toEqual(["late:late", "soon", "notice"]);
   });
 
+  it("leaves out a notice date the board has already decided about", async () => {
+    const decided = { ...paper, handled_term: paper.ends_on, handled_as: "kept" };
+    state.db.hoa_project_events = [step("notice", 10, { kind_hint: "notice", record: decided })];
+    expect(await ids()).toEqual([]);
+  });
+
   it("is for admins and board seats, and empty before the fields are applied", async () => {
     state.who = { ...PERSONAS.board, office: "treasurer" } as Who;
     expect(await ids()).toHaveLength(2);

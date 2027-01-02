@@ -2,15 +2,15 @@
  * POST /api/org/projects/:id/updates: who may ask, what is stored, nothing for
  * a hidden project or before the field is applied. Made-up data.
  */
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
 
 const live = { on: true };
 vi.mock("@directus/sdk", async () => (await import("./__fixtures__/responsibilities-db")).sdkMock());
-vi.mock("#core/server/utils/directus-graphql", async (orig) => ({
-  ...(await orig<any>()),
-  liveFieldsOf: (_c: string, fields: string[]) => (live.on ? [...fields] : []),
-}));
+vi.mock("#core/server/utils/directus-graphql", async (orig) => {
+  const m = await orig<any>();
+  return { ...m, readItemsBatch: m.readItemsBatchRest, liveFieldsOf: (_c: string, fields: string[]) => (live.on ? [...fields] : []) };
+});
 
 const SHOWN = uuid(8401);
 const HIDDEN = uuid(8402);
@@ -41,6 +41,8 @@ beforeEach(() => {
   state.db = db();
 });
 
+afterEach(() => void vi.useRealTimers());
+
 const call = (body: object = {}, id = SHOWN) => handler(ev({ body: { orgId: ORG, ...body }, params: { id } }));
 const stored = (id = SHOWN) => state.db.hoa_projects!.find((p: any) => p.id === id)!.update_asked as any;
 
@@ -65,6 +67,22 @@ describe("the project's quiet line", () => {
     expect(await call()).toEqual({ moment: null });
     expect(await call({ answer: "made" })).toEqual({ moment: null });
     expect(stored()).toBeUndefined();
+  });
+
+  it("counts days on the community's clock, not UTC's", async () => {
+    // 8 pm on March 2 in Florida is already March 3 in UTC.
+    vi.useFakeTimers({ now: new Date("2027-03-03T01:00:00Z"), toFake: ["Date"] });
+    state.db.hoa_organizations!.find((o: any) => o.id === ORG)!.timezone = "America/New_York";
+    Object.assign(state.db.hoa_projects![0]!, { date_created: "2027-03-02", start_date: "2027-03-03" });
+    expect((await call({ made: true })).moment.html).toContain("Work is planned to start on March 3, 2027.");
+  });
+
+  it("does not call a project residents have known for months a new one", async () => {
+    Object.assign(state.db.hoa_projects![0]!, { date_created: "2026-01-05" });
+    const { moment } = await call({ made: true });
+    expect(moment).toMatchObject({ key: "made", subject: "Update: Roof" });
+    expect(moment.html).toContain("Here is an update on our project: Roof.");
+    expect(moment.html).not.toContain("new project");
   });
 
   it("refuses whoever may not send a notice", async () => {

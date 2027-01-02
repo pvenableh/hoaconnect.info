@@ -132,6 +132,11 @@ describe("a new project", () => {
     expect(state.db.hoa_vendors!.at(-1)!.status).toBe("reference");
   });
 
+  it("leaves the news of it waiting, for the day residents are shown it", async () => {
+    const r = await press({ record: { kind: "proposal", title: "Cameras" }, project: { mode: "new", title: "Cameras" } });
+    expect(state.db.hoa_projects!.find((p) => p.id === r.projectId)!.update_asked).toEqual({ seen: [], dates: {} });
+  });
+
   it("uses the vendor the name already is, and no second copy", async () => {
     const r = await press({ vendor: { name: "bid co." } });
     expect(r.made.vendors).toBe(0);

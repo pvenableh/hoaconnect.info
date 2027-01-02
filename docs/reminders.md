@@ -35,8 +35,9 @@ All times are on the community's clock (`hoa_organizations.timezone`, default
 project that is Planning or Active, with the projects module on. The lead time of
 `before` can be changed. A moved date is a new anchor and is reminded again; a
 rule turned on sends nothing for dates already more than a day past. A
-"last day to give notice" step (`kind_hint: notice`) stays quiet when the
-`contract` rule is on and covers the same paper and day. Nothing is worked out
+"last day to give notice" step (`kind_hint: notice`) stays quiet for whoever the
+`contract` rule tells about the same paper and day, and for everyone once the
+board has said what it decided for that term. Nothing is worked out
 until `pnpm add:contract-to-project` has been applied. The board's home shows the
 same steps for the next 14 days and the late ones, whether or not the rule is on
 (`GET /api/org/projects/dates-due`).

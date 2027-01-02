@@ -35,9 +35,10 @@ describe("a fixed-price proposal", () => {
     expect(plan.steps[0]!.source).toEqual({ page: 1, words: "as printed" });
   });
 
-  it("offers no notice deadline: nothing is signed to stop", () => {
-    const renewing = { ...f, renewal: v("renews" as const), noticeByDays: v(60) };
-    expect(planFromPaper(renewing, TODAY).steps.some((s) => s.kind === "notice")).toBe(false);
+  it("offers no notice deadline, and keeps its end: nothing is signed to stop or renew", () => {
+    const renewing = planFromPaper({ ...f, renewal: v("renews" as const), noticeByDays: v(60) }, TODAY);
+    expect(renewing.steps.map((s) => s.kind)).toEqual(["start", "finish", "warranty"]);
+    expect(renewing.project.dueDate).toBe("2027-04-15");
   });
 });
 

@@ -82,9 +82,22 @@ describe("the project rule", () => {
     const notice = step({ kind: "notice", eventDate: "2026-11-17", title: "Last day to give notice" });
     const s = (over: Partial<ReminderSnapshot> = {}) => snap({ projectSteps: [notice], contracts: [contract], ...over });
 
-    it("a notice step is quiet when the contract rule tells the same paper and day", () => {
-      expect(keys(s(), "17")).toEqual([]);
-      expect(keys(s(), "18")).toEqual([]);
+    it("a notice step is quiet for whoever the contract rule tells about the same paper and day", () => {
+      const all = s({ contracts: [{ ...contract, otherUserIds: ["u1"] }] });
+      expect(keys(all, "17")).toEqual([]);
+      expect(keys(all, "18")).toEqual([]);
+      // u1 was chosen on the step and the contract rule does not reach them.
+      expect(keys(s(), "17")).toEqual(["project:s1:due@20261117:u1"]);
+    });
+
+    it("speaks for a contract renewing month to month, which the contract rule is silent about", () => {
+      const monthly = { ...contract, endsOn: "2026-06-17", renewsMonths: 3, noticeByDays: 30 };
+      const r = evaluateReminders(s({ contracts: [monthly] }), new Date("2026-11-17T15:00:00Z"));
+      expect(r.map((x) => x.key)).toEqual(["project:s1:due@20261117:admin", "project:s1:due@20261117:u1"]);
+    });
+
+    it("is quiet for everyone once the board has decided about that term", () => {
+      expect(keys(s({ contracts: [{ ...contract, handledTerm: "2027-02-15", handledAs: "kept" }] }), "17")).toEqual([]);
     });
 
     it("speaks when the contract rule is off, the paper or day differs, or it is not a notice step", () => {

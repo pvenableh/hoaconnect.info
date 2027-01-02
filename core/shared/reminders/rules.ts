@@ -780,7 +780,7 @@ function projectDates(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) 
   const lead = snap.settings.rules.project.days;
   const today = clock.today.toString();
   const contractCfg = snap.settings.rules.contract;
-  // A last-day-to-give-notice step stays quiet when the contract rule tells the same paper and day.
+  // A last-day-to-give-notice step stays quiet for whoever the contract rule tells about the same paper and day.
   const contracts = contractCfg.enabled && contractCfg.stages.closing !== false ? (snap.contracts ?? []) : [];
   for (const s of snap.projectSteps ?? []) {
     if (s.status === "completed" || s.status === "archived") continue;
@@ -792,10 +792,17 @@ function projectDates(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) 
     const until = daysBetween(clock.today, start);
     const stage = until >= 1 && until <= lead ? "before" : until === 0 ? "due" : daysBetween(end, clock.today) === 1 ? "late" : null;
     if (!stage) continue;
-    if (s.kind === "notice" && contracts.some((c) => c.id === s.recordId && contractState(c, today)?.noticeBy === span.start)) continue;
+    const paper = s.kind === "notice" ? contracts.find((c) => c.id === s.recordId) : undefined;
+    const term = paper ? contractState(paper, today, contractCfg.days) : null;
+    const same = term?.noticeBy === span.start;
+    // Decided for this term: nobody needs the date any more.
+    if (same && term?.handled) continue;
+    // With no stage (one renewing month to month) the contract rule says nothing, so this one does.
+    const toldThere = new Set(same && term?.stage ? [...paper!.readerUserIds, ...paper!.otherUserIds] : []);
     const day = stage === "late" ? end : start;
     const admins = new Set(s.adminUserIds);
     for (const member of new Set(s.userIds)) {
+      if (toldThere.has(member)) continue;
       emit({
         rule: "project",
         stage,

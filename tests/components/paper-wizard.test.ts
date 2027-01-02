@@ -234,6 +234,35 @@ describe("the project and its dates", () => {
   });
 });
 
+describe("names residents will see", () => {
+  const priced = () => ({ ...read(), payments: [{ label: "Deposit of $3,000", amount: 3000, percent: null, when: null, page: 3, words: null }] });
+  it("stops a price in a date's name only while residents can see the project", async () => {
+    const w = make();
+    await readIn(w, priced());
+    w.go("dates");
+    expect(w.problem).toContain("Deposit of $3,000");
+    w.editProject({ memberVisible: false });
+    expect(w.problem).toBeNull();
+    w.editProject({ memberVisible: true });
+    w.editDate(w.dates.find((d) => d.kind === "payment")!.key, { title: "Deposit" });
+    expect(w.problem).toBeNull();
+  });
+  it("looks at the project the paper joins, and at a new one's name", async () => {
+    const shown = { id: "p1", title: "Roof", team: null, parent: null, memberVisible: true };
+    const w = make({ project: () => shown });
+    await readIn(w, priced());
+    w.go("dates");
+    expect(w.problem).toContain("Residents will see");
+    w.setTarget({ ...shown, memberVisible: false });
+    expect(w.problem).toBeNull();
+    const fresh = make();
+    await readIn(fresh);
+    fresh.go("project");
+    fresh.editProject({ title: "Roof, call 305-555-0100" });
+    expect(fresh.problem).toContain("Residents will see");
+  });
+});
+
 describe("Create Project", () => {
   it("sends the plan and the file once, and stops at the finish", async () => {
     const w = make({ leadTeams: () => ["t1"] });

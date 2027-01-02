@@ -17,6 +17,7 @@ import type { FromPaperResult, PaperPlanBody } from "#core/server/utils/project-
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { failureReason } from "#core/shared/failure-reason";
 import { viewerDay } from "#core/shared/projects/steps";
+import { saysPrivate } from "#core/shared/projects/updates";
 import { checkTerms } from "#core/shared/vendors/contract-alerts";
 
 export const PAPER_STEPS = ["paper", "check", "project", "dates"] as const;
@@ -355,6 +356,10 @@ export function usePaperWizard(opts: {
   /** Taken off this list and still in the paper. */
   const takenOff = computed(() => planned.value.filter((s) => removed.has(s.key)).length);
 
+  /** Residents are shown the names of a project they can see and of its dates. */
+  const residentsSee = computed(() => !!(mode.value === "paper" ? target.value?.memberVisible : project.value.memberVisible));
+  const privateName = (name: string) => (residentsSee.value && saysPrivate(name) ? `Residents will see the name “${name.trim()}”. Take out the price or contact details.` : null);
+
   // ── Moving between screens ────────────────────────────────────────────────
 
   /** What stops this screen, in the order it is read; null when it is ready. */
@@ -366,11 +371,13 @@ export function usePaperWizard(opts: {
       if (!targetFits.value) return "That project is a phase already, and a phase can't have phases. Choose the project it belongs to.";
       if (mode.value === "paper") return null;
       if (!project.value.title.trim()) return "Give the project a name.";
-      return bad(project.value.budget) ? "Check the budget. It is an amount, such as 12,500." : null;
+      if (bad(project.value.budget)) return "Check the budget. It is an amount, such as 12,500.";
+      return privateName(project.value.title);
     }
     if (screen.value === "dates") {
       if (dates.value.some((d) => !d.title.trim())) return "Give each date a name, or remove it.";
-      return dates.value.length > MAX_DATES ? `Keep it to ${MAX_DATES} dates or fewer.` : null;
+      if (dates.value.length > MAX_DATES) return `Keep it to ${MAX_DATES} dates or fewer.`;
+      return dates.value.map((d) => privateName(d.title)).find(Boolean) ?? null;
     }
     return null;
   });

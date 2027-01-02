@@ -273,9 +273,10 @@ const years = computed(() => {
       </template>
     </PageContainer>
 
+    <!-- Outside the admins' sheets: a board seat may start a project here too. -->
+    <ProjectsPaperWizard v-if="data && selectedOrgId && paperAccess.may.value" v-model:open="paperOpen" :org-id="selectedOrgId" :access="paperAccess" :vendor="paperVendor" @made="refresh()" />
     <template v-if="data?.canEdit && selectedOrgId">
       <VendorsContactSheet v-model:open="contactOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :contact="contact" @done="refresh()" />
-      <ProjectsPaperWizard v-if="paperAccess.may.value" v-model:open="paperOpen" :org-id="selectedOrgId" :access="paperAccess" :vendor="paperVendor" @made="refresh()" />
       <VendorsRecordSheet v-model:open="recordOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :record="record" :projects="data.projectChoices" :people="data.tellChoices" :alerts="data.contractAlerts" @done="refresh()" />
       <VendorsRecordPaymentsSheet v-model:open="paymentsOpen" :org-id="selectedOrgId" :vendor-id="vendorId" :record="record" :payments="data.payments" :records="data.records" @done="refresh()" />
     </template>

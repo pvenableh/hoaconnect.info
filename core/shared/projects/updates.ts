@@ -71,9 +71,11 @@ const say = (d: string) => formatCalendarDay(d, { month: "long", day: "numeric",
 
 /** A price, an email address or a phone number. */
 const PRIVATE = /[$€£]\s?\d|\b\d[\d,.]*\s?(dollars|usd)\b|\b\d{1,3}(,\d{3})+(\.\d{2})?\b|\S+@\S+\.\S+|\(?\d{3}\)?[\s.-]?\d{3}[\s.-]\d{4}/i;
+/** Does a name say a price or how to reach someone? Residents must not be shown one that does. */
+export const saysPrivate = (text: string | null | undefined): boolean => PRIVATE.test(String(text ?? ""));
 const safe = (title: string | null | undefined, otherwise: string): string => {
   const t = String(title ?? "").trim();
-  return t && !PRIVATE.test(t) ? t : otherwise;
+  return t && !saysPrivate(t) ? t : otherwise;
 };
 const projectName = (p: UpdateProjectFacts) => safe(p.title, "a community project");
 
@@ -134,7 +136,7 @@ const paragraphs = (lines: string[]) =>
   lines.map((l) => `<p>${l.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</p>`).join("");
 const FOLLOW = "You can follow its progress on the Projects page.";
 
-/** The news that there is a project: also what Tell Residents on the wizard's finish screen drafts. */
+/** The news that there is a project. */
 export function madeMoment(f: UpdateFacts, today: string): UpdateMoment {
   const name = projectName(f.project);
   const start = day(f.project.start_date);
@@ -153,6 +155,18 @@ export function madeMoment(f: UpdateFacts, today: string): UpdateMoment {
     subject: `New project: ${name}`,
     html: paragraphs([`We have a new project: ${name}.`, when, FOLLOW]),
   };
+}
+
+/**
+ * What Tell Residents on the wizard's finish screen drafts. A paper can join a
+ * project residents have known for a while: that one is not called new.
+ */
+export function wizardMoment(f: UpdateFacts, today: string): UpdateMoment {
+  const made = madeMoment(f, today);
+  const created = day(f.project.date_created);
+  if (!created || daysBetween(created, today) <= RECENT_DAYS) return made;
+  const name = projectName(f.project);
+  return { ...made, question: `Tell residents about ${name}?`, subject: `Update: ${name}`, html: made.html.replace("We have a new project: ", "Here is an update on our project: ") };
 }
 
 function completedMoment(f: UpdateFacts): UpdateMoment {

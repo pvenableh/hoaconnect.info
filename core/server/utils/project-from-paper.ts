@@ -247,6 +247,8 @@ async function write(orgId: string, plan: Plan, target: Target, file: UploadPart
           assigned_to: p.assignedTo,
         },
         userId,
+        // Nothing told yet: shown to residents later, it is still news (core/shared/projects/updates.ts).
+        liveFieldsOf("hoa_projects", ["update_asked"]).length ? { update_asked: { seen: [], dates: {} } } : {},
       );
       projectId = String(project.id);
       undo.push({ what: "the project", run: () => request(deleteItem("hoa_projects" as never, projectId as never)) });

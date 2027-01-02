@@ -99,7 +99,8 @@ export interface ProjectDate {
 
 /**
  * Dates in the next 14 days and late ones, for admins and board seats. A notice
- * date the contract card already shows is left to that card. One batched read.
+ * date the contract card shows, or that is already decided there, is left out.
+ * One batched read.
  */
 export async function projectDatesDue(event: H3Event, orgId: string, now = new Date()): Promise<{ dates: ProjectDate[] }> {
   await requireMoneyRead(event, orgId);
@@ -124,7 +125,8 @@ export async function projectDatesDue(event: H3Event, orgId: string, now = new D
     const paper = r.record;
     if (!contractCards || r.kind_hint !== "notice" || paper?.kind !== "contract" || paper.outcome !== "accepted" || paper.vendor?.status !== "active") return false;
     const s = contractState(termsOf(paper), today.toString());
-    return !!s?.stage && s.noticeBy === day;
+    // Or the board has said what it decided for this term, and the card is gone.
+    return !!(s?.stage || s?.handled) && s.noticeBy === day;
   };
 
   const dates: ProjectDate[] = [];

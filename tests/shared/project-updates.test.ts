@@ -26,6 +26,11 @@ describe("the moments", () => {
     expect(check(facts({ date_created: "2026-01-01", status: "completed", completion_date: "2026-03-01" })).moment).toBeNull();
   });
 
+  it("still asks about a wizard's project shown to residents long after it was made", () => {
+    const f = facts({ date_created: "2026-10-01" });
+    expect(check(f, { seen: [], dates: {} }).moment?.key).toBe("made");
+  });
+
   it("asks when a milestone or finish step is done, never a payment or warranty", () => {
     const before = told(facts({}, [step("a"), step("p", { kind_hint: "payment" })]));
     const after = facts({}, [step("a", { status: "completed" }), step("p", { kind_hint: "payment", status: "completed" })]);

@@ -160,7 +160,8 @@ export function planFromPaper(facts: PaperFacts, today: string): PaperPlan {
   const finish = resolve(facts.endsOn?.value ?? null, { signing: signed, start: start.date });
   const known: Known = { signing: signed, start: start.date, finish: finish.date };
 
-  const renewal: Renewal = facts.renewal?.value ?? "unknown";
+  // Only a contract renews: one set on a paper since marked a proposal is not counted.
+  const renewal: Renewal = (contract && facts.renewal?.value) || "unknown";
   const renewsMonths = facts.renewsMonths?.value ?? null;
   const noticeByDays = facts.noticeByDays?.value ?? null;
 
@@ -194,7 +195,7 @@ export function planFromPaper(facts: PaperFacts, today: string): PaperPlan {
   }
 
   // Only a signed contract can be stopped by notice.
-  if (contract && renewal === "renews") {
+  if (renewal === "renews") {
     let date: string | null = null;
     let why: string | null = null;
     if (noticeByDays === null) why = "The paper does not say how many days' notice it takes.";

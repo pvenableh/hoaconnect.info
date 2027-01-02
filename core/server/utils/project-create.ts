@@ -30,7 +30,8 @@ export interface ProjectInput {
   readonly assigned_to?: unknown;
 }
 
-export async function createProject<T = any>(orgId: string, input: ProjectInput, userId: string | null): Promise<T> {
+/** `extra` is the caller's own columns, never anything from a request body. */
+export async function createProject<T = any>(orgId: string, input: ProjectInput, userId: string | null, extra: Record<string, unknown> = {}): Promise<T> {
   const team = input.team ? String(input.team) : null;
   if (team) await requireInOrg("hoa_teams", team, orgId, "Team not found");
   if (input.parent_project) await requirePhaseParent(orgId, String(input.parent_project), null);
@@ -57,6 +58,7 @@ export async function createProject<T = any>(orgId: string, input: ProjectInput,
       member_visible: !!input.member_visible,
       budget_amount: input.budget_amount ?? null,
       actual_spend: input.actual_spend ?? null,
+      ...extra,
       ...(assigned && assigned.length ? { assigned_to: assigned.map((u: string) => ({ directus_users_id: u })) } : {}),
     },
     userId

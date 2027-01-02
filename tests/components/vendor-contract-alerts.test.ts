@@ -76,6 +76,13 @@ describe("the vendor page", () => {
     await flushPromises();
     return w;
   };
+  it("has the paper wizard for a board seat, who changes nothing else here", async () => {
+    paper.may = true;
+    const w = await page({}, { canEdit: false, isAdmin: false });
+    expect(w.find("projects-paper-wizard-stub").exists()).toBe(true);
+    expect(w.find("vendors-record-sheet-stub").exists()).toBe(false);
+    paper.may = false;
+  });
   it("says how to stop it and takes the board's decision", async () => {
     const w = await page();
     expect(w.get('[data-testid="contract-standing"]').text()).toContain("To stop it, give notice from");

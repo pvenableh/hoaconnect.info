@@ -10,7 +10,8 @@
  */
 import { readItems, updateItem } from "@directus/sdk";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
-import { answerUpdate, checkUpdates, madeMoment, type UpdateFacts } from "#core/shared/projects/updates";
+import { orgToday } from "#core/server/utils/contract-alerts";
+import { answerUpdate, checkUpdates, wizardMoment, type UpdateFacts } from "#core/shared/projects/updates";
 
 export default defineEventHandler(async (event) => {
   const id = getRouterParam(event, "id");
@@ -42,9 +43,9 @@ export default defineEventHandler(async (event) => {
     }),
   )) as any[];
   const facts: UpdateFacts = { project, steps };
-  const today = new Date().toISOString().slice(0, 10);
+  const { today } = await orgToday(orgId);
 
-  if (body?.made) return { moment: madeMoment(facts, today) };
+  if (body?.made) return { moment: wizardMoment(facts, today) };
 
   const answer = typeof body?.answer === "string" ? body.answer : null;
   const found = checkUpdates(facts, project.update_asked, today);
