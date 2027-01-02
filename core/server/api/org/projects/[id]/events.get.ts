@@ -12,7 +12,7 @@ export default defineEventHandler(async (event) => {
   const access = await getProjectAccess(event, orgId);
   const meta = await getProjectMeta(id);
   if (meta.organization !== orgId) throw createError({ statusCode: 404, message: "Project not found" });
-  if (!access.elevated && !meta.member_visible) {
+  if (!access.elevated && !meta.member_visible && !(await readsOwnProject(event, orgId, meta.created_by, access.userId))) {
     throw createError({ statusCode: 403, message: "Not authorized" });
   }
 

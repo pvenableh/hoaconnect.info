@@ -15,7 +15,8 @@ import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, pr
 /**
  * Fetch one project with its events, tasks, attached requests, phases,
  * vendors, and assignees. Members only see member_visible projects (budget
- * stripped, and nothing that gives away a hidden phase or parent); elevated
+ * stripped, and nothing that gives away a hidden phase or parent; a board seat
+ * also the hidden one they made, the same way); elevated
  * callers see everything, with each phase's steps and payments in `phases`.
  *
  * `idea` is the idea it was started from or linked to, `{ id, title }`
@@ -32,7 +33,7 @@ const PROJECT_FIELDS = [
   // The decision it came from (docs/spec-decision-track.md): the page links it and states the board's approval.
   { decision: ["id", "title"] },
   "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
-  "budget_amount", "actual_spend", "sort", "date_created", "date_updated",
+  "budget_amount", "actual_spend", "sort", "date_created", "date_updated", "user_created",
   { assigned_to: [{ directus_users_id: ["id", "first_name", "last_name", "avatar", "email"] }] },
   { vendors: ["id", "role", { hoa_vendors_id: ["id", "name", "company", "category", "category_other", "phone", "email", "website"] }] },
   { files: ["id", { directus_files_id: ["id", "filename_download", "type", "filesize"] }] },
@@ -144,7 +145,10 @@ export default defineEventHandler(async (event) => {
     if (project) ideaRows = (await readItemsBatch({ pr_idea: linkedIdeasSpec(orgId, "project", id) }).catch(() => ({ pr_idea: [] as any[] }))).pr_idea ?? [];
   }
   if (!project) throw createError({ statusCode: 404, message: "Project not found" });
-  if (!access.elevated && !project.member_visible) throw createError({ statusCode: 403, message: "Not authorized" });
+  if (!access.elevated && !project.member_visible && !(await readsOwnProject(event, orgId, project.user_created, access.userId))) {
+    throw createError({ statusCode: 403, message: "Not authorized" });
+  }
+  delete project.user_created;
 
   // Whoever runs ideas sees a hidden one: asked only when one is hidden, and
   // answered from the cached standing (getPollAccess: admin, board, feedback).

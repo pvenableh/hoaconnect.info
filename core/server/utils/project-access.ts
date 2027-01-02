@@ -12,6 +12,9 @@
  *   elevated read (sees non-member_visible projects + budget fields)
  *         = write set ∪ any team member in the org
  *
+ * One more reader: a board seat reads the hidden project they made
+ * (`readsOwnProject`), as a member reads a shown one.
+ *
  * Members (non-elevated) read through these routes too — filtered to
  * member_visible projects with budget fields stripped — so the rules live in
  * exactly one place.
@@ -166,6 +169,24 @@ export async function requireMilestoneApprove(
   throw createError({ statusCode: 403, message: "Not authorized to approve milestones" });
 }
 
+/**
+ * Whoever made a project may open it while it is hidden from residents
+ * (the paper wizard makes a proposal's project hidden): the list, the project
+ * and its steps, with everything a non-elevated reader is not told still left
+ * out. Only a board seat needs this: anyone else requirePaperWizard passes is
+ * elevated already. Ends with the seat.
+ */
+export async function readsOwnProject(
+  event: H3Event,
+  organizationId: string,
+  createdBy: unknown,
+  userId: string
+): Promise<boolean> {
+  const maker = typeof createdBy === "string" ? createdBy : (createdBy as { id?: string } | null | undefined)?.id;
+  if (!maker || maker !== userId) return false;
+  return !!(await getBoardSeatActor(event, organizationId));
+}
+
 /** Budget fields stripped from non-elevated (member) responses. */
 export const PROJECT_BUDGET_FIELDS = ["budget_amount", "actual_spend"] as const;
 export const EVENT_BUDGET_FIELDS = ["cost_amount"] as const;
@@ -180,12 +201,12 @@ export function stripBudgetFields<T extends Record<string, any>>(row: T, keys: r
  * Look up a project's org + team for write checks on nested routes. Throws
  * 404 when missing.
  */
-export async function getProjectMeta(projectId: string): Promise<{ id: string; organization: string; team: string | null; member_visible: boolean }> {
+export async function getProjectMeta(projectId: string): Promise<{ id: string; organization: string; team: string | null; member_visible: boolean; created_by: string | null }> {
   const directus = getTypedDirectus();
   const rows = await directus.request(
     readItems("hoa_projects", {
       filter: { id: { _eq: projectId } },
-      fields: ["id", "organization", "team", "member_visible"],
+      fields: ["id", "organization", "team", "member_visible", "user_created"],
       limit: 1,
     })
   );
@@ -196,6 +217,7 @@ export async function getProjectMeta(projectId: string): Promise<{ id: string; o
     organization: typeof p.organization === "string" ? p.organization : p.organization?.id,
     team: typeof p.team === "string" ? p.team : p.team?.id ?? null,
     member_visible: !!p.member_visible,
+    created_by: typeof p.user_created === "string" ? p.user_created : p.user_created?.id ?? null,
   };
 }
 

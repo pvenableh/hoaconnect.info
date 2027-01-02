@@ -16,7 +16,7 @@
  * did, so its errors are the ones it always gave.
  */
 import type { H3Event } from "h3";
-import { getProjectAccess, type ProjectAccess } from "./project-access";
+import { getProjectAccess, readsOwnProject, type ProjectAccess } from "./project-access";
 import { batchWithAccessSnapshot } from "./access-snapshot";
 import type { ReadSpec } from "./directus-graphql";
 
@@ -29,7 +29,7 @@ export const PROJECT_LIST_FIELDS = [
   "parent_project.id", "parent_project.title", "parent_project.member_visible",
   "parent_event.id", "parent_event.title", "parent_event.project.id", "parent_event.project.member_visible",
   "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
-  "budget_amount", "actual_spend", "sort", "date_created", "date_updated",
+  "budget_amount", "actual_spend", "sort", "date_created", "date_updated", "user_created",
   "assigned_to.directus_users_id.id", "assigned_to.directus_users_id.first_name",
   "assigned_to.directus_users_id.last_name", "assigned_to.directus_users_id.avatar",
   "events.id", "events.status", "events.is_milestone", "events.event_date",
@@ -38,8 +38,12 @@ export const PROJECT_LIST_FIELDS = [
   "tasks.id", "tasks.status",
 ] as const;
 
-/** GET /api/org/projects: every matching project, and the member-visible ones. */
-export function projectListSpecs(orgId: string, query: Query): { pr_all: ReadSpec; pr_visible: ReadSpec } {
+/**
+ * GET /api/org/projects: every matching project, and the ones a non-elevated
+ * reader may be shown: member-visible, and with `userId` those they made
+ * (`ownListRows` says which of those they still may see).
+ */
+export function projectListSpecs(orgId: string, query: Query, userId?: string): { pr_all: ReadSpec; pr_visible: ReadSpec } {
   const filter: Record<string, unknown> = { organization: { _eq: orgId } };
   if (query.status) filter.status = { _eq: String(query.status) };
   if (query.team) filter.team = { _eq: String(query.team) };
@@ -52,7 +56,19 @@ export function projectListSpecs(orgId: string, query: Query): { pr_all: ReadSpe
     limit: 200,
   });
   // A shown phase of a hidden project is listed for residents on its own, so theirs reads every level (residentRows).
-  return { pr_all: spec(query.parent === "none" ? { ...filter, parent_project: { _null: true } } : filter), pr_visible: spec({ ...filter, member_visible: { _eq: true } }) };
+  return { pr_all: spec(query.parent === "none" ? { ...filter, parent_project: { _null: true } } : filter), pr_visible: spec({ ...filter, ...(userId ? { _or: [{ member_visible: { _eq: true } }, { user_created: { _eq: userId } }] } : { member_visible: { _eq: true } }) }) };
+}
+
+/**
+ * A non-elevated reader's rows out of `pr_visible`: the member-visible ones,
+ * and the hidden ones they made while they hold a board seat (readsOwnProject).
+ */
+export async function ownListRows(event: H3Event, orgId: string, rows: readonly Record<string, any>[], userId: string): Promise<Record<string, any>[]> {
+  const out: Record<string, any>[] = [];
+  for (const r of rows) {
+    if (r.member_visible === true || (await readsOwnProject(event, orgId, r.user_created, userId))) out.push(r);
+  }
+  return out;
 }
 
 /** The fields /api/org/projects-timeline reads, as dotted paths. */

@@ -1,5 +1,5 @@
 import { readItems } from "@directus/sdk";
-import { projectListSpecs, projectRowsWithAccess } from "#core/server/utils/project-reads";
+import { ownListRows, projectListSpecs, projectRowsWithAccess } from "#core/server/utils/project-reads";
 import { residentRows } from "#core/shared/projects/phases";
 
 /**
@@ -8,6 +8,7 @@ import { residentRows } from "#core/shared/projects/phases";
  *     including budget fields.
  *   - Members see only member_visible projects, budget fields stripped, and
  *     nothing of a hidden phase or parent (core/shared/projects/phases.ts).
+ *     A board seat is also listed the hidden ones they made, the same way.
  * Optional filters: status, team, parent ("none" = top-level only).
  */
 export default defineEventHandler(async (event) => {
@@ -16,16 +17,18 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
 
   // Signed out is refused before anything is read.
-  await requireAuthenticatedUser(event);
+  const { userId } = await requireAuthenticatedUser(event);
+  const withoutMaker = (r: Record<string, any>) => stripBudgetFields(r, ["user_created"]);
 
   // The list (both ways: every project, and the member-visible ones) and the
   // caller's standing, in one request (project-reads.ts). The access check
   // decides which list comes back, and a refused caller gets neither.
-  const batched = await projectRowsWithAccess(event, orgId, projectListSpecs(orgId, query));
+  const batched = await projectRowsWithAccess(event, orgId, projectListSpecs(orgId, query, userId));
   if (batched) {
     const { access, rows } = batched;
-    if (access.elevated) return rows.pr_all;
-    return residentRows(rows.pr_visible, query.parent).map((r) => stripBudgetFields(r, PROJECT_BUDGET_FIELDS));
+    if (access.elevated) return (rows.pr_all as Record<string, any>[]).map(withoutMaker);
+    const shown = await ownListRows(event, orgId, rows.pr_visible, userId);
+    return residentRows(shown, query.parent).map((r) => stripBudgetFields(r, [...PROJECT_BUDGET_FIELDS, "user_created"]));
   }
 
   // The batch failed: read as before.
@@ -37,7 +40,7 @@ export default defineEventHandler(async (event) => {
   if (query.team) filter.team = { _eq: String(query.team) };
   if (query.parent === "none" && access.elevated) filter.parent_project = { _null: true };
   else if (query.parent && query.parent !== "none") filter.parent_project = { _eq: String(query.parent) };
-  if (!access.elevated) filter.member_visible = { _eq: true };
+  if (!access.elevated) filter._or = [{ member_visible: { _eq: true } }, { user_created: { _eq: userId } }];
 
   const rows = await directus.request(
     readItems("hoa_projects", {
@@ -49,7 +52,7 @@ export default defineEventHandler(async (event) => {
         { parent_project: ["id", "title", "member_visible"] },
         { parent_event: ["id", "title", { project: ["id", "member_visible"] }] },
         "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
-        "budget_amount", "actual_spend", "sort", "date_created", "date_updated",
+        "budget_amount", "actual_spend", "sort", "date_created", "date_updated", "user_created",
         { assigned_to: [{ directus_users_id: ["id", "first_name", "last_name", "avatar"] }] },
         { events: ["id", "status", "is_milestone", "event_date"] },
         { children: ["id", "title", "status", "member_visible"] },
@@ -62,6 +65,7 @@ export default defineEventHandler(async (event) => {
   );
 
   const list = (rows || []) as Record<string, any>[];
-  if (access.elevated) return list;
-  return residentRows(list, query.parent).map((r) => stripBudgetFields(r, PROJECT_BUDGET_FIELDS));
+  if (access.elevated) return list.map(withoutMaker);
+  const shown = await ownListRows(event, orgId, list, userId);
+  return residentRows(shown, query.parent).map((r) => stripBudgetFields(r, [...PROJECT_BUDGET_FIELDS, "user_created"]));
 });
