@@ -83,7 +83,7 @@ home still owes to what it paid, shows the two together as a share of the projec
 10% away from its share. A home's share is its voting percentage (`hoa_units.voting_weight`), or one each until every
 home has one. Opening a home shows its invoices and payments. What a home owes is typed in **Edit
 What Homes Owe** (`PUT /api/org/projects/:id/home-owed`, `project_home_owed`, `pnpm add:project-home-owed`) for one
-day; payments after that day come off by themselves. It changes no balance and is never sent to an owner.
+day (the record was added to the live database 2027-01-01); payments after that day come off by themselves. It changes no balance and is never sent to an owner.
 
 A phase's page is today's page with a link back to its project. The projects list shows the project
 once, with "9 phases, 4 done".

@@ -5294,6 +5294,25 @@ export interface PhoneLine {
 	date_updated?: string | null;
 }
 
+export interface ProjectHomeOwed {
+	/** @primaryKey */
+	id: string;
+	/** @description The community. @required */
+	organization: HoaOrganization | string;
+	/** @description The project. @required */
+	project: HoaProject | string;
+	/** @description The home. @required */
+	unit: HoaUnit | string;
+	/** @description What it still owed on that day, in dollars. */
+	owed?: number;
+	/** @description The day that was true. */
+	owed_on?: string;
+	user_created?: DirectusUser | string | null;
+	date_created?: string | null;
+	user_updated?: DirectusUser | string | null;
+	date_updated?: string | null;
+}
+
 export interface ProjectPayment {
 	/** @primaryKey */
 	id: string;
@@ -6582,6 +6601,7 @@ export interface Schema {
 	phone_calls: PhoneCall[];
 	phone_directory_entries: PhoneDirectoryEntry[];
 	phone_lines: PhoneLine[];
+	project_home_owed: ProjectHomeOwed[];
 	project_payments: ProjectPayment[];
 	push_subscriptions: PushSubscription[];
 	quickbooks_account_map: QuickbooksAccountMap[];
@@ -6823,6 +6843,7 @@ export enum CollectionNames {
 	phone_calls = 'phone_calls',
 	phone_directory_entries = 'phone_directory_entries',
 	phone_lines = 'phone_lines',
+	project_home_owed = 'project_home_owed',
 	project_payments = 'project_payments',
 	push_subscriptions = 'push_subscriptions',
 	quickbooks_account_map = 'quickbooks_account_map',
