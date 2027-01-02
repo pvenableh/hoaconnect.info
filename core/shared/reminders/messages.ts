@@ -66,6 +66,25 @@ interface Copy {
   ctaLabel: string;
 }
 
+/** What a project date says before it, on it, and the day after it while still open. */
+function projectSentences(kind: string, step: string, date: string): [string, string, string] {
+  const late = `${step} was due on ${date} and is not marked done.`;
+  switch (kind) {
+    case "start":
+      return [`Work starts on ${date}: ${step}.`, `Work starts today: ${step}.`, late];
+    case "payment":
+      return [`A payment is due on ${date}: ${step}.`, `A payment is due today: ${step}.`, late];
+    case "finish":
+      return [`Work ends on ${date}: ${step}.`, `Work ends today: ${step}.`, late];
+    case "warranty":
+      return [`A warranty ends on ${date}: ${step}.`, `A warranty ends today: ${step}.`, `A warranty ended on ${date}: ${step}.`];
+    case "notice":
+      return [`The last day to give notice is ${date}: ${step}.`, `Today is the last day to give notice: ${step}.`, `The last day to give notice was ${date}: ${step}.`];
+    default:
+      return [`${step} is due on ${date}.`, `${step} is due today.`, late];
+  }
+}
+
 function defaultCopy(rule: ReminderRule, stage: ReminderStage, v: Record<string, string>): Copy {
   switch (rule) {
     case "dues": {
@@ -280,6 +299,18 @@ function defaultCopy(rule: ReminderRule, stage: ReminderStage, v: Record<string,
         heading: `Give notice by ${v.notice_by}`,
         intro: `${renews} To stop it, give written notice by ${v.notice_by}.`,
         ...to,
+      };
+    }
+    case "project": {
+      const [before, due, late] = projectSentences(v.kind ?? "", v.step!, v.date!);
+      const line = stage === "late" ? late : stage === "due" ? due : before;
+      return {
+        subject: stage === "late" ? `${v.project}: ${v.step} is not marked done` : stage === "due" ? `${v.project}: ${v.step} is today` : `${v.project}: ${v.step} on ${v.date}`,
+        message: line,
+        heading: stage === "late" ? "Not marked done yet" : stage === "due" ? "Today" : `Coming up ${v.date}`,
+        intro: `A date on ${q(v.project!)}. ${line}`,
+        path: v.path || "/",
+        ctaLabel: "Open project",
       };
     }
     case "coverage":

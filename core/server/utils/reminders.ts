@@ -28,6 +28,7 @@
  */
 import { paymentOptionsOn } from "./payment-options";
 import { contractAlertsReady, readContracts } from "./contract-alerts";
+import { projectDatesReady, readProjectSteps } from "./project-dates";
 import { VENDOR_END_FIELDS, vendorEndsOn } from "#core/shared/vendors/contract-end";
 import * as sdk from "@directus/sdk";
 import { fromAbsolute, toCalendarDate } from "@internationalized/date";
@@ -722,7 +723,7 @@ function duesCharge(
  * field that doesn't exist) and treats the log as empty. It has no log to
  * write to, and the route never sends through it.
  */
-export function directusReminderStore(directus: DirectusLike, opts: { provisioned?: boolean; contractsReady?: () => boolean } = {}): ReminderStore {
+export function directusReminderStore(directus: DirectusLike, opts: { provisioned?: boolean; contractsReady?: () => boolean; projectDatesReady?: () => boolean } = {}): ReminderStore {
   const provisioned = opts.provisioned !== false;
   const read = async <T = any>(collection: string, query: Record<string, unknown>): Promise<T[]> =>
     ((await directus.request(readItems(collection, { limit: -1, ...query }))) as T[]) ?? [];
@@ -979,8 +980,16 @@ export function directusReminderStore(directus: DirectusLike, opts: { provisione
         );
       }
 
-      // The coverage rule reads them too: it stays quiet about a date a contract alert tells.
-      if ((want.has("contract") || (want.has("coverage") && settings.rules.contract.enabled)) && (opts.contractsReady ?? contractAlertsReady)()) {
+      if (want.has("project") && (opts.projectDatesReady ?? projectDatesReady)()) {
+        tasks.push(
+          (async () => {
+            snap.projectSteps = await readProjectSteps(read, org.id, asOf, isoDay(asOf, tz, settings.rules.project.days + 1));
+          })()
+        );
+      }
+
+      // The coverage and project rules read them too: each stays quiet about a date a contract alert tells.
+      if ((want.has("contract") || ((want.has("coverage") || want.has("project")) && settings.rules.contract.enabled)) && (opts.contractsReady ?? contractAlertsReady)()) {
         tasks.push(
           (async () => {
             snap.contracts = await readContracts(read, org.id, asOf);

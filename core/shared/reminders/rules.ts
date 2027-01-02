@@ -36,6 +36,7 @@
  */
 import { fromAbsolute, parseDate, toCalendarDate, type CalendarDate } from "@internationalized/date";
 import { contractState, fullDay, sameEnd, type ContractTerms } from "../vendors/contract-alerts";
+import { stepSpan } from "../projects/steps";
 import type { NotificationCategory } from "../notifications/preferences";
 import {
   QUIET_FROM_HOUR,
@@ -197,6 +198,26 @@ export interface ContractInput extends ContractTerms {
   otherUserIds: string[];
 }
 
+/** A project step with Remind on (docs/reminders.md, "Project dates"). */
+export interface ProjectStepInput {
+  id: string;
+  title: string;
+  status: string | null;
+  eventDate: string | null;
+  endDate: string | null;
+  durationDays: number | null;
+  /** start | payment | milestone | finish | warranty | notice. */
+  kind: string | null;
+  /** The paper it came from (`vendor_records` id). */
+  recordId: string | null;
+  projectId: string;
+  project: string;
+  projectStatus: string | null;
+  /** The chosen person, else the assignee, else the project's people; admins always. */
+  userIds: string[];
+  adminUserIds: string[];
+}
+
 export interface AckNoticeInput {
   id: string;
   title: string;
@@ -234,6 +255,8 @@ export interface ReminderSnapshot {
   vendors: VendorInput[];
   /** Optional so snapshots built before this rule existed still type-check. */
   contracts?: ContractInput[];
+  /** Optional for the same reason as `contracts`. */
+  projectSteps?: ProjectStepInput[];
   /** Optional so snapshots built before this rule existed still type-check. */
   notices?: AckNoticeInput[];
   /** Optional for the same reason as `notices`. */
@@ -751,6 +774,48 @@ function contracts(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
   }
 }
 
+/** A project's own dates: before, on the day, and once the day after while the step is not done. */
+function projectDates(snap: ReminderSnapshot, clock: ReminderClock, emit: Emit) {
+  if (!clock.awake) return;
+  const lead = snap.settings.rules.project.days;
+  const today = clock.today.toString();
+  const contractCfg = snap.settings.rules.contract;
+  // A last-day-to-give-notice step stays quiet when the contract rule tells the same paper and day.
+  const contracts = contractCfg.enabled && contractCfg.stages.closing !== false ? (snap.contracts ?? []) : [];
+  for (const s of snap.projectSteps ?? []) {
+    if (s.status === "completed" || s.status === "archived") continue;
+    if (s.projectStatus !== "planning" && s.projectStatus !== "active") continue;
+    const span = stepSpan({ id: s.id, event_date: s.eventDate, end_date: s.endDate, duration_days: s.durationDays });
+    if (!span) continue;
+    const start = parseDate(span.start);
+    const end = parseDate(span.end);
+    const until = daysBetween(clock.today, start);
+    const stage = until >= 1 && until <= lead ? "before" : until === 0 ? "due" : daysBetween(end, clock.today) === 1 ? "late" : null;
+    if (!stage) continue;
+    if (s.kind === "notice" && contracts.some((c) => c.id === s.recordId && contractState(c, today)?.noticeBy === span.start)) continue;
+    const day = stage === "late" ? end : start;
+    const admins = new Set(s.adminUserIds);
+    for (const member of new Set(s.userIds)) {
+      emit({
+        rule: "project",
+        stage,
+        // A moved date is a new reminder.
+        anchor: dayAnchor(day),
+        entity: { collection: "hoa_project_events", id: s.id },
+        member,
+        audience: admins.has(member) ? "admin" : "member",
+        template: "notice",
+        vars: { project: s.project, step: s.title, date: formatDay(day), kind: s.kind ?? "", path: `/projects/${s.projectId}` },
+        urgency: stage === "before" ? "low" : "normal",
+        channels: ALL,
+        essential: false,
+        category: "task",
+        group: `project:${s.id}:${stage}`,
+      });
+    }
+  }
+}
+
 /** Days after a notice goes out that a still-owing member is nudged, and how long that nudge stays due. */
 export const ACK_NUDGE_AFTER_DAYS = 3;
 export const ACK_NUDGE_SPAN_DAYS = 3;
@@ -884,6 +949,7 @@ export function evaluateReminders(
   polls(snap, clock, emit);
   coverage(snap, clock, emit);
   contracts(snap, clock, emit);
+  projectDates(snap, clock, emit);
   acknowledgments(snap, clock, emit);
   forms(snap, clock, emit);
   return [...out.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));

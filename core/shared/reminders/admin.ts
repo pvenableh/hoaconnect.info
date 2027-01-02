@@ -27,7 +27,7 @@ import {
 } from "./settings";
 
 /** Rules whose `days` the board can change (the others have fixed windows). */
-export const RULES_WITH_DAYS: readonly ReminderRule[] = ["dues", "violation", "coverage", "contract", "request", "acknowledgment", "form"];
+export const RULES_WITH_DAYS: readonly ReminderRule[] = ["dues", "violation", "coverage", "contract", "project", "request", "acknowledgment", "form"];
 const DAYS_MAX = 60;
 
 export interface RuleGuide {
@@ -87,6 +87,12 @@ export const RULE_GUIDE: Record<ReminderRule, RuleGuide> = {
       ends: "60 days before one ends",
     },
   },
+  project: {
+    summary: "Dates on a project step with Remind on, while the project is planning or active. The person chosen on the step, else whoever it is assigned to, else the project's people; admins always. Email, bell and push.",
+    daysLabel: "Days before the date",
+    tokens: ["project", "step", "date"],
+    stages: { before: "Before the date", due: "On the date", late: "The day after, if it is not done" },
+  },
   acknowledgment: {
     summary: "Members a notice is for who haven't acknowledged it: a nudge a few days after it goes out, and again just before its due date. Email, bell and push.",
     daysLabel: "Days before the due date",
@@ -110,6 +116,7 @@ const RULE_NOUN: Record<ReminderRule, string> = {
   poll: "poll",
   coverage: "vendor coverage",
   contract: "vendor contract",
+  project: "project date",
   acknowledgment: "acknowledgment",
   form: "form to sign",
 };

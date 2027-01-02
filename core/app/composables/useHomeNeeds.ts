@@ -15,6 +15,7 @@ import {
   fromAcknowledgments,
   fromApprovals,
   fromContracts,
+  fromProjectDates,
   fromForms,
   fromManagerQueue,
   fromSetupIssues,
@@ -56,6 +57,7 @@ const LABEL: Record<NeedSourceKey, string> = {
   "ack-tracking": "acknowledgments",
   "form-tracking": "forms",
   contracts: "vendor contracts",
+  "project-dates": "project dates",
   "delegated-queue": "the queue",
   proposals: "your assistant",
   "my-tasks": "your tasks",
@@ -75,7 +77,7 @@ export function useHomeNeeds(who: MaybeRefOrGetter<HomeNeedsWho>) {
     if (key === "setup-health" || key === "decide-do") return "admin" as const;
     if (key === "delegated-queue") return "manager" as const;
     if (key === "my-tasks" || key === "area-queue") return "team" as const;
-    if (key === "approvals" || key === "ack-tracking" || key === "form-tracking" || key === "contracts" || key === "proposals")
+    if (key === "approvals" || key === "ack-tracking" || key === "form-tracking" || key === "contracts" || key === "project-dates" || key === "proposals")
       return r.includes("admin") ? ("admin" as const) : r.includes("board") ? ("board" as const) : ("manager" as const);
     return residencyHat.value;
   };
@@ -160,6 +162,11 @@ export function useHomeNeeds(who: MaybeRefOrGetter<HomeNeedsWho>) {
         if (!isEnabled("vendors") || !w.value.capabilities.includes("money:read")) return [];
         const res = await $fetch<{ contracts: Parameters<typeof fromContracts>[0] }>("/api/org/vendors/contracts-due", { query: q() });
         return fromContracts(res.contracts ?? [], hat, now());
+      }
+      case "project-dates": {
+        if (!isEnabled("projects") || !w.value.capabilities.includes("money:read")) return [];
+        const res = await $fetch<{ dates: Parameters<typeof fromProjectDates>[0] }>("/api/org/projects/dates-due", { query: q() });
+        return fromProjectDates(res.dates ?? [], hat, now());
       }
       case "delegated-queue": {
         const ctx = w.value.roleContext;

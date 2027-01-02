@@ -32,7 +32,7 @@ const watched = (orgId: string) => ({
 });
 const WATCHED_FIELDS = ["id", "title", "ends_on", ...CONTRACT_FIELDS, "vendor.id", "vendor.company", "vendor.name", "vendor.status"];
 
-const termsOf = (r: any): ContractTerms => ({
+export const termsOf = (r: any): ContractTerms => ({
   endsOn: day(r.ends_on),
   renewal: isRenewal(r.renewal) ? r.renewal : "unknown",
   renewsMonths: r.renews_months ?? null,

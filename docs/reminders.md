@@ -28,7 +28,18 @@ All times are on the community's clock (`hoa_organizations.timezone`, default
 | poll | closing | the last 24 h before `closes_at` | audience minus voters | same |
 | poll | closed | 48 h after `closes_at` | the whole audience, with the result | same |
 | contract | soon / opens / closing / missed / ends | before a vendor's contract renews or ends, counted from its notice days ([spec-contract-alerts.md](spec-contract-alerts.md)) | admins and the board; managers, its project's people and the person named on it get only the vendor's name | bell · push · email |
+| project | before / due / late | 7 days before a project step's date, on the day, and the day after while it is not done | the person chosen on the step (`remind_to`), else its assignee, else the project's people; admins always | bell · push · email |
 | coverage | before / expired | 30 days before the vendor's contract end (`contract_end`, else the older `active_until`); the 7 days after; quiet when a contract alert tells the same day | admins | bell |
+
+**Project dates.** Only steps with Remind on (`hoa_project_events.remind`), in a
+project that is Planning or Active, with the projects module on. The lead time of
+`before` can be changed. A moved date is a new anchor and is reminded again; a
+rule turned on sends nothing for dates already more than a day past. A
+"last day to give notice" step (`kind_hint: notice`) stays quiet when the
+`contract` rule is on and covers the same paper and day. Nothing is worked out
+until `pnpm add:contract-to-project` has been applied. The board's home shows the
+same steps for the next 14 days and the late ones, whether or not the rule is on
+(`GET /api/org/projects/dates-due`).
 
 **Essential** email ignores the member's category opt-out; the master email
 switch and a bounced address still stop it, and the footer says it can't be

@@ -56,7 +56,7 @@ describe("home role config", () => {
   });
 
   it("pins the admin's sources: billing and setup first, then approvals, Decide and Do, tracking", () => {
-    expect(homeFor(ctx({ admin: true })).sources).toEqual(["setup-health", "approvals", "decide-do", "ack-tracking", "form-tracking", "contracts"]);
+    expect(homeFor(ctx({ admin: true })).sources).toEqual(["setup-health", "approvals", "decide-do", "ack-tracking", "form-tracking", "contracts", "project-dates"]);
   });
 
   it("two hats: every pair gets both sets of sources, deduped, higher priority first", () => {
@@ -74,7 +74,7 @@ describe("home role config", () => {
   it("an owner on the board gets one stack over both hats' sources, and New request", () => {
     const bands = homeFor(ctx({ residency: "owner", board: true }));
     expect(bands.roles).toEqual(["board", "owner"]);
-    expect(bands.sources).toEqual(["approvals", "ack-tracking", "form-tracking", "contracts", "proposals", "up-next", "notices", "forms-to-sign"]);
+    expect(bands.sources).toEqual(["approvals", "ack-tracking", "form-tracking", "contracts", "project-dates", "proposals", "up-next", "notices", "forms-to-sign"]);
     expect(bands.header).toBe("new-request");
   });
 

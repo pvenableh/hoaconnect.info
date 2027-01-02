@@ -22,11 +22,11 @@
  * once, each send is not a new approval). Nothing goes out on deploy.
  *
  * A stage missing from `stages` is on; `days` is the lead time of the `before`
- * stage (dues 7, violation 3, coverage 30), of a contract's `closing` stage (14) or, for requests, the quiet days
+ * stage (dues 7, violation 3, coverage 30), of a contract's `closing` stage (14), of a project date's `before` (7) or, for requests, the quiet days
  * before the assignee is nudged (7).
  */
 
-export const REMINDER_RULES = ["dues", "meeting", "request", "violation", "poll", "coverage", "contract", "acknowledgment", "form"] as const;
+export const REMINDER_RULES = ["dues", "meeting", "request", "violation", "poll", "coverage", "contract", "project", "acknowledgment", "form"] as const;
 export type ReminderRule = (typeof REMINDER_RULES)[number];
 
 export const RULE_STAGES = {
@@ -37,6 +37,7 @@ export const RULE_STAGES = {
   poll: ["opened", "closing", "closed"],
   coverage: ["before", "expired"],
   contract: ["soon", "opens", "closing", "missed", "ends"],
+  project: ["before", "due", "late"],
   acknowledgment: ["nudge", "before"],
   form: ["nudge", "before"],
 } as const satisfies Record<ReminderRule, readonly string[]>;
@@ -50,6 +51,7 @@ export const RULE_LABELS: Record<ReminderRule, string> = {
   poll: "Decisions",
   coverage: "Vendor coverage",
   contract: "Vendor contracts",
+  project: "Project dates",
   acknowledgment: "Notice acknowledgments",
   form: "Forms to sign",
 };
@@ -70,6 +72,7 @@ export const DEFAULT_DAYS: Record<ReminderRule, number> = {
   poll: 1,
   coverage: 30,
   contract: 14,
+  project: 7,
   acknowledgment: 2,
   form: 2,
 };

@@ -284,6 +284,39 @@ export function fromContracts(rows: readonly ContractDueLike[], hat: HomeRole, n
   }));
 }
 
+/* ---- Admin / board: project dates coming up or late -------------------- */
+
+export interface ProjectDateLike {
+  id: string;
+  projectId: string;
+  project: string;
+  title: string;
+  kind: string | null;
+  /** The step's first day, or for a late one its last. */
+  date: string;
+  late: boolean;
+}
+
+const PROJECT_VERBS: Record<string, string> = { start: "Starts", payment: "Pay by", finish: "Ends", warranty: "Warranty ends", notice: "Give notice by" };
+
+/** Late ones and those within a few days are tier 1. It opens the project. */
+export function fromProjectDates(rows: readonly ProjectDateLike[], hat: HomeRole, now: Date): NeedItem[] {
+  return rows.map((r) => ({
+    key: `project-date:${r.id}`,
+    source: "project-date",
+    hat,
+    tier: r.late ? (1 as const) : dueTier(r.date, now),
+    due: r.date,
+    eyebrow: dueEyebrow(r.date, now, PROJECT_VERBS[r.kind ?? ""] ?? "Due"),
+    title: `${r.project}: ${r.title}`,
+    detail: r.late ? "Not marked done" : null,
+    verb: { label: "Open project", kind: "link" as const },
+    snoozable: true,
+    route: `/projects/${r.projectId}`,
+    ref: r,
+  }));
+}
+
 /* ---- Team: my tasks, my area's queue ----------------------------------- */
 
 export function fromTasks(tasks: readonly (HomeTask & { area?: string | null })[], hat: HomeRole, now: Date): NeedItem[] {
