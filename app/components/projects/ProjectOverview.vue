@@ -136,6 +136,7 @@ const files = computed(() => {
     <ProjectsProjectStory :project="project" v-model:layout="layout" :class="across ? ['min-w-0 lg:col-span-2', rowAt.next] : ['min-w-0 lg:col-start-1', under, spend.length > 1 ? '' : 'lg:row-span-2']" @open="(step: string | null, phase?: string) => emit('open-step', step, phase)" />
 
     <div :class="across ? ['gap-4 space-y-3 lg:col-span-2 lg:columns-2 lg:space-y-4 [&>*]:break-inside-avoid', rowAt.last] : ['space-y-3 lg:col-start-2 lg:space-y-4', rowAt.next]">
+      <ProjectsHomeCosts :project-id="String(project.id)" :org-id="orgId" />
       <section v-if="kinds.length" class="ios-card p-4 lg:p-5" aria-labelledby="project-kinds" data-testid="project-kinds">
         <h2 id="project-kinds" class="type-card">Events</h2>
         <ul class="mt-3 space-y-2">

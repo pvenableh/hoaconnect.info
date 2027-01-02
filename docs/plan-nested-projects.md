@@ -67,6 +67,15 @@ Faults found first, fixed with step A:
    what is still owed, since owners pay the loan back; the total borrowed is what is owed plus what was repaid.
 5. What Happened: every phase's steps in one story, each marked with its phase, filtered by phase.
 
+### 4.5 What it cost each home
+
+Built 2027-01-01 (`core/shared/projects/home-costs.ts`, `GET /api/org/projects/:id/home-costs`). A home's cost is
+what was paid into the project's funds for it; its percentage is that out of what the whole project has cost. An
+owner sees **What It Cost You** on the project: their own homes only, only what was paid while they owned it, and
+nothing until every month of those payments is shared in Past Years. Whoever reads the books sees **Cost by Home**,
+with what keeps owners from seeing theirs. An owner is not sent the project's total, though amount and percentage
+together give it away.
+
 A phase's page is today's page with a link back to its project. The projects list shows the project
 once, with "9 phases, 4 done".
 

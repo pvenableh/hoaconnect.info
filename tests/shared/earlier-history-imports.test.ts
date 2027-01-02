@@ -61,7 +61,7 @@ function reachers(): Set<string> {
   return reached;
 }
 
-/** The only places allowed to read it: its routes, the board's Owners part, the owner's section. */
+/** The only places allowed to read it: its routes, the board's Owners part, the owner's section, and what a project cost a home (shown only, by the same sharing rules). */
 const ALLOWED = [
   /^core\/server\/api\/org\/my-account\/earlier-history\//,
   /^core\/server\/api\/org\/past-books\/years\/\[year\]\/(share|unshare|owners|owner-view|owned-before)\.(post|get)$/,
@@ -69,6 +69,10 @@ const ALLOWED = [
   /^core\/server\/api\/org\/past-books\/reference\//,
   /^app\/components\/PastBooks\/(Owners|ReferenceSheet)$/,
   /^app\/components\/Payment\/(EarlierHistory|EarlierYear)$/,
+  /^core\/server\/api\/org\/projects\/\[id\]\/home-costs\.get$/,
+  /^core\/server\/utils\/project-home-costs$/,
+  /^core\/shared\/projects\/home-costs$/,
+  /^app\/components\/projects\/HomeCosts$/,
 ];
 
 describe("Earlier history is read by its own screens only", () => {

@@ -26,7 +26,7 @@ const pay = (id: string, amount: number, label: string) => ({ id, date: "2023-01
 const open = (project: object, canConnect = true) =>
   mount(ProjectOverview, {
     props: { orgId: "o1", canConnect, project: { id: "p1", title: "Roof", budget_amount: 100, payments_ready: true, payments: [], ...project } as any },
-    global: { stubs: { ActionButton: button, AppButton: button, Icon: true, NuxtLink: true, ProjectsProjectStory: true, ProjectsVendorChips: true, ProjectsConnectPaymentSheet: true, ProjectsProjectFigures: true, ProjectsProjectFunding: true, ProjectsSpendChart: true } },
+    global: { stubs: { ActionButton: button, AppButton: button, Icon: true, NuxtLink: true, ProjectsProjectStory: true, ProjectsVendorChips: true, ProjectsConnectPaymentSheet: true, ProjectsProjectFigures: true, ProjectsProjectFunding: true, ProjectsHomeCosts: true, ProjectsSpendChart: true } },
   });
 const cost = (w: ReturnType<typeof open>) => w.get('[data-testid="project-cost"]').text();
 

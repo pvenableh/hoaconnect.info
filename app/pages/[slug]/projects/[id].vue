@@ -116,6 +116,8 @@ function stepMeta(s: Step<ProjectEventRow>): string {
           </AppGroupedField>
         </AppGroupedList>
 
+        <ProjectsHomeCosts v-if="selectedOrgId" :project-id="String(project.id)" :org-id="selectedOrgId" />
+
         <section v-if="phases.length" class="space-y-2" aria-labelledby="project-phases" data-testid="project-phases">
           <h2 id="project-phases" class="type-meta px-4">Phases</h2>
           <AppGroupedList as="ul">
