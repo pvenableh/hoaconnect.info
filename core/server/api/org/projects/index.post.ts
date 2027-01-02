@@ -1,4 +1,5 @@
 import { createProject } from "#core/server/utils/project-create";
+import { requirePhaseParent } from "#core/server/utils/project-phases";
 
 /**
  * Create a project. Admin / PM-projects may create any; a team LEAD may
@@ -20,6 +21,8 @@ export default defineEventHandler(async (event) => {
     if (!team || !access.leadTeamIds.includes(team)) {
       throw createError({ statusCode: 403, message: "Not authorized to create projects" });
     }
+    // A phase changes its project's totals, so a lead adds one only to a project they run.
+    if (body.parent_project) await requirePhaseParent(orgId, String(body.parent_project), null, access);
   }
 
   return createProject(orgId, { ...body, title, team }, access.userId);

@@ -28,7 +28,7 @@ export default defineEventHandler(async (event) => {
         { assigned_to: ["id", "first_name", "last_name", "avatar"] },
         { depends_on: ["id", "title"] },
         { tasks: ["id", "status", "title"] },
-        { spawned_projects: ["id", "title", "status"] },
+        { spawned_projects: ["id", "title", "status", "member_visible"] },
         { files: ["id", { directus_files_id: ["id", "filename_download"] }] },
         ...(liveFieldsOf("hoa_project_events", ["meeting"]) as "meeting"[]),
       ],
@@ -40,5 +40,6 @@ export default defineEventHandler(async (event) => {
   const list = (rows || []) as Record<string, any>[];
   if (access.elevated) return list;
   // Members never see cost, the approver's note, or the live link expiry.
-  return list.map((r) => stripBudgetFields(r, [...EVENT_BUDGET_FIELDS, "approval_note", "approval_token_expires", "files", "meeting"]));
+  // Nor is a hidden follow-up project named.
+  return list.map((r) => stripBudgetFields({ ...r, spawned_projects: (r.spawned_projects ?? []).filter((p: any) => p?.member_visible === true).map((p: any) => ({ id: p.id, title: p.title, status: p.status })) }, [...EVENT_BUDGET_FIELDS, "approval_note", "approval_token_expires", "files", "meeting"]));
 });

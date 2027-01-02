@@ -136,6 +136,20 @@ describe("projects/index", () => {
 });
 
 describe("projects/[id]", () => {
+  it("lists the phases it is sent and leads back to its project, with no section when there are none", async () => {
+    const bare = await mountPage(ProjectRecord);
+    expect(bare.find("[data-testid=project-phases]").exists()).toBe(false);
+    Object.assign(project, { children: [{ id: "f1", title: "Windows", status: "completed" }, { id: "f2", title: "Dropped", status: "archived" }], parent_project: { id: "whole", title: "Big Repair" } });
+    try {
+      const w = await mountPage(ProjectRecord);
+      expect(w.findAll("[data-testid=project-phases] a").map((a) => a.attributes("href"))).toEqual(["/demo/projects/f1"]);
+      expect(w.get("header").attributes("data-back")).toBe("/demo/projects/whole");
+      expect(w.get("[data-testid=project-phase-of]").text()).toContain("Big Repair");
+    } finally {
+      for (const k of ["children", "parent_project"]) delete (project as Record<string, unknown>)[k];
+    }
+  });
+
   it("has the project's one thread, as a member: no internal notes, no moderation (docs/comment-rules.md)", async () => {
     const w = await mountPage(ProjectRecord);
     const thread = w.get("[data-testid=project-thread] [data-thread]");

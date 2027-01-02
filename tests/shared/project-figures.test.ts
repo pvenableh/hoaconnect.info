@@ -26,6 +26,7 @@ describe("spanWords", () => {
     expect(spanWords("2023-01-01", "2023-01-28")).toBe("4 weeks");
     expect(spanWords("2022-11-29", "2023-05-25")).toBe("6 months");
     expect(spanWords("2020-01-01", "2023-01-01")).toBe("3 years");
+    expect(spanWords("2022-06-21", "2027-01-01")).toBe("4.5 years");
   });
   it("is silent without both days, or when they are the wrong way round", () => {
     expect(spanWords("2023-01-01", null)).toBeNull();

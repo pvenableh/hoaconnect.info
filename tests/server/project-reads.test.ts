@@ -27,6 +27,10 @@ describe("projectListSpecs", () => {
     expect(projectListSpecs(ORG, {}).pr_all.filter).toEqual({ organization: { _eq: ORG } });
   });
 
+  it("residents' parent=none reads every shown project, so a shown phase of a hidden one is not lost", () => {
+    expect(projectListSpecs(ORG, { parent: "none" }).pr_visible.filter).toEqual({ organization: { _eq: ORG }, member_visible: { _eq: true } });
+  });
+
   it("keeps the old read's fields, sort and limit", () => {
     const s = projectListSpecs(ORG, {});
     expect([s.pr_all.sort, s.pr_all.limit]).toEqual([["sort", "-date_updated"], 200]);

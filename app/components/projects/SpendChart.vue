@@ -49,7 +49,7 @@ const shade = computed(() => {
 });
 const stroke = computed(() => (shade.value ? `url(#${fade})` : ink(last.value.total)));
 
-const short = (v: number) => (v >= 1000 ? `$${Math.round(v / 100) / 10}K` : `$${v}`);
+const short = (v: number) => (v >= 1e6 ? `$${Math.round(v / 1e5) / 10}M` : v >= 1000 ? `$${Math.round(v / 100) / 10}K` : `$${v}`);
 /** The first and last month, and those between that have room. */
 const months = computed(() => {
   const end = at(last.value.date);

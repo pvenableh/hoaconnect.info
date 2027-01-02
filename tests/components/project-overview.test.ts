@@ -72,6 +72,17 @@ describe("ProjectOverview", () => {
     expect(one.find('[data-testid="project-spend"]').exists()).toBe(false);
   });
 
+  it("with phases, adds them up and takes a phase's payment off the phase", async () => {
+    const phase = { id: "f1", title: "Windows", status: "active", budget_amount: 50, payments: [{ ...pay("x", 70, "Frames"), date: "2023-02-01" }] };
+    const w = open({ payments: [pay("a", 60, "Permits")], children: [{ id: "f1", title: "Windows", status: "active" }], phases: [phase] });
+    expect(cost(w)).toContain("$130");
+    expect(cost(w)).toContain("$20 left of the $150 budget");
+    expect(w.get('[data-testid="project-payments"]').text()).toContain("Windows");
+    await w.get('[title="Take Frames, $70, off Windows"]').trigger("click");
+    await flushPromises();
+    expect(fetched).toHaveBeenCalledWith("/api/org/projects/f1/payments/x", { method: "DELETE", query: { orgId: "o1" } });
+  });
+
   it("takes a payment off only after a yes", async () => {
     const w = open({ payments: [pay("a", 60, "Roof contract")] });
     confirm.mockResolvedValueOnce(false);

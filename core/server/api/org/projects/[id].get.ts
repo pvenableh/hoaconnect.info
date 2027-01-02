@@ -8,12 +8,15 @@ import { refId } from "#core/shared/ideas/records";
 import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { meetingVisibleTo } from "#core/shared/meetings/audience";
 import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
+import { readPhases } from "#core/server/utils/project-phases";
+import { shownLinks } from "#core/shared/projects/phases";
 import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, projectPaymentsReady, projectPaymentsSpec, rowVendors, rowVendorsSpec } from "#core/server/utils/project-payments";
 
 /**
- * Fetch one project with its events, tasks, attached requests, sub-projects,
+ * Fetch one project with its events, tasks, attached requests, phases,
  * vendors, and assignees. Members only see member_visible projects (budget
- * stripped); elevated callers see everything.
+ * stripped, and nothing that gives away a hidden phase or parent); elevated
+ * callers see everything, with each phase's steps and payments in `phases`.
  *
  * `idea` is the idea it was started from or linked to, `{ id, title }`
  * (docs/spec-ideas.md: "From an idea"): a hidden idea only for whoever runs
@@ -24,8 +27,8 @@ import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, pr
 const PROJECT_FIELDS = [
   "id", "status", "title", "description",
   { team: ["id", "name", "color", "icon"] },
-  { parent_project: ["id", "title"] },
-  { parent_event: ["id", "title"] },
+  { parent_project: ["id", "title", "member_visible"] },
+  { parent_event: ["id", "title", { project: ["id", "member_visible"] }] },
   // The decision it came from (docs/spec-decision-track.md): the page links it and states the board's approval.
   { decision: ["id", "title"] },
   "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
@@ -33,7 +36,7 @@ const PROJECT_FIELDS = [
   { assigned_to: [{ directus_users_id: ["id", "first_name", "last_name", "avatar", "email"] }] },
   { vendors: ["id", "role", { hoa_vendors_id: ["id", "name", "company", "category", "category_other", "phone", "email", "website"] }] },
   { files: ["id", { directus_files_id: ["id", "filename_download", "type", "filesize"] }] },
-  { children: ["id", "title", "status", "due_date"] },
+  { children: ["id", "title", "status", "start_date", "due_date", "completion_date", "member_visible", "sort"] },
   { requests: ["id", "title", "type", "status"] },
   {
     events: [
@@ -160,17 +163,26 @@ export default defineEventHandler(async (event) => {
     project.events = (project.events ?? []).map((e: any) => stripBudgetFields(e, STEP_STAFF_FIELDS));
     // A resident is told who did the work, not how to reach them: the vendor list decides that.
     for (const v of project.vendors ?? []) if (v?.hoa_vendors_id && typeof v.hoa_vendors_id === "object") v.hoa_vendors_id = stripBudgetFields(v.hoa_vendors_id, ["phone", "email", "website", "category_other"]);
-    return stripBudgetFields(project, [...PROJECT_BUDGET_FIELDS, "files"]);
+    return stripBudgetFields(shownLinks(project), [...PROJECT_BUDGET_FIELDS, "files"]);
   }
-  await showStepMeetings(event, orgId, project.events ?? []).catch((e: any) => {
-    console.warn("[projects] meetings not read:", e?.message ?? String(e));
-    for (const s of project!.events ?? []) s.meeting = null;
-  });
   project.payments_ready = projectPaymentsReady();
   // Null, not []: the page must not call a cost that was not read zero.
   const papered = paperedRows(batched?.pr_papers);
   const vendorOf = rowVendors(batched?.pr_vendors);
   project.payments = batched ? (batched.pr_payments ?? []).map((p) => projectPaymentOut(p, papered, vendorOf)) : null;
+  // Null, not []: the page says so, rather than show the project's own part as the whole.
+  const phaseIds = (project.children ?? []).map((c: any) => String(c.id));
+  project.phases = phaseIds.length
+    ? await readPhases(orgId, phaseIds, papered, vendorOf).catch((e: any) => {
+        console.warn("[projects] phases not read:", e?.message ?? String(e));
+        return null;
+      })
+    : [];
+  const steps = [project, ...(project.phases ?? [])].flatMap((p: any) => p.events ?? []);
+  await showStepMeetings(event, orgId, steps).catch((e: any) => {
+    console.warn("[projects] meetings not read:", e?.message ?? String(e));
+    for (const s of steps) s.meeting = null;
+  });
 
   // Budget rollup: Σ of expenses tagged to this project (elevated/board only).
   try {

@@ -7,8 +7,8 @@ import { removeProjectFiles } from "#core/server/utils/project-files";
  * WHAT GOES WITH IT, and why the database can't decide this on its own:
  *
  *   milestones/phases  CASCADE, in the schema. Gone.
- *   sub-projects       SET NULL. Kept, and become top-level projects — a
- *                      sub-project has its own title, budget and team, and is
+ *   phases             SET NULL. Kept, and become top-level projects — a
+ *                      phase has its own title, budget and team, and is
  *                      not a detail of its parent.
  *   attached requests  SET NULL. Kept; a request outlives the project it was
  *                      folded into.

@@ -1,5 +1,6 @@
 import { readItems } from "@directus/sdk";
 import { projectRowsWithAccess, projectTimelineSpecs } from "#core/server/utils/project-reads";
+import { residentRows } from "#core/shared/projects/phases";
 
 /**
  * All projects for an org with the timeline data the org-wide view needs:
@@ -19,7 +20,7 @@ export default defineEventHandler(async (event) => {
   // Both lists and the caller's standing in one request (project-reads.ts);
   // the access check picks the list, and a refused caller gets neither.
   const batched = await projectRowsWithAccess(event, orgId, projectTimelineSpecs(orgId));
-  if (batched) return batched.access.elevated ? batched.rows.pr_all : batched.rows.pr_visible;
+  if (batched) return batched.access.elevated ? batched.rows.pr_all : residentRows(batched.rows.pr_visible);
 
   // The batch failed: read as before.
   const access = await getProjectAccess(event, orgId);
@@ -35,7 +36,8 @@ export default defineEventHandler(async (event) => {
         "id", "status", "title", "color", "icon",
         "start_date", "due_date", "completion_date", "member_visible",
         { team: ["id", "name", "color"] },
-        { parent_event: ["id", "title", { project: ["id"] }] },
+        { parent_project: ["id", "title", "member_visible"] },
+        { parent_event: ["id", "title", { project: ["id", "member_visible"] }] },
         {
           events: [
             "id", "status", "title", "type", "event_date", "end_date",
@@ -48,5 +50,6 @@ export default defineEventHandler(async (event) => {
     })
   );
 
-  return (rows || []) as Record<string, any>[];
+  const list = (rows || []) as Record<string, any>[];
+  return access.elevated ? list : residentRows(list);
 });

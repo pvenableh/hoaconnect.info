@@ -6,6 +6,7 @@
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects } from "#core/app/composables/useProjects";
 import type { Fact } from "~/components/App/header-types";
+import { phaseWords } from "#core/shared/projects/phases";
 import { projectGroups, projectMeta, projectStatusLabel, projectTone } from "#core/shared/projects/resident-view";
 
 definePageMeta({ layout: "auth" });
@@ -72,7 +73,7 @@ const facts = computed<Fact[]>(() => {
               <li v-for="p in g.projects" :key="p.id" data-record-row>
                 <AppGroupedRow
                   :title="p.title || 'Untitled project'"
-                  :meta="projectMeta(p, today) || undefined"
+                  :meta="[phaseWords(p.children), projectMeta(p, today)].filter(Boolean).join(' · ') || undefined"
                   :to="buildOrgPath(`/projects/${p.id}`)"
                   :status="projectTone(p, today)"
                   :status-label="projectStatusLabel(p, today)"

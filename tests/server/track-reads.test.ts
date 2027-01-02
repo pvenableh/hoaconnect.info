@@ -125,6 +125,20 @@ describe("the track on the idea, decision and project pages", () => {
     expect((await readPoll("dec-open")).project).toMatchObject({ id: "proj-hidden" });
   });
 
+  it("names no hidden phase or parent to a member, and sends no phase money", async () => {
+    const row = state.db.hoa_projects!.find((p) => p.id === "proj-shown")!;
+    Object.assign(row, {
+      children: [{ id: "f-open", title: "Windows", status: "active", member_visible: true }, { id: "f-shut", title: "Lawsuit", status: "active", member_visible: false }],
+      parent_project: { id: "whole", title: "Quiet plan", member_visible: false },
+    });
+    as(WHO.tenant);
+    const sent = await getProject(ev({ params: { id: "proj-shown" }, ...at }));
+    expect(sent.children).toEqual([{ id: "f-open", title: "Windows", status: "active" }]);
+    expect(JSON.stringify(sent)).not.toMatch(/Lawsuit|f-shut|Quiet plan|"phases"|"payments"/);
+    as(WHO.admin);
+    expect(JSON.stringify(await getProject(ev({ params: { id: "proj-shown" }, ...at })))).toMatch(/Lawsuit/);
+  });
+
   it("keeps a draft decision from a member", async () => {
     idea("i-anon").project = null;
     as(WHO.tenant);

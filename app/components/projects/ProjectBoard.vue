@@ -6,6 +6,7 @@
 <script setup lang="ts">
 import type { ProjectRow, ProjectStatus } from "#core/app/composables/useProjects";
 import { BOARD_COLUMNS, useProjects } from "#core/app/composables/useProjects";
+import { finishQuestion } from "#core/shared/projects/phases";
 
 const props = defineProps<{ projects: ProjectRow[] }>();
 const emit = defineEmits<{
@@ -14,6 +15,7 @@ const emit = defineEmits<{
 }>();
 
 const { groupByStatus, setStatus } = useProjects();
+const { confirm } = useConfirm();
 
 // Local working copy so a drop reflects instantly (optimistic), reconciled
 // from props whenever the parent refetches.
@@ -53,6 +55,8 @@ async function onDrop(colKey: ProjectStatus) {
     }
   }
   if (!moved || fromKey === colKey) return;
+  const ask = colKey === "completed" ? finishQuestion(moved.children) : null;
+  if (ask && !(await confirm({ ...ask, confirmLabel: "Finish Project" }))) return;
 
   // Optimistic move.
   columns.value[fromKey!] = columns.value[fromKey!].filter((p) => p.id !== id);

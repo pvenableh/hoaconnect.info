@@ -1,15 +1,17 @@
 <!--
-  ProjectForm — create / edit a project. Sub-project + spawn-from-event aware
-  (pass parentProject / parentEvent). Teams come from useTeams. Budget +
+  ProjectForm — create / edit a project, or a phase of `parentProject`, which
+  starts with that project's team and who can see it. Teams come from useTeams. Budget +
   member-visibility are board-only fields.
 -->
 <script setup lang="ts">
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects } from "#core/app/composables/useProjects";
+import { finishQuestion } from "#core/shared/projects/phases";
 
 const props = defineProps<{
   project?: ProjectRow | null;
-  parentProject?: string | null;
+  /** The project this is, or will be, a phase of. */
+  parentProject?: ProjectRow | null;
   parentEvent?: string | null;
 }>();
 
@@ -21,18 +23,24 @@ const emit = defineEmits<{
 const { create, update } = useProjects();
 const { listAllTeams } = useTeams();
 
+const { confirm } = useConfirm();
+
 const isEdit = computed(() => !!props.project?.id);
 const saving = useSaving();
+
+const teamOf = (p?: ProjectRow | null) => (typeof p?.team === "object" ? p?.team?.id : p?.team) || "";
+const word = computed(() => (props.parentProject ? "phase" : "project"));
+const hasPhases = computed(() => !!props.project?.children?.length);
 
 const form = reactive({
   title: props.project?.title || "",
   description: props.project?.description || "",
   status: (props.project?.status as string) || "planning",
-  team: typeof props.project?.team === "object" ? props.project?.team?.id : (props.project?.team as string) || "",
+  team: teamOf(props.project ?? props.parentProject),
   start_date: props.project?.start_date || "",
   due_date: props.project?.due_date || "",
   completion_date: props.project?.completion_date || "",
-  member_visible: props.project?.member_visible ?? false,
+  member_visible: (props.project ?? props.parentProject)?.member_visible ?? false,
   budget_amount: props.project?.budget_amount != null ? String(props.project.budget_amount) : "",
   color: props.project?.color || "",
 });
@@ -55,6 +63,8 @@ const STATUS_OPTS = [
 
 async function submit() {
   if (!form.title.trim()) return;
+  const ask = form.status === "completed" && props.project?.status !== "completed" ? finishQuestion(props.project?.children) : null;
+  if (ask && !(await confirm({ ...ask, confirmLabel: "Finish Project" }))) return;
   await saving.run(async () => {
     const payload: any = {
       title: form.title.trim(),
@@ -69,7 +79,7 @@ async function submit() {
     };
     // Blank: the server writes today for a project just completed.
     if (form.status === "completed" && form.completion_date) payload.completion_date = form.completion_date;
-    if (props.parentProject) payload.parent_project = props.parentProject;
+    if (!isEdit.value && props.parentProject) payload.parent_project = props.parentProject.id;
     if (props.parentEvent) payload.parent_event = props.parentEvent;
 
     const saved = isEdit.value
@@ -88,7 +98,7 @@ async function submit() {
         v-model="form.title"
         type="text"
         required
-        placeholder="e.g. Lobby Renovation"
+        :placeholder="parentProject ? 'e.g. Windows and doors' : 'e.g. Lobby Renovation'"
         class="t-input w-full rounded-xl px-3 py-2"
       />
     </div>
@@ -98,7 +108,7 @@ async function submit() {
       <textarea
         v-model="form.description"
         rows="3"
-        placeholder="What is this project about?"
+        :placeholder="`What is this ${word} about?`"
         class="t-input w-full rounded-xl px-3 py-2 resize-none"
       />
     </div>
@@ -137,10 +147,11 @@ async function submit() {
 
     <div class="grid grid-cols-2 gap-3">
       <div>
-        <label class="block text-sm font-medium t-text-secondary mb-1">Budget (optional)</label>
-        <input v-model="form.budget_amount" type="number" min="0" step="0.01" placeholder="0.00" class="t-input w-full rounded-xl px-3 py-2" />
+        <label for="project-budget" class="block text-sm font-medium t-text-secondary mb-1">{{ hasPhases ? "Budget for shared costs" : "Budget (optional)" }}</label>
+        <input id="project-budget" v-model="form.budget_amount" type="number" min="0" step="0.01" placeholder="0.00" class="t-input w-full rounded-xl px-3 py-2" />
+        <p v-if="hasPhases" class="mt-1 text-xs t-text-muted">What no phase covers, such as permits or an engineer. Each phase's own budget is added to it.</p>
       </div>
-      <div class="flex items-end pb-1">
+      <div class="flex pb-1" :class="hasPhases ? 'items-start pt-8' : 'items-end'">
         <label class="flex items-center gap-2 cursor-pointer">
           <input v-model="form.member_visible" type="checkbox" class="rounded" />
           <span class="text-sm t-text-secondary">Visible to residents</span>
@@ -151,7 +162,7 @@ async function submit() {
     <div class="flex items-center justify-end gap-2 pt-2">
       <AppButton type="button" variant="outline" @click="emit('cancel')">Cancel</AppButton>
       <AppButton type="submit" :saving="saving.is()" :disabled="!form.title.trim()">
-        {{ isEdit ? "Save changes" : "Create project" }}
+        {{ isEdit ? "Save changes" : `Create ${word}` }}
       </AppButton>
     </div>
   </form>

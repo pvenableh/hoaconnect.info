@@ -35,4 +35,13 @@ describe("ProjectStory", () => {
     expect(w.get("ol").attributes("tabindex")).toBe("0");
     expect(w.find('[title="Further along the row"]').exists()).toBe(true);
   });
+
+  it("tells every phase's steps, names the phase, and opens a step where it lives", async () => {
+    const project = { id: "p", title: "Big Repair", status: "completed", events, children: [{ id: "f" }], phases: [{ id: "f", title: "Windows", status: "completed", events: [{ id: "w", title: "Installed", status: "completed", event_date: "2022-02-15" }] }] };
+    const w = mount(ProjectStory, { props: { layout: "list", project: project as never }, global: { stubs: { ActionButton: button, AppButton: button, AppSegmentedControl: true, Select: true, Icon: true, NuxtLink: true } } });
+    expect(titles(w)).toEqual(["Finished", "Installed", "Deposit paid", "Board votes", "Sometime"]);
+    expect(w.findAll('[data-testid="story-step-phase"]').map((x) => x.text())).toEqual(["Windows"]);
+    await w.findAll('[data-testid="story-step"] button')[1]!.trigger("click");
+    expect(w.emitted("open")!.at(-1)).toEqual(["w", "f"]);
+  });
 });

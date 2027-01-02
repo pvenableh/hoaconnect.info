@@ -40,7 +40,7 @@ export function eventsByKind(events: readonly { type?: string | null }[] | null 
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
 }
 
-/** "6 months", "3 weeks", "1 day": how long it ran, both days counted. Null without both or when they are the wrong way round. */
+/** "4.5 years", "6 months", "3 weeks", "1 day": how long it ran, both days counted. Null without both or when they are the wrong way round. */
 export function spanWords(from: string | null | undefined, to: string | null | undefined): string | null {
   const a = Date.parse(String(from ?? "").slice(0, 10));
   const b = Date.parse(String(to ?? "").slice(0, 10));
@@ -51,7 +51,7 @@ export function spanWords(from: string | null | undefined, to: string | null | u
   if (days < 60) return say(Math.round(days / 7), "week");
   const months = Math.round(days / 30.44);
   if (months < 24) return say(months, "month");
-  return say(Math.round(months / 12), "year");
+  return say(Math.round(months / 6) / 2, "year");
 }
 
 /** What each vendor was paid, by vendor id; "" holds what names no vendor. */

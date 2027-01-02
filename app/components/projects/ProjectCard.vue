@@ -8,6 +8,7 @@ import type { ProjectRow } from "#core/app/composables/useProjects";
 import { PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { isProjectOverdue } from "#core/shared/home/team-queue";
+import { phaseWords } from "#core/shared/projects/phases";
 
 const props = defineProps<{
   project: ProjectRow;
@@ -37,7 +38,6 @@ const counts = computed(() => ({
   events: props.project.events?.length || 0,
   tasks: props.project.tasks?.length || 0,
   requests: props.project.requests?.length || 0,
-  children: props.project.children?.length || 0,
 }));
 
 const statusMeta = computed(() => PROJECT_STATUS_META[(props.project.status as string) || "planning"]);
@@ -86,7 +86,7 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
 
     <div class="mt-3 flex items-center justify-between gap-2">
       <!-- counts -->
-      <div class="flex items-center gap-3 text-xs t-text-muted">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs t-text-muted">
         <span v-if="counts.events" class="inline-flex items-center gap-1">
           <Icon name="lucide:flag" class="w-3.5 h-3.5" />{{ counts.events }}
         </span>
@@ -96,8 +96,8 @@ const initials = (u: { id: string; first_name?: string; last_name?: string }) =>
         <span v-if="counts.requests" class="inline-flex items-center gap-1">
           <Icon name="lucide:clipboard-list" class="w-3.5 h-3.5" />{{ counts.requests }}
         </span>
-        <span v-if="counts.children" class="inline-flex items-center gap-1">
-          <Icon name="lucide:git-branch" class="w-3.5 h-3.5" />{{ counts.children }}
+        <span v-if="phaseWords(project.children)" class="inline-flex items-center gap-1" data-testid="project-card-phases">
+          <Icon name="lucide:layers" class="w-3.5 h-3.5" aria-hidden="true" />{{ phaseWords(project.children) }}
         </span>
         <span v-if="fmtDate(project.due_date)" class="inline-flex items-center gap-1" :class="{ 'font-medium text-destructive': overdue }" data-testid="project-card-due">
           <Icon name="lucide:calendar" class="w-3.5 h-3.5" />{{ fmtDate(project.due_date) }}<template v-if="overdue"> · Overdue</template>

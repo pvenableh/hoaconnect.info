@@ -50,6 +50,8 @@ const DB: Record<string, any[]> = {
     { id: "proj-a", organization: ORG, team: "team-a" },
     { id: "proj-a2", organization: ORG, team: null },
     { id: "proj-b", organization: OTHER, team: "team-b" },
+    { id: "whole", organization: ORG, team: "team-a" },
+    { id: "phase", organization: ORG, team: "team-a", parent_project: "whole" },
   ],
   hoa_project_events: [
     { id: "ev-a", organization: ORG, event_date: null, duration_days: null, project: { id: "proj-a", team: "team-a" } },
@@ -165,6 +167,13 @@ describe("POST /api/org/projects", () => {
     });
   });
 
+  it("refuses a phase of a phase, and a lead's phase in a project their team does not run", async () => {
+    await expect(call({ parent_project: "phase" })).rejects.toMatchObject({ statusCode: 409 });
+    vi.stubGlobal("getProjectAccess", async () => ({ ...ACCESS, canWriteAll: false, leadTeamIds: ["team-a"] }));
+    await expect(call({ team: "team-a", parent_project: "proj-a2" })).rejects.toMatchObject({ statusCode: 403 });
+    expect(writes()).toEqual([]);
+  });
+
   it("creates with no links and reads nothing to check them, authored as the caller", async () => {
     await call({});
     // The create, then the author: Directus stamps the token's user on create (create-as.ts).
@@ -206,6 +215,25 @@ describe("PATCH /api/org/projects/:id", () => {
       assigned_to: [{ directus_users_id: "user-a" }],
       vendors: [{ hoa_vendors_id: "ven-a", role: "paving" }],
     });
+  });
+
+  // Two levels, never a loop (docs/plan-nested-projects.md §3).
+  it.each([
+    ["itself", "proj-a", "proj-a", 400],
+    ["a project that is a phase already", "proj-a", "phase", 409],
+    ["another, while it has phases of its own", "whole", "proj-a", 409],
+  ])("refuses to make a project a phase of %s", async (_f, id, parent, statusCode) => {
+    await expect(patchProject({ params: { id }, body: { orgId: ORG, parent_project: parent } })).rejects.toMatchObject({ statusCode });
+    expect(writes()).toEqual([]);
+  });
+
+  it("lets a team lead move a phase only into a project their team runs", async () => {
+    const lead = { ...ACCESS, canWriteAll: false, leadTeamIds: ["team-a"] };
+    vi.stubGlobal("requireProjectsWrite", async () => lead);
+    await expect(call({ parent_project: "proj-a2" })).rejects.toMatchObject({ statusCode: 403 });
+    expect(writes()).toEqual([]);
+    await call({ parent_project: "whole" });
+    expect(writes()[0]!.payload).toEqual({ parent_project: "whole" });
   });
 
   it("still clears every link with null / empty, without checking anything", async () => {

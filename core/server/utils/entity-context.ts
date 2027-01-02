@@ -327,7 +327,19 @@ async function buildProjectContext(orgId: string, id: string): Promise<string | 
   }
   if (p.description) lines.push(`- ${clip(p.description, 220)}`);
 
-  const [events, tasks] = await Promise.all([
+  const [phases, events, tasks] = await Promise.all([
+    tryRead(
+      () =>
+        getTypedDirectus().request(
+          (readItems as any)("hoa_projects", {
+            filter: { parent_project: { _eq: id }, organization: { _eq: orgId } },
+            fields: ["title", "status", "budget_amount"],
+            sort: ["sort", "start_date"],
+            limit: 20,
+          })
+        ) as Promise<any[]>,
+      [] as any[]
+    ),
     tryRead(
       () =>
         getTypedDirectus().request(
@@ -354,6 +366,10 @@ async function buildProjectContext(orgId: string, id: string): Promise<string | 
     ),
   ]);
 
+  if (phases.length) {
+    lines.push("- Made of these phases, each with its own budget; the budget above is only for costs they share [Source: Projects]:");
+    for (const f of phases) lines.push(`  · ${clip(f.title, 60)}${f.status ? ` [${f.status}]` : ""}${f.budget_amount != null ? ` budget ${money(f.budget_amount)}` : ""}`);
+  }
   if (events.length) {
     lines.push("- Milestones/phases [Source: Timeline]:");
     for (const e of events) {

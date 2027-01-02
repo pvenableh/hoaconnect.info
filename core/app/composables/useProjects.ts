@@ -35,7 +35,10 @@ export interface ProjectRow {
   assigned_to?: ProjectAssignee[] | null;
   events?: any[] | null;
   tasks?: any[] | null;
+  /** Its phases (docs/plan-nested-projects.md): name, status and dates. */
   children?: any[] | null;
+  /** GET /:id, elevated only: the phases with their steps and payments; null when they were not read. */
+  phases?: ProjectRow[] | null;
   requests?: any[] | null;
   vendors?: ProjectVendor[] | null;
   files?: any[] | null;

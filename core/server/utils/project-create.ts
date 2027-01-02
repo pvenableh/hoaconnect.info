@@ -11,6 +11,7 @@
  * community's rows, not a dangling pointer.
  */
 import { createAs } from "./create-as";
+import { requirePhaseParent } from "./project-phases";
 
 export interface ProjectInput {
   readonly title: string;
@@ -32,9 +33,7 @@ export interface ProjectInput {
 export async function createProject<T = any>(orgId: string, input: ProjectInput, userId: string | null): Promise<T> {
   const team = input.team ? String(input.team) : null;
   if (team) await requireInOrg("hoa_teams", team, orgId, "Team not found");
-  if (input.parent_project) {
-    await requireInOrg("hoa_projects", String(input.parent_project), orgId, "Project not found");
-  }
+  if (input.parent_project) await requirePhaseParent(orgId, String(input.parent_project), null);
   if (input.parent_event) {
     await requireInOrg("hoa_project_events", String(input.parent_event), orgId, "Milestone not found");
   }

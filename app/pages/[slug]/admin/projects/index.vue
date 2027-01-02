@@ -6,6 +6,7 @@ import { isProjectOverdue } from "#core/shared/home/team-queue";
 import { projectTone } from "#core/shared/projects/resident-view";
 import { viewerDay } from "#core/shared/projects/steps";
 import { longFinished } from "#core/shared/projects/lanes";
+import { phaseWords } from "#core/shared/projects/phases";
 import { listOpensOnTimeline } from "#core/shared/projects/timeline";
 
 // nav-gate: admins, and a manager with the Projects area (the server's
@@ -37,6 +38,7 @@ const statusWord = (p: ProjectRow) => PROJECT_STATUS_META[(p.status as string) |
 const rowMeta = (p: ProjectRow) =>
   [
     statusWord(p),
+    phaseWords(p.children),
     p.due_date ? `Due ${formatCalendarDay(p.due_date, { month: "short", day: "numeric" })}` : null,
     isProjectOverdue(p, today) ? "Overdue" : null,
   ]
@@ -202,7 +204,7 @@ useHead({ bodyAttrs: { class: "" } });
             />
             <div class="flex-1 min-w-0">
               <p class="font-medium t-text truncate">{{ p.title }}</p>
-              <p class="text-xs t-text-muted">{{ statusWord(p) }}</p>
+              <p class="text-xs t-text-muted">{{ [statusWord(p), phaseWords(p.children)].filter(Boolean).join(" · ") }}</p>
             </div>
             <Icon name="lucide:chevron-right" class="w-4 h-4 t-text-muted shrink-0" />
           </button>

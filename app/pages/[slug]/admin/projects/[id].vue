@@ -4,6 +4,7 @@ import { hasTrack } from "#core/shared/track/stage";
 import type { ProjectRow } from "#core/app/composables/useProjects";
 import { useProjects, PROJECT_STATUS_META } from "#core/app/composables/useProjects";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import { finishQuestion, wholeSpan } from "#core/shared/projects/phases";
 
 const { confirm } = useConfirm();
 
@@ -17,7 +18,7 @@ definePageMeta({
 const route = useRoute();
 const { buildOrgPath } = useOrgNavigation();
 const { selectedOrgId } = await useSelectedOrg();
-const { getOne, setStatus, remove } = useProjects();
+const { getOne, setStatus, update, remove } = useProjects();
 
 // A helper working projects is a plain member to Directus: they read the thread
 // as that, with the internal notes through the project's route (as RequestDetail does).
@@ -37,7 +38,9 @@ function pickTab(t: ProjectTab) {
 }
 /** A step pressed on the overview opens in the Timeline tab, which edits it; null adds one. */
 const stepToOpen = ref<{ id: string | null } | null>(null);
-function openStep(id: string | null) {
+function openStep(id: string | null, phaseId?: string) {
+  // A phase's step is edited on the phase's own page.
+  if (phaseId) return navigateTo(buildOrgPath(`/admin/projects/${phaseId}?step=${id}`));
   stepToOpen.value = { id };
   pickTab("timeline");
 }
@@ -62,8 +65,9 @@ const pending = computed(
 watch(
   project,
   (p) => {
-    if (!p || tabPicked.value || route.hash !== "#comments") return;
-    pickTab("discussion");
+    if (!p || tabPicked.value) return;
+    if (route.hash === "#comments") pickTab("discussion");
+    else if (typeof route.query.step === "string") openStep(route.query.step);
   },
   { immediate: true }
 );
@@ -96,13 +100,60 @@ const teamName = computed(() =>
   typeof project.value?.team === "object" ? project.value?.team?.name : null
 );
 
+/** The project this one is a phase of: the way back, and what its totals count in. */
+const parent = computed(() => {
+  const p = project.value?.parent_project;
+  return p && typeof p === "object" ? p : null;
+});
+const addingPhase = ref(false);
+const moveMode = ref<"in" | "into">("in");
+const moving = ref(false);
+function openMove(mode: "in" | "into") {
+  moveMode.value = mode;
+  moving.value = true;
+}
+async function moveOut() {
+  const from = parent.value;
+  if (!from) return;
+  const ok = await confirm({
+    title: `Move it out of ${from.title || "the project"}?`,
+    body: "It becomes a project of its own, and its costs no longer count in that total. Nothing else changes.",
+    confirmLabel: "Move Out",
+  });
+  if (!ok) return;
+  await saving.run("move", async () => {
+    try {
+      await update(projectId.value, { parent_project: null });
+      await refresh();
+    } catch {
+      // update() said why.
+    }
+  });
+}
+function onPhaseAdded() {
+  addingPhase.value = false;
+  refresh();
+}
+const more = computed(() => [
+  { label: "Edit", icon: "lucide:pencil", onSelect: () => (editing.value = true), testid: "project-edit" },
+  ...(parent.value
+    ? [{ label: "Move Out", icon: "lucide:corner-left-up", onSelect: moveOut, testid: "project-move-out" }]
+    : [
+        { label: "Add a Phase", icon: "lucide:layers", onSelect: () => (addingPhase.value = true), testid: "project-add-phase" },
+        { label: "Move a Project In", icon: "lucide:corner-right-down", onSelect: () => openMove("in"), testid: "project-move-in" },
+        ...(project.value?.children?.length ? [] : [{ label: "Make It a Phase", icon: "lucide:corner-down-right", onSelect: () => openMove("into"), testid: "project-move-into" }]),
+      ]),
+  { label: "Delete", icon: "lucide:trash-2", danger: true, onSelect: onDelete },
+]);
+
 /** When it is due, or when it was done: "Nov 29, 2022 to May 25, 2023". */
 const when = computed(() => {
   const p = project.value;
   if (!p) return null;
-  if (p.status === "completed" && p.completion_date) {
-    const end = formatCalendarDay(p.completion_date);
-    return p.start_date ? `${formatCalendarDay(p.start_date)} to ${end}` : `Finished ${end}`;
+  const span = wholeSpan(p);
+  if (p.status === "completed" && span.end) {
+    const end = formatCalendarDay(span.end);
+    return span.start ? `${formatCalendarDay(span.start)} to ${end}` : `Finished ${end}`;
   }
   return p.due_date ? `Due ${formatCalendarDay(p.due_date)}` : null;
 });
@@ -117,6 +168,8 @@ const saving = useSaving();
 /** The dot shows the new status while it saves, and what is on file if it can't. */
 const shownStatus = computed(() => saving.choice("status", (project.value?.status as string) || "planning"));
 async function changeStatus(value: string) {
+  const ask = value === "completed" ? finishQuestion(project.value?.children) : null;
+  if (ask && !(await confirm({ ...ask, confirmLabel: "Finish Project" }))) return;
   await saving.run(
     "status",
     async () => {
@@ -135,10 +188,10 @@ async function changeStatus(value: string) {
  * The confirmation names the whole blast radius, because the old one named
  * only half of it and got that half wrong: it promised the tasks would be
  * removed while the schema was quietly detaching them, and it said nothing
- * about sub-projects, which survive. Both clauses now match what
+ * about phases, which survive. Both clauses now match what
  * `projects/[id].delete.ts` actually does.
  *
- * The sub-project line only appears when there are sub-projects — a standing
+ * The phases line only appears when there are phases — a standing
  * caveat about something this project doesn't have is noise in a dialog whose
  * whole job is to be read.
  */
@@ -146,7 +199,7 @@ const deleteWarning = computed(() => {
   const name = project.value?.title ? `"${project.value.title}"` : "this project";
   const kids = project.value?.children?.length || 0;
   const subs = kids
-    ? ` Its ${kids === 1 ? "sub-project is" : `${kids} sub-projects are`} kept, and ${kids === 1 ? "becomes a" : "become"} top-level project${kids === 1 ? "" : "s"}.`
+    ? ` Its ${kids === 1 ? "phase is" : `${kids} phases are`} kept, and ${kids === 1 ? "becomes a project of its own" : "become projects of their own"}.`
     : "";
   return { title: `Delete ${name}?`, body: `Its steps and tasks are deleted with it.${subs}`.trim() };
 });
@@ -187,12 +240,9 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
       <template v-else-if="project">
         <AppPageHeader
           :title="project.title || 'Project'"
-          :back-to="buildOrgPath('/admin/projects')"
-          back-label="All projects"
-          :more="[
-            { label: 'Edit', icon: 'lucide:pencil', onSelect: () => (editing = true), testid: 'project-edit' },
-            { label: 'Delete', icon: 'lucide:trash-2', danger: true, onSelect: onDelete },
-          ]"
+          :back-to="buildOrgPath(parent ? `/admin/projects/${parent.id}` : '/admin/projects')"
+          :back-label="parent ? parent.title || 'Project' : 'All projects'"
+          :more="more"
         >
           <!-- Its status: a dot before the name, pressed to change it. -->
           <template #lead>
@@ -210,6 +260,10 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
             <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm t-text-muted" data-testid="project-facts">
               <!-- No tooltip under a finger, so a phone says the word. -->
               <span class="sm:hidden" data-testid="project-status-word">{{ PROJECT_STATUS_META[shownStatus]?.label }}</span>
+              <span v-if="parent" class="inline-flex min-w-0 items-center gap-1" data-testid="project-phase-of">
+                <Icon name="lucide:layers" class="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Phase of&nbsp;<NuxtLink :to="buildOrgPath(`/admin/projects/${parent.id}`)" class="truncate t-accent-app hover:underline">{{ parent.title || "Project" }}</NuxtLink>
+              </span>
               <span v-if="when" class="inline-flex items-center gap-1" data-testid="project-when">
                 <Icon name="lucide:calendar" class="w-3.5 h-3.5" aria-hidden="true" />
                 {{ when }}
@@ -245,9 +299,13 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
         </div>
 
         <!-- Edit: a sheet at every width (2.2) -->
-        <AppBottomSheet v-model:open="editing" title="Edit project" size="lg">
+        <AppBottomSheet v-model:open="editing" :title="parent ? 'Edit phase' : 'Edit project'" size="lg">
           <ProjectsProjectForm :project="project" @saved="onEdited" @cancel="editing = false" />
         </AppBottomSheet>
+        <AppBottomSheet v-model:open="addingPhase" title="New phase" size="lg">
+          <ProjectsProjectForm :parent-project="project" @saved="onPhaseAdded" @cancel="addingPhase = false" />
+        </AppBottomSheet>
+        <ProjectsMovePhaseSheet v-model:open="moving" :mode="moveMode" :project="project" @moved="refresh" />
 
         <!-- Tabs -->
         <AppTabLine
@@ -267,6 +325,8 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
           @changed="refresh"
           @open-step="openStep"
           @files="pickTab('files')"
+          @add-phase="addingPhase = true"
+          @move-in="openMove('in')"
         />
 
         <!-- Tasks -->

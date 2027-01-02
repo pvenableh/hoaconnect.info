@@ -26,14 +26,14 @@ type Query = Record<string, unknown>;
 export const PROJECT_LIST_FIELDS = [
   "id", "status", "title", "description",
   "team.id", "team.name", "team.color",
-  "parent_project.id", "parent_project.title",
-  "parent_event.id", "parent_event.title",
+  "parent_project.id", "parent_project.title", "parent_project.member_visible",
+  "parent_event.id", "parent_event.title", "parent_event.project.id", "parent_event.project.member_visible",
   "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
   "budget_amount", "actual_spend", "sort", "date_created", "date_updated",
   "assigned_to.directus_users_id.id", "assigned_to.directus_users_id.first_name",
   "assigned_to.directus_users_id.last_name", "assigned_to.directus_users_id.avatar",
   "events.id", "events.status", "events.is_milestone", "events.event_date",
-  "children.id", "children.title", "children.status",
+  "children.id", "children.title", "children.status", "children.member_visible",
   "requests.id",
   "tasks.id", "tasks.status",
 ] as const;
@@ -43,8 +43,7 @@ export function projectListSpecs(orgId: string, query: Query): { pr_all: ReadSpe
   const filter: Record<string, unknown> = { organization: { _eq: orgId } };
   if (query.status) filter.status = { _eq: String(query.status) };
   if (query.team) filter.team = { _eq: String(query.team) };
-  if (query.parent === "none") filter.parent_project = { _null: true };
-  else if (query.parent) filter.parent_project = { _eq: String(query.parent) };
+  if (query.parent && query.parent !== "none") filter.parent_project = { _eq: String(query.parent) };
   const spec = (f: Record<string, unknown>): ReadSpec => ({
     collection: "hoa_projects",
     filter: f,
@@ -52,7 +51,8 @@ export function projectListSpecs(orgId: string, query: Query): { pr_all: ReadSpe
     sort: ["sort", "-date_updated"],
     limit: 200,
   });
-  return { pr_all: spec(filter), pr_visible: spec({ ...filter, member_visible: { _eq: true } }) };
+  // A shown phase of a hidden project is listed for residents on its own, so theirs reads every level (residentRows).
+  return { pr_all: spec(query.parent === "none" ? { ...filter, parent_project: { _null: true } } : filter), pr_visible: spec({ ...filter, member_visible: { _eq: true } }) };
 }
 
 /** The fields /api/org/projects-timeline reads, as dotted paths. */
@@ -60,7 +60,8 @@ export const PROJECT_TIMELINE_FIELDS = [
   "id", "status", "title", "color", "icon",
   "start_date", "due_date", "completion_date", "member_visible",
   "team.id", "team.name", "team.color",
-  "parent_event.id", "parent_event.title", "parent_event.project.id",
+  "parent_project.id", "parent_project.title", "parent_project.member_visible",
+  "parent_event.id", "parent_event.title", "parent_event.project.id", "parent_event.project.member_visible",
   "events.id", "events.status", "events.title", "events.type", "events.event_date", "events.end_date",
   "events.duration_days", "events.is_milestone", "events.approval", "events.sort",
 ] as const;

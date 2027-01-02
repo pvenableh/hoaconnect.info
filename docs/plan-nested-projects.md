@@ -2,7 +2,7 @@
 
 A large project made of smaller ones, with its own special assessment and loan. The worked example is
 1033 Lenox's 40-year recertification (2022 to now). Builds on `docs/spec-project-story.md`.
-Status: proposed 2027-01-01. Nothing here is built.
+Status: A and C done 2027-01-01. B and D are not built.
 
 ## 1. What the real project needed
 
@@ -30,9 +30,9 @@ From the board's own budget sheet (August 2024), minutes and bank rows:
 
 - `hoa_projects.parent_project` and `children`; `finance_funds.project`; `hoa_loans.fund`;
   `project_payments` (one bank row may be split between projects).
-- No screen sets `parent_project`, and no project page reads its fund or loan.
+- No project page reads its fund or loan (step B).
 
-Faults to fix first:
+Faults found first, fixed with step A:
 
 1. A resident who may see a project is sent the titles of its hidden sub-projects, and a visible
    sub-project names its hidden parent (`projects/[id].get.ts`, the project list, `spawned_projects`).
@@ -75,8 +75,15 @@ once, with "9 phases, 4 done".
 | C | Enter the recertification in 1033, hidden from owners until the board says otherwise | none (live data) |
 | D | Budget at the start against budget now; start a project from a template | one field, needs Peter's yes |
 
-A is checked on payments-test. C needs: which phase each contractor payment was for (from the
-invoices), whether the 2023 roof belongs inside, and what is still open.
+**A, where it lives.** Sums, the one story and what residents may know: `core/shared/projects/phases.ts`.
+Who may go inside what, and reading the phases: `core/server/utils/project-phases.ts`. Screens:
+`ProjectPhases.vue`, `MovePhaseSheet.vue`. Two choices made while building:
+
+- A shown phase of a hidden project is listed for residents as a project of its own.
+- A phase set to Archived was dropped: what it cost still counts, its budget does not, and it is not in the count.
+
+**C, decided by Peter.** The 2023 roof stays its own project. The first attempt is a phase. The doorbells
+are in; the cameras are not. Entered hidden, with 11 phases.
 
 ## 6. Known gaps in 1033's records
 

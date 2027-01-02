@@ -125,13 +125,14 @@ const hovered = ref<string | null>(null);
                 @mouseenter="hovered = l.id"
                 @mouseleave="hovered = null"
               >
-                <span aria-hidden="true" class="tone-solid size-3.5 shrink-0 rounded-full" />
+                <span aria-hidden="true" class="tone-solid shrink-0 rounded-full" :class="l.phaseOf ? 'ml-5 size-2.5' : 'size-3.5'" />
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-medium leading-5 t-text" :title="l.title">{{ l.title }}</span>
                   <span class="flex min-w-0 gap-2 text-[11px] leading-4 t-text-muted">
                     <span v-if="isProjectOverdue(l.project, today)" class="shrink-0 font-medium text-destructive">Overdue</span>
                     <span v-if="l.total" class="shrink-0 tabular-nums">{{ l.done }} of {{ l.total }} {{ l.total === 1 ? "step" : "steps" }} done</span>
-                    <span v-if="l.from" class="truncate" :title="l.from">From: {{ l.from }}</span>
+                    <span v-if="l.phaseOf" class="truncate" :title="l.phaseOf">Phase of {{ l.phaseOf }}</span>
+                    <span v-else-if="l.from" class="truncate" :title="l.from">From: {{ l.from }}</span>
                   </span>
                 </span>
                 <span class="flex shrink-0 flex-col items-end gap-0.5">

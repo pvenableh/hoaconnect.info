@@ -16,7 +16,8 @@ import { formatCalendarDay } from "#core/shared/calendar-day";
 import { isProjectOverdue } from "#core/shared/home/team-queue";
 import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
-import { projectStatusLabel, projectStatusText, projectTone, timelineWindow } from "#core/shared/projects/resident-view";
+import { projectMeta, projectStatusLabel, projectStatusText, projectTone, timelineWindow } from "#core/shared/projects/resident-view";
+import { livePhases } from "#core/shared/projects/phases";
 import { projectSteps, viewerDay, type Step } from "#core/shared/projects/steps";
 
 // project-staff sends whoever works projects to the staff page, before this one loads.
@@ -51,6 +52,10 @@ const fmt = (s: string | null | undefined) => (s ? formatCalendarDay(s) : null);
 // Overdue by the same rule as the team's Home row ("1 overdue project").
 const today = viewerDay();
 
+/** The project this is a phase of, and its own phases: the server leaves out any that residents may not see. */
+const parent = computed(() => (project.value?.parent_project && typeof project.value.parent_project === "object" ? project.value.parent_project : null));
+const phases = computed(() => livePhases(project.value?.children));
+
 const showAll = ref(false);
 // The steps as the staff timeline reads them, so "late" and "in progress" mean the same to everyone.
 const steps = computed(() => projectSteps(events.value ?? [], today, project.value?.status).map((s) => ({ ...s, status: s.event.status })));
@@ -78,8 +83,8 @@ function stepMeta(s: Step<ProjectEventRow>): string {
     <PageContainer class="space-y-6">
       <AppPageHeader
         :title="project?.title || 'Project'"
-        :back-to="buildOrgPath('/projects')"
-        back-label="All projects"
+        :back-to="buildOrgPath(parent ? `/projects/${parent.id}` : '/projects')"
+        :back-label="parent ? parent.title || 'Project' : 'All projects'"
       />
 
       <div v-if="pending" class="py-24 flex justify-center"><div class="spinner-ios" /></div>
@@ -96,6 +101,9 @@ function stepMeta(s: Step<ProjectEventRow>): string {
               {{ projectStatusText(project) }}
             </span>
           </AppGroupedField>
+          <AppGroupedField v-if="parent" label="Phase of" data-testid="project-phase-of">
+            <NuxtLink :to="buildOrgPath(`/projects/${parent.id}`)" class="t-accent-app underline">{{ parent.title || "Project" }}</NuxtLink>
+          </AppGroupedField>
           <AppGroupedField v-if="fmt(project.due_date)" label="Target completion" data-testid="project-target">
             {{ fmt(project.due_date) }}<span v-if="isProjectOverdue(project, today)" class="font-medium text-destructive"> · Overdue</span>
           </AppGroupedField>
@@ -107,6 +115,21 @@ function stepMeta(s: Step<ProjectEventRow>): string {
             <DecisionsApprovalReference v-if="!hasTrack(project.track)" :poll-id="project.decision.id" class="mt-1" />
           </AppGroupedField>
         </AppGroupedList>
+
+        <section v-if="phases.length" class="space-y-2" aria-labelledby="project-phases" data-testid="project-phases">
+          <h2 id="project-phases" class="type-meta px-4">Phases</h2>
+          <AppGroupedList as="ul">
+            <li v-for="p in phases" :key="p.id" data-record-row>
+              <AppGroupedRow
+                :title="p.title || 'Untitled phase'"
+                :meta="[projectStatusText(p), projectMeta(p, today)].filter(Boolean).join(' · ')"
+                :to="buildOrgPath(`/projects/${p.id}`)"
+                :status="projectTone(p, today)"
+                :status-label="projectStatusLabel(p, today)"
+              />
+            </li>
+          </AppGroupedList>
+        </section>
 
         <!-- Milestone timeline (read-only) -->
         <section v-if="steps.length" class="space-y-2" aria-labelledby="project-timeline" data-testid="project-timeline">

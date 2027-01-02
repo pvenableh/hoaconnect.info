@@ -1,4 +1,5 @@
 import { updateItem } from "@directus/sdk";
+import { requirePhaseParent } from "#core/server/utils/project-phases";
 
 /**
  * Update a project. Admin / PM-projects may edit any; a team lead may edit
@@ -13,7 +14,7 @@ export default defineEventHandler(async (event) => {
 
   const meta = await getProjectMeta(id);
   if (meta.organization !== orgId) throw createError({ statusCode: 404, message: "Project not found" });
-  await requireProjectsWrite(event, orgId, meta.team);
+  const access = await requireProjectsWrite(event, orgId, meta.team);
 
   const directus = getTypedDirectus();
 
@@ -43,9 +44,7 @@ export default defineEventHandler(async (event) => {
   // vendor, team and people otherwise. A null / empty value is a clear and
   // needs no check.
   if (patch.team) await requireInOrg("hoa_teams", String(patch.team), orgId, "Team not found");
-  if (patch.parent_project) {
-    await requireInOrg("hoa_projects", String(patch.parent_project), orgId, "Project not found");
-  }
+  if (patch.parent_project) await requirePhaseParent(orgId, String(patch.parent_project), id, access);
   if (patch.parent_event) {
     await requireInOrg("hoa_project_events", String(patch.parent_event), orgId, "Milestone not found");
   }

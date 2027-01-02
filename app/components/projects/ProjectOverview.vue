@@ -11,22 +11,27 @@ import { formatCalendarDay } from "#core/shared/calendar-day";
 import { failureReason } from "#core/shared/failure-reason";
 import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
 import { eventsByKind, paidByVendor, spendOverTime } from "#core/shared/projects/figures";
-import { projectCost, type ProjectPayment } from "#core/shared/projects/payments";
+import { wholeCost, wholeEvents, wholePayments, type WholePayment } from "#core/shared/projects/phases";
 import type { ProjectRecord } from "#core/shared/vendors/history";
 import { dollars } from "./dollars";
 
 const props = defineProps<{ project: ProjectRow; orgId: string; canConnect?: boolean; linkVendors?: boolean }>();
-const emit = defineEmits<{ changed: []; "open-step": [stepId: string | null]; files: [] }>();
+const emit = defineEmits<{ changed: []; "open-step": [stepId: string | null, projectId?: string]; files: []; "add-phase": []; "move-in": [] }>();
 
 const { buildOrgPath } = useOrgNavigation();
 const { confirm } = useConfirm();
 const saving = useSaving();
 
-const cost = computed(() => projectCost(props.project));
+/** With phases, every figure here is the whole project's: its own part and theirs. */
+const cost = computed(() => wholeCost(props.project));
+const hasPhases = computed(() => !!props.project.children?.length);
 /** What Happened as a list beside the cards, or across the page with the cards under it. */
 const layout = useCookie<"list" | "across">("project-story-layout", { maxAge: 31536000, sameSite: "lax", default: () => "list" });
-const across = computed(() => layout.value === "across" && !!props.project.events?.length);
-const under = computed(() => (spend.value.length > 1 ? "lg:row-start-3" : "lg:row-start-2"));
+const events = computed(() => wholeEvents(props.project));
+const across = computed(() => layout.value === "across" && !!events.value.length);
+/** The Phases card takes a row of its own, so what follows starts one lower. */
+const rowAt = computed(() => (hasPhases.value ? { cost: "lg:row-start-3", next: "lg:row-start-4", last: "lg:row-start-5" } : { cost: "lg:row-start-2", next: "lg:row-start-3", last: "lg:row-start-4" }));
+const under = computed(() => (spend.value.length > 1 ? rowAt.value.next : rowAt.value.cost));
 /** The bar: the budget, and what went past it, as shares of whichever is more. */
 const bar = computed(() => {
   const { paid, budget } = cost.value;
@@ -35,9 +40,9 @@ const bar = computed(() => {
   return { within: (Math.min(paid, budget) / whole) * 100, over: (Math.max(0, paid - budget) / whole) * 100 };
 });
 /** Two payment days or more make a line. */
-const spend = computed(() => spendOverTime(props.project.payments));
-const kinds = computed(() => eventsByKind(props.project.events as { type?: string | null }[] | undefined));
-const vendorPaid = computed(() => paidByVendor(props.project.payments));
+const spend = computed(() => spendOverTime(payments.value));
+const kinds = computed(() => eventsByKind(events.value));
+const vendorPaid = computed(() => paidByVendor(payments.value));
 /** Against the budget, in words. */
 const against = computed(() => {
   const { budget, over } = cost.value;
@@ -48,23 +53,23 @@ const against = computed(() => {
 
 const PAYMENTS = 5;
 const allPayments = ref(false);
-const payments = computed(() => props.project.payments ?? []);
+const payments = computed(() => wholePayments(props.project) ?? []);
 const shownPayments = computed(() => (allPayments.value ? payments.value : payments.value.slice(0, PAYMENTS)));
 /** Payments with no invoice or receipt on their bank row: said once above the list, and on each. */
 const bare = computed(() => payments.value.filter((p) => p.hasPaper === false).length);
 const connecting = ref(false);
 const offersConnect = computed(() => !!props.canConnect && !!props.project.payments_ready);
 
-async function disconnect(p: ProjectPayment) {
+async function disconnect(p: WholePayment) {
   const ok = await confirm({
-    title: `Take ${dollars(p.amount)} for ${p.label} off this project?`,
+    title: `Take ${dollars(p.amount)} for ${p.label} off ${p.phase ?? "this project"}?`,
     body: "The bank payment and its label in Past Years stay as they are.",
     confirmLabel: "Take Off",
   });
   if (!ok) return;
   await saving.run(p.id, async () => {
     try {
-      await $fetch(`/api/org/projects/${props.project.id}/payments/${p.id}`, { method: "DELETE", query: { orgId: props.orgId } });
+      await $fetch(`/api/org/projects/${p.projectId}/payments/${p.id}`, { method: "DELETE", query: { orgId: props.orgId } });
       emit("changed");
     } catch (e) {
       toast.error(failureReason(e, "Couldn't take that off. Try again."));
@@ -86,8 +91,10 @@ const files = computed(() => {
   <div :ref="saving.root" class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-4" data-testid="project-overview">
     <ProjectsProjectFigures :project="project" class="lg:col-span-2" />
 
+    <ProjectsProjectPhases v-if="hasPhases" :project="project" class="min-w-0 lg:col-span-2" @add="emit('add-phase')" @move-in="emit('move-in')" />
+
     <!-- The cost first on a phone, beside what was paid over time at the desk. -->
-    <section class="ios-card p-4 lg:col-start-2 lg:row-start-2 lg:p-5" :class="spend.length > 1 ? 'lg:self-stretch' : ''" aria-labelledby="project-cost" data-testid="project-cost">
+    <section class="ios-card p-4 lg:col-start-2 lg:p-5" :class="[rowAt.cost, spend.length > 1 ? 'lg:self-stretch' : '']" aria-labelledby="project-cost" data-testid="project-cost">
       <h2 id="project-cost" class="type-card">Cost</h2>
       <p class="mt-1 text-3xl font-semibold tabular-nums t-text">{{ dollars(cost.paid) }}</p>
       <p class="text-sm t-text-muted">
@@ -102,6 +109,7 @@ const files = computed(() => {
         <span class="inline-flex items-center gap-1.5"><span class="size-2 rounded-full bg-destructive" />Over budget</span>
       </p>
       <p v-if="project.payments === null" class="mt-2 text-sm t-text-muted">The connected payments didn't load, so this may be low.</p>
+      <p v-if="cost.budget && cost.unbudgeted" class="mt-2 text-sm t-text-muted" data-testid="cost-unbudgeted">{{ cost.unbudgeted === 1 ? "1 phase has" : `${cost.unbudgeted} phases have` }} no budget yet, so the budget is not the whole picture.</p>
 
       <ul v-if="cost.groups.length" class="mt-4 space-y-2.5" aria-label="Where the money went">
         <li v-for="g in cost.groups" :key="g.label">
@@ -116,14 +124,14 @@ const files = computed(() => {
       </ul>
     </section>
 
-    <section v-if="spend.length > 1" class="ios-card p-4 lg:col-start-1 lg:row-start-2 lg:flex lg:flex-col lg:self-stretch lg:p-5" aria-labelledby="project-spend" data-testid="project-spend">
+    <section v-if="spend.length > 1" class="ios-card p-4 lg:col-start-1 lg:flex lg:flex-col lg:self-stretch lg:p-5" :class="rowAt.cost" aria-labelledby="project-spend" data-testid="project-spend">
       <h2 id="project-spend" class="type-card mb-3">Paid Over Time</h2>
       <ProjectsSpendChart :points="spend" :budget="cost.budget" class="lg:flex-1" />
     </section>
 
-    <ProjectsProjectStory :project="project" v-model:layout="layout" :class="across ? 'min-w-0 lg:col-span-2 lg:row-start-3' : ['min-w-0 lg:col-start-1', under, spend.length > 1 ? '' : 'lg:row-span-2']" @open="emit('open-step', $event)" />
+    <ProjectsProjectStory :project="project" v-model:layout="layout" :class="across ? ['min-w-0 lg:col-span-2', rowAt.next] : ['min-w-0 lg:col-start-1', under, spend.length > 1 ? '' : 'lg:row-span-2']" @open="(step: string | null, phase?: string) => emit('open-step', step, phase)" />
 
-    <div :class="across ? 'gap-4 space-y-3 lg:col-span-2 lg:row-start-4 lg:columns-2 lg:space-y-4 [&>*]:break-inside-avoid' : 'space-y-3 lg:col-start-2 lg:row-start-3 lg:space-y-4'">
+    <div :class="across ? ['gap-4 space-y-3 lg:col-span-2 lg:columns-2 lg:space-y-4 [&>*]:break-inside-avoid', rowAt.last] : ['space-y-3 lg:col-start-2 lg:space-y-4', rowAt.next]">
       <section v-if="kinds.length" class="ios-card p-4 lg:p-5" aria-labelledby="project-kinds" data-testid="project-kinds">
         <h2 id="project-kinds" class="type-card">Events</h2>
         <ul class="mt-3 space-y-2">
@@ -154,11 +162,11 @@ const files = computed(() => {
           <li v-for="p in shownPayments" :key="p.id" class="flex items-center gap-2 py-2 text-sm" data-testid="project-payment">
             <span class="min-w-0 flex-1">
               <span class="block t-text">{{ p.label }}</span>
-              <span class="block text-xs t-text-muted">{{ formatCalendarDay(p.date) }}</span>
+              <span class="block text-xs t-text-muted">{{ formatCalendarDay(p.date) }}<template v-if="p.phase"> · {{ p.phase }}</template></span>
               <span v-if="p.hasPaper === false" class="flex items-center gap-1 text-xs text-warning" data-testid="payment-bare"><Icon name="lucide:file-x" class="size-3.5 shrink-0" aria-hidden="true" />No invoice or receipt</span>
             </span>
             <span class="shrink-0 tabular-nums t-text">{{ dollars(p.amount) }}</span>
-            <ActionButton v-if="offersConnect" size="xs" icon="lucide:x" :saving="saving.is(p.id)" :title="`Take ${p.label}, ${dollars(p.amount)}, off this project`" @click="disconnect(p)" />
+            <ActionButton v-if="offersConnect" size="xs" icon="lucide:x" :saving="saving.is(p.id)" :title="`Take ${p.label}, ${dollars(p.amount)}, off ${p.phase ?? 'this project'}`" @click="disconnect(p)" />
           </li>
         </ul>
         <AppButton v-if="payments.length > PAYMENTS" variant="ghost" size="sm" class="mt-1" @click="allPayments = !allPayments">
@@ -180,14 +188,6 @@ const files = computed(() => {
             </a>
           </li>
         </ul>
-      </section>
-
-      <section v-if="project.children?.length" class="ios-card p-4 lg:p-5">
-        <h2 class="type-card mb-1">Sub-projects</h2>
-        <NuxtLink v-for="c in project.children" :key="c.id" :to="buildOrgPath(`/admin/projects/${c.id}`)" class="flex items-center gap-2 py-1.5 text-sm t-text hover:underline">
-          <span class="min-w-0 flex-1 truncate">{{ c.title }}</span>
-          <span class="text-xs capitalize t-text-muted">{{ (c.status as string)?.replace("_", " ") }}</span>
-        </NuxtLink>
       </section>
 
       <section v-if="project.requests?.length" class="ios-card p-4 lg:p-5">
