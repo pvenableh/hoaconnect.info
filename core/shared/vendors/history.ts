@@ -110,7 +110,10 @@ const cents = (n: number) => Math.round(n * 100);
 export function totalsOf(payments: readonly Pick<VendorPayment, "amount">[]): { paid: number; received: number } {
   let paid = 0;
   let received = 0;
-  for (const p of payments) p.amount >= 0 ? (paid += cents(p.amount)) : (received -= cents(p.amount));
+  for (const p of payments) {
+    if (p.amount >= 0) paid += cents(p.amount);
+    else received -= cents(p.amount);
+  }
   return { paid: paid / 100, received: received / 100 };
 }
 
