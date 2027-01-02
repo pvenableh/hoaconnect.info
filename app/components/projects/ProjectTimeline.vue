@@ -22,6 +22,8 @@ const props = defineProps<{ projectId: string;
   askedStep?: { id: string | null } | null;
   /** A step's "Remind us" can be saved. */
   remindersReady?: boolean;
+  /** Residents can see the project. */
+  shown?: boolean;
 }>();
 const emit = defineEmits<{ changed: []; opened: [] }>();
 
@@ -232,6 +234,7 @@ async function commitPlan(id: string, plan: BarPlan): Promise<boolean> {
       :files="files"
       :can-write="canWrite"
       :reminders-ready="remindersReady"
+      :shown="shown"
       @changed="onSheetChanged"
       @reschedule="onSheetReschedule"
     />

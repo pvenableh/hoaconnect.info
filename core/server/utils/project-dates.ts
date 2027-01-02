@@ -9,6 +9,10 @@ import type { ProjectStepInput } from "#core/shared/reminders/rules";
 import { stepSpan } from "#core/shared/projects/steps";
 import { orgTimeZone } from "#core/shared/org-timezone";
 import { contractState } from "#core/shared/vendors/contract-alerts";
+import { canOpenStep } from "#core/shared/projects/step-people";
+import { staffStep } from "#core/shared/projects/phases";
+import { accessRoles } from "./access-snapshot";
+import { stepPeopleFrom, stepPeopleSpecs, type PeopleRows } from "./step-people";
 import { contractAlertsReady, CONTRACT_FIELDS, termsOf } from "./contract-alerts";
 
 const STEP_NEW_FIELDS = ["record", "remind", "remind_to", "kind_hint"];
@@ -42,7 +46,7 @@ type Read = <T = any>(collection: string, query: Record<string, unknown>) => Pro
 export async function readProjectSteps(read: Read, orgId: string, asOf: Date, until: string): Promise<ProjectStepInput[]> {
   const rows = await read("hoa_project_events", {
     filter: reminding(orgId, until),
-    fields: [...STEP_FIELDS, "record", "remind_to", "assigned_to", "project.assigned_to.directus_users_id"],
+    fields: [...STEP_FIELDS, "record", "remind_to", "assigned_to", "project.assigned_to.directus_users_id", "project.member_visible", "project.user_created"],
   });
   if (!rows.length) return [];
   const [orgs, members] = await Promise.all([
@@ -61,8 +65,17 @@ export async function readProjectSteps(read: Read, orgId: string, asOf: Date, un
   }
   // Someone who has left is told nothing, and the next in line is told instead.
   const present = (ids: Array<string | null>) => ids.filter((u): u is string => !!u && here.has(u));
+  // Nor is someone chosen who can no longer open the step: who can is read only when anyone was chosen.
+  const standing = rows.some((r) => r.remind_to)
+    ? (Object.fromEntries(await Promise.all(Object.entries(stepPeopleSpecs(orgId, asOf)).map(async ([k, { collection, ...query }]) => [k, await read(collection, query as Record<string, unknown>)]))) as PeopleRows)
+    : null;
+  const opens = (r: any): boolean => {
+    const maker = idOf(r.project?.user_created);
+    const p = standing && stepPeopleFrom(orgId, standing, maker, accessRoles(), asOf).find((x) => x.id === idOf(r.remind_to));
+    return !!p && canOpenStep(p, { shown: r.project?.member_visible === true, staffStep: staffStep(r) });
+  };
   return rows.map((r) => {
-    const chosen = present([idOf(r.remind_to)]);
+    const chosen = r.remind_to && opens(r) ? present([idOf(r.remind_to)]) : [];
     const assignee = present([idOf(r.assigned_to)]);
     const people = present(((r.project?.assigned_to ?? []) as any[]).map((a) => idOf(a?.directus_users_id)));
     const told = chosen.length ? chosen : assignee.length ? assignee : people;

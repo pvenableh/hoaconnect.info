@@ -9,7 +9,6 @@ import { dollars } from "./dollars";
 
 const props = defineProps<{
   wizard: PaperWizard;
-  people: ReadonlyArray<{ id: string; name: string }>;
   /** Whether the community sends project reminders; null when this person's screen cannot tell. */
   remindersOn: boolean | null;
   /** May turn them on. */
@@ -68,7 +67,7 @@ const meta = (d: WizardDate) => [d.amount === null ? null : dollars(d.amount), f
               <label :for="`pw-who-${d.key}`" class="shrink-0 t-text-muted">Tell</label>
               <select :id="`pw-who-${d.key}`" :value="d.remindTo ?? ''" :class="selectClass" data-testid="paper-date-who" @change="wizard.editDate(d.key, { remindTo: ($event.target as HTMLSelectElement).value || null })">
                 <option value="">Whoever is in charge</option>
-                <option v-for="p in people" :key="p.id" :value="p.id">{{ p.name }}</option>
+                <option v-for="p in wizard.canTell(d.kind)" :key="p.id" :value="p.id">{{ p.name }}</option>
               </select>
             </div>
           </div>

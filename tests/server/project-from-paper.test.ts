@@ -26,6 +26,7 @@ const HELPER: Who = { userId: uuid(9), memberId: uuid(19), helps: ["projects"] }
 
 const db = (): Db => ({
   ...seed(),
+  hoa_members: seed().hoa_members!.map((m) => (m.user === PERSONAS.admin.userId ? { ...m, role: "r-admin" } : m)),
   hoa_vendors: [
     { id: V.lift, organization: ORG, company: "Lift Co", status: "active" },
     { id: V.never, organization: ORG, company: "Bid Co", status: "reference" },
@@ -54,6 +55,7 @@ const usage = vi.fn(async (..._a: any[]) => undefined);
 
 beforeAll(async () => {
   stubGlobals(state);
+  vi.stubGlobal("useRuntimeConfig", () => ({ public: { directusRoleHoaAdmin: "r-admin" } }));
   await stubMoney(state);
   const links = await import("#core/server/utils/task-links");
   vi.stubGlobal("requireInOrg", links.requireInOrg);
@@ -226,6 +228,23 @@ describe("what is refused before anything is written", () => {
     const before = counts();
     await expect(press(over)).rejects.toMatchObject({ statusCode: 404 });
     expect(counts()).toEqual(before);
+  });
+
+  it("tells only people who can open the date", async () => {
+    const told = (kind: string, who: Who, project: object = plan().project) =>
+      press({ project, steps: [{ kind, title: "Date", date: "2027-03-01", remind: true, remindTo: who.userId }] });
+    const hidden = { ...plan().project, memberVisible: false };
+    const before = counts();
+    await expect(told("payment", PERSONAS.owner)).rejects.toMatchObject({ statusCode: 400, data: { reason: "cannot_open" } });
+    await expect(told("start", PERSONAS.owner, hidden)).rejects.toMatchObject({ statusCode: 400 });
+    // Roof is hidden, and the seat did not make it.
+    await expect(told("start", PERSONAS.board, { mode: "paper", projectId: P.roof })).rejects.toMatchObject({ statusCode: 400 });
+    expect(counts()).toEqual(before);
+    await told("start", PERSONAS.owner);
+    await told("payment", PERSONAS.board);
+    state.who = PERSONAS.board;
+    await told("payment", PERSONAS.board, hidden);
+    expect(state.db.hoa_project_events!.map((e) => e.remind_to)).toEqual([PERSONAS.owner.userId, PERSONAS.board.userId, PERSONAS.board.userId]);
   });
 
   it("refuses a plan with no name, and waits for the new fields", async () => {

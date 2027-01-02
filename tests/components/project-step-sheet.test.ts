@@ -17,8 +17,7 @@ vi.stubGlobal("reactive", reactive);
 vi.stubGlobal("ref", ref);
 vi.stubGlobal("watch", watch);
 vi.stubGlobal("useScreenOrgId", () => ref("o1"));
-vi.stubGlobal("$fetch", vi.fn(async () => ({ meetings: [] })));
-vi.stubGlobal("useDirectusItems", () => ({ list: (q: any) => members.list(q) }));
+vi.stubGlobal("$fetch", vi.fn(async (url: string, o: any) => (url.endsWith("/step-people") ? { people: await members.list(o.query) } : { meetings: [] })));
 vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true), prompt: vi.fn(async () => null) }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 
@@ -91,7 +90,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-30T15:00:00Z"));
   document.body.innerHTML = "";
   log = [];
-  members.list = vi.fn(async () => [{ first_name: "Ann", last_name: "Lee", user: { id: "uA" } }]);
+  members.list = vi.fn(async () => [{ id: "uA", name: "Ann Lee", hidden: true, staff: true }]);
   Object.assign(events, {
     create: vi.fn(async () => ({})),
     update: vi.fn(async () => void log.push("update")),
@@ -207,7 +206,7 @@ describe("without the right to write", () => {
 });
 
 describe("Remind us", () => {
-  const ready = { remindersReady: true };
+  const ready = { remindersReady: true, shown: true };
   const undated = { ...party, event_date: null, end_date: null, duration_days: null };
 
   it("is not drawn, and no one is looked up, until it can be saved or for a reader", () => {
@@ -226,6 +225,33 @@ describe("Remind us", () => {
     await off.w.find('[role="switch"]').trigger("click");
     await off.submit();
     expect(events.update).toHaveBeenLastCalledWith("e1", { remind: false });
+  });
+  it("offers only people who can open this step", async () => {
+    members.list = vi.fn(async () => [
+      { id: "uA", name: "Ada", hidden: true, staff: true },
+      { id: "uS", name: "Sam", hidden: false, staff: true },
+      { id: "uO", name: "Olive", hidden: false, staff: false },
+    ]);
+    const offered = async (event: any, more = {}) => {
+      const { w } = open({ ...event, remind: true }, true, { ...ready, ...more });
+      await flushPromises();
+      return w.findAll("#step-remind-to option").map((o) => o.text()).slice(1);
+    };
+    expect(await offered(roof)).toEqual(["Ada", "Sam", "Olive"]);
+    expect(members.list).toHaveBeenCalledWith({ orgId: "o1", project: "p1" });
+    expect(await offered({ ...roof, kind_hint: "payment" })).toEqual(["Ada", "Sam"]);
+    expect(await offered(roof, { shown: false })).toEqual(["Ada"]);
+    // Chosen before, and kept until someone changes it: the sheet says who is told instead.
+    const { w, submit } = open({ ...roof, kind_hint: "notice", remind: true, remind_to: "uO" }, true, ready);
+    await flushPromises();
+    expect(w.find("#step-remind-to").text()).toContain("Olive (can't open this step)");
+    expect(w.find('[data-testid="step-remind-cannot"]').text()).toContain("whoever is in charge");
+    await submit();
+    expect(events.update).not.toHaveBeenCalled();
+  });
+  it("calls a wizard's date by its own name", () => {
+    const { w } = open({ ...party, kind_hint: "start" }, true, ready);
+    expect(w.findAll("#step-kind option").map((o) => o.text())).toContain("Start");
   });
   it("keeps the person chosen when the names can't be read", async () => {
     members.list = vi.fn(async () => Promise.reject(new Error("no")));

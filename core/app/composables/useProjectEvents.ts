@@ -5,6 +5,7 @@
 import { toast } from "vue-sonner";
 import { computeEndDate, computeDependencyShifts } from "#core/shared/projects/schedule";
 import type { ScheduleEvent, ScheduleShift } from "#core/shared/projects/schedule";
+import { wizardKindLabel } from "#core/shared/projects/phases";
 import { failureReason } from "#core/shared/failure-reason";
 
 export type EventStatus = "draft" | "scheduled" | "active" | "completed" | "archived";
@@ -18,6 +19,8 @@ export interface ProjectEventRow {
   title?: string | null;
   description?: string | null;
   type?: EventType | string | null;
+  /** What the paper wizard made it as; nothing else sets it. */
+  kind_hint?: string | null;
   event_date?: string | null;
   duration_days?: number | null;
   end_date?: string | null;
@@ -50,6 +53,9 @@ export const EVENT_TYPE_META: Record<string, { label: string; icon: string }> = 
   payment: { label: "Payment", icon: "lucide:dollar-sign" },
   other: { label: "Other", icon: "lucide:circle" },
 };
+
+/** What kind of step it is, in a word: a wizard's date by its own name ("Start"), else its type's. */
+export const stepKindLabel = (e: Pick<ProjectEventRow, "type" | "kind_hint">): string => wizardKindLabel(e) ?? EVENT_TYPE_META[e.type || "phase"]?.label ?? "Other";
 
 export const useProjectEvents = () => {
   const selectedOrgId = useScreenOrgId();

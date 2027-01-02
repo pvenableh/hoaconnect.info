@@ -13,6 +13,10 @@ describe("spendOverTime", () => {
 });
 
 describe("eventsByKind", () => {
+  it("calls a wizard's dates by their own names, and a plain or changed one by its type", () => {
+    const kinds = eventsByKind([{ type: "other", kind_hint: "start" }, { type: "other", kind_hint: "start" }, { type: "other", kind_hint: "warranty" }, { type: "other", kind_hint: "notice" }, { type: "other" }, { type: "inspection", kind_hint: "start" }]);
+    expect(kinds.map((k) => [k.label, k.count])).toEqual([["Starts", 2], ["Inspection", 1], ["Notice", 1], ["Other", 1], ["Warranty", 1]]);
+  });
   it("counts each kind, most first, and puts an unknown kind with Other", () => {
     expect(eventsByKind([{ type: "meeting" }, { type: "meeting" }, { type: "payment" }, { type: "odd" }, { type: null }]).map((k) => [k.label, k.count])).toEqual([
       ["Meetings", 2], ["Other", 1], ["Payment day", 1], ["Work", 1],

@@ -28,6 +28,7 @@ describe("what says a step is not for residents", () => {
   });
   it("leaves the step off a task when it is the staff's", () => {
     expect(residentTask({ id: "t", project_event: { id: "e", title: "Last day to give notice", kind_hint: "notice" } })).toEqual({ id: "t", project_event: null });
+    expect(residentTask({ id: "t", project_event: { id: "e", title: "Last day to give notice", kind_hint: "notice" } }, true)).toEqual({ id: "t", project_event: { id: "e", title: "Last day to give notice" } });
     expect(residentTask({ id: "t", project_event: { id: "e", title: "Tear off", kind_hint: "milestone" } })).toEqual({ id: "t", project_event: { id: "e", title: "Tear off" } });
     expect(residentTask({ id: "t", project_event: null })).toEqual({ id: "t", project_event: null });
   });

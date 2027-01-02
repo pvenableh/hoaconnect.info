@@ -46,6 +46,7 @@ export default defineEventHandler(async (event) => {
   const list = (rows || []) as Record<string, any>[];
   if (access.elevated) return list;
   // Members never see cost, the approver's note, or the live link expiry.
-  // Nor is a hidden follow-up project named, or a payment or notice step, except to whoever made the project.
-  return residentSteps(list, made).map((r) => stripBudgetFields({ ...r, spawned_projects: (r.spawned_projects ?? []).filter((p: any) => p?.member_visible === true).map((p: any) => ({ id: p.id, title: p.title, status: p.status })) }, [...EVENT_BUDGET_FIELDS, "approval_note", "approval_token_expires", "files", "meeting"]));
+  // Nor is a hidden follow-up project named, or a payment or notice step, except to a board seat.
+  const seat = !!(await getBoardSeatActor(event, orgId));
+  return residentSteps(list, seat).map((r) => stripBudgetFields({ ...r, spawned_projects: (r.spawned_projects ?? []).filter((p: any) => p?.member_visible === true).map((p: any) => ({ id: p.id, title: p.title, status: p.status })) }, [...EVENT_BUDGET_FIELDS, "approval_note", "approval_token_expires", "files", "meeting"]));
 });

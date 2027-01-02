@@ -12,7 +12,7 @@ import { toast } from "vue-sonner";
 import { useProjects } from "#core/app/composables/useProjects";
 import { failureReason } from "#core/shared/failure-reason";
 import { resolveReminderSettings } from "#core/shared/reminders/settings";
-import { loginPeople, type LoginPerson } from "./login-people";
+import { stepPeople, type StepPerson } from "./step-people";
 import { PAPER_ACCEPT, PAPER_STEPS, SCREEN_TITLES, usePaperWizard, type ProjectChoice } from "./paper-wizard";
 import type { PaperWizardAccess } from "./paper-wizard-access";
 
@@ -34,6 +34,7 @@ const isAdmin = computed(() => props.access.isAdmin.value);
 /** Empty for anyone who may use any project. */
 const teams = computed(() => (props.access.anyProject.value ? [] : props.access.leadTeams.value));
 
+const people = ref<StepPerson[] | null>(null);
 const wizard = reactive(
   usePaperWizard({
     orgId: () => props.orgId,
@@ -41,24 +42,23 @@ const wizard = reactive(
     vendor: () => props.vendor ?? null,
     picksVendor: () => picks.value,
     leadTeams: () => teams.value.map((t) => t.id),
+    people: () => people.value,
   }),
 );
 // Another community, project or vendor: these are not its papers.
 watch(() => [props.orgId, props.project?.id, props.vendor?.id].join(), () => {
   wizard.clear();
   projects.value = reminders.value = null;
-  people.value = [];
+  people.value = null;
 });
 useUnsavedWork().guardUnsaved(computed(() => wizard.dirty));
 
 // ── What the screens choose from, read when first needed ────────────────────
 
 const { list: listProjects } = useProjects();
-const { list: listMembers } = useDirectusItems("hoa_members");
 const { get: getOrg } = useDirectusItems("hoa_organizations");
 const projects = ref<ProjectChoice[] | null>(null);
 const projectsFailed = ref(false);
-const people = ref<LoginPerson[]>([]);
 const reminders = ref<boolean | null>(null);
 
 const idOf = (v: unknown) => (typeof v === "string" ? v : ((v as { id?: string } | null)?.id ?? null));
@@ -76,11 +76,18 @@ async function loadProjects() {
     if (org === props.orgId) projectsFailed.value = true;
   }
 }
+/** The project the dates join, whose maker may differ; none for one being made. */
+const joins = computed(() => (wizard.mode === "paper" ? (wizard.target?.id ?? null) : null));
+let peopleOf: string | null = null;
 async function loadPeople() {
   const org = props.orgId;
+  const project = joins.value;
+  if (people.value && peopleOf === project) return;
   try {
-    const found = await loginPeople(listMembers, org);
-    if (org === props.orgId) people.value = found;
+    const found = await stepPeople(org, project);
+    if (org !== props.orgId || project !== joins.value) return;
+    people.value = found;
+    peopleOf = project;
   } catch {
     // "Decide later" and "Whoever is in charge" still stand.
   }
@@ -98,11 +105,11 @@ async function loadReminders() {
   }
 }
 watch(
-  () => [open.value, wizard.screen] as const,
+  () => [open.value, wizard.screen, joins.value] as const,
   ([isOpen, screen]) => {
     if (!isOpen) return;
     if (screen === "project" && projects.value === null) void loadProjects();
-    if ((screen === "project" || screen === "dates") && !people.value.length) void loadPeople();
+    if (screen === "project" || screen === "dates") void loadPeople();
     if (screen === "dates" && reminders.value === null) void loadReminders();
   },
   { immediate: true },
@@ -180,8 +187,8 @@ async function openProject() {
         <h2 ref="heading" tabindex="-1" class="sr-only">{{ wizard.screen === "done" ? "Done" : SCREEN_TITLES[wizard.screen] }}</h2>
         <ProjectsPaperFile v-if="wizard.screen === 'paper'" :wizard="wizard" :can-read="canRead" @choose="input?.click()" />
         <ProjectsPaperCheck v-else-if="wizard.screen === 'check'" :org-id="orgId" :wizard="wizard" :picks="picks" :fixed="vendor" />
-        <ProjectsPaperProject v-else-if="wizard.screen === 'project'" :wizard="wizard" :projects="projects" :projects-failed="projectsFailed" :people="people" :teams="teams" @reload="loadProjects" />
-        <ProjectsPaperDates v-else-if="wizard.screen === 'dates'" :wizard="wizard" :people="people" :reminders-on="reminders" :is-admin="isAdmin" :turning-on="saving.is('reminders')" @turn-on="turnOnReminders" />
+        <ProjectsPaperProject v-else-if="wizard.screen === 'project'" :wizard="wizard" :projects="projects" :projects-failed="projectsFailed" :people="people ?? []" :teams="teams" @reload="loadProjects" />
+        <ProjectsPaperDates v-else-if="wizard.screen === 'dates'" :wizard="wizard" :reminders-on="reminders" :is-admin="isAdmin" :turning-on="saving.is('reminders')" @turn-on="turnOnReminders" />
         <ProjectsPaperDone v-else :wizard="wizard">
           <template #tell>
             <ProjectsPaperTell

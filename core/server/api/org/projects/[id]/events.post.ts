@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
   }
   if (body.assigned_to) await requireOrgMembers(orgId, [String(body.assigned_to)]);
 
-  const links = { ...(await stepLinksFrom(event, orgId, id, body)), ...(await stepReminderFrom(orgId, body, body.event_date)) };
+  const links = { ...(await stepLinksFrom(event, orgId, id, body)), ...(await stepReminderFrom(orgId, body, body.event_date, { shown: meta.member_visible, maker: meta.created_by })) };
 
   const end_date =
     body.event_date && body.duration_days

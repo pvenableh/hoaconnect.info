@@ -9,10 +9,12 @@
 -->
 <script setup lang="ts">
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
-import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
+import { useProjectEvents, EVENT_TYPE_META, stepKindLabel } from "#core/app/composables/useProjectEvents";
 import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
 import { formatCalendarDay } from "#core/shared/calendar-day";
-import { loginPeople, type LoginPerson } from "./login-people";
+import { canOpenStep } from "#core/shared/projects/step-people";
+import { staffStep } from "#core/shared/projects/phases";
+import { stepPeople, type StepPerson } from "./step-people";
 import { computeEndDate } from "#core/shared/projects/schedule";
 import { businessDaysInclusive, type BarPlan } from "#core/shared/projects/timeline";
 import {
@@ -37,6 +39,8 @@ const props = defineProps<{
   files?: unknown[] | null;
   /** "Remind us" can be saved. */
   remindersReady?: boolean;
+  /** Residents can see the project: who can be told goes by it. */
+  shown?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -56,7 +60,8 @@ const LENGTHS = [
   { value: "one", label: "One day" },
   { value: "several", label: "Several days" },
 ];
-const TYPE_OPTS = Object.entries(EVENT_TYPE_META).map(([value, m]) => ({ value, label: m.label }));
+/** "Other" goes by its own name on a wizard's date. */
+const typeOptions = computed(() => Object.keys(EVENT_TYPE_META).map((value) => ({ value, label: stepKindLabel({ type: value, kind_hint: props.event?.kind_hint }) })));
 
 /** The form's values for a step, or the blank ones for a new step. */
 function valuesOf(e: ProjectEventRow | null) {
@@ -120,23 +125,26 @@ const meetingChoices = computed(() =>
 const meetingName = (m: { title?: string | null; meeting_date?: string | null }) =>
   [m.title || "Meeting", m.meeting_date ? formatCalendarDay(viewerDay(new Date(m.meeting_date))) : null].filter(Boolean).join(", ");
 
-/** Who can be told, read when the sheet first offers it. */
-const people = ref<LoginPerson[]>([]);
-const { list: listMembers } = useDirectusItems("hoa_members");
-watch([() => props.open && !!props.canWrite && !!props.remindersReady, orgId], async ([offers, org], [, before] = [false, null]) => {
-  if (org !== before) people.value = [];
-  if (!offers || !org || people.value.length) return;
+/** Who can be told, read when the sheet first offers it; null until then, or when it could not be read. */
+const people = ref<StepPerson[] | null>(null);
+watch([() => props.open && !!props.canWrite && !!props.remindersReady, orgId, () => props.projectId], async ([offers, org, project], [, orgBefore, before] = [false, null, ""]) => {
+  if (org !== orgBefore || project !== before) people.value = null;
+  if (!offers || !org || people.value) return;
   try {
-    const found = await loginPeople(listMembers, org);
-    if (org === orgId.value) people.value = found;
+    const found = await stepPeople(org, project);
+    if (org === orgId.value && project === props.projectId) people.value = found;
   } catch {
     // "Whoever is in charge" still stands.
   }
 }, { immediate: true });
-/** The person already chosen is always an option, so saving never drops them. */
-const peopleChoices = computed(() =>
-  !form.remindTo || people.value.some((p) => p.id === form.remindTo) ? people.value : [{ id: form.remindTo, name: "The person chosen now" }, ...people.value]
-);
+/** Only people who can open this step. The one already chosen is always an option, so saving never drops them. */
+const peopleChoices = computed(() => {
+  const can = (people.value ?? []).filter((p) => canOpenStep(p, { shown: !!props.shown, staffStep: staffStep(props.event) }));
+  if (!form.remindTo || can.some((p) => p.id === form.remindTo)) return can;
+  const name = people.value?.find((p) => p.id === form.remindTo)?.name;
+  return [{ id: form.remindTo, name: people.value ? `${name ?? "The person chosen now"} (can't open this step)` : "The person chosen now" }, ...can];
+});
+const choseNoOne = computed(() => !!people.value && !!form.remindTo && !people.value.some((p) => p.id === form.remindTo && canOpenStep(p, { shown: !!props.shown, staffStep: staffStep(props.event) })));
 /** A date is what a reminder is about. */
 const reminds = computed(() => form.remind && !!form.start);
 
@@ -317,7 +325,7 @@ const facts = computed(() => {
     { label: "Dates", value: step.value?.dates || "No date yet" },
     { label: "Length", value: days > 1 ? `${days} working days` : "One day" },
     { label: "Comes after", value: step.value?.after?.title || "Nothing, it starts on its own" },
-    { label: "Kind", value: EVENT_TYPE_META[(e.type as string) || "phase"]?.label ?? "Other" },
+    { label: "Kind", value: stepKindLabel(e) },
     { label: "Status", value: [step.value?.stateLabel, step.value?.approvalLabel].filter(Boolean).join(" · ") || "Coming up" },
   ];
 });
@@ -373,6 +381,7 @@ const facts = computed(() => {
               <option value="">Whoever is in charge</option>
               <option v-for="p in peopleChoices" :key="p.id" :value="p.id">{{ p.name }}</option>
             </select>
+            <p v-if="choseNoOne" class="text-xs text-warning" data-testid="step-remind-cannot">They can't open this step, so whoever is in charge is told instead.</p>
             <p class="text-xs t-text-muted">Goes out 7 days before, on the day, and the day after if it is not done, while project reminders are on. Administrators always get it too.</p>
           </template>
         </div>
@@ -380,7 +389,7 @@ const facts = computed(() => {
         <div>
           <label for="step-kind" class="block text-sm font-medium t-text-secondary mb-1">Kind</label>
           <select id="step-kind" v-model="form.type" class="t-input w-full rounded-xl px-3 py-2">
-            <option v-for="o in TYPE_OPTS" :key="o.value" :value="o.value">{{ o.label }}</option>
+            <option v-for="o in typeOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
           </select>
         </div>
 

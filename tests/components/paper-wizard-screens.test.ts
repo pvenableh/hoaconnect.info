@@ -14,7 +14,6 @@ vi.stubGlobal("navigateTo", gone);
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 vi.stubGlobal("useUnsavedWork", () => ({ guardUnsaved: vi.fn() }));
 vi.stubGlobal("useDirectusItems", (name: string) => ({
-  list: async () => [{ first_name: "Pat", last_name: "Diaz", user: { id: "u1" } }],
   get: async () => (name === "hoa_organizations" ? { id: "o1", settings } : null),
 }));
 vi.mock("#core/app/composables/useProjects", () => ({
@@ -149,7 +148,7 @@ describe("the project", () => {
 });
 
 describe("the dates", () => {
-  const props = { people: [{ id: "u1", name: "Pat Diaz" }], remindersOn: true, isAdmin: false };
+  const props = { remindersOn: true, isAdmin: false };
   it("says there are none, and adds one", async () => {
     const w = show("PaperDates", { wizard: state(), ...props });
     expect(w.text()).toContain("no dates yet");
@@ -166,6 +165,21 @@ describe("the dates", () => {
     expect(rows[1]!.get(id("paper-date-remind")).attributes("aria-checked")).toBe("false");
     await rows[0]!.get(id("paper-date-remove")).trigger("click");
     expect(w.get(id("paper-date-back")).text()).toContain("Put Back 1");
+  });
+  it("offers only people who can open each date, and lets go of one who no longer can", async () => {
+    const people = [{ id: "uA", name: "Ada", hidden: true, staff: true }, { id: "uO", name: "Olive", hidden: false, staff: false }];
+    const wizard = state({ people: () => people });
+    wizard.editProject({ memberVisible: true });
+    expect(wizard.canTell("start").map((p: any) => p.name)).toEqual(["Ada", "Olive"]);
+    expect(wizard.canTell("payment").map((p: any) => p.name)).toEqual(["Ada"]);
+    const key = wizard.addDate();
+    wizard.editDate(key, { title: "Tear off", date: "2099-02-01", remind: true, remindTo: "uO" });
+    const w = show("PaperDates", { wizard, ...props });
+    expect((w.get(id("paper-date-who")).element as HTMLSelectElement).value).toBe("uO");
+    wizard.editProject({ memberVisible: false });
+    await flushPromises();
+    expect(w.get(id("paper-date-who")).text()).not.toContain("Olive");
+    expect(wizard.body().steps[0]!.remindTo).toBeNull();
   });
   it("offers an admin to turn reminders on, tells anyone else, and says nothing when it cannot tell", async () => {
     const wizard = await filled();

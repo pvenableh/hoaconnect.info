@@ -1,6 +1,7 @@
 /**
  * The figures and charts of one project (docs/spec-project-story.md §6). Pure.
  */
+import { wizardKindLabel } from "./phases";
 import { inCents, type ProjectPayment } from "./payments";
 
 export interface SpendPoint {
@@ -26,13 +27,17 @@ const KIND_WORDS: Record<string, [string, string]> = {
   milestone: ["Milestone", "Milestones"],
   phase: ["Work", "Work"],
   other: ["Other", "Other"],
+  // A wizard's dates (wizardKindLabel).
+  Start: ["Start", "Starts"],
+  Notice: ["Notice", "Notices"],
+  Warranty: ["Warranty", "Warranties"],
 };
 
 /** How many of each kind of event there are, most first. */
-export function eventsByKind(events: readonly { type?: string | null }[] | null | undefined): { kind: string; label: string; count: number }[] {
+export function eventsByKind(events: readonly { type?: string | null; kind_hint?: string | null }[] | null | undefined): { kind: string; label: string; count: number }[] {
   const n = new Map<string, number>();
   for (const e of events ?? []) {
-    const kind = e.type && e.type in KIND_WORDS ? e.type : e.type ? "other" : "phase";
+    const kind = wizardKindLabel(e) ?? (e.type && e.type in KIND_WORDS ? e.type : e.type ? "other" : "phase");
     n.set(kind, (n.get(kind) ?? 0) + 1);
   }
   return [...n]

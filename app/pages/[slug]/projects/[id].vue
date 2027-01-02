@@ -14,7 +14,7 @@ import { useProjects } from "#core/app/composables/useProjects";
 import { hasTrack } from "#core/shared/track/stage";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { isProjectOverdue } from "#core/shared/home/team-queue";
-import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
+import { useProjectEvents, stepKindLabel } from "#core/app/composables/useProjectEvents";
 import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { projectMeta, projectStatusLabel, projectStatusText, projectTone, timelineWindow } from "#core/shared/projects/resident-view";
 import { livePhases } from "#core/shared/projects/phases";
@@ -75,7 +75,7 @@ function stepMeta(s: Step<ProjectEventRow>): string {
   const parts: string[] = s.stateLabel ? [s.stateLabel] : [];
   const type = (ev.type as string) || "phase";
   // Most steps are phases, which says nothing to a resident.
-  if (type !== "phase" && EVENT_TYPE_META[type]) parts.push(EVENT_TYPE_META[type]!.label);
+  if (type !== "phase") parts.push(stepKindLabel(ev));
   if (s.dates) parts.push(s.dates);
   if (ev.is_milestone && ev.type !== "milestone") parts.push("Milestone");
   if (ev.approval === "approved") parts.push("Approved");

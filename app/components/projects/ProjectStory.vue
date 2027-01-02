@@ -11,7 +11,7 @@
 <script setup lang="ts">
 import { useResizeObserver } from "@vueuse/core";
 import type { ProjectRow } from "#core/app/composables/useProjects";
-import { EVENT_TYPE_META, type ProjectEventRow } from "#core/app/composables/useProjectEvents";
+import { stepKindLabel, type ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
 import { paidByStep } from "#core/shared/projects/payments";
 import { livePhases, wholePayments, wholeSteps } from "#core/shared/projects/phases";
@@ -50,7 +50,7 @@ const steps = computed(() =>
       ...s,
       status: s.event.status,
       // Most steps are phases, which says nothing to a reader.
-      kind: type === "phase" ? null : (EVENT_TYPE_META[type]?.label ?? null),
+      kind: type === "phase" ? null : stepKindLabel(s.event),
       paid: paid.value.get(s.id) ?? 0,
       cost: Number(s.event.cost_amount) || 0,
       meeting,

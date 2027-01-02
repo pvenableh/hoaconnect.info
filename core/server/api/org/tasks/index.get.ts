@@ -18,6 +18,12 @@ export default defineEventHandler(async (event) => {
   // Signed out is refused before anything is read.
   const { userId } = await requireAuthenticatedUser(event);
 
+  /** A board seat is told of every step a task is on; any other member not of the staff's. */
+  const asResident = async (rows: Record<string, any>[]) => {
+    const seat = !!(await getBoardSeatActor(event, orgId));
+    return rows.map((t) => residentTask(t, seat));
+  };
+
   // The tasks (as an elevated caller reads them, and limited to a
   // member-visible project when a member is scoped to one) and the caller's
   // standing, in one request (project-reads.ts). The access check decides what
@@ -26,8 +32,8 @@ export default defineEventHandler(async (event) => {
   if (batched) {
     const { access, rows } = batched;
     if (access.elevated) return rows.tk_all;
-    if (query.assignee === "me") return rows.tk_all.map(residentTask);
-    if (query.project) return (rows.tk_visible ?? []).map(residentTask);
+    const mine = query.assignee === "me" ? rows.tk_all : query.project ? (rows.tk_visible ?? []) : null;
+    if (mine) return asResident(mine);
     throw createError({ statusCode: 403, message: "Not authorized" });
   }
 
@@ -72,5 +78,5 @@ export default defineEventHandler(async (event) => {
       limit: 300,
     })
   );
-  return access.elevated ? rows || [] : ((rows || []) as Record<string, any>[]).map(residentTask);
+  return access.elevated ? rows || [] : asResident((rows || []) as Record<string, any>[]);
 });

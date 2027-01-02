@@ -17,6 +17,7 @@ import type { FromPaperResult, PaperPlanBody } from "#core/server/utils/project-
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { failureReason } from "#core/shared/failure-reason";
 import { staffStep } from "#core/shared/projects/phases";
+import { canOpenStep, type StepPerson } from "#core/shared/projects/step-people";
 import { viewerDay } from "#core/shared/projects/steps";
 import { saysPrivate } from "#core/shared/projects/updates";
 import { checkTerms } from "#core/shared/vendors/contract-alerts";
@@ -126,6 +127,7 @@ export function createErrorOf(e: unknown): string {
   if (reason === "half_made") return "This paper was saved before and its project was not finished. An administrator can find it on the vendor's page.";
   if (x.statusCode === 403) return reason === "not_your_team" ? "Choose a team you lead." : "You can't add a contract or proposal here. Ask an administrator to let you work on projects.";
   if (x.statusCode === 404) return reason === "no_project" ? "That project is no longer here. Choose another." : "A vendor, person or team chosen here is no longer in this community. Choose again.";
+  if (reason === "cannot_open") return "Someone chosen to be told can't open that date. Choose someone else, or whoever is in charge.";
   if (x.statusCode === 413) return "That file is over 4 MB. Go back and choose a smaller copy, or remove it.";
   return failureReason(e, "Something went wrong and the project was not created. Try again.");
 }
@@ -140,6 +142,8 @@ export function usePaperWizard(opts: {
   picksVendor: () => boolean;
   /** Teams a lead must keep a new project on; empty for anyone who may use any project. */
   leadTeams?: () => readonly string[];
+  /** Who can be told of a date, and of which; null until read. */
+  people?: () => readonly StepPerson[] | null;
   today?: () => string;
 }) {
   const today = () => opts.today?.() ?? viewerDay();
@@ -300,6 +304,14 @@ export function usePaperWizard(opts: {
 
   // ── Dates ─────────────────────────────────────────────────────────────────
 
+  /** Who can open this kind of date, on this project as it stands. */
+  const canTell = (kind: PaperStepKind): StepPerson[] => {
+    const shown = !!(mode.value === "paper" ? target.value?.memberVisible : project.value.memberVisible);
+    return (opts.people?.() ?? []).filter((p) => canOpenStep(p, { shown, staffStep: staffStep({ kind_hint: kind }) }));
+  };
+  /** Someone chosen who cannot open it, after the project was hidden say, gives way to whoever is in charge. */
+  const mayTell = (kind: PaperStepKind, id: string | null | undefined) => (id && (!opts.people?.() || canTell(kind).some((p) => p.id === id)) ? id : null);
+
   const dateEdits = ref<Record<string, DateEdit>>({});
   const removed = reactive(new Set<string>());
   const added = ref<string[]>([]);
@@ -330,7 +342,7 @@ export function usePaperWizard(opts: {
         why: date ? null : e.date === undefined ? s.why : null,
         canRemind,
         remind: canRemind && (e.remind ?? true),
-        remindTo: e.remindTo ?? null,
+        remindTo: mayTell(s.kind, e.remindTo),
       };
     });
     if (!order.value.length) return rows;
@@ -501,7 +513,7 @@ export function usePaperWizard(opts: {
     file, fileProblem, choose, removeFile, reading, read, readFrom, spent, notice,
     facts, vendor, setVendor, setFact, valueOf, noteOf, addPayment, setPayment, addMilestone, setMilestone, removeRow, worksOutTo,
     plan, mode, setMode, target, setTarget, project, editProject, updateBudget, setUpdateBudget,
-    dates, editDate, reorder, addDate, removeDate, putBack, takenOff,
+    dates, canTell, editDate, reorder, addDate, removeDate, putBack, takenOff,
     body, create, createProblem, result,
   };
 }

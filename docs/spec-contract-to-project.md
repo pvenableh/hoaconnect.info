@@ -45,9 +45,20 @@ gets 403 on the vendor page and on saving a vendor's record.
   ([spec-contract-alerts.md](spec-contract-alerts.md), choice 1). Anyone who is not
   working the project is sent none of it: not by the project, its steps, the list, the
   timeline or a task on that step, and no other step or follow-up project names it
-  (`staffStep`, `core/shared/projects/phases.ts`). Whoever made the project still sees
-  them, shown or hidden, while they hold their board seat. It goes by `kind_hint`, which
+  (`staffStep`, `core/shared/projects/phases.ts`). Every board seat sees
+  them on a project they can open, as their home page already says, without what a step
+  costs (Peter, January 2, 2027). It goes by `kind_hint`, which
   only the wizard sets, so a step made by hand is shown as before, whatever its kind.
+- **Who can be told of a date.** "Tell" offers only people who can open the step
+  (`canOpenStep`, `core/shared/projects/step-people.ts`): any member for an ordinary step
+  on a project residents see; whoever works projects and every board seat for a payment or
+  notice step; on a hidden project, whoever works projects and the board seat that made
+  it. The server judges each person as it judges them on the pages
+  (`core/server/utils/step-people.ts`), refuses any other choice, and looks again when a
+  reminder goes out: someone who can no longer open the step is passed over for whoever is
+  in charge. "Whoever is in charge" itself is not checked this way.
+- **What a date is called.** The start of work, the last day to give notice and the end of
+  a warranty are labelled Start, Notice and Warranty, not "Other" (`wizardKindLabel`).
 - **The vendor.** Only someone who may enter money searches the vendor directory.
   Anyone else types the name, and the server matches it to a vendor on file.
 

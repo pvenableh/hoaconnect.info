@@ -31,7 +31,7 @@ January 2, 2027, in `payments-test`, signed in one account at a time, in a scrip
 | Project dates in "Needs you", and the button opens the project | Admin desk, board seat phone |
 | No payment or notice step on the project, its steps, the list, the timeline or in either draft; the hidden project is refused | Resident (Olive), phone and the routes themselves |
 | A manager without project access is sent only what residents are | Manager (Mina), desk |
-| A board seat on a project someone else made does not see its payment or notice steps there | Board seat, desk |
+| A board seat on a project someone else made did not see its payment or notice steps there (changed since: see Decided) | Board seat, desk |
 
 **Reminder dry run.** `?dry=1&org=payments-test` counted six project reminders waiting on a rule that is off. It names people only for rules that are on, and the community's setting was left alone, so the same engine was then run in dry mode with the rule on in memory and every write refused. For January 2, 5 and 21 it listed whoever is in charge plus the admin, Mina for the step that named her, nothing for a finished step, and nobody twice about a last day to give notice once the contract rule is on.
 
@@ -50,13 +50,13 @@ January 2, 2027, in `payments-test`, signed in one account at a time, in a scrip
 
 ## Decided
 
-- Peter, January 2, 2027: **moving "Work starts" also moves the project's start date**, when the two were the same day. Built after the walk with tests; not seen in a browser.
+- Peter, January 2, 2027: **moving "Work starts" also moves the project's start date**, when the two were the same day. Built after the walk; then seen working from the step sheet.
+- Peter, January 2, 2027, on the three questions the walk left:
+  1. **"Tell" lists only people who can open the step.** The server refuses anyone else, and checks again when a reminder goes out.
+  2. **Every board seat sees payment and notice steps on the project page**, as their home page already showed. Not what a step costs.
+  3. **"Other" is now Start, Notice or Warranty** on those dates.
 
-## For Peter to decide
-
-1. **"Tell" lists everyone with a login, residents included.** Someone chosen there is told the step's name, which may say a payment's price, even where the project page would not show it to them. Should the list be only people who can open the step?
-2. **The home page shows every board seat a payment date that the project page then leaves out**, unless they made the project. Is that the line you want?
-3. **Work starts is labelled "Other"** in a timeline, since steps have no start kind.
+  Seen the same day in `payments-test`, within the walk's limits: the admin's wizard and step sheet (hidden project: Avery alone; shown: every member for Work starts, Avery and Tess for the deposit and the notice date), the server refusing an owner on a payment step, a board seat that did not make the project reading all four dates without money (phone), and an owner reading two (phone). The eight rows made were looked at and removed by id, and the lists match the ones taken before.
 
 ## Worth knowing
 
@@ -65,4 +65,4 @@ January 2, 2027, in `payments-test`, signed in one account at a time, in a scrip
 
 ## Next session
 
-> Read `RUNLOG-contract-to-project.md` and settle its three questions with me, then walk what it lists as not checked in `payments-test`: a proposal, a paper on a project without a phase, and the assistant reading a real paper if I have added AI credits there.
+> Read `RUNLOG-contract-to-project.md` and walk what it lists as not checked in `payments-test`: a proposal, a paper on a project without a phase, and the assistant reading a real paper if I have added AI credits there.

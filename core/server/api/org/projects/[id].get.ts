@@ -18,8 +18,8 @@ import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, pr
  * Fetch one project with its events, tasks, attached requests, phases,
  * vendors, and assignees. Members only see member_visible projects (budget
  * stripped, and nothing that gives away a hidden phase or parent; a board seat
- * also the hidden one they made, the same way); elevated
- * payment and notice steps are left out for everyone but that maker; elevated
+ * also the hidden one they made, the same way). Payment and notice steps are
+ * left out for a member without a board seat. Elevated
  * callers see everything, with each phase's steps and payments in `phases`.
  *
  * `idea` is the idea it was started from or linked to, `{ id, title }`
@@ -172,7 +172,7 @@ export default defineEventHandler(async (event) => {
     project.events = (project.events ?? []).map((e: any) => stripBudgetFields(e, STEP_STAFF_FIELDS));
     // A resident is told who did the work, not how to reach them: the vendor list decides that.
     for (const v of project.vendors ?? []) if (v?.hoa_vendors_id && typeof v.hoa_vendors_id === "object") v.hoa_vendors_id = stripBudgetFields(v.hoa_vendors_id, ["phone", "email", "website", "category_other"]);
-    return stripBudgetFields(shownLinks(project, made), [...PROJECT_BUDGET_FIELDS, "files"]);
+    return stripBudgetFields(shownLinks(project, !!(await getBoardSeatActor(event, orgId))), [...PROJECT_BUDGET_FIELDS, "files"]);
   }
   project.payments_ready = projectPaymentsReady();
   project.reminders_ready = stepRemindersReady();

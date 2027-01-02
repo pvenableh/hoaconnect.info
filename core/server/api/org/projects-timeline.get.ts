@@ -6,7 +6,7 @@ import { projectRowsWithAccess, projectTimelineSpecs, residentProjects, stepKind
  * dates, colour, parent_event (for subway-map branches) and each project's
  * events (date/end/milestone/approval). Elevated callers see everything;
  * members see only member_visible projects (budget stripped — not returned
- * here anyway).
+ * here anyway), without payment and notice steps unless they hold a board seat.
  */
 export default defineEventHandler(async (event) => {
   const query = getQuery(event);
@@ -14,12 +14,12 @@ export default defineEventHandler(async (event) => {
   if (!orgId) throw createError({ statusCode: 400, message: "orgId is required" });
 
   // Signed out is refused before anything is read.
-  const { userId } = await requireAuthenticatedUser(event);
+  await requireAuthenticatedUser(event);
 
   // Both lists and the caller's standing in one request (project-reads.ts);
   // the access check picks the list, and a refused caller gets neither.
   const batched = await projectRowsWithAccess(event, orgId, projectTimelineSpecs(orgId));
-  if (batched) return batched.access.elevated ? batched.rows.pr_all : residentProjects(event, orgId, batched.rows.pr_visible, userId);
+  if (batched) return batched.access.elevated ? batched.rows.pr_all : residentProjects(event, orgId, batched.rows.pr_visible);
 
   // The batch failed: read as before.
   const access = await getProjectAccess(event, orgId);
@@ -33,7 +33,7 @@ export default defineEventHandler(async (event) => {
       filter,
       fields: [
         "id", "status", "title", "color", "icon",
-        "start_date", "due_date", "completion_date", "member_visible", "user_created",
+        "start_date", "due_date", "completion_date", "member_visible",
         { team: ["id", "name", "color"] },
         { parent_project: ["id", "title", "member_visible"] },
         { parent_event: ["id", "title", ...stepKindField(), { project: ["id", "member_visible"] }] },
@@ -50,5 +50,5 @@ export default defineEventHandler(async (event) => {
   );
 
   const list = (rows || []) as Record<string, any>[];
-  return access.elevated ? list : residentProjects(event, orgId, list, userId);
+  return access.elevated ? list : residentProjects(event, orgId, list);
 });

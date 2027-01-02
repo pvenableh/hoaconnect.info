@@ -23,10 +23,12 @@ import type { UploadPart } from "#core/server/utils/private-uploads";
 import { requirePaperWizard, type PaperWizardAccess } from "#core/server/utils/project-access";
 import { createProject } from "#core/server/utils/project-create";
 import { requirePhaseParent } from "#core/server/utils/project-phases";
+import { requireStepReaders } from "#core/server/utils/step-people";
 import { requireInOrg, requireOrgMembers } from "#core/server/utils/task-links";
 import { dropRecord, vendorHistoryReady, writeRecord } from "#core/server/utils/vendor-history";
 import { readDirectory } from "#core/server/utils/vendors";
 import { nameKey } from "#core/shared/bank/payment-names";
+import { staffStep } from "#core/shared/projects/phases";
 import { REFERENCE } from "#core/shared/vendors/history";
 
 export const MAX_PAPER_STEPS = 60;
@@ -116,7 +118,7 @@ const inFlight = new Map<string, Promise<FromPaperResult>>();
 interface Target {
   access: PaperWizardAccess;
   /** The project being added to (`paper`), or the phase's parent; null for a new one. */
-  project: { id: string; team: string | null; budget_amount: unknown } | null;
+  project: { id: string; team: string | null; budget_amount: unknown; shown: boolean; maker: string | null } | null;
 }
 
 /** The gate, with the project it turns on read in the same request as the caller's standing. */
@@ -124,7 +126,7 @@ async function requireTarget(event: H3Event, orgId: string, plan: Plan): Promise
   const named = plan.project.mode === "paper" ? plan.project.projectId : plan.project.mode === "phase" ? plan.project.parentId : null;
   if (!named) return { access: await requirePaperWizard(event, orgId), project: null };
   const { target } = await batchWithAccessSnapshot(event, orgId, {
-    target: { collection: "hoa_projects", fields: ["id", "team", "budget_amount"], filter: { id: { _eq: named }, organization: { _eq: orgId } }, limit: 1 },
+    target: { collection: "hoa_projects", fields: ["id", "team", "budget_amount", "member_visible", "user_created"], filter: { id: { _eq: named }, organization: { _eq: orgId } }, limit: 1 },
   });
   const row = target?.[0];
   if (!row) {
@@ -132,7 +134,7 @@ async function requireTarget(event: H3Event, orgId: string, plan: Plan): Promise
     await requirePaperWizard(event, orgId);
     return refuse(404, "no_project", "That project is not in this community.");
   }
-  const project = { id: String(row.id), team: bankRefId(row.team), budget_amount: row.budget_amount };
+  const project = { id: String(row.id), team: bankRefId(row.team), budget_amount: row.budget_amount, shown: row.member_visible === true, maker: bankRefId(row.user_created) };
   return { access: await requirePaperWizard(event, orgId, { team: project.team }), project };
 }
 
@@ -187,8 +189,14 @@ async function write(orgId: string, plan: Plan, target: Target, file: UploadPart
   const team = teamFor(plan, target);
   if (plan.project.mode === "phase") await requirePhaseParent(orgId, plan.project.parentId, null, { canWriteAll: target.access.anyProject, leadTeamIds: target.access.leadTeamIds });
   if (team) await requireInOrg("hoa_teams", team, orgId, "Team not found");
-  const people = [...(plan.project.mode === "paper" ? [] : (plan.project.assignedTo ?? [])), ...plan.steps.flatMap((s) => s.remindTo ?? [])];
-  if (people.length) await requireOrgMembers(orgId, people);
+  const inCharge = plan.project.mode === "paper" ? [] : (plan.project.assignedTo ?? []);
+  if (inCharge.length) await requireOrgMembers(orgId, inCharge);
+  // Whoever is told of a date can open it.
+  await requireStepReaders(
+    orgId,
+    plan.steps.flatMap((s) => (s.remindTo ? [{ id: s.remindTo, staffStep: staffStep({ kind_hint: s.kind }) }] : [])),
+    plan.project.mode === "paper" ? target.project! : { shown: plan.project.memberVisible === true, maker: userId },
+  );
   // Chosen from the directory, or typed (without strict, TypeScript cannot tell the two apart by itself).
   const chosen = plan.vendor as { id?: string };
   const typed = plan.vendor as { name: string; contact?: string | null; email?: string | null; phone?: string | null };

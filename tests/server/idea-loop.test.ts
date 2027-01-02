@@ -49,6 +49,7 @@ beforeAll(async () => {
   });
   // Nobody here made a hidden project (tests/server/project-maker-read.test.ts has the maker).
   vi.stubGlobal("readsOwnProject", async () => false);
+  vi.stubGlobal("getBoardSeatActor", async () => null);
   vi.stubGlobal("batchWithAccessSnapshot", async (_e: any, _org: string, specs: Record<string, any>) => (globalThis as any).readItemsBatch(specs));
   vi.stubGlobal("notifyReminderEvent", async () => null);
   vi.stubGlobal("requireInOrg", async () => {});

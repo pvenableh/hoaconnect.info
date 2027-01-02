@@ -338,7 +338,7 @@ const TABS = computed<Array<{ key: ProjectTab; label: string; icon: string }>>((
         </div>
 
         <!-- Timeline: the steps as a list, with the chart beside it at the desk -->
-        <ProjectsProjectTimeline v-else-if="tab === 'timeline'" :project-id="projectId" :project-status="project.status" :files="project.files" :asked-step="stepToOpen" :can-write="true" :reminders-ready="project.reminders_ready" :compact="phone" @opened="stepToOpen = null" @changed="refresh" />
+        <ProjectsProjectTimeline v-else-if="tab === 'timeline'" :project-id="projectId" :project-status="project.status" :files="project.files" :asked-step="stepToOpen" :can-write="true" :reminders-ready="project.reminders_ready" :shown="!!project.member_visible" :compact="phone" @opened="stepToOpen = null" @changed="refresh" />
 
         <!-- Files -->
         <ProjectsProjectFiles

@@ -1,4 +1,5 @@
 import { readItems, updateItem } from "@directus/sdk";
+import { bankRefId } from "#core/server/utils/bank";
 import { computeEndDate } from "#core/shared/projects/schedule";
 import { startAfterMove, stepLinksFrom, stepReminderFrom, stepStartFields } from "#core/server/utils/step-links";
 
@@ -17,7 +18,7 @@ export default defineEventHandler(async (event) => {
   const rows = await directus.request(
     readItems("hoa_project_events", {
       filter: { id: { _eq: id } },
-      fields: ["id", "organization", "duration_days", ...stepStartFields(), { project: ["id", "team", "start_date"] }] as any,
+      fields: ["id", "organization", "duration_days", ...stepStartFields(), { project: ["id", "team", "start_date", "member_visible", "user_created"] }] as any,
       limit: 1,
     })
   );
@@ -42,7 +43,11 @@ export default defineEventHandler(async (event) => {
 
   const projectId = typeof ev.project === "string" ? ev.project : ev.project?.id;
   Object.assign(patch, await stepLinksFrom(event, orgId, String(projectId ?? ""), body, id));
-  Object.assign(patch, await stepReminderFrom(orgId, body, "event_date" in body ? body.event_date : ev.event_date));
+  Object.assign(patch, await stepReminderFrom(orgId, body, "event_date" in body ? body.event_date : ev.event_date, {
+    shown: ev.project?.member_visible === true,
+    maker: bankRefId(ev.project?.user_created),
+    step: ev,
+  }));
 
   // Recompute end_date whenever the start or duration shifts.
   const nextStart = "event_date" in body ? body.event_date : ev.event_date;

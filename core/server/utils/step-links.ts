@@ -8,7 +8,8 @@
 import type { H3Event } from "h3";
 import { readItems } from "@directus/sdk";
 import { liveFieldsOf } from "#core/server/utils/directus-graphql";
-import { requireOrgMembers } from "#core/server/utils/task-links";
+import { requireStepReaders } from "#core/server/utils/step-people";
+import { staffStep } from "#core/shared/projects/phases";
 import { meetingByIdSpec, readMeetingCaller, requireVisibleMeeting } from "#core/server/utils/meeting-audience";
 
 const idOf = (v: any): string | null => (v == null ? null : typeof v === "object" ? (v.id ?? null) : String(v));
@@ -58,9 +59,15 @@ export const stepRemindersReady = (): boolean => liveFieldsOf("hoa_project_event
 /**
  * The part of a step's write that `remind` and `remind_to` ask for. `date` is
  * the step's day once this write is made: a step with none cannot remind.
- * Whoever is told is a member of this community.
+ * Whoever is told can open the step (requireStepReaders). `on` is the step's
+ * project, and the step itself when it exists.
  */
-export async function stepReminderFrom(orgId: string, body: Record<string, any>, date: unknown): Promise<Record<string, unknown>> {
+export async function stepReminderFrom(
+  orgId: string,
+  body: Record<string, any>,
+  date: unknown,
+  on: { shown: boolean; maker: string | null; step?: { kind_hint?: string | null } },
+): Promise<Record<string, unknown>> {
   const out: Record<string, unknown> = {};
   if (!stepRemindersReady()) return out;
   if (!date) {
@@ -68,7 +75,7 @@ export async function stepReminderFrom(orgId: string, body: Record<string, any>,
   } else if ("remind" in body) out.remind = body.remind === true;
   if ("remind_to" in body) {
     const to = body.remind_to ? String(body.remind_to) : null;
-    if (to) await requireOrgMembers(orgId, [to]);
+    if (to) await requireStepReaders(orgId, [{ id: to, staffStep: staffStep(on.step) }], on);
     out.remind_to = to;
   }
   return out;

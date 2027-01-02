@@ -46,7 +46,7 @@ export default defineEventHandler(async (event) => {
     const dur = c.duration_days ?? null;
     const end_date = eventDate && dur ? computeEndDate(eventDate, Number(dur)) : eventDate ? computeEndDate(eventDate, 1) : null;
     await directus.request(
-      updateItem("hoa_project_events", id, { event_date: eventDate, duration_days: dur, end_date, ...(await stepReminderFrom(orgId, { event_date: eventDate }, eventDate)) } as any)
+      updateItem("hoa_project_events", id, { event_date: eventDate, duration_days: dur, end_date, ...(await stepReminderFrom(orgId, { event_date: eventDate }, eventDate, { shown: meta.member_visible, maker: meta.created_by })) } as any)
     );
     updated++;
     const step = ownedById.get(id);

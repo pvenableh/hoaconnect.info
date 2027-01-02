@@ -81,7 +81,7 @@ describe("what residents are told", () => {
     expect(row).toEqual({ id: "x", children: [{ id: "s", title: "Shown", status: "active" }], parent_project: null, parent_event: null });
     expect(shownLinks({ id: "x", parent_project: shown, parent_event: { id: "e", title: "Step", project: shown } })).toEqual({ id: "x", parent_project: { id: "s", title: "Shown" }, parent_event: { id: "e", title: "Step", project: { id: "s" } } });
   });
-  it("leaves out payment and notice steps, and any word of them, except for whoever made the project", () => {
+  it("leaves out payment and notice steps, and any word of them, except for a board seat", () => {
     const row = {
       id: "x",
       events: [
@@ -94,9 +94,10 @@ describe("what residents are told", () => {
     };
     expect(shownLinks(row)).toEqual({
       id: "x",
-      events: [{ id: "1", title: "Work starts", depends_on: null }, { id: "4", title: "Older step", depends_on: { id: "1", title: "Work starts" } }],
+      events: [{ id: "1", title: "Work starts", kind_hint: "start", depends_on: null }, { id: "4", title: "Older step", kind_hint: null, depends_on: { id: "1", title: "Work starts" } }],
       parent_event: null,
     });
+    expect(shownLinks(row, true).parent_event).toEqual({ id: "3", title: "Last day to give notice", project: { id: "s" } });
     expect(shownLinks(row, true).events.map((e: any) => e.title)).toEqual(row.events.map((e) => e.title));
   });
   it("lists a shown phase of a hidden project on its own, and a shown project's phases under it", () => {

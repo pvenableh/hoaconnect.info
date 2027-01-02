@@ -59,14 +59,16 @@ beforeEach(() => {
 
 describe("who is told", () => {
   const ROLE = "role-admin";
-  const members = ["admin", "chosen", "assignee", "helper", "worker"].map((user) => ({ organization: ORG, status: "active", user, role: user === "admin" ? ROLE : null }));
-  const told = async (over: Record<string, unknown>, modules: unknown = {}) => {
+  const seat = { board_member_terms: [{ title: "treasurer", status: "published", term_start: "2020-01-01", term_end: null }] };
+  const members = ["admin", "chosen", "assignee", "helper", "worker"].map((user) => ({ organization: ORG, status: "active", user, role: user === "admin" ? ROLE : null, ...(user === "helper" ? seat : {}) }));
+  const told = async (over: Record<string, unknown>, modules: unknown = {}, shown = true) => {
     vi.stubGlobal("useRuntimeConfig", () => ({ public: { directusRoleHoaAdmin: ROLE } }));
-    const project = { ...roof(), assigned_to: [{ directus_users_id: "helper" }, { directus_users_id: "worker" }, { directus_users_id: "left" }] };
+    const project = { ...roof(), member_visible: shown, user_created: "helper", assigned_to: [{ directus_users_id: "helper" }, { directus_users_id: "worker" }, { directus_users_id: "left" }] };
     const tables: Record<string, any[]> = {
       hoa_project_events: [step("s", 1, { project, ...over })],
       hoa_organizations: [{ id: ORG, modules, feature_locks: null }],
       hoa_members: [...members, { organization: ORG, status: "inactive", user: "left", role: ROLE }],
+      hoa_team_members: [], hoa_member_restrictions: [], hoa_area_grants: [],
     };
     const read = async (c: string, q: any) => tables[c]!.filter((r) => matches(r, q.filter)) as any[];
     return (await dates.readProjectSteps(read, ORG, new Date(), inDays(8)))[0]?.userIds;
@@ -78,6 +80,13 @@ describe("who is told", () => {
     expect(await told({ assigned_to: null })).toEqual(["helper", "worker", "admin"]);
     expect(await told({}, { projects: false })).toBeUndefined();
     expect(await told({ remind: false })).toBeUndefined();
+  });
+  it("skips someone chosen who can no longer open the step", async () => {
+    const payment = { kind_hint: "payment", assigned_to: "assignee" };
+    expect(await told({ ...payment, remind_to: "chosen" })).toEqual(["assignee", "admin"]);
+    expect(await told({ ...payment, remind_to: "helper" })).toEqual(["helper", "admin"]);
+    expect(await told({ remind_to: "chosen", assigned_to: "assignee" }, {}, false)).toEqual(["assignee", "admin"]);
+    expect(await told({ remind_to: "helper", assigned_to: "assignee" }, {}, false)).toEqual(["helper", "admin"]);
   });
 });
 

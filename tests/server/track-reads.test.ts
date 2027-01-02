@@ -24,6 +24,7 @@ beforeAll(async () => {
   vi.stubGlobal("getProjectAccess", async () => ({ userId: state.who.userId, elevated: !!(state.who.admin || state.who.projects) }));
   vi.stubGlobal("batchWithAccessSnapshot", async (_e: any, _o: string, specs: Record<string, any>) => (globalThis as any).readItemsBatch(specs));
   vi.stubGlobal("readsOwnProject", async () => false);
+  vi.stubGlobal("getBoardSeatActor", async () => null);
   vi.stubGlobal("PROJECT_BUDGET_FIELDS", ["budget_amount", "actual_spend"]);
   vi.stubGlobal("stripBudgetFields", (row: any, keys: string[]) => Object.fromEntries(Object.entries(row).filter(([k]) => !keys.includes(k))));
   const reads = await import("#core/server/utils/decision-reads");

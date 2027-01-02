@@ -78,13 +78,12 @@ export async function ownListRows(event: H3Event, orgId: string, rows: readonly 
 
 /**
  * What a non-elevated reader is sent of these projects (residentRows): without
- * the steps that are the staff's, unless they made the project and still hold
- * their board seat. `user_created` is read for that and taken off.
+ * the steps that are the staff's, unless they hold a board seat. `user_created`,
+ * which ownListRows goes by, is taken off.
  */
-export async function residentProjects(event: H3Event, orgId: string, rows: readonly Record<string, any>[], userId: string, parent?: unknown): Promise<Record<string, any>[]> {
-  const made = new Set<unknown>();
-  for (const r of rows) if (await readsOwnProject(event, orgId, r.user_created, userId)) made.add(r.id);
-  return residentRows(rows, parent, (r) => made.has(r.id)).map(({ user_created: _maker, ...r }) => r);
+export async function residentProjects(event: H3Event, orgId: string, rows: readonly Record<string, any>[], parent?: unknown): Promise<Record<string, any>[]> {
+  const seat = !!(await getBoardSeatActor(event, orgId));
+  return residentRows(rows, parent, seat).map(({ user_created: _maker, ...r }) => r);
 }
 
 /** The fields /api/org/projects-timeline reads, as dotted paths. */
@@ -109,7 +108,7 @@ export function projectTimelineSpecs(orgId: string): { pr_all: ReadSpec; pr_visi
   });
   return {
     pr_all: spec({ organization: { _eq: orgId } }),
-    pr_visible: spec({ organization: { _eq: orgId }, member_visible: { _eq: true } }, ["user_created", ...stepKindPaths("events", "parent_event")]),
+    pr_visible: spec({ organization: { _eq: orgId }, member_visible: { _eq: true } }, stepKindPaths("events", "parent_event")),
   };
 }
 
@@ -125,12 +124,12 @@ export const TASK_LIST_FIELDS = [
   "assigned_to.directus_users_id.last_name", "assigned_to.directus_users_id.avatar",
 ] as const;
 
-/** A task as a non-elevated caller reads it: the step it is on is not named when that step is the staff's. */
-export const residentTask = <T extends Record<string, any>>(t: T): T => {
+/** A task as a non-elevated caller reads it: the step it is on is not named when that step is the staff's, unless they hold a board seat. */
+export const residentTask = <T extends Record<string, any>>(t: T, seat = false): T => {
   const on = t.project_event;
   if (!on || typeof on !== "object") return t;
   const { kind_hint: _kind, ...step } = on;
-  return { ...t, project_event: staffStep(on) ? null : step };
+  return { ...t, project_event: !seat && staffStep(on) ? null : step };
 };
 
 /**

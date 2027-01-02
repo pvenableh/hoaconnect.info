@@ -8,7 +8,8 @@ import { ownListRows, projectListSpecs, projectRowsWithAccess, residentProjects,
  *   - Members see only member_visible projects, budget fields stripped, and
  *     nothing of a hidden phase or parent, nor of a payment or notice step
  *     (core/shared/projects/phases.ts).
- *     A board seat is also listed the hidden ones they made, the same way.
+ *     A board seat is told those steps too, and is also listed the hidden
+ *     projects they made.
  * Optional filters: status, team, parent ("none" = top-level only).
  */
 export default defineEventHandler(async (event) => {
@@ -28,7 +29,7 @@ export default defineEventHandler(async (event) => {
     const { access, rows } = batched;
     if (access.elevated) return (rows.pr_all as Record<string, any>[]).map(withoutMaker);
     const shown = await ownListRows(event, orgId, rows.pr_visible, userId);
-    return (await residentProjects(event, orgId, shown, userId, query.parent)).map((r) => stripBudgetFields(r, PROJECT_BUDGET_FIELDS));
+    return (await residentProjects(event, orgId, shown, query.parent)).map((r) => stripBudgetFields(r, PROJECT_BUDGET_FIELDS));
   }
 
   // The batch failed: read as before.
@@ -67,5 +68,5 @@ export default defineEventHandler(async (event) => {
   const list = (rows || []) as Record<string, any>[];
   if (access.elevated) return list.map(withoutMaker);
   const shown = await ownListRows(event, orgId, list, userId);
-  return (await residentProjects(event, orgId, shown, userId, query.parent)).map((r) => stripBudgetFields(r, PROJECT_BUDGET_FIELDS));
+  return (await residentProjects(event, orgId, shown, query.parent)).map((r) => stripBudgetFields(r, PROJECT_BUDGET_FIELDS));
 });

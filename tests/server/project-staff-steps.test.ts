@@ -1,8 +1,7 @@
 /**
  * Payment and "last day to give notice" steps are the project's own people's:
  * a resident is sent none of them by the project, its steps, the list, the
- * timeline or a task, and whoever made the project (a board seat) still reads
- * them. Against the in-memory Directus. Made-up data.
+ * timeline or a task, and every board seat still reads them. Against the in-memory Directus. Made-up data.
  */
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { ORG, PERSONAS, ev, seed, stubGlobals, uuid, type Db, type Who } from "./__fixtures__/responsibilities-db";
@@ -26,7 +25,7 @@ const P = uuid(8501);
 const MAKER = PERSONAS.board;
 const STAFF_ONLY = ["Deposit due", "Last day to give notice"];
 const steps = () => [
-  { id: "s1", title: "Deposit due", kind_hint: "payment", remind: true, remind_to: null },
+  { id: "s1", title: "Deposit due", kind_hint: "payment", remind: true, remind_to: null, cost_amount: "300.00" },
   { id: "s2", title: "Last day to give notice", kind_hint: "notice" },
   { id: "s3", title: "Work starts", kind_hint: "start", depends_on: { id: "s1", title: "Deposit due", kind_hint: "payment" } },
   { id: "s4", title: "Older payment", type: "payment", kind_hint: null },
@@ -70,19 +69,22 @@ describe.each([["in one request", true], ["when that request fails", false]])("a
     const sent = JSON.stringify(await get(route, PERSONAS.owner));
     expect(sent.length).toBeGreaterThan(20);
     for (const title of STAFF_ONLY) expect(sent).not.toContain(title);
-    expect(sent).not.toMatch(/kind_hint|remind|user_created/);
+    expect(sent).not.toMatch(/"kind_hint":"(payment|notice)"|remind|user_created/);
     if (route === "project" || route === "steps") expect(sent).toContain("Older payment");
   });
 });
 
 describe("the project's own people", () => {
-  it.each(["project", "steps"])("whoever made it reads every step by the %s read", async (route) => {
-    const sent = JSON.stringify(await get(route, MAKER));
-    for (const title of STAFF_ONLY) expect(sent).toContain(title);
-  });
-  it("another board seat that did not make it does not", async () => {
-    const sent = JSON.stringify(await get("steps", { userId: uuid(5), memberId: uuid(15), office: "secretary" }));
-    for (const title of STAFF_ONLY) expect(sent).not.toContain(title);
+  const OTHER_SEAT: Who = { userId: uuid(5), memberId: uuid(15), office: "secretary" };
+  it.each(["project", "steps", "list", "timeline", "tasks"])("every board seat is told of them by the %s read", async (route) => {
+    for (const who of [MAKER, OTHER_SEAT]) {
+      const sent = JSON.stringify(await get(route, who));
+      // The task is on the notice step alone.
+      for (const title of route === "tasks" ? STAFF_ONLY.slice(1) : STAFF_ONLY) expect(sent).toContain(title);
+      expect(sent).not.toContain("user_created");
+      // What a step costs stays with whoever works projects.
+      if (route === "project" || route === "steps") expect(sent).not.toContain("cost_amount");
+    }
   });
   it("an admin reads every step, with its reminder", async () => {
     const rows = (await get("steps", PERSONAS.admin)) as any[];
