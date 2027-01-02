@@ -9,13 +9,16 @@ import { computed, defineComponent, h, reactive, ref, watch } from "vue";
 import AppButton from "../../app/components/App/Button.vue";
 import StepSheet from "../../app/components/projects/StepSheet.vue";
 
-const { events } = vi.hoisted(() => ({ events: {} as Record<string, any> }));
+const { events, members } = vi.hoisted(() => ({ events: {} as Record<string, any>, members: { list: null as any } }));
 vi.mock("vue-sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("#core/app/composables/useProjectEvents", async (real) => ({ ...(await real<object>()), useProjectEvents: () => events }));
 vi.stubGlobal("computed", computed);
 vi.stubGlobal("reactive", reactive);
 vi.stubGlobal("ref", ref);
 vi.stubGlobal("watch", watch);
+vi.stubGlobal("useScreenOrgId", () => ref("o1"));
+vi.stubGlobal("$fetch", vi.fn(async () => ({ meetings: [] })));
+vi.stubGlobal("useDirectusItems", () => ({ list: (q: any) => members.list(q) }));
 vi.stubGlobal("useConfirm", () => ({ confirm: vi.fn(async () => true), prompt: vi.fn(async () => null) }));
 vi.stubGlobal("useOrgNavigation", () => ({ buildOrgPath: (p: string) => `/demo${p}` }));
 
@@ -48,10 +51,16 @@ const AppSegmentedControl = defineComponent({
     h("div", p.items.map((i: any) => h("button", { type: "button", "data-length": i.value, onClick: () => emit("update:modelValue", i.value) }, i.label))),
 });
 
+const AppSwitch = defineComponent({
+  props: ["modelValue", "disabled"],
+  emits: ["update:modelValue"],
+  setup: (p, { emit }) => () => h("button", { type: "button", role: "switch", "aria-checked": String(p.modelValue), disabled: p.disabled, onClick: () => emit("update:modelValue", !p.modelValue) }),
+});
+
 /** What the sheet told the container, in order, mixed with the writes. */
 let log: string[] = [];
 
-function open(event: any = null, canWrite = true) {
+function open(event: any = null, canWrite = true, more: object = {}) {
   const w = mount(StepSheet, {
     attachTo: document.body,
     props: {
@@ -61,12 +70,13 @@ function open(event: any = null, canWrite = true) {
       events: all,
       canWrite,
       onChanged: () => log.push("changed"),
-      onReschedule: () => log.push("reschedule"),
+      onReschedule: (_id: string, _plan: object, thenRemind?: boolean) => log.push(thenRemind ? "reschedule, then remind" : "reschedule"),
       "onUpdate:open": (v: boolean) => log.push(`open:${v}`),
+      ...more,
     },
     global: {
       config: { warnHandler: () => {} },
-      components: { AppBottomSheet, AppButton, AppInput, DateInput, AppSegmentedControl, Icon: { render: () => null }, NuxtLink: { render: () => null } },
+      components: { AppBottomSheet, AppButton, AppInput, AppSwitch, DateInput, AppSegmentedControl, Icon: { render: () => null }, NuxtLink: { render: () => null } },
     },
   });
   const submit = async () => {
@@ -81,6 +91,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-30T15:00:00Z"));
   document.body.innerHTML = "";
   log = [];
+  members.list = vi.fn(async () => [{ first_name: "Ann", last_name: "Lee", user: { id: "uA" } }]);
   Object.assign(events, {
     create: vi.fn(async () => ({})),
     update: vi.fn(async () => void log.push("update")),
@@ -192,5 +203,59 @@ describe("without the right to write", () => {
     expect(w.text()).toContain("Roof");
     expect(w.text()).toContain("Wrong color");
     expect(w.findAll("button, input, select")).toHaveLength(0);
+  });
+});
+
+describe("Remind us", () => {
+  const ready = { remindersReady: true };
+  const undated = { ...party, event_date: null, end_date: null, duration_days: null };
+
+  it("is not drawn, and no one is looked up, until it can be saved or for a reader", () => {
+    expect(open(roof).w.find('[role="switch"]').exists()).toBe(false);
+    expect(open(roof, false, ready).w.find('[role="switch"]').exists()).toBe(false);
+    expect(members.list).not.toHaveBeenCalled();
+  });
+  it("turns on with who is told, and off again", async () => {
+    const on = open(roof, true, ready);
+    await flushPromises();
+    await on.w.find('[role="switch"]').trigger("click");
+    await on.w.find("#step-remind-to").setValue("uA");
+    await on.submit();
+    expect(events.update).toHaveBeenCalledWith("e1", { remind: true, remind_to: "uA" });
+    const off = open({ ...roof, remind: true, remind_to: "uA" }, true, ready);
+    await off.w.find('[role="switch"]').trigger("click");
+    await off.submit();
+    expect(events.update).toHaveBeenLastCalledWith("e1", { remind: false });
+  });
+  it("keeps the person chosen when the names can't be read", async () => {
+    members.list = vi.fn(async () => Promise.reject(new Error("no")));
+    const { w, submit } = open({ ...roof, remind: true, remind_to: "uZ" }, true, ready);
+    await flushPromises();
+    expect((w.find("#step-remind-to").element as HTMLSelectElement).value).toBe("uZ");
+    await submit();
+    expect(events.update).not.toHaveBeenCalled();
+  });
+  it("can't be turned on without a date, and goes off with the date", async () => {
+    expect(open(undated, true, ready).w.find('[role="switch"]').attributes("disabled")).toBeDefined();
+    const { w, submit } = open({ ...roof, remind: true }, true, ready);
+    await w.find(".date").setValue("");
+    await submit();
+    expect(events.update).toHaveBeenCalledWith("e1", { event_date: null, duration_days: null, remind: false });
+  });
+  it("waits for a step's first date to be saved", async () => {
+    const { w, submit } = open(undated, true, ready);
+    await w.find(".date").setValue("2026-12-21");
+    await w.find('[role="switch"]').trigger("click");
+    await submit();
+    expect(events.update).not.toHaveBeenCalled();
+    expect(log).toEqual(["reschedule, then remind", "open:false"]);
+  });
+  it("goes with a new step", async () => {
+    const { w, submit } = open(null, true, ready);
+    await w.find("#step-name").setValue("Inspect");
+    await w.find(".date").setValue("2026-12-21");
+    await w.find('[role="switch"]').trigger("click");
+    await submit();
+    expect(events.create).toHaveBeenCalledWith("p1", expect.objectContaining({ remind: true, remind_to: null }));
   });
 });

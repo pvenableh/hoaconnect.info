@@ -4,15 +4,34 @@
  * (core/server/utils/project-reads.ts). The live equivalence with the old
  * reads was checked against every member and community; these pin the specs.
  */
-import { describe, it, expect } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import {
   PROJECT_LIST_FIELDS,
   projectListSpecs,
   projectTimelineSpecs,
+  residentTask,
   taskListSpecs,
 } from "#core/server/utils/project-reads";
 
+const live = vi.hoisted(() => ({ on: false }));
+vi.mock("#core/server/utils/directus-graphql", async (orig) => ({ ...(await orig<object>()), liveFieldsOf: (_c: string, f: string[]) => (live.on ? [...f] : []) }));
+beforeEach(() => void (live.on = false));
+
 const ORG = "org-1";
+
+describe("what says a step is not for residents", () => {
+  const visible = () => [projectListSpecs(ORG, {}).pr_visible, projectTimelineSpecs(ORG).pr_visible, taskListSpecs(ORG, { project: "p-1" }, "u-1").tk_visible!].map((s) => s.fields.filter((f) => f.endsWith("kind_hint")));
+  it("is read with the residents' rows once the field is live, and never before", () => {
+    expect(visible()).toEqual([[], [], []]);
+    live.on = true;
+    expect(visible()).toEqual([["events.kind_hint", "parent_event.kind_hint"], ["events.kind_hint", "parent_event.kind_hint"], ["project_event.kind_hint"]]);
+  });
+  it("leaves the step off a task when it is the staff's", () => {
+    expect(residentTask({ id: "t", project_event: { id: "e", title: "Last day to give notice", kind_hint: "notice" } })).toEqual({ id: "t", project_event: null });
+    expect(residentTask({ id: "t", project_event: { id: "e", title: "Tear off", kind_hint: "milestone" } })).toEqual({ id: "t", project_event: { id: "e", title: "Tear off" } });
+    expect(residentTask({ id: "t", project_event: null })).toEqual({ id: "t", project_event: null });
+  });
+});
 
 describe("projectListSpecs", () => {
   it("reads every project and the member-visible ones with the same filters", () => {
@@ -34,7 +53,7 @@ describe("projectListSpecs", () => {
   it("keeps the old read's fields, sort and limit", () => {
     const s = projectListSpecs(ORG, {});
     expect([s.pr_all.sort, s.pr_all.limit]).toEqual([["sort", "-date_updated"], 200]);
-    expect(s.pr_all.fields).toBe(PROJECT_LIST_FIELDS);
+    expect(s.pr_all.fields).toEqual(PROJECT_LIST_FIELDS);
     expect(PROJECT_LIST_FIELDS).toContain("assigned_to.directus_users_id.avatar");
     expect(PROJECT_LIST_FIELDS).toContain("budget_amount");
   });

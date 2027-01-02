@@ -18,9 +18,14 @@
 import type { H3Event } from "h3";
 import { getProjectAccess, readsOwnProject, type ProjectAccess } from "./project-access";
 import { batchWithAccessSnapshot } from "./access-snapshot";
-import type { ReadSpec } from "./directus-graphql";
+import { liveFieldsOf, type ReadSpec } from "./directus-graphql";
+import { residentRows, staffStep } from "#core/shared/projects/phases";
 
 type Query = Record<string, unknown>;
+
+/** `kind_hint` once `pnpm add:contract-to-project` has run: what says a step is not for residents (staffStep). Typed as a field the generated types have until then. */
+export const stepKindField = () => liveFieldsOf("hoa_project_events", ["kind_hint"]) as "title"[];
+const stepKindPaths = (...at: string[]) => at.flatMap((a) => stepKindField().map((f) => `${a}.${f}`));
 
 /** The fields /api/org/projects reads, as dotted paths. */
 export const PROJECT_LIST_FIELDS = [
@@ -48,15 +53,15 @@ export function projectListSpecs(orgId: string, query: Query, userId?: string): 
   if (query.status) filter.status = { _eq: String(query.status) };
   if (query.team) filter.team = { _eq: String(query.team) };
   if (query.parent && query.parent !== "none") filter.parent_project = { _eq: String(query.parent) };
-  const spec = (f: Record<string, unknown>): ReadSpec => ({
+  const spec = (f: Record<string, unknown>, more: string[] = []): ReadSpec => ({
     collection: "hoa_projects",
     filter: f,
-    fields: PROJECT_LIST_FIELDS,
+    fields: [...PROJECT_LIST_FIELDS, ...more],
     sort: ["sort", "-date_updated"],
     limit: 200,
   });
   // A shown phase of a hidden project is listed for residents on its own, so theirs reads every level (residentRows).
-  return { pr_all: spec(query.parent === "none" ? { ...filter, parent_project: { _null: true } } : filter), pr_visible: spec({ ...filter, ...(userId ? { _or: [{ member_visible: { _eq: true } }, { user_created: { _eq: userId } }] } : { member_visible: { _eq: true } }) }) };
+  return { pr_all: spec(query.parent === "none" ? { ...filter, parent_project: { _null: true } } : filter), pr_visible: spec({ ...filter, ...(userId ? { _or: [{ member_visible: { _eq: true } }, { user_created: { _eq: userId } }] } : { member_visible: { _eq: true } }) }, stepKindPaths("events", "parent_event")) };
 }
 
 /**
@@ -69,6 +74,17 @@ export async function ownListRows(event: H3Event, orgId: string, rows: readonly 
     if (r.member_visible === true || (await readsOwnProject(event, orgId, r.user_created, userId))) out.push(r);
   }
   return out;
+}
+
+/**
+ * What a non-elevated reader is sent of these projects (residentRows): without
+ * the steps that are the staff's, unless they made the project and still hold
+ * their board seat. `user_created` is read for that and taken off.
+ */
+export async function residentProjects(event: H3Event, orgId: string, rows: readonly Record<string, any>[], userId: string, parent?: unknown): Promise<Record<string, any>[]> {
+  const made = new Set<unknown>();
+  for (const r of rows) if (await readsOwnProject(event, orgId, r.user_created, userId)) made.add(r.id);
+  return residentRows(rows, parent, (r) => made.has(r.id)).map(({ user_created: _maker, ...r }) => r);
 }
 
 /** The fields /api/org/projects-timeline reads, as dotted paths. */
@@ -84,16 +100,16 @@ export const PROJECT_TIMELINE_FIELDS = [
 
 /** GET /api/org/projects-timeline: every project, and the member-visible ones. */
 export function projectTimelineSpecs(orgId: string): { pr_all: ReadSpec; pr_visible: ReadSpec } {
-  const spec = (f: Record<string, unknown>): ReadSpec => ({
+  const spec = (f: Record<string, unknown>, more: string[] = []): ReadSpec => ({
     collection: "hoa_projects",
     filter: f,
-    fields: PROJECT_TIMELINE_FIELDS,
+    fields: [...PROJECT_TIMELINE_FIELDS, ...more],
     sort: ["sort", "start_date"],
     limit: 300,
   });
   return {
     pr_all: spec({ organization: { _eq: orgId } }),
-    pr_visible: spec({ organization: { _eq: orgId }, member_visible: { _eq: true } }),
+    pr_visible: spec({ organization: { _eq: orgId }, member_visible: { _eq: true } }, ["user_created", ...stepKindPaths("events", "parent_event")]),
   };
 }
 
@@ -108,6 +124,14 @@ export const TASK_LIST_FIELDS = [
   "assigned_to.directus_users_id.id", "assigned_to.directus_users_id.first_name",
   "assigned_to.directus_users_id.last_name", "assigned_to.directus_users_id.avatar",
 ] as const;
+
+/** A task as a non-elevated caller reads it: the step it is on is not named when that step is the staff's. */
+export const residentTask = <T extends Record<string, any>>(t: T): T => {
+  const on = t.project_event;
+  if (!on || typeof on !== "object") return t;
+  const { kind_hint: _kind, ...step } = on;
+  return { ...t, project_event: staffStep(on) ? null : step };
+};
 
 /**
  * GET /api/org/tasks: the elevated caller's read (`tk_all`), and, when a
@@ -127,7 +151,7 @@ export function taskListSpecs(orgId: string, query: Query, userId: string): { tk
   const spec = (f: Record<string, unknown>): ReadSpec => ({
     collection: "hoa_tasks",
     filter: f,
-    fields: TASK_LIST_FIELDS,
+    fields: [...TASK_LIST_FIELDS, ...stepKindPaths("project_event")],
     sort: ["sort", "-date_created"],
     limit: 300,
   });

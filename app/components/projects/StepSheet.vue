@@ -12,6 +12,7 @@ import type { ProjectEventRow } from "#core/app/composables/useProjectEvents";
 import { useProjectEvents, EVENT_TYPE_META } from "#core/app/composables/useProjectEvents";
 import { projectFileOut, type ProjectFile } from "#core/shared/projects/files";
 import { formatCalendarDay } from "#core/shared/calendar-day";
+import { loginPeople, type LoginPerson } from "./login-people";
 import { computeEndDate } from "#core/shared/projects/schedule";
 import { businessDaysInclusive, type BarPlan } from "#core/shared/projects/timeline";
 import {
@@ -34,12 +35,15 @@ const props = defineProps<{
   canWrite?: boolean;
   /** The project's files: a step's papers are some of them. */
   files?: unknown[] | null;
+  /** "Remind us" can be saved. */
+  remindersReady?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: "update:open", value: boolean): void;
   (e: "changed"): void;
-  (e: "reschedule", id: string, plan: BarPlan): void;
+  /** `thenRemind`: this is its first date, so turn its reminder on once the date is saved. */
+  (e: "reschedule", id: string, plan: BarPlan, thenRemind?: boolean): void;
 }>();
 
 const { confirm, prompt } = useConfirm();
@@ -69,6 +73,8 @@ function valuesOf(e: ProjectEventRow | null) {
     note: e?.description ?? "",
     meeting: (e?.meeting && (typeof e.meeting === "object" ? e.meeting.id : e.meeting)) || "",
     files: (e?.files ?? []).map((f) => projectFileOut(f)?.id).filter((id): id is string => !!id),
+    remind: e?.remind === true,
+    remindTo: (e?.remind_to && (typeof e.remind_to === "object" ? e.remind_to.id : e.remind_to)) || "",
   };
 }
 
@@ -114,6 +120,26 @@ const meetingChoices = computed(() =>
 const meetingName = (m: { title?: string | null; meeting_date?: string | null }) =>
   [m.title || "Meeting", m.meeting_date ? formatCalendarDay(viewerDay(new Date(m.meeting_date))) : null].filter(Boolean).join(", ");
 
+/** Who can be told, read when the sheet first offers it. */
+const people = ref<LoginPerson[]>([]);
+const { list: listMembers } = useDirectusItems("hoa_members");
+watch([() => props.open && !!props.canWrite && !!props.remindersReady, orgId], async ([offers, org], [, before] = [false, null]) => {
+  if (org !== before) people.value = [];
+  if (!offers || !org || people.value.length) return;
+  try {
+    const found = await loginPeople(listMembers, org);
+    if (org === orgId.value) people.value = found;
+  } catch {
+    // "Whoever is in charge" still stands.
+  }
+}, { immediate: true });
+/** The person already chosen is always an option, so saving never drops them. */
+const peopleChoices = computed(() =>
+  !form.remindTo || people.value.some((p) => p.id === form.remindTo) ? people.value : [{ id: form.remindTo, name: "The person chosen now" }, ...people.value]
+);
+/** A date is what a reminder is about. */
+const reminds = computed(() => form.remind && !!form.start);
+
 const predecessors = computed(() => possiblePredecessors(props.events, props.event?.id ?? null));
 
 function durationOf(v: { length: Length; days: number | string }): number {
@@ -151,6 +177,7 @@ async function add() {
     ...(form.note.trim() ? { description: form.note.trim() } : {}),
     ...(form.meeting ? { meeting: form.meeting } : {}),
     ...(form.files.length ? { files: form.files } : {}),
+    ...(props.remindersReady && reminds.value ? { remind: true, remind_to: form.remindTo || null } : {}),
   });
   emit("changed");
 }
@@ -179,11 +206,18 @@ async function edit(e: ProjectEventRow) {
     patch.duration_days = duration;
   }
 
+  let thenRemind = false;
+  if (props.remindersReady) {
+    if (reminds.value && !filled.start) thenRemind = true;
+    else if (reminds.value !== filled.remind) patch.remind = reminds.value;
+    if (reminds.value && form.remindTo !== filled.remindTo) patch.remind_to = form.remindTo || null;
+  }
+
   if (Object.keys(patch).length) {
     await update(e.id, patch);
     emit("changed");
   }
-  if (plan) emit("reschedule", e.id, plan);
+  if (plan) emit("reschedule", e.id, plan, ...(thenRemind ? [true] : []));
 }
 
 async function save() {
@@ -325,6 +359,22 @@ const facts = computed(() => {
             <AppInput id="step-days" v-model="form.days" type="number" min="2" inputmode="numeric" />
             <p v-if="endsOn" class="text-xs t-text-muted mt-1">Ends {{ shortDay(endsOn) }}</p>
           </div>
+        </div>
+
+        <div v-if="remindersReady" class="space-y-2" data-testid="step-reminder">
+          <div class="flex min-h-[44px] items-center justify-between gap-3 sm:min-h-0">
+            <label for="step-remind" class="text-sm font-medium" :class="form.start ? 't-text-secondary' : 't-text-muted'">Remind us</label>
+            <AppSwitch id="step-remind" :model-value="reminds" :disabled="!form.start" @update:model-value="(v: boolean) => (form.remind = v)" />
+          </div>
+          <p v-if="!form.start" class="text-xs t-text-muted">Add a start date to be reminded.</p>
+          <template v-else-if="reminds">
+            <label for="step-remind-to" class="block text-xs t-text-muted">Tell</label>
+            <select id="step-remind-to" v-model="form.remindTo" class="t-input w-full rounded-xl px-3 py-2">
+              <option value="">Whoever is in charge</option>
+              <option v-for="p in peopleChoices" :key="p.id" :value="p.id">{{ p.name }}</option>
+            </select>
+            <p class="text-xs t-text-muted">Goes out 7 days before, on the day, and the day after if it is not done, while project reminders are on. Administrators always get it too.</p>
+          </template>
         </div>
 
         <div>

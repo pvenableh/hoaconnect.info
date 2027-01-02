@@ -235,16 +235,23 @@ describe("the project and its dates", () => {
 });
 
 describe("names residents will see", () => {
-  const priced = () => ({ ...read(), payments: [{ label: "Deposit of $3,000", amount: 3000, percent: null, when: null, page: 3, words: null }] });
+  const priced = () => ({ ...read(), milestones: [{ label: "Tear off, $3,000", when: null, page: 3, words: null }] });
   it("stops a price in a date's name only while residents can see the project", async () => {
     const w = make();
     await readIn(w, priced());
     w.go("dates");
-    expect(w.problem).toContain("Deposit of $3,000");
+    expect(w.problem).toContain("Tear off, $3,000");
     w.editProject({ memberVisible: false });
     expect(w.problem).toBeNull();
     w.editProject({ memberVisible: true });
-    w.editDate(w.dates.find((d) => d.kind === "payment")!.key, { title: "Deposit" });
+    w.editDate(w.dates.find((d) => d.kind === "milestone")!.key, { title: "Tear off" });
+    expect(w.problem).toBeNull();
+  });
+  it("lets a payment's name say its price: residents are not shown that step", async () => {
+    const w = make();
+    await readIn(w, { ...read(), payments: [{ label: "Deposit of $3,000", amount: 3000, percent: null, when: null, page: 3, words: null }] });
+    w.go("dates");
+    expect(w.dates.some((d) => d.title.includes("$3,000"))).toBe(true);
     expect(w.problem).toBeNull();
   });
   it("looks at the project the paper joins, and at a new one's name", async () => {

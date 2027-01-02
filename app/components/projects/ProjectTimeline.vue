@@ -20,11 +20,13 @@ const props = defineProps<{ projectId: string;
   files?: unknown[] | null;
   /** Open this step once the steps are read; `{ id: null }` adds one. */
   askedStep?: { id: string | null } | null;
+  /** A step's "Remind us" can be saved. */
+  remindersReady?: boolean;
 }>();
 const emit = defineEmits<{ changed: []; opened: [] }>();
 
 const { confirm } = useConfirm();
-const { list, previewShifts, applyReschedule } = useProjectEvents();
+const { list, update, previewShifts, applyReschedule } = useProjectEvents();
 
 const events = ref<ProjectEventRow[]>([]);
 const loading = ref(true);
@@ -107,9 +109,16 @@ function onSheetChanged() {
   void load();
   emit("changed");
 }
-async function onSheetReschedule(id: string, plan: BarPlan) {
+async function onSheetReschedule(id: string, plan: BarPlan, thenRemind = false) {
   await reading;
-  await commitPlan(id, plan);
+  // Its first date: the reminder can only be saved once the date is.
+  if (!(await commitPlan(id, plan)) || !thenRemind) return;
+  try {
+    await update(id, { remind: true });
+  } catch {
+    /* useProjectEvents said why; the reread shows it off */
+  }
+  await load();
 }
 
 // ── Moving a step ────────────────────────────────────────────────────────────
@@ -121,10 +130,10 @@ const withDuration = (rows: ProjectEventRow[], id: string, duration: number) =>
  * moves at once, with Undo; when others come after it and move too, it asks
  * first and names each with its new dates.
  */
-async function commitPlan(id: string, plan: BarPlan) {
+async function commitPlan(id: string, plan: BarPlan): Promise<boolean> {
   const before = events.value;
   const shifts = previewShifts(before, id, plan.start, plan.duration);
-  if (!shifts.length) return;
+  if (!shifts.length) return false;
   const [own, ...others] = shifts;
   if (others.length) {
     const moved = others.map((s) => `${s.title || "Untitled step"} to ${stepDates(s.newStart, s.newEnd, today)}`).join("; ");
@@ -133,7 +142,7 @@ async function commitPlan(id: string, plan: BarPlan) {
       body: `${own!.title || "This step"} moves to ${stepDates(own!.newStart, own!.newEnd, today)}. That also moves ${moved}.`,
       confirmLabel: `Move ${shifts.length} steps`,
     });
-    if (!ok) return;
+    if (!ok) return false;
   }
   const next = withDuration(before, id, plan.duration);
   const saved = await saving.run("move", async () => {
@@ -152,7 +161,7 @@ async function commitPlan(id: string, plan: BarPlan) {
     emit("changed");
     return true;
   });
-  if (!saved) return;
+  if (!saved) return false;
   const back = shifts.map((s) => ({ ...s, newStart: s.oldStart }));
   toast(shifts.length === 1 ? "Dates changed" : `${shifts.length} steps moved`, {
     action: {
@@ -169,6 +178,7 @@ async function commitPlan(id: string, plan: BarPlan) {
         }),
     },
   });
+  return true;
 }
 </script>
 
@@ -221,6 +231,7 @@ async function commitPlan(id: string, plan: BarPlan) {
       :events="events"
       :files="files"
       :can-write="canWrite"
+      :reminders-ready="remindersReady"
       @changed="onSheetChanged"
       @reschedule="onSheetReschedule"
     />

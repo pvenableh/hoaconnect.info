@@ -1,6 +1,6 @@
 import { readItems, updateItem } from "@directus/sdk";
 import { computeEndDate } from "#core/shared/projects/schedule";
-import { stepLinksFrom } from "#core/server/utils/step-links";
+import { stepLinksFrom, stepReminderFrom } from "#core/server/utils/step-links";
 
 /** Update an event. Write access checked via its parent project's team. */
 export default defineEventHandler(async (event) => {
@@ -39,6 +39,7 @@ export default defineEventHandler(async (event) => {
 
   const projectId = typeof ev.project === "string" ? ev.project : ev.project?.id;
   Object.assign(patch, await stepLinksFrom(event, orgId, String(projectId ?? ""), body, id));
+  Object.assign(patch, await stepReminderFrom(orgId, body, "event_date" in body ? body.event_date : ev.event_date));
 
   // Recompute end_date whenever the start or duration shifts.
   const nextStart = "event_date" in body ? body.event_date : ev.event_date;

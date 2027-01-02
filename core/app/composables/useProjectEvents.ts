@@ -37,6 +37,9 @@ export interface ProjectEventRow {
   meeting?: { id: string; title?: string | null; meeting_date?: string | null } | string | null;
   /** Its papers, out of the project's files. Written as file ids. Staff only. */
   files?: any[] | null;
+  /** "Remind us", and the one person told (null: whoever is in charge). Staff only, and only once the fields are live. */
+  remind?: boolean | null;
+  remind_to?: { id: string } | string | null;
 }
 
 export const EVENT_TYPE_META: Record<string, { label: string; icon: string }> = {

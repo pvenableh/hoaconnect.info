@@ -16,6 +16,7 @@ import {
 import type { FromPaperResult, PaperPlanBody } from "#core/server/utils/project-from-paper";
 import { formatCalendarDay } from "#core/shared/calendar-day";
 import { failureReason } from "#core/shared/failure-reason";
+import { staffStep } from "#core/shared/projects/phases";
 import { viewerDay } from "#core/shared/projects/steps";
 import { saysPrivate } from "#core/shared/projects/updates";
 import { checkTerms } from "#core/shared/vendors/contract-alerts";
@@ -356,7 +357,7 @@ export function usePaperWizard(opts: {
   /** Taken off this list and still in the paper. */
   const takenOff = computed(() => planned.value.filter((s) => removed.has(s.key)).length);
 
-  /** Residents are shown the names of a project they can see and of its dates. */
+  /** Residents are shown the names of a project they can see and of its dates, but not its payments and its last day to give notice. */
   const residentsSee = computed(() => !!(mode.value === "paper" ? target.value?.memberVisible : project.value.memberVisible));
   const privateName = (name: string) => (residentsSee.value && saysPrivate(name) ? `Residents will see the name “${name.trim()}”. Take out the price or contact details.` : null);
 
@@ -377,7 +378,7 @@ export function usePaperWizard(opts: {
     if (screen.value === "dates") {
       if (dates.value.some((d) => !d.title.trim())) return "Give each date a name, or remove it.";
       if (dates.value.length > MAX_DATES) return `Keep it to ${MAX_DATES} dates or fewer.`;
-      return dates.value.map((d) => privateName(d.title)).find(Boolean) ?? null;
+      return dates.value.filter((d) => !staffStep({ kind_hint: d.kind })).map((d) => privateName(d.title)).find(Boolean) ?? null;
     }
     return null;
   });

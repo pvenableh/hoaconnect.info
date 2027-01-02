@@ -1,5 +1,5 @@
 import { readItems } from "@directus/sdk";
-import { projectRowsWithAccess, taskListSpecs } from "#core/server/utils/project-reads";
+import { projectRowsWithAccess, residentTask, stepKindField, taskListSpecs } from "#core/server/utils/project-reads";
 
 /**
  * List tasks for an org, scoped by query:
@@ -25,8 +25,9 @@ export default defineEventHandler(async (event) => {
   const batched = await projectRowsWithAccess(event, orgId, taskListSpecs(orgId, query, userId));
   if (batched) {
     const { access, rows } = batched;
-    if (access.elevated || query.assignee === "me") return rows.tk_all;
-    if (query.project) return rows.tk_visible ?? [];
+    if (access.elevated) return rows.tk_all;
+    if (query.assignee === "me") return rows.tk_all.map(residentTask);
+    if (query.project) return (rows.tk_visible ?? []).map(residentTask);
     throw createError({ statusCode: 403, message: "Not authorized" });
   }
 
@@ -62,7 +63,7 @@ export default defineEventHandler(async (event) => {
         "id", "status", "title", "description", "priority", "schedule",
         "due_date", "date_completed", "parent_task", "category", "sort",
         { project: ["id", "title"] },
-        { project_event: ["id", "title"] },
+        { project_event: ["id", "title", ...stepKindField()] },
         { request: ["id", "title"] },
         { subtasks: ["id", "status", "title", "priority", "sort"] },
         { assigned_to: [{ directus_users_id: ["id", "first_name", "last_name", "avatar"] }] },
@@ -71,5 +72,5 @@ export default defineEventHandler(async (event) => {
       limit: 300,
     })
   );
-  return rows || [];
+  return access.elevated ? rows || [] : ((rows || []) as Record<string, any>[]).map(residentTask);
 });

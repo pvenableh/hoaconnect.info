@@ -1,5 +1,6 @@
 import { readItems, updateItem } from "@directus/sdk";
 import { computeEndDate } from "#core/shared/projects/schedule";
+import { stepReminderFrom } from "#core/server/utils/step-links";
 
 /**
  * Apply a confirmed dependency-cascade reschedule in one batch. The client
@@ -43,7 +44,7 @@ export default defineEventHandler(async (event) => {
     const dur = c.duration_days ?? null;
     const end_date = eventDate && dur ? computeEndDate(eventDate, Number(dur)) : eventDate ? computeEndDate(eventDate, 1) : null;
     await directus.request(
-      updateItem("hoa_project_events", id, { event_date: eventDate, duration_days: dur, end_date } as any)
+      updateItem("hoa_project_events", id, { event_date: eventDate, duration_days: dur, end_date, ...(await stepReminderFrom(orgId, { event_date: eventDate }, eventDate)) } as any)
     );
     updated++;
   }

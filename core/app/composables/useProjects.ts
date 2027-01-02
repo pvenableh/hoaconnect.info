@@ -48,6 +48,8 @@ export interface ProjectRow {
   payments?: import("#core/shared/projects/payments").ProjectPayment[] | null;
   /** Connecting past payments is switched on. */
   payments_ready?: boolean;
+  /** A step's "Remind us" can be saved (GET /:id, elevated only). */
+  reminders_ready?: boolean;
   /** The idea this project came from (GET /:id only; docs/spec-ideas.md). */
   idea?: { id: string; title: string } | null;
   /** The decision it came from (docs/spec-decision-track.md), when the board started it from one. */

@@ -14,6 +14,7 @@
  * before counts as already told, so old projects do not all ask at once.
  */
 import { formatCalendarDay } from "../calendar-day";
+import { staffStep } from "./phases";
 import { computeEndDate, parseDateOnly } from "./schedule";
 
 const MS_DAY = 86_400_000;
@@ -85,7 +86,8 @@ function bigStep(s: UpdateStepFacts): boolean {
   return !!s.is_milestone || s.type === "milestone";
 }
 const movable = (s: UpdateStepFacts) => bigStep(s) || s.kind_hint === "start";
-const liveSteps = (f: UpdateFacts) => f.steps.filter((s) => s.status !== "archived");
+/** Never one that is the staff's: a draft must not name a payment or the last day to give notice. */
+const liveSteps = (f: UpdateFacts) => f.steps.filter((s) => s.status !== "archived" && !staffStep(s));
 const stepEnd = (s: UpdateStepFacts): string | null => {
   const start = day(s.event_date);
   return day(s.end_date) ?? (start ? (computeEndDate(start, s.duration_days ?? 1) ?? start) : null);
@@ -208,7 +210,7 @@ function doneMoment(f: UpdateFacts, step: UpdateStepFacts, today: string): Updat
 
 function movedMoment(f: UpdateFacts, ref: string, from: string, to: string): UpdateMoment {
   const name = projectName(f.project);
-  const step = f.steps.find((s) => s.id === ref);
+  const step = liveSteps(f).find((s) => s.id === ref);
   const what = ref === "start" ? "The start" : ref === "due" ? "The finish" : safe(step?.title, "A step");
   const later = to > from ? "later" : "sooner";
   return {

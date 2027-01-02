@@ -32,6 +32,9 @@ vi.mock("@directus/sdk", () => ({
   updateItem: (collection: string, id: string, payload: any) => ({ op: "update", collection, id, payload }),
 }));
 
+const live = vi.hoisted(() => ({ on: false }));
+vi.mock("#core/server/utils/directus-graphql", async (orig) => ({ ...(await orig<object>()), liveFieldsOf: (_c: string, f: string[]) => (live.on ? [...f] : []) }));
+
 vi.stubGlobal("defineEventHandler", (fn: unknown) => fn);
 
 type Op = { op: string; collection: string; id?: string; payload?: any; query?: any };
@@ -95,6 +98,7 @@ const ACCESS = { userId: "user-a", canWriteAll: true, elevated: true, leadTeamId
 
 beforeEach(() => {
   ops = [];
+  live.on = false;
   vi.stubGlobal("readBody", async (e: any) => e.body);
   vi.stubGlobal("getRouterParam", (e: any, key: string) => e.params?.[key]);
   vi.stubGlobal("getProjectAccess", async () => ACCESS);
@@ -130,6 +134,7 @@ const createEvent = await load("#core/server/api/org/projects/[id]/events.post")
 const patchEvent = await load("#core/server/api/org/project-events/[id].patch");
 const promote = await load("#core/server/api/org/requests/[id]/promote.post");
 const reorder = await load("#core/server/api/org/tasks/reorder.post");
+const reschedule = await load("#core/server/api/org/project-events/reschedule.post");
 
 /** Refused with the task-links 404, and nothing written. */
 async function expectRefused(run: Promise<unknown>) {
@@ -294,6 +299,43 @@ describe("PATCH /api/org/project-events/:id", () => {
     await call({ depends_on: null, assigned_to: null });
     expect(writes()[0]!.payload).toEqual({ depends_on: null, assigned_to: null });
     expect(readsOf("hoa_members")).toEqual([]);
+  });
+});
+
+describe("a step's reminder", () => {
+  const create = (extra: object) => createEvent({ params: { id: "proj-a" }, body: { orgId: ORG, title: "Pour", ...extra } });
+  const change = (extra: object) => patchEvent({ params: { id: "ev-a" }, body: { orgId: ORG, ...extra } });
+  const dated = { event_date: "2027-03-01", duration_days: 1 };
+
+  it("is saved with who is told, on a new step and on one that exists", async () => {
+    live.on = true;
+    await create({ ...dated, remind: true, remind_to: "user-a" });
+    await change({ ...dated, remind: true, remind_to: null });
+    expect(writes().map((w) => w.payload).filter((p) => "remind" in p)).toEqual([expect.objectContaining({ remind: true, remind_to: "user-a" }), expect.objectContaining({ remind: true, remind_to: null })]);
+  });
+  it("tells no one from another community", async () => {
+    live.on = true;
+    await expectRefused(create({ ...dated, remind: true, remind_to: "user-b" }));
+    await expectRefused(change({ remind_to: "user-b" }));
+  });
+  it("is off on a step with no date, and goes off when the date is taken away", async () => {
+    live.on = true;
+    await create({ remind: true });
+    await change({ remind: true });
+    await change({ event_date: null, duration_days: null });
+    await reschedule({ body: { orgId: ORG, projectId: "proj-a", changes: [{ id: "ev-a", event_date: null }] } });
+    expect(writes().filter((w) => !("user_created" in w.payload)).map((w) => w.payload.remind)).toEqual([false, false, false, false]);
+  });
+  it("is left alone by a write that does not name it, and by a moved date", async () => {
+    live.on = true;
+    await change({ title: "Pour it" });
+    await reschedule({ body: { orgId: ORG, projectId: "proj-a", changes: [{ id: "ev-a", ...dated }] } });
+    for (const w of writes()) expect(w.payload).not.toHaveProperty("remind");
+  });
+  it("writes nothing of it until the fields are live", async () => {
+    await create({ ...dated, remind: true, remind_to: "user-a" });
+    await change({ ...dated, remind: true, remind_to: "user-b" });
+    for (const w of writes()) expect(Object.keys(w.payload)).not.toEqual(expect.arrayContaining(["remind"]));
   });
 });
 

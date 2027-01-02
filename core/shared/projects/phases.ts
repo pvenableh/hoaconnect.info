@@ -165,21 +165,42 @@ export function wholeSteps<E extends StepEventLike>(p: ProjectWithPhases, today:
 // ── What a resident may know ─────────────────────────────────────────────────
 
 /**
+ * A step for the project's own people: when a payment is due, and the last day
+ * to tell the vendor the board is leaving (docs/spec-contract-alerts.md). Only
+ * the paper wizard sets `kind_hint`; a step without one is shown as before.
+ */
+export const staffStep = (s: { kind_hint?: string | null } | null | undefined): boolean => s?.kind_hint === "payment" || s?.kind_hint === "notice";
+
+const plainStep = (v: any) => {
+  if (!v || typeof v !== "object") return v;
+  const { kind_hint: _kind, ...rest } = v;
+  return rest;
+};
+
+/** The steps a reader who is not the project's staff is told of, none naming one that was left out. `all`: whoever made the project reads every step. */
+export function residentSteps<S extends Record<string, any>>(steps: readonly S[] | null | undefined, all = false): S[] {
+  return (steps ?? [])
+    .filter((s) => all || !staffStep(s))
+    .map((s) => ({ ...plainStep(s), ...("depends_on" in s ? { depends_on: !all && staffStep(s.depends_on) ? null : plainStep(s.depends_on) } : {}) }));
+}
+
+/**
  * The links of a project a resident may see, with every hidden one gone: no
  * title, count or id says that a hidden phase, project or step exists.
  */
-export function shownLinks<T extends Record<string, any>>(row: T): T {
+export function shownLinks<T extends Record<string, any>>(row: T, allSteps = false): T {
   const out: Record<string, any> = { ...row };
-  const bare = (v: Record<string, unknown>) => Object.fromEntries(Object.entries(v).filter(([k]) => k !== "member_visible" && k !== "project"));
+  if (Array.isArray(out.events)) out.events = residentSteps(out.events, allSteps);
+  const bare = (v: Record<string, unknown>) => Object.fromEntries(Object.entries(v).filter(([k]) => k !== "member_visible" && k !== "project" && k !== "kind_hint"));
   if ("children" in out) out.children = (out.children ?? []).filter((c: any) => c?.member_visible === true).map(bare);
   if ("parent_project" in out) out.parent_project = out.parent_project?.member_visible === true ? bare(out.parent_project) : null;
-  if ("parent_event" in out) out.parent_event = out.parent_event?.project?.member_visible === true ? { ...bare(out.parent_event), project: { id: out.parent_event.project.id } } : null;
+  if ("parent_event" in out) out.parent_event = out.parent_event?.project?.member_visible === true && !staffStep(out.parent_event) ? { ...bare(out.parent_event), project: { id: out.parent_event.project.id } } : null;
   return out as T;
 }
 
 /** The residents' list: a shown phase of a hidden project stands on its own, and nothing is said of what is hidden. */
-export function residentRows<T extends Record<string, any>>(rows: readonly T[], parent?: unknown): T[] {
-  const shown = rows.map(shownLinks);
+export function residentRows<T extends Record<string, any>>(rows: readonly T[], parent?: unknown, readsAllSteps: (row: T) => boolean = () => false): T[] {
+  const shown = rows.map((r) => shownLinks(r, readsAllSteps(r)));
   if (parent === "none") return shown.filter((r) => !r.parent_project);
   return parent ? shown.filter((r) => r.parent_project?.id === String(parent)) : shown;
 }

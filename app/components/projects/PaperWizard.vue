@@ -10,9 +10,9 @@
 import { onBeforeUnmount, onMounted, reactive } from "vue";
 import { toast } from "vue-sonner";
 import { useProjects } from "#core/app/composables/useProjects";
-import { displayName } from "#core/shared/members/display-name";
 import { failureReason } from "#core/shared/failure-reason";
 import { resolveReminderSettings } from "#core/shared/reminders/settings";
+import { loginPeople, type LoginPerson } from "./login-people";
 import { PAPER_ACCEPT, PAPER_STEPS, SCREEN_TITLES, usePaperWizard, type ProjectChoice } from "./paper-wizard";
 import type { PaperWizardAccess } from "./paper-wizard-access";
 
@@ -58,7 +58,7 @@ const { list: listMembers } = useDirectusItems("hoa_members");
 const { get: getOrg } = useDirectusItems("hoa_organizations");
 const projects = ref<ProjectChoice[] | null>(null);
 const projectsFailed = ref(false);
-const people = ref<Array<{ id: string; name: string }>>([]);
+const people = ref<LoginPerson[]>([]);
 const reminders = ref<boolean | null>(null);
 
 const idOf = (v: unknown) => (typeof v === "string" ? v : ((v as { id?: string } | null)?.id ?? null));
@@ -79,15 +79,8 @@ async function loadProjects() {
 async function loadPeople() {
   const org = props.orgId;
   try {
-    const rows = (await listMembers({
-      fields: ["first_name", "last_name", "user.id", "user.first_name", "user.last_name"],
-      filter: { organization: { _eq: org }, status: { _eq: "active" }, user: { _nnull: true } },
-      sort: ["first_name", "last_name"],
-      limit: 500,
-    })) as any[];
-    if (org !== props.orgId) return;
-    const byLogin = new Map(rows.filter((r) => r.user?.id).map((r) => [String(r.user.id), displayName(r, r.user)]));
-    people.value = [...byLogin].map(([id, name]) => ({ id, name }));
+    const found = await loginPeople(listMembers, org);
+    if (org === props.orgId) people.value = found;
   } catch {
     // "Decide later" and "Whoever is in charge" still stand.
   }

@@ -36,6 +36,8 @@ describe("the moments", () => {
     const after = facts({}, [step("a", { status: "completed" }), step("p", { kind_hint: "payment", status: "completed" })]);
     expect(check(after, before).moment).toMatchObject({ key: "done:a", question: "Tell residents Tear off is done?" });
     expect(check(after, answerUpdate(after, before, "done:a", TODAY)).moment).toBeNull();
+    // Made before its hint was known to matter, a payment's date is never the next thing told.
+    expect(check(facts({}, [step("a", { status: "completed" }), step("n", { kind_hint: "notice", type: "milestone", is_milestone: true, title: "Last day to give notice" })]), told(facts({}, [step("a")]))).moment!.html).not.toContain("notice");
     const warranty = told(facts({}, [step("w", { kind_hint: "warranty" })]));
     expect(check(facts({}, [step("w", { kind_hint: "warranty", status: "completed" })]), warranty).moment).toBeNull();
   });

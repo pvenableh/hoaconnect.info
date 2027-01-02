@@ -8,6 +8,8 @@ import { refId } from "#core/shared/ideas/records";
 import { meetingViewerOf } from "#core/server/utils/meeting-audience";
 import { meetingVisibleTo } from "#core/shared/meetings/audience";
 import { liveFieldsOf, readItemsBatch } from "#core/server/utils/directus-graphql";
+import { stepKindField } from "#core/server/utils/project-reads";
+import { stepRemindersReady } from "#core/server/utils/step-links";
 import { readPhases } from "#core/server/utils/project-phases";
 import { shownLinks } from "#core/shared/projects/phases";
 import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, projectPaymentsReady, projectPaymentsSpec, rowVendors, rowVendorsSpec } from "#core/server/utils/project-payments";
@@ -17,6 +19,7 @@ import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, pr
  * vendors, and assignees. Members only see member_visible projects (budget
  * stripped, and nothing that gives away a hidden phase or parent; a board seat
  * also the hidden one they made, the same way); elevated
+ * payment and notice steps are left out for everyone but that maker; elevated
  * callers see everything, with each phase's steps and payments in `phases`.
  *
  * `idea` is the idea it was started from or linked to, `{ id, title }`
@@ -25,11 +28,11 @@ import { paperedRows, paperedRowsSpec, paymentPapersReady, projectPaymentOut, pr
  * standing are one request (access-snapshot.ts); if that batch fails, the
  * project is read as before and the idea on its own.
  */
-const PROJECT_FIELDS = [
+const projectFields = () => [
   "id", "status", "title", "description",
   { team: ["id", "name", "color", "icon"] },
   { parent_project: ["id", "title", "member_visible"] },
-  { parent_event: ["id", "title", { project: ["id", "member_visible"] }] },
+  { parent_event: ["id", "title", ...stepKindField(), { project: ["id", "member_visible"] }] },
   // The decision it came from (docs/spec-decision-track.md): the page links it and states the board's approval.
   { decision: ["id", "title"] },
   "start_date", "due_date", "completion_date", "color", "icon", "member_visible",
@@ -43,8 +46,9 @@ const PROJECT_FIELDS = [
     events: [
       "id", "status", "title", "description", "type", "event_date", "duration_days",
       "cost_amount", "end_date", "is_milestone", "approval", "sort",
+      ...stepKindField(),
       { assigned_to: ["id", "first_name", "last_name"] },
-      { depends_on: ["id", "title"] },
+      { depends_on: ["id", "title", ...stepKindField()] },
       { files: ["id", { directus_files_id: ["id", "filename_download", "type", "filesize"] }] },
     ],
   },
@@ -123,7 +127,7 @@ export default defineEventHandler(async (event) => {
 
   const one = { filter: { id: { _eq: id }, organization: { _eq: orgId } }, limit: 1 };
   const batched = await batchWithAccessSnapshot<string>(event, orgId, {
-    pr_one: { collection: "hoa_projects", ...one, fields: [...dottedFields(PROJECT_FIELDS), ...stepMeetingFields()] },
+    pr_one: { collection: "hoa_projects", ...one, fields: [...dottedFields(projectFields()), ...stepMeetingFields()] },
     pr_idea: { ...linkedIdeasSpec(orgId, "project", id), fields: [...TRACK_IDEA_FIELDS] },
     pr_approvals: trackApprovalsSpec(orgId, { project: { _eq: id } }, { idea: { project: { _eq: id } } }),
     ...(projectPaymentsReady() ? { pr_payments: projectPaymentsSpec(orgId, id), pr_vendors: rowVendorsSpec(orgId) } : {}),
@@ -140,12 +144,13 @@ export default defineEventHandler(async (event) => {
     ideaRows = batched.pr_idea ?? [];
   } else {
     // The batch failed (an id that is not a UUID makes Directus refuse it): read as before.
-    const rows = await directus.request(readItems("hoa_projects", { ...one, fields: PROJECT_FIELDS as any }));
+    const rows = await directus.request(readItems("hoa_projects", { ...one, fields: projectFields() as any }));
     project = (rows || [])[0] as Record<string, any> | undefined;
     if (project) ideaRows = (await readItemsBatch({ pr_idea: linkedIdeasSpec(orgId, "project", id) }).catch(() => ({ pr_idea: [] as any[] }))).pr_idea ?? [];
   }
   if (!project) throw createError({ statusCode: 404, message: "Project not found" });
-  if (!access.elevated && !project.member_visible && !(await readsOwnProject(event, orgId, project.user_created, access.userId))) {
+  const made = !access.elevated && (await readsOwnProject(event, orgId, project.user_created, access.userId));
+  if (!access.elevated && !project.member_visible && !made) {
     throw createError({ statusCode: 403, message: "Not authorized" });
   }
   delete project.user_created;
@@ -167,9 +172,10 @@ export default defineEventHandler(async (event) => {
     project.events = (project.events ?? []).map((e: any) => stripBudgetFields(e, STEP_STAFF_FIELDS));
     // A resident is told who did the work, not how to reach them: the vendor list decides that.
     for (const v of project.vendors ?? []) if (v?.hoa_vendors_id && typeof v.hoa_vendors_id === "object") v.hoa_vendors_id = stripBudgetFields(v.hoa_vendors_id, ["phone", "email", "website", "category_other"]);
-    return stripBudgetFields(shownLinks(project), [...PROJECT_BUDGET_FIELDS, "files"]);
+    return stripBudgetFields(shownLinks(project, made), [...PROJECT_BUDGET_FIELDS, "files"]);
   }
   project.payments_ready = projectPaymentsReady();
+  project.reminders_ready = stepRemindersReady();
   // Null, not []: the page must not call a cost that was not read zero.
   const papered = paperedRows(batched?.pr_papers);
   const vendorOf = rowVendors(batched?.pr_vendors);

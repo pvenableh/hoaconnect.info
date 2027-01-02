@@ -39,6 +39,14 @@ gets 403 on the vendor page and on saving a vendor's record.
   with the vendor page's readers.
 - **A hidden project.** A board seat can open the hidden project they made
   (`readsOwnProject`), without budget figures, while they hold the seat.
+- **Payment and notice steps are the project's own people's.** A date that says when a
+  payment is due, or the last day to give notice, would reach the vendor too
+  ([spec-contract-alerts.md](spec-contract-alerts.md), choice 1). Anyone who is not
+  working the project is sent none of it: not by the project, its steps, the list, the
+  timeline or a task on that step, and no other step or follow-up project names it
+  (`staffStep`, `core/shared/projects/phases.ts`). Whoever made the project still sees
+  them, shown or hidden, while they hold their board seat. It goes by `kind_hint`, which
+  only the wizard sets, so a step made by hand is shown as before, whatever its kind.
 - **The vendor.** Only someone who may enter money searches the vendor directory.
   Anyone else types the name, and the server matches it to a vendor on file.
 
@@ -56,8 +64,8 @@ Closing it keeps the place while the page is open.
 3. **The project.** A new one, a phase of one, or only the paper on one that exists.
 4. **Dates and reminders.** Each date with its name, its day, Remind us, and who to tell.
 
-**What residents will see.** They see the name of a shown project and of every step on
-it. The wizard stops on a name that says a price, an email or a phone number while
+**What residents will see.** They see the name of a shown project and of its steps, but
+not of its payments or its last day to give notice. The wizard stops on a name that says a price, an email or a phone number while
 residents can see the project. Costs are never sent to them.
 
 ## Reading the paper
@@ -98,6 +106,11 @@ step whom it does not reach still is, and so is everyone when it has nothing to 
 (a contract renewing month to month). Once the board has marked the contract Keep It or
 Notice Given for that term, nobody is.
 
+**Changing it later.** A step's sheet on the project page has Remind us and who to tell,
+for whoever may edit steps, once the fields are live. The person told must be a member
+of the community. A step with no date cannot remind, and taking the date away turns it
+off. A finished step stops reminding, and a moved date reminds again.
+
 **Home.** Admins and board seats see dates in the next 14 days and late ones in "Needs
 you", whether or not the rule is on. A notice date the contract card shows, or that is
 decided, is left out.
@@ -119,7 +132,7 @@ away. Either way that moment is not asked again (`hoa_projects.update_asked`). T
 wizard's finish screen offers the same draft; for a project more than 14 days old it
 reads as an update, not as a new project.
 
-A draft never says a price or a way to reach a vendor: a name that carries one is
+A draft never names a payment or the last day to give notice, and never says a price or a way to reach a vendor: a name that carries one is
 replaced by plain words. Days are the community's own. A project made before this does
 not ask about its past: the first look counts anything over 14 days old as told.
 
@@ -131,13 +144,12 @@ not ask about its past: the first look counts anything over 14 days old as told.
 
 Until then the wizard opens and reads a paper, and Create Project answers "This is not
 switched on yet, so nothing was made". No project reminder is worked out, home lists no
-project dates, and no project asks to tell residents.
+project dates, no project asks to tell residents, and a step's sheet has no Remind us.
 
 What would go out: `/api/reminders/run?dry=1&org=<slug>` ([reminders.md](reminders.md) §4).
 
 ## Not built
 
-Changing Remind us or who is told after the project is made: a finished step stops
-reminding, and a moved date reminds again. E-signature, comparing proposals side by
+E-signature, comparing proposals side by
 side, Florida's bidding thresholds (waiting for counsel), paying from the project, and
 recurring service visits are out of the plan.
