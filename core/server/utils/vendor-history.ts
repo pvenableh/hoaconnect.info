@@ -345,8 +345,9 @@ export async function saveRecord(event: H3Event, orgId: string, vendorId: string
 /**
  * saveRecord after its gate. It decides nothing about who may: the caller has
  * (saveRecord, or the paper wizard's requirePaperWizard), and has confirmed
- * `vendor` is this community's. `made` hears a new record's id as soon as it
- * exists, so a caller can take it back if a later write fails.
+ * `vendor` is this community's. `opts.importKey` is kept on a new record, and
+ * `opts.made` hears its id as soon as it exists, so a caller can take it back
+ * if a later write fails.
  */
 export async function writeRecord(
   userId: string,
@@ -354,7 +355,7 @@ export async function writeRecord(
   vendor: { id: string; status?: string | null },
   input: Record<string, unknown>,
   part: UploadPart | undefined,
-  made?: (id: string) => void,
+  opts: { importKey?: string; made?: (id: string) => void } = {},
 ): Promise<{ id: string }> {
   const vendorId = String(vendor.id);
   const before = input.recordId ? await ownRow("vendor_records", orgId, vendorId, String(input.recordId), ["id", "file", ...(contractAlertsReady() ? CONTRACT_FIELDS : []), "ends_on"]) : null;
@@ -401,8 +402,8 @@ export async function writeRecord(
       id = String(before.id);
       await request(updateItem("vendor_records" as never, id as never, { ...data, user_updated: userId } as never));
     } else {
-      id = String((await createAs<any>("vendor_records", { organization: orgId, vendor: vendorId, ...data }, userId, { query: { fields: ["id"] } })).id);
-      made?.(id);
+      id = String((await createAs<any>("vendor_records", { organization: orgId, vendor: vendorId, ...data, ...(opts.importKey ? { import_key: opts.importKey } : {}) }, userId, { query: { fields: ["id"] } })).id);
+      opts.made?.(id);
     }
   } catch (e) {
     await dropFile(orgId, fileId);
