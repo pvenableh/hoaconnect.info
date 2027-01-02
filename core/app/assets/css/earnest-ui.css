@@ -572,19 +572,19 @@ html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) .lg--thick 
    wear `.lg .lg--thick`, 88% and see-through. `.chrome-float` keeps only the
    hover-fill tokens above. */
 
-/* ---- Dialog overlay: a plain dim (Liquid Glass v2 P6) ---- */
+/* ---- Dialog overlay: a dim and a slight blur ---- */
 /* The stock shadcn-vue overlays (app/components/ui/, kept as shipped) are
    matched by their own data-slot: each Content component renders its overlay
    inside itself, so a wrapper cannot hand it a class. Unlayered, so it beats
-   the stock `bg-black/80` utility. No blur and no accent wash: the thick pane
-   above it is the glass. Light 30%, dark 55%. */
+   the stock `bg-black/80` utility. Light 30%, dark 55%. The blur is slight, so
+   the page is still readable as the page (Peter, 2027-01-01; P6 had none). */
 .dialog-overlay-glass,
 [data-slot='dialog-overlay'],
 [data-slot='alert-dialog-overlay'],
 [data-slot='sheet-overlay'] {
 	background: hsl(0 0% 0% / 0.3);
-	-webkit-backdrop-filter: none;
-	backdrop-filter: none;
+	-webkit-backdrop-filter: blur(var(--mat-blur-dialog));
+	backdrop-filter: blur(var(--mat-blur-dialog));
 }
 .dark .dialog-overlay-glass,
 .dark [data-slot='dialog-overlay'],
@@ -1861,6 +1861,7 @@ html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) .glass-btn-
 	--mat-blur-scrim: 6px;
 	--mat-blur-modal: 4px;
 	--mat-blur-tscrim: 3px;
+	--mat-blur-dialog: 2px;
 }
 .mat-blur-chrome {
 	-webkit-backdrop-filter: blur(var(--mat-blur-chrome)) saturate(160%);
@@ -1883,7 +1884,8 @@ html:is(.theme-classic-dark, .theme-modern-dark, .theme-luxury-dark) .glass-btn-
 	backdrop-filter: blur(var(--mat-blur-tscrim)) saturate(1.04);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-modal, .t-scrim {
+	.mat-blur-chrome, .mat-blur-soft, .mat-blur-scrim, .mat-blur-modal, .t-scrim,
+	.dialog-overlay-glass, [data-slot='dialog-overlay'], [data-slot='alert-dialog-overlay'], [data-slot='sheet-overlay'] {
 		-webkit-backdrop-filter: none;
 		backdrop-filter: none;
 	}
