@@ -189,9 +189,12 @@ async function write(orgId: string, plan: Plan, target: Target, file: UploadPart
   if (team) await requireInOrg("hoa_teams", team, orgId, "Team not found");
   const people = [...(plan.project.mode === "paper" ? [] : (plan.project.assignedTo ?? [])), ...plan.steps.flatMap((s) => s.remindTo ?? [])];
   if (people.length) await requireOrgMembers(orgId, people);
-  const known = "id" in plan.vendor
-    ? await requireInOrg("hoa_vendors", plan.vendor.id, orgId, "That vendor is not in this community.", ["id", "organization", "status"])
-    : await sameVendor(orgId, plan.vendor.name);
+  // Chosen from the directory, or typed (without strict, TypeScript cannot tell the two apart by itself).
+  const chosen = plan.vendor as { id?: string };
+  const typed = plan.vendor as { name: string; contact?: string | null; email?: string | null; phone?: string | null };
+  const known = chosen.id
+    ? await requireInOrg("hoa_vendors", chosen.id, orgId, "That vendor is not in this community.", ["id", "organization", "status"])
+    : await sameVendor(orgId, typed.name);
 
   /** How to take back each write, in the order it was made. */
   const undo: Array<{ what: string; run: () => Promise<unknown> }> = [];
@@ -205,10 +208,9 @@ async function write(orgId: string, plan: Plan, target: Target, file: UploadPart
         undo.push({ what: "the vendor's standing", run: () => request(updateItem("hoa_vendors" as never, vendor.id as never, { status: REFERENCE } as never)) });
       }
     } else {
-      const v = plan.vendor as Extract<Plan["vendor"], { name: string }>;
       const row = await createAs<any>(
         "hoa_vendors",
-        { organization: orgId, company: v.name, name: v.contact || null, email: v.email || null, phone: v.phone || null, category: "other", status: REFERENCE, show_to_members: false },
+        { organization: orgId, company: typed.name, name: typed.contact || null, email: typed.email || null, phone: typed.phone || null, category: "other", status: REFERENCE, show_to_members: false },
         userId,
         { query: { fields: ["id"] } },
       );

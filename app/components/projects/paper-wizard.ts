@@ -421,7 +421,7 @@ export function usePaperWizard(opts: {
 
   function body(): PaperPlanBody {
     const text = (key: "vendorContact" | "vendorEmail" | "vendorPhone") => valueOf(key)?.trim() || null;
-    const v = vendor.value;
+    const v = vendor.value as { id?: string; name?: string } | null;
     const r = plan.value.record;
     const p = project.value;
     const t = target.value;
@@ -432,7 +432,7 @@ export function usePaperWizard(opts: {
     };
     return {
       wizardId,
-      vendor: v && "id" in v ? { id: v.id } : { name: (v?.name ?? valueOf("vendorName") ?? "").trim(), contact: text("vendorContact"), email: text("vendorEmail"), phone: text("vendorPhone") },
+      vendor: v?.id ? { id: v.id } : { name: (v?.name ?? valueOf("vendorName") ?? "").trim(), contact: text("vendorContact"), email: text("vendorEmail"), phone: text("vendorPhone") },
       record: {
         kind: r.kind, title: r.title.trim(), amount: r.amount, amountPer: r.amountPer, datedOn: r.datedOn, startsOn: r.startsOn, endsOn: r.endsOn,
         // Only a contract renews or takes notice.
